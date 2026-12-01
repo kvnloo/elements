@@ -390,7 +390,10 @@ function OwnedServerPeople({
         )}
       </SettingsSection>
 
-      <SignInSection environmentId={environmentId} people={everyone} />
+      <SignInSection
+        environmentId={environmentId}
+        people={people.data === null ? null : everyone}
+      />
     </SettingsPageContainer>
   );
 }
