@@ -17,6 +17,7 @@ import {
   useWorkspacePaneState,
 } from "../layout/AdaptiveWorkspaceLayout";
 import type { ThreadInspectorMode } from "./thread-inspector-navigation";
+import { useZ0CallAction } from "../../z0/useZ0CallAction";
 import { useWorkspaceBackNavigation } from "../layout/workspace/useAndroidWorkspaceNavigation";
 import {
   threadTerminalMenu,
@@ -79,6 +80,8 @@ export function ThreadHeader(props: {
       },
     });
   }
+  const z0Call = useZ0CallAction();
+  if (z0Call) actions.push(z0Call);
   const menus = [gitMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu !== null);
 
   return (
