@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
-vi.mock("react-native", () => ({ Platform: { OS: "android", Version: 34 }, PermissionsAndroid: {} }));
+vi.mock("react-native", () => ({
+  Platform: { OS: "android", Version: 34 },
+  PermissionsAndroid: {},
+}));
 
 import { bindCallService, type CallServicePort } from "./call-service";
 import type { VoiceState } from "./continuous-voice";

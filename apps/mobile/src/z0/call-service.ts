@@ -31,7 +31,10 @@ export function nativeCallService(): CallServicePort | null {
       start(title: string, text: string, muted: boolean): void;
       update(title: string, text: string, muted: boolean): void;
       stop(): void;
-      addListener(event: "onAction", listener: (e: { action: string }) => void): {
+      addListener(
+        event: "onAction",
+        listener: (e: { action: string }) => void,
+      ): {
         remove(): void;
       };
     }>("Z0CallService");
