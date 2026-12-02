@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalDate:off - This host-side fixture creates an isolated local T3 environment.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers, effecttsgo/global-date -- This host-side fixture creates an isolated local T3 environment.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
 import * as NodePath from "node:path";
@@ -47,7 +47,7 @@ const SHOWCASE_TERMINAL_BUFFER = [
   "  \u001b[1;32mVITE\u001b[0m \u001b[32mv7.1.1\u001b[0m  \u001b[2mready in\u001b[0m \u001b[1m1.24s\u001b[0m",
   "",
   "  \u001b[32m→\u001b[0m  \u001b[2mLocal:\u001b[0m    \u001b[4;36mhttp://127.0.0.1:5173/\u001b[0m",
-  "  \u001b[32m→\u001b[0m  \u001b[2mNetwork:\u001b[0m  \u001b[4;36mhttp://192.168.1.24:5173/\u001b[0m",
+  "  \u001b[32m→\u001b[0m  \u001b[2mNetwork:\u001b[0m  \u001b[4;36mhttp://<private:lan-ipv4>:5173/\u001b[0m",
   "  \u001b[32m→\u001b[0m  \u001b[2mProject:\u001b[0m  \u001b[1mt3code\u001b[0m \u001b[2m(~/Code/t3code)\u001b[0m",
   "",
   "  \u001b[32m✓ 612 passed\u001b[0m   \u001b[33m△ 2 warnings\u001b[0m   \u001b[31m✗ 0 failed\u001b[0m",
@@ -57,6 +57,7 @@ const SHOWCASE_TERMINAL_BUFFER = [
   SHOWCASE_TERMINAL_PROMPT,
 ].join("\r\n");
 
+/* oxlint-disable typescript/no-unnecessary-template-expression -- these two templates are source text for the showcase; the string placeholders emit a literal ${...} into the generated files */
 const BASE_ENVIRONMENT_PRESENCE = `export function environmentLabel(count: number): string {
   return \`${"${count}"} environments\`;
 }
@@ -69,6 +70,7 @@ export function environmentLabel(connected: number, total: number, frame: number
   return \`${"${pulse} ${connected}/${total}"} ready\`;
 }
 `;
+/* oxlint-enable typescript/no-unnecessary-template-expression */
 
 const REMOTE_HANDOFF_CARD = `import { View, Text } from "react-native";
 

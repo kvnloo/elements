@@ -1,0 +1,39 @@
+{
+  "expected": {
+    "exact_output_match": 1.0,
+    "syntax_and_types_ok": 1.0,
+    "wall_ms": 1.5
+  },
+  "raw": [
+    {
+      "group_id": "train.a",
+      "item_id": "train.a.0",
+      "values": {
+        "exact": 1,
+        "ms": 0.25,
+        "syntax": 1
+      }
+    },
+    {
+      "group_id": "train.a",
+      "item_id": "train.a.1",
+      "values": {
+        "exact": 1,
+        "ms": 0.5,
+        "syntax": 1
+      }
+    },
+    {
+      "group_id": "train.a",
+      "item_id": "train.a.2",
+      "values": {
+        "exact": 1,
+        "ms": 0.75,
+        "syntax": 1
+      }
+    }
+  ],
+  "reducer_id": "t3code-wall-v1",
+  "reducer_identity": "04a61168998124024fe54510d11e02e2a7c48304343a8ddfd1d9f0e4b92bca7a",
+  "signature": "670fa77ef03822d6049935cbbd5aac3e4f1621f539540c8ef99c706437597632"
+}

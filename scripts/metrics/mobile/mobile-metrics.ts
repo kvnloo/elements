@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// @effect-diagnostics nodeBuiltinImport:off globalDate:off globalJsonInEffect:off - leases go through mobile-behavior's Promise-based pool helpers.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-json-in-effect -- leases go through mobile-behavior's Promise-based pool helpers.
 /**
  * Measures the mobile app like client-metrics measures the web one: thread switches, tabs, a pull
  * request, typing and scrolling on a Simlock iOS simulator, through mobile:behavior's server,
@@ -69,7 +69,7 @@ const prepareBenchProject = (forge: FakeGitHub) =>
   Effect.fn("mobileMetrics.prepareProject")(function* (workspace: string) {
     const fs = yield* FileSystem.FileSystem;
     const git = (args: ReadonlyArray<string>) => run("git", args, { cwd: workspace });
-    const author = ["-c", "user.email=bench@t3.codes", "-c", "user.name=bench"];
+    const author = ["-c", "user.email=<private:email>", "-c", "user.name=bench"];
     yield* git(["branch", "-M", "main"]);
     yield* fs.makeDirectory(NodePath.join(workspace, "src"), { recursive: true });
     for (let index = 0; index < DIFF_FILES; index++)

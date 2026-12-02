@@ -1,0 +1,4 @@
+{
+ "banned_atoms": [],
+ "rule": "an atom whose singleton add fails a hard guard or the syntax check is banned from every later composition"
+}

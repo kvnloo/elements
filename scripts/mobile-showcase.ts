@@ -5,7 +5,7 @@
  * Needs Xcode + AXe (`AXE_PATH`) on iOS, `agent-device` for Duo fold pose, and Android SDK/AVD on Android.
  * Outputs store-validated 24-bit RGB PNGs to `artifacts/app-store/screenshots/`; edit targets in `mobile-showcase.config.ts`.
  */
-// @effect-diagnostics nodeBuiltinImport:off globalTimers:off globalDate:off - Host-side simulator and emulator automation uses Node subprocess and timing APIs directly.
+// oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-timers, effecttsgo/global-date -- Host-side simulator and emulator automation uses Node subprocess and timing APIs directly.
 
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
@@ -1601,7 +1601,7 @@ async function main(): Promise<void> {
       : null;
 
     for (const capture of captures) {
-      const pairingHost = capture.device.platform === "ios" ? "127.0.0.1" : "10.0.2.2";
+      const pairingHost = capture.device.platform === "ios" ? "127.0.0.1" : "<private:lan-ipv4>";
       const pairingUrls = await Promise.all(
         showcaseEnvironments.map(async (environment) => {
           const credential = await issuePairingCredential(environment.baseDir);

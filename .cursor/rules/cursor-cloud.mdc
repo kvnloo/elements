@@ -27,7 +27,7 @@ Pre-installed and wired into login shells (`~/.bashrc`/`~/.profile`): Node 24 (v
   `npm run dev:server` / `npm run dev:web` for one side. If base ports are taken it auto-offsets to
   the next free pair, so read the actual ports from stdout. Avoid production `build`/`start` in dev.
 - Auth/pairing: the server is unauthenticated by default and prints a pairing URL to stdout on startup
-  (e.g. `http://localhost:5733/pair#token=XXXX`). Open that URL in the browser to pair before the web
+  (e.g. `http://127.0.0.1:5733/pair#token=XXXX`). Open that URL in the browser to pair before the web
   UI can talk to the server. Server state (SQLite, auth, projects) lives under `~/.t3`
   (`T3CODE_HOME`); multiple `npm run dev` instances bind different ports but share that same DB.
 - Agent providers are external CLIs (`codex`, `claude`, `cursor-agent`, `opencode`) probed on `PATH`.
@@ -58,7 +58,7 @@ Gradle auto-downloads any additional pinned SDK packages on demand.
   actually run the app. The full IDE GUI is unnecessary here — the SDK/NDK/Gradle toolchain that
   Android Studio bundles is what is installed.
 - Known blocker for the full-app `:app:assembleDebug` (pre-existing, app-level — not the environment):
-  `:react-native-screens:compileDebugKotlin` fails because `patches/react-native-screens@4.25.2.patch`
+  `:react-native-screens:compileDebugKotlin` fails because `patches/<private:email>`
   adds new codegen props (`subtitle`, `largeSubtitle`, `navigationItemStyle`,
   `headerCenterBarButtonItems`, `headerToolbarItems`) to the JS spec + iOS native code but includes no
   Android Kotlin setters, so the generated `ScreenStackHeaderConfigManagerInterface` is unimplemented.

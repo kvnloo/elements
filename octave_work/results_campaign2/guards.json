@@ -1,0 +1,43 @@
+{
+  "constraints": [
+    {
+      "agg": "worst",
+      "bound": 1.0,
+      "hard": true,
+      "metric": "exact_output_match",
+      "name": "exact_output_match_tier_s",
+      "op": ">=",
+      "split": "tier_s"
+    },
+    {
+      "agg": "worst",
+      "bound": 1.0,
+      "hard": true,
+      "metric": "syntax_and_types_ok",
+      "name": "syntax_and_types_ok_tier_s",
+      "op": ">=",
+      "split": "tier_s"
+    },
+    {
+      "agg": "worst",
+      "bound": 1.0,
+      "hard": true,
+      "metric": "exact_output_match",
+      "name": "exact_output_match_tier_b",
+      "op": ">=",
+      "split": "tier_b"
+    },
+    {
+      "agg": "worst",
+      "bound": 1.0,
+      "hard": true,
+      "metric": "syntax_and_types_ok",
+      "name": "syntax_and_types_ok_tier_b",
+      "op": ">=",
+      "split": "tier_b"
+    }
+  ],
+  "exact_output_match": "differential sha256(JSON.stringify(output)) equality vs frozen base, every item of every cluster",
+  "missing_metric": "fails closed",
+  "schema": 1
+}

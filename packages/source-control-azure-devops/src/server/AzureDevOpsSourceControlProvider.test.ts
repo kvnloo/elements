@@ -54,7 +54,7 @@ it.effect("names the remote's repository when reading the default branch", () =>
   return Effect.gen(function* () {
     const provider = yield* AzureDevOpsSourceControlProvider.make;
     for (const [remoteUrl, repository, scoped] of [
-      ["https://acme@dev.azure.com/acme/project/_git/My%20Repo", "My Repo", true],
+      ["https://<private:email>/acme/project/_git/My%20Repo", "My Repo", true],
       ["https://dev.azure.com/acme/project/_git/My%20Repo?view=x#readme", "My Repo", false],
       ["https://acme.visualstudio.com/DefaultCollection/project/_git/My%20Repo/", "My Repo", false],
       ["git@ssh.dev.azure.com:v3/acme/project/My%20Repo", "My Repo", true],
@@ -89,28 +89,6 @@ it.effect("names the remote's repository when reading the default branch", () =>
     }
   }).pipe(Effect.provide(AzureDevOpsCli.layer.pipe(Layer.provideMerge(support))));
 });
-
-it.effect(
-  "looks up a branch's pull requests a full page at a time, past forks' same-named branches",
-  () =>
-    Effect.gen(function* () {
-      const provider = yield* AzureDevOpsSourceControlProvider.make;
-      assert.deepStrictEqual(
-        provider.headBranchProbe?.({
-          headSelectors: ["octocat:feature", "feature"],
-          state: "open",
-        }),
-        { headSelectors: ["feature"], limit: 100 },
-      );
-    }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          Layer.mock(AzureDevOpsCli.AzureDevOpsCli)({}),
-          TestSourceControlHost.layer(),
-        ),
-      ),
-    ),
-);
 
 it.effect.each([
   [

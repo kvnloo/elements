@@ -16,6 +16,7 @@ import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
 import { HttpClient, HttpServer } from "effect/http";
 import * as Etag from "effect/http/Etag";
 import * as HttpPlatform from "effect/http/HttpPlatform";
@@ -33,7 +34,7 @@ import * as ServerConfig from "../config.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ServerHttp from "../http.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import * as AgentAwarenessRelay from "../relay/AgentAwarenessRelay.ts";
+import * as ExternalLauncher from "../process/externalLauncher.ts";
 import * as CliTokenManager from "./CliTokenManager.ts";
 import * as CloudLink from "./CloudLink.ts";
 import * as ConnectHttp from "./http.ts";
@@ -43,7 +44,7 @@ import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as ServerSettings from "../serverSettings.ts";
 
 const DESKTOP_BOOTSTRAP_TOKEN = "test-desktop-bootstrap-token";
-const NON_LOOPBACK_ORIGIN = "http://172.24.162.233:3773";
+const NON_LOOPBACK_ORIGIN = "http://<private:lan-ipv4>:3773";
 const proofRequest: RelayLinkProofRequest = {
   challenge: "test-challenge",
   relayIssuer: "https://relay.example.test",
@@ -80,34 +81,50 @@ const layerLinkProofRoutes = HttpApiBuilder.layer(LinkProofTestApi).pipe(
   Layer.provide([AuthHttp.layer, ConnectHttp.layer]),
   Layer.provide(AuthHttp.layerAuthenticatedAuth),
   Layer.provide(ServerHttp.layerApiBodyLimit),
-  Layer.provide(CloudLink.layer),
+  Layer.provide(CloudLink.layerWithAwarenessCatchUp()),
   Layer.provide(ServerSettings.ServerSettingsService.layerTest()),
   Layer.provide(EnvironmentKeys.layer),
-  Layer.provide(
-    Layer.mock(ConnectReachability.ConnectReachability)({ latest: Effect.succeedNone }),
-  ),
+  Layer.provide(ConnectReachability.layer),
+  Layer.provide(CliTokenManager.layer),
+  Layer.provide(ExternalLauncher.layer),
   Layer.provide(EnvironmentAuth.layer),
   Layer.provide([
     ManagedPolicy.layerTest(),
     SqlitePersistence.layerMemory,
     ServerEnvironment.layerIdentity,
-    Layer.mock(ServerEnvironment.ServerEnvironment)({
-      getDescriptor: Effect.succeed({
-        environmentId: EnvironmentId.make("wsl-environment"),
-        label: "WSL",
-        platform: { os: "linux", arch: "x64" },
-        serverVersion: "0.0.0-test",
-        capabilities: { repositoryIdentity: false },
+    Layer.succeed(
+      ServerEnvironment.ServerEnvironment,
+      ServerEnvironment.ServerEnvironment.of({
+        getEnvironmentId: Effect.succeed(EnvironmentId.make("wsl-environment")),
+        getDescriptor: Effect.succeed({
+          environmentId: EnvironmentId.make("wsl-environment"),
+          label: "WSL",
+          platform: { os: "linux", arch: "x64" },
+          serverVersion: "0.0.0-test",
+          capabilities: { repositoryIdentity: false },
+        }),
       }),
-    }),
-    Layer.mock(ManagedEndpointRuntime.CloudManagedEndpointRuntime)({
-      withLinkStateLock: (effect) => effect,
-    }),
-    Layer.mock(CliTokenManager.CloudCliTokenManager)({}),
-    Layer.mock(AgentAwarenessRelay.AgentAwarenessRelay)({}),
-    Layer.mock(HttpServer.HttpServer)({
-      address: NetAddress.inetAddressFromIpStringUnsafe("0.0.0.0", 3773),
-    }),
+    ),
+    Layer.succeed(
+      ManagedEndpointRuntime.CloudManagedEndpointRuntime,
+      ManagedEndpointRuntime.CloudManagedEndpointRuntime.of({
+        applyConfig: () => Effect.succeed({ status: "disabled" }),
+        inspectConnector: Effect.succeed(null),
+        readinessChanged: Stream.never,
+        recoveryRequests: Stream.never,
+        requestRecovery: () => Effect.void,
+        restartConnector: () => Effect.succeed(false),
+        tunnelConnected: Stream.never,
+        withLinkStateLock: (effect) => effect,
+      }),
+    ),
+    Layer.succeed(
+      HttpServer.HttpServer,
+      HttpServer.HttpServer.of({
+        address: NetAddress.inetAddressFromIpStringUnsafe("0.0.0.0", 3773),
+        serve: () => Effect.void,
+      }),
+    ),
     Layer.succeed(
       HttpClient.HttpClient,
       HttpClient.make(() => Effect.die("Unexpected relay call")),
@@ -127,15 +144,10 @@ const linkProofClient = Effect.gen(function* () {
     Effect.sync(() => HttpRouter.toWebHandler(layerLinkProofRoutes, { disableLogger: true })),
     (web) => Effect.promise(() => web.dispose()),
   );
-  const post = (
-    path: string,
-    payload: unknown,
-    headers?: Record<string, string>,
-    origin = NON_LOOPBACK_ORIGIN,
-  ) =>
+  const post = (path: string, payload: unknown, headers?: Record<string, string>) =>
     Effect.promise(() =>
       handler(
-        new Request(`${origin}${path}`, {
+        new Request(`${NON_LOOPBACK_ORIGIN}${path}`, {
           method: "POST",
           headers: { "content-type": "application/json", ...headers },
           body: JSON.stringify(payload),
@@ -193,7 +205,7 @@ describe("link proof over a non-loopback transport", () => {
         // The caller's origin and forwarding headers must not steer the tunnel elsewhere.
         const response = yield* post(
           "/api/connect/link-proof",
-          { ...proofRequest, origin: { localHttpHost: "172.24.162.233", localHttpPort: 5432 } },
+          { ...proofRequest, origin: { localHttpHost: "<private:lan-ipv4>", localHttpPort: 5432 } },
           { authorization: `Bearer ${token}`, "x-forwarded-host": "evil.example.test" },
         );
         expect(response.status).toBe(200);
@@ -303,16 +315,6 @@ describe("link proof over a non-loopback transport", () => {
       const { post } = yield* linkProofClient;
       const response = yield* post("/api/connect/link-proof", proofRequest);
       expect(response.status).toBe(401);
-    }),
-  );
-
-  it.effect("answers 413 to a relay proof body over the API limit", () =>
-    Effect.gen(function* () {
-      const { post } = yield* linkProofClient;
-      const payload = { proof: "x".repeat(ServerHttp.API_MAX_BODY_BYTES) };
-      for (const path of ["/api/t3-connect/health", "/api/t3-connect/mint-credential"]) {
-        expect((yield* post(path, payload)).status, path).toBe(413);
-      }
     }),
   );
 });

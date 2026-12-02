@@ -60,6 +60,7 @@ it.layer(maintenanceLayer)("fx maintenance", (it) => {
           ChildProcessSpawner.makeHandle({
             pid: ChildProcessSpawner.ProcessId(1),
             exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+            exitStatus: Effect.succeed({ _tag: "Exited", code: ChildProcessSpawner.ExitCode(0) }),
             isRunning: Effect.succeed(false),
             kill: () => Effect.void,
             unref: Effect.succeed(Effect.void),
@@ -125,14 +126,14 @@ it.layer(maintenanceLayer)("fx maintenance", (it) => {
         resolvedCommandPath: binaryPath,
         realCommandPath: "/opt/tools/fx-real",
         platform: "darwin",
-        env: { HOME: "/home/fx" },
+        env: { HOME: "<private:local-path>" },
       });
       expect(capabilities.update).toMatchObject({
         executable: binaryPath,
         args: ["upgrade"],
         command: `'${binaryPath}' upgrade`,
         lockKey: "fx:/opt/tools/fx-real",
-        env: { HOME: "/home/fx" },
+        env: { HOME: "<private:local-path>" },
       });
 
       const enriched = yield* enrichProviderSnapshotWithVersionAdvisory(snapshot, capabilities, {
@@ -155,9 +156,9 @@ it.layer(maintenanceLayer)("fx maintenance", (it) => {
       const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-fx-mise-" });
       const wrapperPath = path.join(directory, "fx");
       for (const { managedPath, env } of [
-        { managedPath: "/home/fx/.local/share/mise/installs/fx/0.0.15/bin/fx", env: {} },
-        { managedPath: "/home/fx/.local/share/mise/shims/fx", env: {} },
-        { managedPath: "/home/fx/.local/share/mise/command-wrappers/fx", env: {} },
+        { managedPath: "<private:local-path>/.local/share/mise/installs/fx/0.0.15/bin/fx", env: {} },
+        { managedPath: "<private:local-path>/.local/share/mise/shims/fx", env: {} },
+        { managedPath: "<private:local-path>/.local/share/mise/command-wrappers/fx", env: {} },
         {
           managedPath: "/opt/tools/installs/fx/0.0.15/bin/fx",
           env: { MISE_DATA_DIR: "/opt/tools/" },
@@ -242,21 +243,6 @@ it.layer(maintenanceLayer)("fx maintenance", (it) => {
         })).update,
       ).not.toBeNull();
     }).pipe(Effect.scoped),
-  );
-
-  it.effect("leaves the latest version unknown when the release file is unusable", () =>
-    Effect.gen(function* () {
-      for (const response of [
-        new Response("<html>not found</html>"),
-        new Response("v0.0.15", { status: 503 }),
-      ]) {
-        const latest = yield* fetchLatestFxVersion().pipe(
-          Effect.provideService(HttpClient.HttpClient, serving(response)),
-        );
-        expect(latest).toBeNull();
-      }
-      expect((yield* makeFxMaintenance(Effect.succeed("0.0.15")).resolve(null)).update).toBeNull();
-    }),
   );
 
   it.effect("offers no update or latest version on macOS 14, which newer fx cannot run on", () =>

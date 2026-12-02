@@ -1,0 +1,29 @@
+{
+  "artifacts": {
+    "047fafdbc34a43ed024a6c00675a942f67d170717af4ce60c172c5a7a82a6fd2": {
+      "admitted_at": 1797404720.8207176,
+      "baseline_sha256": "047fafdbc34a43ed024a6c00675a942f67d170717af4ce60c172c5a7a82a6fd2",
+      "evidence_ref": "genesis",
+      "name": "artifact-047fafdbc34a"
+    },
+    "5cce6510ec9490f6cefcc092da30d7c8e223b6d268c967d5c475bee0c63d7ea7": {
+      "admitted_at": 1797404972.2188466,
+      "baseline_sha256": "047fafdbc34a43ed024a6c00675a942f67d170717af4ce60c172c5a7a82a6fd2",
+      "evidence_ref": "tier_b:20261216",
+      "name": "artifact-5cce6510ec94"
+    },
+    "659759e9de04d7e3e7cd835d9fb9cfbeba82c3eac401794801837082b6b19d4d": {
+      "admitted_at": 1797405201.369503,
+      "baseline_sha256": "7cc819064af84feef06e97cff19e0b53e8e3a9b58d2808b259493a244cb2bf81",
+      "evidence_ref": "tier_b:20261216",
+      "name": "artifact-659759e9de04"
+    },
+    "7cc819064af84feef06e97cff19e0b53e8e3a9b58d2808b259493a244cb2bf81": {
+      "admitted_at": 1797405072.5443404,
+      "baseline_sha256": "5cce6510ec9490f6cefcc092da30d7c8e223b6d268c967d5c475bee0c63d7ea7",
+      "evidence_ref": "tier_b:20261216",
+      "name": "artifact-7cc819064af8"
+    }
+  },
+  "schema": 1
+}

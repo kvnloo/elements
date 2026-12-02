@@ -1,0 +1,27 @@
+{
+  "cells": {
+    "loc_class=base|hunks=0": {
+      "elite": {
+        "fitness": -31.459299999999995,
+        "meta": {
+          "genesis": true
+        },
+        "parent_sha256": null,
+        "sha256": "047fafdbc34a43ed024a6c00675a942f67d170717af4ce60c172c5a7a82a6fd2"
+      },
+      "rivals": []
+    },
+    "loc_class=upstream_le45|hunks=2-3": {
+      "elite": {
+        "fitness": -15.918975,
+        "meta": {
+          "tier_s": 11.9017
+        },
+        "parent_sha256": "047fafdbc34a43ed024a6c00675a942f67d170717af4ce60c172c5a7a82a6fd2",
+        "sha256": "ee7a9f51384c4cf970c8b9b54249270636e6c0a67dfea99b797b2a17e1315ee2"
+      },
+      "rivals": []
+    }
+  },
+  "schema": 1
+}

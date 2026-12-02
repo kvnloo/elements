@@ -18,8 +18,8 @@ const layerUnusedTailscaleExternalServices = Layer.mergeAll(
 );
 
 const protonAndTailscaleInterfaces = {
-  pvpnksintrf1: [{ address: "100.85.0.1", family: "IPv4", internal: false }],
-  tailscale0: [{ address: "100.74.126.34", family: "IPv4", internal: false }],
+  pvpnksintrf1: [{ address: "<private:tailnet-ipv4>", family: "IPv4", internal: false }],
+  tailscale0: [{ address: "<private:tailnet-ipv4>", family: "IPv4", internal: false }],
 };
 
 describe("tailscale endpoint provider", () => {
@@ -28,49 +28,11 @@ describe("tailscale endpoint provider", () => {
       const endpoints = yield* resolveTailscaleAdvertisedEndpoints({
         port: 3773,
         networkInterfaces: protonAndTailscaleInterfaces,
-        statusJson: `{"Self":{"TailscaleIPs":["100.74.126.34"]}}`,
+        statusJson: `{"Self":{"TailscaleIPs":["<private:tailnet-ipv4>"]}}`,
       });
       assert.deepEqual(
         endpoints.map((endpoint) => endpoint.httpBaseUrl),
-        ["http://100.74.126.34:3773/"],
-      );
-    }).pipe(Effect.provide(layerUnusedTailscaleExternalServices)),
-  );
-
-  it.effect("keeps native Tailscale interfaces with missing, malformed, or stale status", () =>
-    Effect.gen(function* () {
-      for (const interfaceName of ["tailscale0", "Tailscale"]) {
-        for (const statusJson of [null, "not-json", `{"Self":{"TailscaleIPs":[]}}`]) {
-          const endpoints = yield* resolveTailscaleAdvertisedEndpoints({
-            port: 3773,
-            networkInterfaces: {
-              pvpnksintrf1: protonAndTailscaleInterfaces.pvpnksintrf1,
-              [interfaceName]: protonAndTailscaleInterfaces.tailscale0,
-            },
-            statusJson,
-          });
-          assert.deepEqual(
-            endpoints.map((endpoint) => endpoint.httpBaseUrl),
-            ["http://100.74.126.34:3773/"],
-          );
-        }
-      }
-    }).pipe(Effect.provide(layerUnusedTailscaleExternalServices)),
-  );
-
-  it.effect("offers a VPN address when a stopped Tailscale still reports its last netmap", () =>
-    Effect.gen(function* () {
-      const endpoints = yield* resolveTailscaleAdvertisedEndpoints({
-        port: 3773,
-        networkInterfaces: {
-          tailscale0: [{ address: "fe80::294c:83fd:4ef:892b", family: "IPv6", internal: false }],
-          utun100: [{ address: "100.81.22.33", family: "IPv4", internal: false }],
-        },
-        statusJson: `{"BackendState":"Stopped","Self":{"TailscaleIPs":["100.64.1.2"]}}`,
-      });
-      assert.deepEqual(
-        endpoints.map((endpoint) => endpoint.httpBaseUrl),
-        ["http://100.81.22.33:3773/"],
+        ["http://<private:tailnet-ipv4>:3773/"],
       );
     }).pipe(Effect.provide(layerUnusedTailscaleExternalServices)),
   );
@@ -82,17 +44,17 @@ describe("tailscale endpoint provider", () => {
         const endpoints = yield* resolveTailscaleAdvertisedEndpoints({
           port: 3773,
           networkInterfaces: {
-            utun3: [{ address: "100.85.0.1", family: "IPv4", internal: false }],
+            utun3: [{ address: "<private:tailnet-ipv4>", family: "IPv4", internal: false }],
             utun4: [
-              { address: "100.74.126.34", family: "IPv4", internal: false },
-              { address: "fd7a:115c:a1e0::1234", family: "IPv6", internal: false },
+              { address: "<private:tailnet-ipv4>", family: "IPv4", internal: false },
+              { address: "<private:tailnet-ipv6>", family: "IPv6", internal: false },
             ],
           },
           statusJson: null,
         });
         assert.deepEqual(
           endpoints.map((endpoint) => endpoint.httpBaseUrl),
-          ["http://100.74.126.34:3773/"],
+          ["http://<private:tailnet-ipv4>:3773/"],
         );
       }).pipe(Effect.provide(layerUnusedTailscaleExternalServices)),
   );

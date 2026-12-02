@@ -8,6 +8,27 @@
 npm install effect @effect/atom-solid
 ```
 
+## Solid versions
+
+Requires Solid 2 (`solid-js` 2.0 or later). Solid 1 is no longer supported.
+
+### Migrating from Solid 1
+
+- `useAtomResource` was removed because Solid 2 has no `createResource`. Read the `AsyncResult` atom with `useAtomValue` and match on the result:
+
+  ```tsx
+  const user = useAtomValue(() => userAtom)
+
+  const name = () =>
+    AsyncResult.match(user(), {
+      onInitial: () => "Loading...",
+      onFailure: () => "Could not load user",
+      onSuccess: ({ value }) => value.name
+    })
+  ```
+
+- Solid 2 contexts have no `.Provider`. Replace `<RegistryContext.Provider value={registry}>` with `<RegistryContext value={registry}>`, or use `<RegistryProvider>`.
+
 ## Links
 
 - [Website](https://effect.website): documentation, guides, and news.
@@ -20,6 +41,6 @@ npm install effect @effect/atom-solid
 
 Whether your team is considering Effect, rolling it out, or already running it in production, we'd love to hear from you: what you're building, what works, and what you need from Effect next.
 
-- **Talk to the maintainers.** Introduce your team on [Discord](https://discord.gg/effect-ts) or email [contact@effectful.co](mailto:contact@effectful.co). We're happy to connect privately on Slack or Discord for feedback and help with adoption.
+- **Talk to the maintainers.** Introduce your team on [Discord](https://discord.gg/effect-ts) or email [<private:email>](mailto:<private:email>). We're happy to connect privately on Slack or Discord for feedback and help with adoption.
 - **Production support.** We're exploring how to better support teams running Effect in production. If your organization has specific support needs, let's discuss them.
 - **Adoption help.** Our [adoption partners](https://effect.website/adoption-partners) offer implementation, consulting, team extension, training, and commercial support.

@@ -22,7 +22,7 @@ class ComposerPlaceholderTest {
       ViewGroup.LayoutParams.MATCH_PARENT,
     )
     textSize = 16f
-    placeholder = this@ComposerPlaceholderTest.placeholder
+    placeholder = <private:email>
   }
 
   private fun measureAt(width: Int) {
@@ -48,6 +48,15 @@ class ComposerPlaceholderTest {
   fun wideEditorKeepsTheWholePlaceholder() {
     measureAt(editor.paint.measureText(placeholder).toInt() + 20)
     assertEquals(placeholder, editor.hint.toString())
+  }
+
+  @Test
+  fun hintedPlaceholderWrapsWhole() {
+    editor.placeholderHint = "Space to use"
+    measureAt((editor.paint.measureText(placeholder) / 2).toInt())
+
+    assertEquals("$placeholder\u2002Space to use", editor.hint.toString())
+    assertTrue(editor.wrappedHintLayout()!!.lineCount > 1)
   }
 
   @Test

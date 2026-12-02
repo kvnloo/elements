@@ -24,7 +24,7 @@ Vitest 5 supports Node.js `^22.12.0 || ^24.0.0 || >=26.0.0`. Existing snippet ma
 
 Whether your team is considering Effect, rolling it out, or already running it in production, we'd love to hear from you: what you're building, what works, and what you need from Effect next.
 
-- **Talk to the maintainers.** Introduce your team on [Discord](https://discord.gg/effect-ts) or email [contact@effectful.co](mailto:contact@effectful.co). We're happy to connect privately on Slack or Discord for feedback and help with adoption.
+- **Talk to the maintainers.** Introduce your team on [Discord](https://discord.gg/effect-ts) or email [<private:email>](mailto:<private:email>). We're happy to connect privately on Slack or Discord for feedback and help with adoption.
 - **Production support.** We're exploring how to better support teams running Effect in production. If your organization has specific support needs, let's discuss them.
 - **Adoption help.** Our [adoption partners](https://effect.website/adoption-partners) offer implementation, consulting, team extension, training, and commercial support.
 
@@ -93,6 +93,21 @@ export default defineConfig({
   }
 })
 ```
+
+To reuse loaded modules across files, pair `isolate: false` with `maxWorkers: 1`. The single-worker limit avoids duplicate module instances when Vitest runs a source file's own examples:
+
+```ts
+export default defineConfig({
+  plugins: [Doctest.plugin()],
+  test: {
+    isolate: false,
+    maxWorkers: 1,
+    includeSource: ["src/**/*.ts"]
+  }
+})
+```
+
+Put examples that need fresh module state in a separate Vitest project with `isolate: true`.
 
 Source files selected by `includeSource` are collected through generated doctest collectors and are not executed. Native in-source tests using `import.meta.vitest` are therefore not supported by this plugin. Regular test files included through `test.include` continue to run normally.
 

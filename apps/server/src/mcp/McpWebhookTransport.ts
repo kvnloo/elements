@@ -19,7 +19,7 @@ export const allowedHosts = Config.String(ALLOWED_HOSTS_ENV).pipe(
 
 export class WebhookAddressRejected extends Schema.TaggedError<WebhookAddressRejected>()(
   "WebhookAddressRejected",
-  { message: Schema.String },
+  { message: Schema.String, cause: Schema.optional(Schema.Defect()) },
 ) {}
 
 // The IANA special-purpose ranges that are not globally reachable. An IPv6 address must also be
@@ -28,15 +28,15 @@ export class WebhookAddressRejected extends Schema.TaggedError<WebhookAddressRej
 const notGlobalV4 = new NodeNet.BlockList();
 for (const [network, prefix] of [
   ["0.0.0.0", 8],
-  ["10.0.0.0", 8],
+  ["<private:lan-ipv4>", 8],
   ["100.64.0.0", 10],
   ["127.0.0.0", 8],
   ["169.254.0.0", 16],
-  ["172.16.0.0", 12],
+  ["<private:lan-ipv4>", 12],
   ["192.0.0.0", 24],
   ["192.0.2.0", 24],
   ["192.88.99.0", 24],
-  ["192.168.0.0", 16],
+  ["<private:lan-ipv4>", 16],
   ["198.18.0.0", 15],
   ["198.51.100.0", 24],
   ["203.0.113.0", 24],
@@ -92,7 +92,8 @@ export const make = (hosts: ReadonlyArray<string>) => {
             // does not cover it, so a slow resolver counts as no answer.
             Effect.timeout("5 seconds"),
             Effect.mapError(
-              () => new WebhookAddressRejected({ message: `${host} could not be resolved` }),
+              (cause) =>
+                new WebhookAddressRejected({ message: `${host} could not be resolved`, cause }),
             ),
           )).map((resolved) => resolved.address);
     if (addresses.length === 0 || !addresses.every(isGloballyRoutable)) {

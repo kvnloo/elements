@@ -1,0 +1,4 @@
+{"baseline_sha256": "047fafdbc34a43ed024a6c00675a942f67d170717af4ce60c172c5a7a82a6fd2", "evidence_ref": "genesis", "op": "promote", "sha256": "047fafdbc34a43ed024a6c00675a942f67d170717af4ce60c172c5a7a82a6fd2", "ts": 1797404720.8220446}
+{"baseline_sha256": "047fafdbc34a43ed024a6c00675a942f67d170717af4ce60c172c5a7a82a6fd2", "evidence_ref": "tier_b:20261216", "op": "promote", "sha256": "5cce6510ec9490f6cefcc092da30d7c8e223b6d268c967d5c475bee0c63d7ea7", "ts": 1797404972.2198489}
+{"baseline_sha256": "5cce6510ec9490f6cefcc092da30d7c8e223b6d268c967d5c475bee0c63d7ea7", "evidence_ref": "tier_b:20261216", "op": "promote", "sha256": "7cc819064af84feef06e97cff19e0b53e8e3a9b58d2808b259493a244cb2bf81", "ts": 1797405072.5453978}
+{"baseline_sha256": "7cc819064af84feef06e97cff19e0b53e8e3a9b58d2808b259493a244cb2bf81", "evidence_ref": "tier_b:20261216", "op": "promote", "sha256": "659759e9de04d7e3e7cd835d9fb9cfbeba82c3eac401794801837082b6b19d4d", "ts": 1797405201.3706152}

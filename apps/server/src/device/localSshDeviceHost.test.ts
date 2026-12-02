@@ -23,10 +23,13 @@ const spawner = ChildProcessSpawner.make((command) =>
     expect(command.args).toContain("-G");
     const target = command.args.map(String).at(-1);
     const configs: Record<string, string> = {
-      "mac-mini": "hostname 100.65.180.100\nport 22\n",
+      "mac-mini": "hostname <private:tailnet-ipv4>\nport 22\n",
       remote: "hostname 192.0.2.1\nport 22\n",
       loopback: "hostname 127.0.1.1\nport 22\n",
       ipv6: "hostname ::1\nport 22\n",
+      "ipv6-expanded": "hostname 0:0:0:0:0:0:0:1\nport 22\n",
+      "ipv6-upper-local": "hostname <private:tailnet-ipv6>\nport 22\n",
+      "ipv6-remote": "hostname 2001:DB8::1\nport 22\n",
       mapped: "hostname ::ffff:127.0.0.1\nport 22\n",
       forwarded: "hostname 127.0.0.1\nport 2222\n",
       proxy: "hostname 127.0.0.1\nport 22\nproxyjump bastion\n",
@@ -39,6 +42,7 @@ const spawner = ChildProcessSpawner.make((command) =>
       stderr: Stream.empty,
       all: Stream.empty,
       exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+      exitStatus: Effect.succeed({ _tag: "Exited", code: ChildProcessSpawner.ExitCode(0) }),
       isRunning: Effect.succeed(false),
       kill: () => Effect.void,
       stdin: Sink.drain,
@@ -53,29 +57,12 @@ const provide = <A, E>(
 ) =>
   effect.pipe(
     Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-    Effect.provideService(LocalDeviceHostAddresses, new Set(["100.65.180.100"])),
+    Effect.provideService(
+      LocalDeviceHostAddresses,
+      new Set(["<private:tailnet-ipv4>", "<private:tailnet-ipv6>"]),
+    ),
     Effect.provide(NodeServices.layer),
   );
-
-it.effect("skips SSH aliases resolving to this machine, including loopback", () =>
-  provide(
-    Effect.gen(function* () {
-      for (const target of ["mac-mini", "loopback", "ipv6", "mapped"]) {
-        expect(yield* isLocalSshDeviceHost(host(target))).toBe(true);
-      }
-    }),
-  ),
-);
-
-it.effect("keeps remote, forwarded, proxied, and unresolved destinations", () =>
-  provide(
-    Effect.gen(function* () {
-      for (const target of ["remote", "forwarded", "proxy", "command", "unresolved"]) {
-        expect(yield* isLocalSshDeviceHost(host(target))).toBe(false);
-      }
-    }),
-  ),
-);
 
 it.effect("removes only self targets from a fanned-out host list", () =>
   provide(

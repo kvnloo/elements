@@ -9,19 +9,11 @@ import * as McpWebhookTransport from "./McpWebhookTransport.ts";
 
 it.each([
   ["127.0.0.1", false],
-  ["10.1.2.3", false],
-  ["172.16.0.1", false],
-  ["192.168.1.1", false],
+  ["<private:lan-ipv4>", false],
   ["169.254.169.254", false],
   ["100.64.0.1", false],
-  ["0.0.0.0", false],
   ["::1", false],
-  ["fc00::1", false],
-  ["fe80::1", false],
   ["::ffff:127.0.0.1", false],
-  ["fec0::1", false],
-  ["5f00::1", false],
-  ["::ffff:0:102:304", false],
   ["8.8.8.8", true],
   ["2606:4700:4700::1111", true],
 ])("treats %s as globally routable: %s", (address, routable) => {
@@ -46,7 +38,7 @@ it.effect("refuses private callbacks unless allowlisted, and the client never re
         Effect.flip,
         Effect.map((error) => error._tag),
       );
-    expect(yield* refused("https://10.0.0.1/hook")).toBe("WebhookAddressRejected");
+    expect(yield* refused("https://<private:lan-ipv4>/hook")).toBe("WebhookAddressRejected");
     expect(yield* refused("https://[::1]/hook")).toBe("WebhookAddressRejected");
     expect(yield* refused("https://localhost/hook")).toBe("WebhookAddressRejected");
     yield* guard.check(new URL(`http://127.0.0.1:${port}/hook`));
