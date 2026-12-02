@@ -309,7 +309,7 @@ export function makeAntigravityAcpAdapterFlavor(
       };
     },
     extractElicitationForm: extractAntigravityElicitationForm,
-    normalizeToolCall: normalizeAntigravityToolCall,
+    normalizeToolCall: (toolCall) => normalizeAntigravityToolCall(toolCall),
     extractSubagentUpdate: extractAntigravitySubagentUpdate,
     supportsImagePrompts: true,
     compactViaAdvertisedCommand: true,

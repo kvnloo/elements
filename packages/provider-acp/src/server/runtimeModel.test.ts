@@ -13,10 +13,12 @@ import {
   mergeToolCallState,
   parsePermissionRequest,
   parseSessionModeState,
+  parseAcpAvailableCommands,
   parseSessionUpdateEvent,
   sessionModelStateFromInitialize,
   sessionUpdateCountsAsLoadReplayActivity,
   sessionUpdateIsReplay,
+  splitProposedPlanBlock,
   syntheticLoadSessionResponseFromInitialize,
   toolCallProgressLength,
   toolCallVisibleOutputChanged,
@@ -302,6 +304,98 @@ describe("AcpRuntimeModel", () => {
       });
     }
   });
+
+  it("extracts Hermes terminal commands from ACP content when raw input is omitted", () => {
+    const created = parseSessionUpdateEvent({
+      sessionId: "session-1",
+      update: {
+        sessionUpdate: "tool_call",
+        toolCallId: "tool-1",
+        title: "terminal: git status --short",
+        kind: "execute",
+        status: "pending",
+        content: [
+          {
+            type: "content",
+            content: {
+              type: "text",
+              text: "$ git status --short",
+            },
+          },
+        ],
+      },
+    } satisfies EffectAcpSchema.SessionNotification);
+
+    expect(created.events[0]).toMatchObject({
+      _tag: "ToolCallUpdated",
+      toolCall: {
+        toolCallId: "tool-1",
+        kind: "execute",
+        title: "Ran command",
+        command: "git status --short",
+        detail: "git status --short",
+        data: {
+          command: "git status --short",
+        },
+      },
+    });
+  });
+
+  it.each([
+    { kind: "other", title: "todo: update tasks", detail: undefined },
+    { kind: "execute", title: "terminal: vp test", detail: "vp test" },
+    { kind: "edit", title: "patch: src/app.ts", detail: "src/app.ts" },
+    { kind: "other", title: "todo: update tasks", detail: undefined, output: '{"success":true}' },
+    { kind: "other", title: "todo: update tasks", detail: undefined, output: '["done"]' },
+    { kind: "other", title: "custom tool", detail: "Cancelled.", output: "Cancelled." },
+    { kind: "other", title: "custom tool", detail: "[INFO] Done", output: "[INFO] Done" },
+  ] as const)(
+    "preserves Hermes $kind presentation across output-only completion ($detail)",
+    (fixture) => {
+      const { kind, title, detail } = fixture;
+      const start = parseSessionUpdateEvent({
+        sessionId: "session-1",
+        update: {
+          sessionUpdate: "tool_call",
+          toolCallId: "tool-1",
+          title,
+          kind,
+          status: "pending",
+          ...(kind === "execute" ? { rawInput: { command: "vp test" } } : {}),
+          ...(kind === "edit" ? { locations: [{ path: "src/app.ts" }] } : {}),
+        },
+      });
+      const content = [
+        {
+          type: "content",
+          content: {
+            type: "text",
+            text: "output" in fixture ? fixture.output : '{\n  "success": true\n}',
+          },
+        },
+      ] as const;
+      const complete = parseSessionUpdateEvent({
+        sessionId: "session-1",
+        update: {
+          sessionUpdate: "tool_call_update",
+          toolCallId: "tool-1",
+          kind,
+          status: "completed",
+          content,
+        },
+      });
+      const first = start.events[0];
+      const last = complete.events[0];
+      if (first?._tag !== "ToolCallUpdated" || last?._tag !== "ToolCallUpdated") {
+        throw new Error("expected tool calls");
+      }
+      const merged = mergeToolCallState(first.toolCall, last.toolCall);
+      expect(merged.title).toBe(first.toolCall.title);
+      expect(merged.detail).toBe(detail);
+      expect(merged.status).toBe("completed");
+      expect(merged.data.content).toEqual(content);
+    },
+  );
 
   it("ends a tool call that ACP reports as cancelled", () => {
     const toolCall = (status: EffectAcpSchema.ToolCallStatus) => {
@@ -620,6 +714,85 @@ describe("AcpRuntimeModel", () => {
     );
 
     expect(parsePermissionRequest(request).kind).toBe("unknown");
+  });
+
+  // Fixtures below mirror what NousResearch/hermes-agent's `acp_adapter`
+  // actually puts on the wire (see its `_ADVERTISED_COMMANDS` table and
+  // `_build_usage_update`), so a Hermes-side rename shows up as a test failure.
+  describe("available_commands_update", () => {
+    it("maps ACP command entries onto provider slash commands", () => {
+      expect(
+        parseAcpAvailableCommands([
+          { name: "help", description: "List available commands" },
+          {
+            name: "model",
+            description: "Show current model and provider, or switch models",
+            input: { type: "text", hint: "model name to switch to" },
+          },
+          { name: "compress", description: "Compress conversation context" },
+        ]),
+      ).toEqual([
+        { name: "help", description: "List available commands" },
+        {
+          name: "model",
+          description: "Show current model and provider, or switch models",
+          input: { hint: "model name to switch to" },
+        },
+        { name: "compress", description: "Compress conversation context" },
+      ]);
+    });
+
+    it("emits an empty list so a stale menu is cleared", () => {
+      expect(parseAcpAvailableCommands([])).toEqual([]);
+    });
+
+    it("strips a leading slash, drops nameless entries, and dedupes by name", () => {
+      expect(
+        parseAcpAvailableCommands([
+          { name: "  /compress ", description: " Compress conversation context " },
+          { name: "   ", description: "nameless" },
+          {
+            name: "COMPRESS",
+            description: "duplicate",
+            input: { type: "text", hint: "backfilled" },
+          },
+        ]),
+      ).toEqual([
+        {
+          name: "compress",
+          description: "Compress conversation context",
+          input: { hint: "backfilled" },
+        },
+      ]);
+    });
+  });
+
+  describe("usage_update", () => {
+    it("maps size/used onto the context window snapshot", () => {
+      const parsed = parseSessionUpdateEvent({
+        sessionId: "session-1",
+        update: { sessionUpdate: "usage_update", size: 200_000, used: 48_120 },
+      } satisfies EffectAcpSchema.SessionNotification);
+
+      expect(parsed.events).toEqual([
+        {
+          _tag: "UsageUpdated",
+          usage: { usedTokens: 48_120, maxTokens: 200_000 },
+          rawPayload: expect.anything(),
+        },
+      ]);
+    });
+
+    it("omits maxTokens when the agent reports no usable context window", () => {
+      const parsed = parseSessionUpdateEvent({
+        sessionId: "session-1",
+        update: { sessionUpdate: "usage_update", size: 0, used: 1_200 },
+      } satisfies EffectAcpSchema.SessionNotification);
+
+      expect(parsed.events).toEqual([
+        { _tag: "UsageUpdated", usage: { usedTokens: 1_200 }, rawPayload: expect.anything() },
+      ]);
+    });
   });
 
   const trackedToolCall = (
@@ -1269,6 +1442,52 @@ describe("AcpRuntimeModel", () => {
         payload: { nativePlanId: "plan-future", kind: "unknown", contentType: "diagram" },
       },
     ]);
+  });
+
+  it("splits a <proposed_plan> block out of streamed and final reply text", () => {
+    const cases: ReadonlyArray<
+      readonly [string, boolean, ReturnType<typeof splitProposedPlanBlock>]
+    > = [
+      [
+        "Checked the repo.\n\n<proposed_plan>\n# Plan\n- step",
+        false,
+        {
+          reply: "Checked the repo.",
+          plan: { markdown: "# Plan\n- step", closed: false },
+        },
+      ],
+      [
+        "Intro\n<proposed_plan>\n# Plan\n</proposed_plan>\n\nShip it?",
+        false,
+        {
+          reply: "Intro\n\nShip it?",
+          plan: { markdown: "# Plan", closed: true },
+        },
+      ],
+      [
+        "<proposed_plan>\n# Plan\n</propos",
+        false,
+        {
+          reply: "",
+          plan: { markdown: "# Plan", closed: false },
+        },
+      ],
+      ["<proposed_plan>\n# Plan", true, { reply: "", plan: { markdown: "# Plan", closed: true } }],
+      // A partial opening tag is held back only while streaming, and only at a line start.
+      ["Intro\n<propo", false, { reply: "Intro\n" }],
+      ["Intro\n<propo", true, { reply: "Intro\n<propo" }],
+      ["Use a < b", false, { reply: "Use a < b" }],
+      [
+        "Wrap it in a <proposed_plan> block.",
+        true,
+        {
+          reply: "Wrap it in a <proposed_plan> block.",
+        },
+      ],
+    ];
+    for (const [text, final, expected] of cases) {
+      expect(splitProposedPlanBlock(text, final)).toEqual(expected);
+    }
   });
 
   it("turns future ACP content and session updates into explicit placeholders", () => {

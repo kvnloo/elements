@@ -4,16 +4,18 @@ Fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code).
 
 ## Branch roles
 
-| Branch | What it is | Rules |
-|---|---|---|
-| `main` | Exact copy of upstream | Never commit here. Fast-forward only. |
-| `staging` | Our code | Default target for all PRs. |
-| `backup/main-pre-ff-20261202` (tag) | Old `main` before the upstream reset | Read-only safety. |
-| `port/<owner>/*` | MIT-licensed branches from other forks, kept for porting | Source only. Never merged as-is. |
+| Branch                              | What it is                                               | Rules                                 |
+| ----------------------------------- | -------------------------------------------------------- | ------------------------------------- |
+| `main`                              | Exact copy of upstream                                   | Never commit here. Fast-forward only. |
+| `staging`                           | Our code                                                 | Default target for all PRs.           |
+| `backup/main-pre-ff-20261202` (tag) | Old `main` before the upstream reset                     | Read-only safety.                     |
+| `port/<owner>/*`                    | MIT-licensed branches from other forks, kept for porting | Source only. Never merged as-is.      |
 
 ## What this fork adds
 
 - Hermes Agent provider, behind a flag (port from NateWeav/t3code-hermes, MIT). See [Credits](#credits).
+  - Landed: ACP provider, driver, adapter, text generation, usage, icons, and the shared ACP/provider-core hooks it needs. The `hermes` driver is disabled by default (`DEFAULT_DISABLED_PROVIDER_DRIVERS`); enable it per instance in settings.
+  - Not yet ported: Hermes panels (skills, tasks, memory), cron-as-thread (`HermesCronService`, `HermesRunService`), the Hermes patch bundle (`hermesPatchFiles.generated.ts` is an empty stub), and GitHub-release update lookup.
 
 ## Differences from upstream that aren't features
 
