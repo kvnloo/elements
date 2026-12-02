@@ -1,0 +1,42 @@
+# Shrink-only layout baseline. Counts changed lines vs upstream main outside the fork-owned paths
+# and fails if the count exceeds .github/fork-layout-baseline.txt. Lower the baseline whenever the
+# count drops; never raise it. pnpm-lock.yaml is excluded (generated).
+name: layout-baseline
+
+on:
+  pull_request:
+    branches: [staging]
+  schedule:
+    - cron: "37 9 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  layout-baseline:
+    if: github.repository == 'kvnloo/t3code'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Count out-of-lane changed lines
+        run: |
+          set -eu
+          git fetch origin main
+          allowed='^(packages/z0-|apps/[^/]+/src/z0/|\.github/workflows/fork-|\.github/fork-|FORK\.md$|pnpm-lock\.yaml$)'
+          count=$(git diff --numstat origin/main...HEAD | awk -v re="$allowed" '$3 !~ re && $1 != "-" {s += $1 + $2} END {print s+0}')
+          base=$(tr -d '[:space:]' < .github/fork-layout-baseline.txt)
+          echo "out-of-lane changed lines: $count (baseline $base)"
+          echo "| out-of-lane lines | baseline |" >> "$GITHUB_STEP_SUMMARY"
+          echo "|---|---|" >> "$GITHUB_STEP_SUMMARY"
+          echo "| $count | $base |" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$count" -gt "$base" ]; then
+            echo "::error::layout grew: $count > baseline $base. Move the change into packages/z0-* or a one-line hook."
+            exit 1
+          fi
+          if [ "$count" -lt "$base" ]; then
+            echo "::notice::count $count is below baseline $base: lower .github/fork-layout-baseline.txt to $count."
+          fi
