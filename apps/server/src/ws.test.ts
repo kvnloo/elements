@@ -136,6 +136,10 @@ import * as PullRequestSyncReactor from "./orchestration-v2/PullRequestSyncReact
 import * as RelayClient from "@t3tools/shared/relayClient";
 import * as RemoteOpenTargets from "./environment/RemoteOpenTargets.ts";
 import * as RepositoryIdentityResolver from "./project/RepositoryIdentityResolver.ts";
+import * as HermesCronService from "./hermes/HermesCronService.ts";
+import * as HermesMemoryService from "./hermes/HermesMemoryService.ts";
+import * as HermesRunService from "./hermes/HermesRunService.ts";
+import * as HermesSkillsService from "./hermes/HermesSkillsService.ts";
 import * as ResourceTelemetry from "./resourceTelemetry/ResourceTelemetry.ts";
 import * as ReviewService from "./review/ReviewService.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
@@ -951,6 +955,11 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(PullRequestSyncReactor.PullRequestSyncReactor)({}),
   Layer.mock(RelayClient.RelayClient)({}),
   Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({}),
+  // Ws.layer also serves the fork's Hermes RPCs.
+  Layer.mock(HermesCronService.HermesCronService)({}),
+  Layer.mock(HermesMemoryService.HermesMemoryService)({}),
+  Layer.mock(HermesRunService.HermesRunService)({}),
+  Layer.mock(HermesSkillsService.HermesSkillsService)({}),
   Layer.mock(ResourceTelemetry.ResourceTelemetry)({}),
   Layer.mock(ReviewService.ReviewService)({}),
   Layer.mock(ScheduledTasks.ScheduledTaskService)({}),

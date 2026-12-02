@@ -15,7 +15,8 @@ Fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code).
 
 - Hermes Agent provider, behind a flag (port from NateWeav/t3code-hermes, MIT). See [Credits](#credits).
   - Landed: ACP provider, driver, adapter, text generation, usage, icons, and the shared ACP/provider-core hooks it needs. The `hermes` driver is disabled by default (`DEFAULT_DISABLED_PROVIDER_DRIVERS`); enable it per instance in settings.
-  - Not yet ported: Hermes panels (skills, tasks, memory), cron-as-thread (`HermesCronService`, `HermesRunService`), the Hermes patch bundle (`hermesPatchFiles.generated.ts` is an empty stub), and GitHub-release update lookup.
+  - Panels and cron-as-thread: Hermes Skills, Tasks (cron), and Memory (Hermes's own MEMORY.md and USER.md) panels on web (`/hermes`, Settings → Hermes) and mobile (`SettingsHermes`); `HermesSkillsService`, `HermesCronService`, `HermesMemoryService`, `HermesRunService`; the `hermesRun` field and `thread.hermes-run.set` command on the V2 thread. Everything is inert until an environment enables the `hermes` driver. The panels are English-only and exempt from the i18n lint rule (see `vite.config.ts`).
+  - Not yet ported: the Hermes patch bundle (`hermesPatchFiles.generated.ts` is an empty stub), GitHub-release update lookup, Hindsight memory, gateway chat hubs, Kanban, cron notifications, and the legacy V1 `hermes_run_json` importer.
 
 ## Differences from upstream that aren't features
 

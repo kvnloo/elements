@@ -217,6 +217,10 @@ import * as TerminalManager from "./terminal/Manager.ts";
 import { makePrepareTerminalLaunch } from "./workspace/restoreMissingWorktree.ts";
 import { terminalOutputStream, withOutputWindow } from "./terminal/OutputProtocol.ts";
 import { withSocketHeartbeat } from "./socketHeartbeat.ts";
+import * as HermesCronService from "./hermes/HermesCronService.ts";
+import * as HermesSkillsService from "./hermes/HermesSkillsService.ts";
+import * as HermesMemoryService from "./hermes/HermesMemoryService.ts";
+import * as HermesRunService from "./hermes/HermesRunService.ts";
 import * as ServerBrowser from "./preview/ServerBrowser.ts";
 import * as DeviceService from "./device/DeviceService.ts";
 import { remoteSshDeviceHosts } from "./device/localSshDeviceHost.ts";
@@ -1667,6 +1671,10 @@ export const layerWsRpc = (
       const hostResources = yield* HostResources.HostResources;
       const processResourceMonitor = yield* ProcessResourceMonitor.ProcessResourceMonitor;
       const resourceTelemetry = yield* ResourceTelemetry.ResourceTelemetry;
+      const hermesCron = yield* HermesCronService.HermesCronService;
+      const hermesSkills = yield* HermesSkillsService.HermesSkillsService;
+      const hermesMemory = yield* HermesMemoryService.HermesMemoryService;
+      const hermesRuns = yield* HermesRunService.HermesRunService;
       const relayClient = yield* RelayClient.RelayClient;
       // Webhook URLs start agents; expose them only to operate-scoped sessions while keeping tasks readable.
       const withVisibleWebhookUrls = (result: ScheduledTaskListResult): ScheduledTaskListResult =>
@@ -3967,6 +3975,19 @@ export const layerWsRpc = (
               );
             }),
           ),
+        [WS_METHODS.hermesSkillsList]: (input) => hermesSkills.list(input),
+        [WS_METHODS.hermesSkillsGet]: (input) => hermesSkills.get(input),
+        [WS_METHODS.hermesMemoryRead]: () => hermesMemory.read,
+        [WS_METHODS.hermesMemoryMutate]: (input) => hermesMemory.mutate(input),
+        [WS_METHODS.hermesCronGetRunOutput]: (input) => hermesCron.getRunOutput(input),
+        [WS_METHODS.hermesCronList]: (input) => hermesCron.list(input),
+        [WS_METHODS.hermesCronSetEnabled]: (input) => hermesCron.setEnabled(input),
+        [WS_METHODS.hermesCronSetMuted]: (input) => hermesCron.setMuted(input),
+        [WS_METHODS.hermesRunSourcesList]: (_input) => hermesRuns.listSources,
+        [WS_METHODS.hermesRunSourceSet]: (input) => hermesRuns.setSource(input),
+        [WS_METHODS.subscribeHermesSkills]: (_input) => Stream.unwrap(hermesSkills.subscribe),
+        [WS_METHODS.subscribeHermesMemory]: () => Stream.unwrap(hermesMemory.subscribe),
+        [WS_METHODS.subscribeHermesCron]: (_input) => Stream.unwrap(hermesCron.subscribe),
         [WS_METHODS.subscribeResourceTelemetry]: (_input) =>
           Stream.unwrap(
             Effect.map(resourceTelemetry.subscribe, ({ latest, changes }) =>

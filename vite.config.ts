@@ -617,6 +617,14 @@ export default defineConfig({
           "**/{test-fixtures,*TestFixtures}.ts",
           "apps/mobile/src/features/development/**",
           "packages/client-runtime/src/rpc/**",
+          // Fork: the Hermes panels are English-only. They sit behind the default-disabled
+          // `hermes` driver, and NateWeav's upstream port predates the i18n rule.
+          "apps/web/src/components/hermes/**",
+          "apps/web/src/components/settings/Hermes*.tsx",
+          "apps/web/src/state/hermes*.ts",
+          "apps/mobile/src/features/hermes/**",
+          "apps/mobile/src/state/hermes*.ts",
+          "packages/client-runtime/src/state/hermes*.ts",
         ],
         rules: { "t3code/no-untranslated-copy": "error" },
       },
@@ -695,6 +703,9 @@ export default defineConfig({
           "apps/mobile/src/native/T3ComposerEditor.native.tsx",
           "apps/mobile/src/native/SelectableMarkdownText.tsx",
           "apps/mobile/src/native/useEnrichedLinkVariants.ts",
+          // Fork: Hermes panels read theme colours for native icon props.
+          "apps/mobile/src/features/hermes/HermesRouteScreen.tsx",
+          "apps/mobile/src/features/hermes/HermesRunDelivery.tsx",
         ],
         rules: {
           "t3code/no-mobile-uniwind-theme-escape-hatches": ["error", { allowUniwindTheme: true }],

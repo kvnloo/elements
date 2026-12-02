@@ -1143,6 +1143,10 @@ export const make = Effect.gen(function* () {
                 }),
             ),
           );
+          // Fork: a live Hermes run is mirrored by HermesRunService, not run by a
+          // provider here. Its in-progress tool rows finish when Hermes reports
+          // them, and replies stay held while it is live, so it owns no work to cancel.
+          if (projection.thread.hermesRun?.live === true) continue;
           const enabled =
             continueAfterRestart !== null &&
             resolveProjectSettings(continueAfterRestart, projection.thread.projectId).settings
