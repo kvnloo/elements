@@ -15,15 +15,13 @@ class Z0CallServiceModule : Module() {
     OnDestroy { Z0CallService.listener = null }
 
     Function("start") { title: String, text: String, muted: Boolean ->
-      val context = appContext.reactContext ?: return@Function
-      Z0CallService.start(context, title, text, muted)
+      appContext.reactContext?.let { Z0CallService.start(it, title, text, muted) }
     }
     Function("update") { title: String, text: String, muted: Boolean ->
       Z0CallService.update(title, text, muted)
     }
     Function("stop") {
-      val context = appContext.reactContext ?: return@Function
-      Z0CallService.stop(context)
+      appContext.reactContext?.let { Z0CallService.stop(it) }
     }
   }
 }
