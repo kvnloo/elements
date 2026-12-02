@@ -5,6 +5,7 @@ name: Channel APK (fork)
 on:
   push:
     branches: ["apk/channel-*"]
+  workflow_dispatch:
 
 jobs:
   apk:
