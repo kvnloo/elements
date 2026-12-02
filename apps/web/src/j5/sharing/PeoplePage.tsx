@@ -75,6 +75,7 @@ import {
   raisesToWriting,
   heldPlaceLabel,
   heldPlaceVariables,
+  minuteMs,
   removeLevelWarning,
   type HeldPlace,
   peopleServerState,
@@ -257,7 +258,7 @@ function OwnedServerPeople({
   const searchRef = useRef<HTMLInputElement>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- people join, leave and pair devices without this client, so each opening reads again.
   useEffect(() => refreshSharing(environmentId), [environmentId]);
-  const nowMs = Date.parse(useNowMinute());
+  const nowMs = minuteMs(useNowMinute());
   const everyone = (people.data?.people ?? []).toSorted(byStanding);
   const shown = filterPeople(everyone, query, messages);
   const inForce = (links.data?.links ?? []).filter((link) => linkInForce(link, nowMs));
@@ -1150,7 +1151,7 @@ function ProjectRoster({
   const gt = useGT();
   const scope = { kind: "project" as const, projectId };
   const { rows, error } = useAccessRows(environmentId, scope);
-  const nowMs = Date.parse(useNowMinute());
+  const nowMs = minuteMs(useNowMinute());
   return (
     <div className="mt-2 ml-9.5 flex flex-col">
       {rows === null ? (
