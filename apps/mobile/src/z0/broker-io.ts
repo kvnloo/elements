@@ -1,0 +1,67 @@
+import * as SecureStore from "expo-secure-store";
+
+import { createVoicePeer } from "./voice-peer";
+import { object, VoiceAccessDenied, type VoiceIO } from "./continuous-voice";
+import { cursorKey, type Z0Pairing } from "./pairing";
+
+export const PROVIDER_CALLS_URL = "https://api.openai.com/v1/realtime/calls";
+export const PROVIDER_ANSWER = "provider:answer";
+
+type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
+
+/** Broker + provider transport for one pairing. Separate from the t3code server transport. */
+export function createBrokerIO(
+  pairing: Z0Pairing,
+  sinks: Pick<VoiceIO, "changed" | "caption" | "captureReleased">,
+  fetcher: Fetch = fetch,
+): VoiceIO {
+  const key = cursorKey(pairing);
+  const request = async (path: string, body?: unknown): Promise<unknown> => {
+    if (path === PROVIDER_ANSWER) {
+      if (!object(body) || typeof body.sdp !== "string" || typeof body.secret !== "string")
+        throw VoiceAccessDenied.of("WebRTC signaling failed.");
+      let response: Response;
+      try {
+        response = await fetcher(PROVIDER_CALLS_URL, {
+          method: "POST",
+          headers: { authorization: `Bearer ${body.secret}`, "content-type": "application/sdp" },
+          body: body.sdp,
+          signal: AbortSignal.timeout(20_000),
+          redirect: "error",
+        });
+      } catch {
+        throw VoiceAccessDenied.of("WebRTC signaling failed.");
+      }
+      if (response.status === 401 || response.status === 403)
+        throw VoiceAccessDenied.of("Voice session was rejected. Pair z0live again.");
+      if (!response.ok) throw VoiceAccessDenied.of("WebRTC signaling failed.");
+      const sdp = await response.text().catch(() => "");
+      if (!sdp.startsWith("v=0")) throw VoiceAccessDenied.of("WebRTC signaling failed.");
+      return sdp;
+    }
+    if (!path.startsWith("/v1/")) throw new Error("Voice broker not trusted");
+    const response = await fetcher(`${pairing.origin}${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers: { authorization: `Bearer ${pairing.token}`, "content-type": "application/json" },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal: AbortSignal.timeout(30_000),
+      redirect: "error",
+    });
+    if (response.status === 401 || response.status === 403)
+      throw VoiceAccessDenied.of("z0live rejected this device. Pair again.");
+    if (!response.ok) throw new Error(`Voice broker request refused (${response.status})`);
+    return response.json();
+  };
+  return {
+    request,
+    peer: (event, ready, lost) => createVoicePeer(event, ready, lost),
+    cursor: {
+      read: async () => {
+        const raw = await SecureStore.getItemAsync(key);
+        return raw !== null && /^\d+$/.test(raw) ? Number(raw) : null;
+      },
+      write: (value) => SecureStore.setItemAsync(key, String(value)),
+    },
+    ...sinks,
+  };
+}
