@@ -462,6 +462,9 @@ const config: ExpoConfig = {
           extraProguardRules: [
             "-dontwarn kotlin.MustUseReturnValues",
             "-keep class * extends androidx.work.InputMerger { <init>(); }",
+            // react-native-webrtc (z0live call mode): R8 cannot see its optional native codec classes.
+            "-keep class org.webrtc.** { *; }",
+            "-dontwarn org.webrtc.**",
           ].join("\n"),
         },
         ios: {

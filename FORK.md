@@ -4,21 +4,40 @@ Fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code).
 
 ## Branch roles
 
-| Branch | What it is | Rules |
-|---|---|---|
-| `main` | Exact copy of upstream | Never commit here. Fast-forward only. |
-| `staging` | Our code | Default target for all PRs. |
-| `backup/main-pre-ff-20261202` (tag) | Old `main` before the upstream reset | Read-only safety. |
-| `port/<owner>/*` | MIT-licensed branches from other forks, kept for porting | Source only. Never merged as-is. |
+| Branch                              | What it is                                               | Rules                                 |
+| ----------------------------------- | -------------------------------------------------------- | ------------------------------------- |
+| `main`                              | Exact copy of upstream                                   | Never commit here. Fast-forward only. |
+| `staging`                           | Our code                                                 | Default target for all PRs.           |
+| `backup/main-pre-ff-20261202` (tag) | Old `main` before the upstream reset                     | Read-only safety.                     |
+| `port/<owner>/*`                    | MIT-licensed branches from other forks, kept for porting | Source only. Never merged as-is.      |
 
 ## What this fork adds
 
 - Hermes Agent provider, behind a flag (port from NateWeav/t3code-hermes, MIT). See [Credits](#credits).
+- z0live call mode for Android, behind `EXPO_PUBLIC_Z0LIVE=1` (port from kvnloo/dash, MIT). See [z0live call mode](#z0live-call-mode).
 
 ## Differences from upstream that aren't features
 
 - `.github/workflows/fork-ci.yml` replaces upstream `ci.yml` on this fork. It is `ci.yml` with Blacksmith runners mapped to free GitHub-hosted runners (`ubuntu-24.04`, `macos-latest`). Upstream `ci.yml` is **disabled in repo Actions settings**, not edited, so syncs never conflict. Regenerate `fork-ci.yml` from `ci.yml` after a sync that changes it. This replaces fork commit 618e8ca7.
 - `README.md` differs from upstream by one pointer line.
+
+## z0live call mode
+
+All new code lives in `apps/mobile/src/z0/` (fork-owned). The feature is off unless the build sets `EXPO_PUBLIC_Z0LIVE=1`; only the preview and nightly channel builds do. Tap **Call** (mic icon, thread header) to open `Z0Call`: pair with a z0live device link (`z0live://pair?url=…&token=…`, stored in expo-secure-store), mint `/v1/realtime/session` with `client: "t3code"`, talk over WebRTC to the provider, see the orb, captions and answering lanes, hang up. It is a separate transport and never touches the t3code server connection. v1 is call mode only; approvals by voice are v2.
+
+Needs the z0live broker to accept `client: "t3code"` (today its enum is `lawnchair|assistant|dash|web`).
+
+### Touch points (upstream files edited)
+
+| File                                                | Change                                                                                                       |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `apps/mobile/package.json`                          | `react-native-webrtc` 155.0.1 (autolinked; no config plugin; `RECORD_AUDIO` already comes from `expo-audio`) |
+| `apps/mobile/src/Stack.tsx`                         | import + `...Z0_SCREENS` in the root stack (empty when the flag is off)                                      |
+| `apps/mobile/src/features/threads/ThreadHeader.tsx` | `useZ0CallAction()` pushes one header action (null when the flag is off)                                     |
+
+`pnpm-lock.yaml` also changes. On a conflict take ours, then `pnpm install --lockfile-only --ignore-scripts`. Check the budget with `git diff origin/main...HEAD --stat -- . ':!apps/mobile/src/z0' ':!pnpm-lock.yaml' ':!FORK.md'` (at most 6 files).
+
+Provenance and licenses for the Dash port are in `apps/mobile/src/z0/vendor/`.
 
 ## History bridge
 
@@ -40,5 +59,7 @@ On a `pnpm-lock.yaml` conflict take upstream's, then run `pnpm install --lockfil
 Cut from `staging` only when the owner says so.
 
 ## Credits
+
+The z0live call mode is ported from [kvnloo/dash](https://github.com/kvnloo/dash) (MIT, same owner) at `f4e08e86` (`feat/voice-lanes-kit`).
 
 The Hermes provider is ported from [NateWeav/t3code-hermes](https://github.com/NateWeav/t3code-hermes) (MIT, copyright retained). Source branches live at `port/NateWeav/*`.
