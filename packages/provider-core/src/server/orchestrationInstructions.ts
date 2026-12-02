@@ -66,7 +66,16 @@ const T3_CODE_ACP_DEFERRED_PROXY_INSTRUCTIONS =
 
 // ACP only: some ACP agents accept the injected MCP server but never expose
 // its tools, so they need the terminal transport other harnesses never use.
-const T3_CODE_ACP_MCP_FALLBACK_INSTRUCTIONS = `ACP fallback: if the T3 tools are absent and \`T3_ACP_MCP_NODE\` is present, call them through the terminal: \`ELECTRON_RUN_AS_NODE=1 "$T3_ACP_MCP_NODE" \${T3_ACP_MCP_ENTRYPOINT:+"$T3_ACP_MCP_ENTRYPOINT"} acp-mcp-call orchestrator_capabilities '{}'\` (\`T3_ACP_MCP_ENTRYPOINT\` is unset for a standalone executable). Delegate with \`acp-mcp-call delegate_task '{"task":"...","target":{"providerInstanceId":"...","model":"..."},"mode":"async","clientRequestId":"..."}'\`. On Windows, run \`T3_ACP_MCP_CALL\` instead and pipe the JSON to stdin, as in PowerShell \`'{}' | & $env:T3_ACP_MCP_CALL orchestrator_capabilities -\`, writing non-ASCII characters as \`\\uXXXX\` escapes.`;
+// Hermes has a built-in tool that is also named `delegate_task`.
+const T3_CODE_ACP_TOOL_INSTRUCTIONS = `T3 tool names may carry an MCP server prefix (e.g. \`mcp__<server>__delegate_task\`). Here \`delegate_task\` and every other T3 tool name means that T3 Code tool, never a built-in tool of yours with the same name.
+
+ACP fallback: if the T3 tools are absent and \`T3_ACP_MCP_NODE\` is present, call them through the terminal: \`ELECTRON_RUN_AS_NODE=1 "$T3_ACP_MCP_NODE" \${T3_ACP_MCP_ENTRYPOINT:+"$T3_ACP_MCP_ENTRYPOINT"} acp-mcp-call orchestrator_capabilities '{}'\` (\`T3_ACP_MCP_ENTRYPOINT\` is unset for a standalone executable). Delegate with \`acp-mcp-call delegate_task '{"task":"...","target":{"providerInstanceId":"...","model":"..."},"mode":"async","clientRequestId":"..."}'\`. On Windows, run \`T3_ACP_MCP_CALL\` instead and pipe the JSON to stdin, as in PowerShell \`'{}' | & $env:T3_ACP_MCP_CALL orchestrator_capabilities -\`, writing non-ASCII characters as \`\\uXXXX\` escapes.`;
+
+// Hermes only: the ACP adapter can release a hold only on a wake it sees, so this names the
+// terminal flag that arms one and the tool that sees an end.
+const T3_CODE_ACP_BACKGROUND_WAIT_INSTRUCTIONS = `### Background work you wait on
+
+To wait for a background command you started (tests, a build), start it with \`background=true, notify=true\` and call \`t3_background_wait\` with its \`proc_…\` ID before you end your turn. Do not mark work you leave running, or PRs. Your next wake releases every mark; to keep waiting then, wait in that turn with \`process_manage\`.`;
 
 const T3_CODE_ACP_DEFAULT_MODE_INSTRUCTIONS = `## T3 Code interaction mode: Default
 
@@ -76,10 +85,18 @@ const T3_CODE_ACP_PLAN_MODE_INSTRUCTIONS = `## T3 Code interaction mode: Plan
 
 Investigate with read-only actions and do not edit files or otherwise execute the implementation. Resolve discoverable facts before asking questions. When the requirements are decision complete, return a concrete implementation plan and do not start implementing it. Treat this mode as active until T3 Code supplies a different interaction-mode instruction.`;
 
+const T3_CODE_ACP_PROPOSED_PLAN_BLOCK_INSTRUCTIONS = `Present the final plan in a \`<proposed_plan>\` block: the opening tag on its own line, the plan in Markdown, then \`</proposed_plan>\` on its own line. T3 Code shows the block as the plan the user can implement, so keep questions and commentary outside it.`;
+
 export interface T3AcpInstructionState {
   readonly interactionMode: ProviderInteractionMode;
   readonly hasT3Mcp: boolean;
+  /** Preview tools the user lets this thread's agent use. */
+  readonly browserTools: boolean;
   readonly hasDeviceTools: boolean;
+  /** The adapter implements `t3_background_wait`. */
+  readonly backgroundWait: boolean;
+  /** The adapter reads Plan mode's plan from a `<proposed_plan>` block in the reply. */
+  readonly proposedPlanBlock?: boolean;
   readonly toolExposure?: McpToolExposureMode | undefined;
 }
 
@@ -94,24 +111,30 @@ export function t3AcpPromptWithInstructions(input: {
   if (
     input.previousState?.interactionMode === input.state.interactionMode &&
     input.previousState.hasT3Mcp === input.state.hasT3Mcp &&
+    input.previousState.browserTools === input.state.browserTools &&
     input.previousState.hasDeviceTools === input.state.hasDeviceTools &&
+    input.previousState.backgroundWait === input.state.backgroundWait &&
+    input.previousState.proposedPlanBlock === input.state.proposedPlanBlock &&
     input.previousState.toolExposure === input.state.toolExposure
   ) {
     return input.prompt;
   }
   const instructions = [
     input.state.interactionMode === "plan"
-      ? T3_CODE_ACP_PLAN_MODE_INSTRUCTIONS
+      ? input.state.proposedPlanBlock === true
+        ? `${T3_CODE_ACP_PLAN_MODE_INSTRUCTIONS}\n\n${T3_CODE_ACP_PROPOSED_PLAN_BLOCK_INSTRUCTIONS}`
+        : T3_CODE_ACP_PLAN_MODE_INSTRUCTIONS
       : T3_CODE_ACP_DEFAULT_MODE_INSTRUCTIONS,
     ...(input.state.hasT3Mcp
       ? [
-          T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim(),
+          ...(input.state.browserTools ? [T3_CODE_BROWSER_TOOL_INSTRUCTIONS.trim()] : []),
           ...(input.state.hasDeviceTools ? [T3_CODE_DEVICE_TOOL_INSTRUCTIONS] : []),
           T3_CODE_ORCHESTRATION_INSTRUCTIONS.trim(),
+          ...(input.state.backgroundWait ? [T3_CODE_ACP_BACKGROUND_WAIT_INSTRUCTIONS] : []),
           ...(input.state.toolExposure === "deferred-proxy"
             ? [T3_CODE_ACP_DEFERRED_PROXY_INSTRUCTIONS]
             : []),
-          T3_CODE_ACP_MCP_FALLBACK_INSTRUCTIONS,
+          T3_CODE_ACP_TOOL_INSTRUCTIONS,
         ]
       : []),
   ];

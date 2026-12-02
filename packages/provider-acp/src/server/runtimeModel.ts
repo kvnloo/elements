@@ -18,9 +18,12 @@ import {
 } from "./clientPolicy.ts";
 import type {
   OrchestrationV2ProviderThreadNativeMetadata,
+  ServerProviderSlashCommand,
   ThreadTokenUsageSnapshot,
   ToolLifecycleItemType,
 } from "@t3tools/contracts";
+
+import { dedupeSlashCommands } from "@t3tools/provider-core/server/slashCommands";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -240,6 +243,58 @@ export type AcpPlanUpdate =
   | { readonly nativePlanId: string; readonly kind: "file"; readonly uri: string }
   | { readonly nativePlanId: string; readonly kind: "unknown"; readonly contentType: string }
   | { readonly nativePlanId: string; readonly kind: "removed" };
+
+const PROPOSED_PLAN_OPEN = "<proposed_plan>";
+const PROPOSED_PLAN_CLOSE = "</proposed_plan>";
+const PROPOSED_PLAN_OPEN_LINE = /(?:^|\n)[ \t]*<proposed_plan>/u;
+
+/** `text` without a trailing proper prefix of `tag`, which may still become the tag. */
+function withoutPartialTag(text: string, tag: string, atLineStart: boolean): string {
+  const lineStart = atLineStart ? text.lastIndexOf("\n") + 1 : 0;
+  for (let length = Math.min(tag.length - 1, text.length - lineStart); length > 0; length -= 1) {
+    const tail = text.slice(text.length - length);
+    if (!tag.startsWith(tail)) continue;
+    const head = text.slice(0, text.length - length);
+    if (!atLineStart || head.slice(lineStart).trim().length === 0) return head;
+  }
+  return text;
+}
+
+/**
+ * Splits a reply into the text around its first `<proposed_plan>` block (Codex's plan
+ * convention, opening tag at a line start) and the block's Markdown. While streaming, a
+ * trailing partial tag is held back; `final` releases it and closes an unterminated block.
+ */
+export function splitProposedPlanBlock(
+  text: string,
+  final: boolean,
+): {
+  readonly reply: string;
+  readonly plan?: { readonly markdown: string; readonly closed: boolean };
+} {
+  const match = PROPOSED_PLAN_OPEN_LINE.exec(text);
+  if (match === null) {
+    return { reply: final ? text : withoutPartialTag(text, PROPOSED_PLAN_OPEN, true) };
+  }
+  const before = text.slice(0, match.index).trimEnd();
+  const bodyStart = match.index + match[0].length;
+  const close = text.indexOf(PROPOSED_PLAN_CLOSE, bodyStart);
+  if (close === -1) {
+    const body = text.slice(bodyStart);
+    return {
+      reply: before,
+      plan: {
+        markdown: (final ? body : withoutPartialTag(body, PROPOSED_PLAN_CLOSE, false)).trim(),
+        closed: final,
+      },
+    };
+  }
+  const after = text.slice(close + PROPOSED_PLAN_CLOSE.length).trim();
+  return {
+    reply: before.length > 0 && after.length > 0 ? `${before}\n\n${after}` : before || after,
+    plan: { markdown: text.slice(bodyStart, close).trim(), closed: true },
+  };
+}
 
 export interface AcpPermissionRequest {
   readonly kind: string | "unknown";
@@ -813,6 +868,35 @@ function distributeRetainedTailAcrossContent(
   });
 }
 
+/**
+ * Hermes reports a shell command only as `$ <command>` tool content, with no
+ * rawInput command or backticked title.
+ */
+function extractShellCommandFromToolCallContent(
+  content: ReadonlyArray<EffectAcpSchema.ToolCallContent> | null | undefined,
+): string | undefined {
+  const { text } = extractTextContentFromToolCallContent(content);
+  if (!text?.startsWith("$ ")) {
+    return undefined;
+  }
+  return text.slice(2).trim() || undefined;
+}
+
+function isStructuredToolOutput(text: string): boolean {
+  const trimmed = text.trimStart();
+  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return false;
+  // A bounded result may be incomplete, but its opening delimiter still
+  // identifies it. Do not mistake log prefixes such as [INFO] for JSON.
+  const firstLine = trimmed.split("\n", 1)[0]?.trim();
+  if (firstLine === "{" || firstLine === "[") return true;
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    return isRecord(parsed) || Array.isArray(parsed);
+  } catch {
+    return false;
+  }
+}
+
 function normalizeToolKind(kind: unknown): string | undefined {
   return typeof kind === "string" && kind.trim().length > 0 ? kind.trim() : undefined;
 }
@@ -860,7 +944,9 @@ function makeToolCallState(
   }
   const title = input.title?.trim() || undefined;
   const kind = normalizeToolKind(input.kind);
-  const command = extractToolCallCommand(input.rawInput, title, kind);
+  const command =
+    extractToolCallCommand(input.rawInput, title, kind) ??
+    (kind === "execute" ? extractShellCommandFromToolCallContent(input.content) : undefined);
   const extractedContent = extractTextContentFromToolCallContent(input.content);
   const textContent = extractedContent.text;
   const normalizedTitle =
@@ -912,7 +998,10 @@ function makeToolCallState(
   if (isRecord(input._meta)) {
     data.meta = input._meta;
   }
-  const fallbackDetail = command ?? normalizedTitle ?? textContent;
+  // Structured results belong in tool output, not in the compact activity label.
+  const outputDetail =
+    textContent && !isStructuredToolOutput(textContent) ? textContent : undefined;
+  const fallbackDetail = command ?? normalizedTitle ?? outputDetail;
   const hasPresentationSeed =
     title !== undefined ||
     kind !== undefined ||
@@ -979,11 +1068,26 @@ export function mergeToolCallState(
 ): AcpToolCallState {
   const nextKind = next.kind ?? (typeof next.data.kind === "string" ? next.data.kind : undefined);
   const kind = next.data.kind === null ? nextKind : (nextKind ?? previous?.kind);
-  const title = next.data.title === null ? next.title : (next.title ?? previous?.title);
+  const data = mergeToolActivityData(previous?.data, next.data) ?? next.data;
+  // ACP progress updates omit the original title and inputs. Derive their
+  // presentation from the merged call so result text cannot replace its identity.
+  // An update that names its own title is a deliberate rename and keeps it.
+  const sourceTitle =
+    typeof data.title === "string" && typeof next.data.title !== "string" ? data.title : undefined;
+  const presentation = sourceTitle
+    ? deriveToolActivityPresentation({
+        itemType: canonicalItemTypeFromAcpToolKind(kind),
+        title: sourceTitle,
+        detail: next.detail ?? previous?.detail ?? sourceTitle,
+        data,
+      })
+    : undefined;
+  const title =
+    presentation?.summary ??
+    (next.data.title === null ? next.title : (next.title ?? previous?.title));
   const status = next.data.status === null ? next.status : (next.status ?? previous?.status);
   const command = next.command ?? previous?.command;
-  const detail = next.detail ?? previous?.detail;
-  const data = mergeToolActivityData(previous?.data, next.data) ?? next.data;
+  const detail = presentation?.detail ?? next.detail ?? previous?.detail;
   return {
     toolCallId: next.toolCallId,
     ...(kind ? { kind } : {}),
@@ -1603,6 +1707,33 @@ function boundToolCallRawPayload(
       ...(rawOutputBounded ? { rawOutput: boundedRawOutput } : {}),
     },
   };
+}
+
+/**
+ * Map ACP `AvailableCommand` entries onto the provider snapshot's slash command
+ * shape. ACP names are advertised without the leading slash, which is also how
+ * the composer menu stores them, so no prefix handling is needed here.
+ */
+export function parseAcpAvailableCommands(
+  commands: ReadonlyArray<EffectAcpSchema.AvailableCommand> | null | undefined,
+): ReadonlyArray<ServerProviderSlashCommand> {
+  return dedupeSlashCommands(
+    (commands ?? []).flatMap((command) => {
+      const name = command.name.trim().replace(/^\/+/, "");
+      if (!name) {
+        return [];
+      }
+      const description = command.description?.trim() || undefined;
+      const hint = command.input?.hint?.trim() || undefined;
+      return [
+        {
+          name,
+          ...(description ? { description } : {}),
+          ...(hint ? { input: { hint } } : {}),
+        } satisfies ServerProviderSlashCommand,
+      ];
+    }),
+  );
 }
 
 export function parseSessionUpdateEvent(params: EffectAcpSchema.SessionNotification): {

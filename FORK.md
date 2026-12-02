@@ -14,6 +14,8 @@ Fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code).
 ## What this fork adds
 
 - Hermes Agent provider, behind a flag (port from NateWeav/t3code-hermes, MIT). See [Credits](#credits).
+  - Landed: ACP provider, driver, adapter, text generation, usage, icons, and the shared ACP/provider-core hooks it needs. The `hermes` driver is disabled by default (`DEFAULT_DISABLED_PROVIDER_DRIVERS`); enable it per instance in settings.
+  - Not yet ported: Hermes panels (skills, tasks, memory), cron-as-thread (`HermesCronService`, `HermesRunService`), the Hermes patch bundle (`hermesPatchFiles.generated.ts` is an empty stub), and GitHub-release update lookup.
 - z0live call mode for Android, behind `EXPO_PUBLIC_Z0LIVE=1` (port from kvnloo/dash, MIT). See [z0live call mode](#z0live-call-mode).
 
 ## Differences from upstream that aren't features

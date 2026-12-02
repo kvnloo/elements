@@ -29,6 +29,7 @@ import * as EffectAcpErrors from "effect-acp/errors";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import * as EffectAcpProtocol from "effect-acp/protocol";
 import { resolveSpawnCommand } from "@t3tools/shared/shell";
+import type { ServerProviderSlashCommand } from "@t3tools/contracts";
 import { AgentScope, AgentScopeThreadId, RAISE_OOM_SCORE_LINE } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { windowsSystem32Path } from "@t3tools/shared/windowsSystem";
@@ -45,6 +46,7 @@ import {
   toolCallProgressLength,
   parseSessionModeState,
   parseSessionUpdateEvent,
+  parseAcpAvailableCommands,
   sessionUpdateCountsAsLoadReplayActivity,
   sessionUpdateIsReplay,
   waitForSessionLoadReplayIdle,
@@ -114,6 +116,8 @@ export interface AcpSessionRuntimeOptions {
   readonly resumeSessionId?: string;
   readonly resumeMethod?: "load" | "resume";
   readonly sessionLoadTimeout?: Duration.Input;
+  /** Bounds `initialize`, `session/new` and `session/resume`; agents with a slow cold start raise it. */
+  readonly startupRequestTimeout?: Duration.Input;
   readonly sessionLoadReplayIdleGap?: Duration.Input;
   // Treat replay going quiet as loaded, for agents whose session/load may never reply.
   readonly sessionLoadReplayIdleReadiness?: boolean;
@@ -176,6 +180,27 @@ export interface AcpSessionRuntimeOptions {
   /** Unadvertised model IDs accepted by the config option; the agent validates them. */
   readonly customModels?: ReadonlyArray<string>;
 }
+
+/**
+ * The options a runtime launched ahead of its session takes from the session that adopts it.
+ * Everything else is fixed when the process spawns.
+ */
+export type AcpSessionRuntimeBinding = Pick<
+  AcpSessionRuntimeOptions,
+  | "cwd"
+  | "resumeSessionId"
+  | "mcpServers"
+  | "acpMcpServers"
+  | "httpMcpServers"
+  | "interruptPromptOnCancel"
+  | "clientCapabilities"
+  | "clientInfo"
+  | "requestLogger"
+  | "onTermination"
+  | "onOutgoingResponseFailure"
+  | "onOutgoingResponse"
+  | "onUndecodableNotification"
+>;
 
 export interface AcpSessionRequestLogEvent {
   readonly method: string;
@@ -1148,11 +1173,19 @@ export class AcpSessionRuntime extends Context.Service<
       EffectAcpErrors.AcpError
     >;
     readonly authenticate?: (methodId: string) => Effect.Effect<void, EffectAcpErrors.AcpError>;
+    /** Hands a live runtime that has sent no request yet to a session; fails once it has. */
+    readonly bind?: (
+      binding: AcpSessionRuntimeBinding,
+    ) => Effect.Effect<void, EffectAcpErrors.AcpError>;
     readonly start: () => Effect.Effect<AcpSessionRuntimeStartResult, EffectAcpErrors.AcpError>;
     readonly getEvents: () => Stream.Stream<AcpSessionRuntimeEvent, never>;
     readonly drainEvents: Effect.Effect<void>;
     readonly getModeState: Effect.Effect<AcpSessionModeState | undefined>;
     readonly getConfigOptions: Effect.Effect<ReadonlyArray<EffectAcpSchema.SessionConfigOption>>;
+    /** Slash commands advertised by the agent, when it has advertised any. */
+    readonly getSlashCommands: Effect.Effect<ReadonlyArray<ServerProviderSlashCommand> | undefined>;
+    /** Resolves with the first slash-command advertisement from the agent. */
+    readonly awaitSlashCommands: Effect.Effect<ReadonlyArray<ServerProviderSlashCommand>>;
     /** The current configuration options, then each later change. */
     readonly configOptionChanges: Stream.Stream<ReadonlyArray<EffectAcpSchema.SessionConfigOption>>;
     readonly loadSession: (
@@ -1303,6 +1336,10 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
   );
   const assistantSegmentRef = yield* Ref.make<AcpAssistantSegmentState>({ nextSegmentIndex: 0 });
   const configOptionsRef = yield* SubscriptionRef.make(sessionConfigOptionsFromSetup(undefined));
+  const slashCommandsRef = yield* Ref.make<ReadonlyArray<ServerProviderSlashCommand> | undefined>(
+    undefined,
+  );
+  const slashCommandsDeferred = yield* Deferred.make<ReadonlyArray<ServerProviderSlashCommand>>();
   const initializeStateRef = yield* Ref.make<AcpInitializeState>({ _tag: "NotStarted" });
   const startStateRef = yield* Ref.make<AcpStartState>({ _tag: "NotStarted" });
   const startupMetadataRef = yield* Ref.make<ReadonlyArray<EffectAcpSchema.SessionNotification>>(
@@ -1325,6 +1362,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
   const activePromptRef = yield* Ref.make<Option.Option<AcpActivePrompt>>(Option.none());
   const assistantUpdatesOpenRef = yield* Ref.make(true);
   const sessionLoadGateRef = yield* Ref.make<Option.Option<SessionLoadGate>>(Option.none());
+  let binding: AcpSessionRuntimeBinding = options;
   // When replay idle makes a loaded session usable first, the agent's real
   // session/load response is still pending; it is adopted once it arrives.
   const lateSessionLoadRef = yield* Ref.make<
@@ -1397,12 +1435,12 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
     yield* Effect.gen(function* () {
       yield* closeActiveAssistantSegment({ queue: eventQueue, assistantSegmentRef });
       yield* Queue.offer(eventQueue, { _tag: "ConnectionTerminated", error: enriched });
-      yield* options.onTermination?.(enriched) ?? Effect.void;
+      yield* binding.onTermination?.(enriched) ?? Effect.void;
     }).pipe(Effect.ensuring(Deferred.succeed(terminationRecorded, undefined)));
   });
 
   const logRequest = (event: AcpSessionRequestLogEvent) =>
-    options.requestLogger ? options.requestLogger(event) : Effect.void;
+    binding.requestLogger ? binding.requestLogger(event) : Effect.void;
 
   const runLoggedSessionWrite = <A>(
     method: string,
@@ -1419,7 +1457,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
   ): Effect.Effect<A, EffectAcpErrors.AcpError> =>
     effect.pipe(
       Effect.timeoutOrElse({
-        duration: startupRequestTimeout,
+        duration: options.startupRequestTimeout ?? startupRequestTimeout,
         orElse: () =>
           Effect.fail(
             new EffectAcpErrors.AcpTransportError({
@@ -1772,13 +1810,11 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
             Scope.close(runtimeScope, Exit.fail(error)).pipe(Effect.forkDetach, Effect.asVoid),
           ),
         ),
-      ...(options.onOutgoingResponseFailure
-        ? { onOutgoingResponseFailure: options.onOutgoingResponseFailure }
-        : {}),
-      ...(options.onOutgoingResponse ? { onOutgoingResponse: options.onOutgoingResponse } : {}),
-      ...(options.onUndecodableNotification
-        ? { onUndecodableNotification: options.onUndecodableNotification }
-        : {}),
+      onOutgoingResponseFailure: (requestId, error) =>
+        binding.onOutgoingResponseFailure?.(requestId, error) ?? Effect.void,
+      onOutgoingResponse: (requestId) => binding.onOutgoingResponse?.(requestId) ?? Effect.void,
+      onUndecodableNotification: (method, payload) =>
+        binding.onUndecodableNotification?.(method, payload) ?? Effect.void,
     }),
   ).pipe(Effect.provideService(Scope.Scope, runtimeScope));
 
@@ -1799,6 +1835,8 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
         handleSessionUpdate({
           queue: eventQueue,
           modeStateRef,
+          slashCommandsRef,
+          slashCommandsDeferred,
           configOptionsRef,
           toolCallsRef,
           shownToolCallIds,
@@ -1888,22 +1926,23 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
     runtimeScope,
     Ref.set(stoppingRef, true).pipe(Effect.andThen(Deferred.succeed(runtimeClosed, undefined))),
   );
-  const initializeClientCapabilities = {
-    fs: {
-      readTextFile: false,
-      writeTextFile: false,
-      ...options.clientCapabilities?.fs,
-    },
-    terminal: options.clientCapabilities?.terminal ?? false,
-    // ACP v1 agents send session notices and compaction updates only to clients that advertise
-    // them; v2 needs no capability.
-    session: { ...options.clientCapabilities?.session, notices: {}, compaction: {} },
-    ...(options.clientCapabilities?.auth ? { auth: options.clientCapabilities.auth } : {}),
-    ...(options.clientCapabilities?.elicitation
-      ? { elicitation: options.clientCapabilities.elicitation }
-      : {}),
-    ...(options.clientCapabilities?._meta ? { _meta: options.clientCapabilities._meta } : {}),
-  } satisfies NonNullable<EffectAcpSchema.InitializeRequest["clientCapabilities"]>;
+  const initializeClientCapabilities = (
+    capabilities: AcpSessionRuntimeOptions["clientCapabilities"],
+  ) =>
+    ({
+      fs: {
+        readTextFile: false,
+        writeTextFile: false,
+        ...capabilities?.fs,
+      },
+      terminal: capabilities?.terminal ?? false,
+      // ACP v1 agents send session notices and compaction updates only to clients that advertise
+      // them; v2 needs no capability.
+      session: { ...capabilities?.session, notices: {}, compaction: {} },
+      ...(capabilities?.auth ? { auth: capabilities.auth } : {}),
+      ...(capabilities?.elicitation ? { elicitation: capabilities.elicitation } : {}),
+      ...(capabilities?._meta ? { _meta: capabilities._meta } : {}),
+    }) satisfies NonNullable<EffectAcpSchema.InitializeRequest["clientCapabilities"]>;
 
   const getStartedState = Effect.gen(function* () {
     yield* ensureConnected;
@@ -2328,8 +2367,8 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
   const initializeOnce = Effect.gen(function* () {
     const initializePayload = {
       protocolVersion: 2,
-      clientCapabilities: initializeClientCapabilities,
-      clientInfo: options.clientInfo,
+      clientCapabilities: initializeClientCapabilities(binding.clientCapabilities),
+      clientInfo: binding.clientInfo,
       ...(options.initializeMeta === undefined ? {} : { _meta: options.initializeMeta }),
     } satisfies EffectAcpSchema.InitializeRequest;
 
@@ -2380,14 +2419,14 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
     activationOptions?: AcpSessionActivationOptions,
   ): ReadonlyArray<EffectAcpSchema.McpServer> => {
     const mcpCapabilities = initializeResult.agentCapabilities?.mcpCapabilities;
-    const acpServers = activationOptions?.acpMcpServers ?? options.acpMcpServers ?? [];
-    const httpServers = activationOptions?.httpMcpServers ?? options.httpMcpServers ?? [];
+    const acpServers = activationOptions?.acpMcpServers ?? binding.acpMcpServers ?? [];
+    const httpServers = activationOptions?.httpMcpServers ?? binding.httpMcpServers ?? [];
     const selected =
       mcpCapabilities?.acp === true && acpServers.length > 0
         ? acpServers
         : mcpCapabilities?.http === true && httpServers.length > 0
           ? httpServers
-          : (activationOptions?.mcpServers ?? options.mcpServers ?? []);
+          : (activationOptions?.mcpServers ?? binding.mcpServers ?? []);
     // Stdio is the only transport every agent must accept; an agent that
     // does not advertise http rejects the whole session over one entry.
     return mcpCapabilities?.http === true
@@ -2465,15 +2504,15 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
         | EffectAcpSchema.NewSessionResponse
         | EffectAcpSchema.ResumeSessionResponse;
       const additionalDirectories = sessionSetupFields(initializeResult);
-      if (options.resumeSessionId) {
-        sessionId = options.resumeSessionId;
+      if (binding.resumeSessionId) {
+        sessionId = binding.resumeSessionId;
         if (
           initializeResult.agentCapabilities?.loadSession === true &&
           options.resumeMethod !== "resume"
         ) {
           const loadPayload = {
             sessionId,
-            cwd: options.cwd,
+            cwd: binding.cwd,
             ...additionalDirectories,
             mcpServers: sessionMcpServers(initializeResult),
           } satisfies EffectAcpSchema.LoadSessionRequest;
@@ -2481,7 +2520,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
         } else if (initializeResult.agentCapabilities?.sessionCapabilities?.resume != null) {
           const resumePayload = {
             sessionId,
-            cwd: options.cwd,
+            cwd: binding.cwd,
             ...additionalDirectories,
             mcpServers: sessionMcpServers(initializeResult),
           } satisfies EffectAcpSchema.ResumeSessionRequest;
@@ -2498,7 +2537,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
         }
       } else {
         const createPayload = {
-          cwd: options.cwd,
+          cwd: binding.cwd,
           mcpServers: sessionMcpServers(initializeResult),
           ...additionalDirectories,
         } satisfies EffectAcpSchema.NewSessionRequest;
@@ -2642,7 +2681,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
         )
       : Effect.void;
     if (options.cancelBehavior !== "wait-for-prompt") {
-      if (options.interruptPromptOnCancel === false) {
+      if (binding.interruptPromptOnCancel === false) {
         yield* promptQueued;
         return yield* acp.agent.cancel(cancelPayload);
       }
@@ -2710,18 +2749,36 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
         ),
         Effect.asVoid,
       ),
+    bind: (next) =>
+      ensureConnected.pipe(
+        Effect.andThen(Ref.get(initializeStateRef)),
+        Effect.flatMap((state) => {
+          if (state._tag !== "NotStarted") {
+            return Effect.fail(
+              new EffectAcpErrors.AcpTransportError({
+                detail: "An ACP runtime binds to a session only before its first request.",
+                cause: undefined,
+              }),
+            );
+          }
+          binding = next;
+          return Effect.void;
+        }),
+      ),
     start: () => start,
     getEvents: () => Stream.fromQueue(eventQueue),
     drainEvents,
     getModeState: Ref.get(modeStateRef),
     getConfigOptions: SubscriptionRef.get(configOptionsRef),
     configOptionChanges: SubscriptionRef.changes(configOptionsRef),
+    getSlashCommands: Ref.get(slashCommandsRef),
+    awaitSlashCommands: Deferred.await(slashCommandsDeferred),
     loadSession: (sessionId, activationOptions) =>
       start.pipe(
         Effect.flatMap((started) => {
           const requestPayload = {
             sessionId,
-            cwd: options.cwd,
+            cwd: binding.cwd,
             ...sessionSetupFields(started.initializeResult),
             mcpServers: sessionMcpServers(started.initializeResult, activationOptions),
           } satisfies EffectAcpSchema.LoadSessionRequest;
@@ -2736,7 +2793,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
         Effect.flatMap((started) => {
           const requestPayload = {
             sessionId,
-            cwd: options.cwd,
+            cwd: binding.cwd,
             ...sessionSetupFields(started.initializeResult),
             mcpServers: sessionMcpServers(started.initializeResult, activationOptions),
           } satisfies EffectAcpSchema.ResumeSessionRequest;
@@ -2754,7 +2811,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
         Effect.flatMap((started) => {
           const requestPayload = {
             sessionId,
-            cwd: options.cwd,
+            cwd: binding.cwd,
             ...sessionSetupFields(started.initializeResult),
             mcpServers: sessionMcpServers(started.initializeResult, activationOptions),
             ...(meta === undefined ? {} : { _meta: meta }),
@@ -2769,7 +2826,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
       ),
     listSessions: (cursor) => {
       const requestPayload = {
-        cwd: options.cwd,
+        cwd: binding.cwd,
         ...(cursor === undefined ? {} : { cursor }),
       } satisfies EffectAcpSchema.ListSessionsRequest;
       return initialize.pipe(
@@ -3066,6 +3123,8 @@ function isStartupMetadataUpdate(notification: EffectAcpSchema.SessionNotificati
     case "current_mode_update":
     case "config_option_update":
     case "available_commands_update":
+    // Hermes can report context usage before session setup finishes.
+    case "usage_update":
       return true;
     default:
       return false;
@@ -3077,6 +3136,8 @@ const handleSessionUpdate =
   Effect.fnUntraced(function* ({
     queue,
     modeStateRef,
+    slashCommandsRef,
+    slashCommandsDeferred,
     configOptionsRef,
     toolCallsRef,
     shownToolCallIds,
@@ -3086,6 +3147,8 @@ const handleSessionUpdate =
   }: {
     readonly queue: Queue.Queue<AcpSessionRuntimeEvent>;
     readonly modeStateRef: Ref.Ref<AcpSessionModeState | undefined>;
+    readonly slashCommandsRef: Ref.Ref<ReadonlyArray<ServerProviderSlashCommand> | undefined>;
+    readonly slashCommandsDeferred: Deferred.Deferred<ReadonlyArray<ServerProviderSlashCommand>>;
     readonly configOptionsRef: SubscriptionRef.SubscriptionRef<
       ReadonlyArray<EffectAcpSchema.SessionConfigOption>
     >;
@@ -3125,6 +3188,14 @@ const handleSessionUpdate =
       }
     }
     for (const event of parsed.events) {
+      if (event._tag === "AvailableCommandsUpdated") {
+        const commands = parseAcpAvailableCommands(event.availableCommands);
+        yield* Ref.set(slashCommandsRef, commands);
+        // Later advertisements update the ref; only the first completes this receipt.
+        yield* Deferred.succeed(slashCommandsDeferred, commands);
+        yield* Queue.offer(queue, event);
+        continue;
+      }
       if (event._tag === "ToolCallUpdated") {
         const { merged, decision, active } = yield* Ref.modify(toolCallsRef, (current) => {
           const tracked = current.get(event.toolCall.toolCallId);

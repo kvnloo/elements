@@ -103,6 +103,17 @@ export function ProviderIcon(props: ProviderIconProps) {
     );
   }
 
+  if (props.provider === "hermes") {
+    return (
+      <Image
+        source={require("../../assets/hermes.png")}
+        style={{ width: size, height: size }}
+        contentFit="contain"
+        tintColor={mono}
+      />
+    );
+  }
+
   const packageIcon =
     props.provider === "openrouter"
       ? openRouterIcon
