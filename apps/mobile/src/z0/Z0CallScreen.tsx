@@ -111,7 +111,8 @@ function PairingForm({
         autoCorrect={false}
         secureTextEntry
         placeholder="z0live://pair?url=...&token=..."
-        className="rounded-lg border border-white/30 p-3 text-white"
+        className="rounded-lg border border-white/30 p-3"
+        style={{ backgroundColor: "#171717", color: "#ffffff" }}
       />
       {error ? <Text className="text-red-400">{error}</Text> : null}
       <Pressable accessibilityRole="button" onPress={submit} className="rounded-full bg-white p-4">
