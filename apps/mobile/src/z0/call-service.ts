@@ -1,0 +1,104 @@
+import { PermissionsAndroid, Platform } from "react-native";
+
+import type { VoiceState } from "./continuous-voice";
+import type { Store } from "./store";
+
+/** The Android foreground service that keeps a call alive in the background (modules/z0-call-service). */
+export interface CallServicePort {
+  start(title: string, text: string, muted: boolean): void;
+  update(title: string, text: string, muted: boolean): void;
+  stop(): void;
+  onAction(listener: (action: string) => void): () => void;
+}
+
+const TITLE = "z0live call";
+const TEXT: Record<VoiceState["phase"], string> = {
+  idle: "",
+  error: "",
+  connecting: "Connecting",
+  listening: "Listening",
+  hearing: "Listening",
+  thinking: "Thinking",
+  speaking: "Speaking",
+};
+
+/** Null off Android or in a build without the module (flag off, Expo Go): the call then lives and dies with the app. */
+export function nativeCallService(): CallServicePort | null {
+  if (Platform.OS !== "android") return null;
+  try {
+    const { requireNativeModule } = require("expo") as typeof import("expo");
+    const native = requireNativeModule<{
+      start(title: string, text: string, muted: boolean): void;
+      update(title: string, text: string, muted: boolean): void;
+      stop(): void;
+      addListener(event: "onAction", listener: (e: { action: string }) => void): {
+        remove(): void;
+      };
+    }>("Z0CallService");
+    return {
+      start: (title, text, muted) => native.start(title, text, muted),
+      update: (title, text, muted) => native.update(title, text, muted),
+      stop: () => native.stop(),
+      onAction: (listener) => {
+        const sub = native.addListener("onAction", (e) => listener(e.action));
+        return () => sub.remove();
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+const isLive = (state: VoiceState): boolean => state.phase !== "idle" && state.phase !== "error";
+
+/**
+ * Mirrors the call onto the service: running exactly while the call is live, notification text
+ * and mute label following the call state, and the notification's Hang up / Mute driving the call.
+ * The service only keeps the process and microphone alive; it never ends a call on its own.
+ */
+export function bindCallService(
+  port: CallServicePort,
+  state: Pick<Store<VoiceState>, "get" | "subscribe">,
+  controls: { hangUp(): void; setMuted(muted: boolean): void },
+): () => void {
+  let running = false;
+  let shown = "";
+  const sync = (): void => {
+    const next = state.get();
+    if (!isLive(next)) {
+      if (running) port.stop();
+      running = false;
+      shown = "";
+      return;
+    }
+    const text = next.muted ? "Muted" : TEXT[next.phase];
+    const key = `${text}|${next.muted}`;
+    if (!running) {
+      port.start(TITLE, text, next.muted);
+      running = true;
+    } else if (key !== shown) {
+      port.update(TITLE, text, next.muted);
+    }
+    shown = key;
+  };
+  const stopListening = port.onAction((action) => {
+    if (action === "hangup") controls.hangUp();
+    else if (action === "mute") controls.setMuted(true);
+    else if (action === "unmute") controls.setMuted(false);
+  });
+  const unsubscribe = state.subscribe(sync);
+  sync();
+  return () => {
+    unsubscribe();
+    stopListening();
+    if (running) port.stop();
+  };
+}
+
+/** Android 13+ hides the Hang up / Mute notification until this is granted; the service runs either way. */
+export async function requestNotificationPermission(): Promise<void> {
+  if (Platform.OS !== "android" || Number(Platform.Version) < 33) return;
+  await PermissionsAndroid.request("android.permission.POST_NOTIFICATIONS" as never).catch(
+    () => undefined,
+  );
+}
