@@ -134,8 +134,8 @@ function Call({
   onClose(): void;
   onUnpair(): void;
 }) {
-  const state = callState.use((value) => value);
-  const caption = callCaption.use((value) => value);
+  const state = callState.useStore((value) => value);
+  const caption = callCaption.useStore((value) => value);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the WebRTC call (native mic + broker session) when the screen shows.
   useEffect(() => {
     void startCall(pairing);

@@ -4,7 +4,8 @@ export interface Store<T> {
   get(): T;
   set(next: T | ((prev: T) => T)): void;
   subscribe(listener: () => void): () => void;
-  use<U>(selector: (state: T) => U): U;
+  /** Named `useStore` so React Compiler treats it as a hook; a bare `use` is memoized away and the hook count changes between renders. */
+  useStore<U>(selector: (state: T) => U): U;
 }
 
 /** Minimal external store (port of Dash's createStore, without the memoized selectors). */
@@ -27,7 +28,7 @@ export function createStore<T>(initial: T): Store<T> {
       state = value;
       for (const listener of listeners) listener();
     },
-    use: (selector) =>
+    useStore: (selector) =>
       useSyncExternalStore(
         subscribe,
         () => selector(state),
