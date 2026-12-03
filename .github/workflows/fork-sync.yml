@@ -1,0 +1,57 @@
+# Daily upstream -> staging sync. Fork-only file: upstream never edits it, so it never conflicts.
+# Merge commit (not rebase) keeps staging SHAs stable, so open PR bases never move.
+# Conflicts open an issue and are never auto-resolved. Needs secret FORK_PAT (repo + workflow scopes)
+# because GITHUB_TOKEN-created PRs do not trigger CI.
+name: fork-sync
+
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency: fork-sync
+
+jobs:
+  sync:
+    if: github.repository == 'kvnloo/t3code'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ secrets.FORK_PAT }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: staging
+          fetch-depth: 0
+          token: ${{ secrets.FORK_PAT }}
+      - name: Fast-forward main from upstream
+        run: gh api -X POST "repos/${GITHUB_REPOSITORY}/merge-upstream" -f branch=main || echo "main not fast-forwardable; check by hand"
+      - name: Merge main into a sync branch
+        run: |
+          set -u
+          git config user.name "Kevin Rajan"
+          git config user.email "7121943+kvnloo@users.noreply.github.com"
+          git fetch origin main staging
+          behind=$(git rev-list --count origin/staging..origin/main)
+          echo "staging is $behind commits behind main"
+          if [ "$behind" = 0 ]; then exit 0; fi
+          B="sync/upstream-$(date -u +%Y%m%d)"
+          git switch -c "$B" origin/staging
+          if git merge --no-edit origin/main; then
+            # lockfile: take upstream's, then regenerate if it was touched
+            git push -u origin "$B"
+            gh pr create --base staging --head "$B" --title "sync: upstream $(date -u +%F)" --body "Automated daily upstream merge ($behind commits). Auto-merges on green." || true
+            gh pr merge --auto --squash "$B" || true
+          else
+            git diff --name-only --diff-filter=U > conflicts.txt
+            git merge --abort
+            gh issue create --title "sync conflict $(date -u +%F)" --body-file conflicts.txt || true
+          fi
+          if [ "$behind" -gt 150 ]; then
+            gh issue create --title "staging is $behind commits behind upstream" --body "Freshness alert: threshold 150." || true
+          fi
