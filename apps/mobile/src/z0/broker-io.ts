@@ -3,6 +3,7 @@ import * as SecureStore from "expo-secure-store";
 import { createVoicePeer } from "./voice-peer";
 import { object, VoiceAccessDenied, type VoiceIO } from "./continuous-voice";
 import { cursorKey, type Z0Pairing } from "./pairing";
+import { parseBrokerLaneStatus, type Z0LiveLanes } from "./z0live-lanes";
 
 export const PROVIDER_CALLS_URL = "https://api.openai.com/v1/realtime/calls";
 export const PROVIDER_ANSWER = "provider:answer";
@@ -64,4 +65,29 @@ export function createBrokerIO(
     },
     ...sinks,
   };
+}
+
+/** Polls the broker's read-only lane telemetry for the active session; never throws to callers. */
+export async function fetchBrokerLanes(
+  pairing: Z0Pairing,
+  sessionId: string,
+  signal?: AbortSignal,
+  fetcher: Fetch = fetch,
+): Promise<Z0LiveLanes | null> {
+  if (!sessionId) return null;
+  try {
+    const response = await fetcher(
+      `${pairing.origin}/v1/lanes/status?session_id=${encodeURIComponent(sessionId)}`,
+      {
+        method: "GET",
+        headers: { authorization: `Bearer ${pairing.token}` },
+        signal: signal ?? AbortSignal.timeout(3_000),
+        redirect: "error",
+      },
+    );
+    if (!response.ok) return null;
+    return parseBrokerLaneStatus(await response.json());
+  } catch {
+    return null;
+  }
 }

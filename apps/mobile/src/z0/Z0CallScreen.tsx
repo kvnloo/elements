@@ -1,13 +1,24 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-owned, flag-gated dogfood surface; English-only until it graduates. */
 import { useNavigation } from "@react-navigation/native";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text, AppTextInput } from "../components/ui/AppText";
 import { AgentOrb } from "./AgentOrb";
+import { fetchBrokerLanes } from "./broker-io";
 import { callCaption, callState, hangUp, setMuted, startCall } from "./call-controller";
 import { OrbMotionProvider } from "./OrbMotion";
+import {
+  DEFAULT_ORB_STYLE,
+  loadOrbStyle,
+  saveOrbStyle,
+  VOICE_ORB_OPTIONS,
+  VOICE_THEME_OPTIONS,
+  type VoiceOrbOption,
+  type VoiceOrbStyle,
+} from "./orb-style";
 import {
   clearPairing,
   loadPairing,
@@ -16,7 +27,17 @@ import {
   type Z0Pairing,
 } from "./pairing";
 import { voiceLanesFrame } from "./voice-lanes";
+import type { KitTheme } from "./voice-lanes-host";
+import { VoiceLanesSurface } from "./VoiceLanesSurface";
 import { voiceOrbPhase } from "./voice-orb";
+import type { Z0LiveLanes } from "./z0live-lanes";
+
+const ORB_LABELS: Record<VoiceOrbOption, string> = {
+  "jarvis-orb": "Jarvis",
+  "ice-orb": "Ice",
+  "thinking-orbs": "Lanes",
+  classic: "Classic",
+};
 
 const CAPTIONS = {
   idle: "Ready",
@@ -38,18 +59,24 @@ export function Z0CallScreen() {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const [pairing, setPairing] = useState<PairingState>({ kind: "loading" });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the pairing credential from secure storage once on mount.
+  const [orbStyle, setOrbStyle] = useState<VoiceOrbStyle>(DEFAULT_ORB_STYLE);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads pairing credential and saved orb preference from secure storage once on mount.
   useEffect(() => {
-    void loadPairing().then((value) =>
-      setPairing(value ? { kind: "paired", pairing: value } : { kind: "unpaired" }),
-    );
+    void Promise.all([loadPairing(), loadOrbStyle()]).then(([savedPairing, savedStyle]) => {
+      setOrbStyle(savedStyle);
+      setPairing(savedPairing ? { kind: "paired", pairing: savedPairing } : { kind: "unpaired" });
+    });
   }, []);
   // Leaving the screen is hanging up: a call never outlives the surface that shows it.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases the microphone and broker session on unmount.
   useEffect(() => () => void hangUp(), []);
-  const close = useCallback(() => {
+  const close = () => {
     void hangUp().finally(() => navigation.goBack());
-  }, [navigation]);
+  };
+  const updateOrbStyle = (next: VoiceOrbStyle) => {
+    setOrbStyle(next);
+    void saveOrbStyle(next);
+  };
 
   return (
     <View
@@ -69,6 +96,8 @@ export function Z0CallScreen() {
       ) : (
         <Call
           pairing={pairing.pairing}
+          orbStyle={orbStyle}
+          onChangeOrbStyle={updateOrbStyle}
           onClose={close}
           onUnpair={() => void clearPairing().then(() => setPairing({ kind: "unpaired" }))}
         />
@@ -127,28 +156,85 @@ function PairingForm({
 
 function Call({
   pairing,
+  orbStyle,
+  onChangeOrbStyle,
   onClose,
   onUnpair,
 }: {
   pairing: Z0Pairing;
+  orbStyle: VoiceOrbStyle;
+  onChangeOrbStyle(next: VoiceOrbStyle): void;
   onClose(): void;
   onUnpair(): void;
 }) {
   const state = callState.useStore((value) => value);
   const caption = callCaption.useStore((value) => value);
+  const reducedMotion = useReducedMotion();
+  const [surfaceFailed, setSurfaceFailed] = useState(false);
+  const [laneSample, setLaneSample] = useState<Z0LiveLanes | undefined>(undefined);
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the WebRTC call (native mic + broker session) when the screen shows.
   useEffect(() => {
     void startCall(pairing);
   }, [pairing]);
+
+  const sessionId = state.brokerSessionId;
+  const callLive = sessionId !== undefined && state.phase !== "idle" && state.phase !== "error";
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls GET /v1/lanes/status at 1 Hz while a broker session is live.
+  useEffect(() => {
+    if (!callLive || !sessionId) return;
+    let cancelled = false;
+    let controller: AbortController | null = null;
+    const poll = async () => {
+      controller?.abort();
+      controller = new AbortController();
+      const next = await fetchBrokerLanes(pairing, sessionId, controller.signal);
+      if (!cancelled && next) setLaneSample(next);
+    };
+    void poll();
+    const timer = setInterval(() => {
+      void poll();
+    }, 1000);
+    return () => {
+      cancelled = true;
+      controller?.abort();
+      clearInterval(timer);
+    };
+  }, [callLive, pairing, sessionId]);
+
   const label = CAPTIONS[state.phase];
-  const lanes = Object.entries(voiceLanesFrame(state, state.brokerSessionId).board.lanes);
+  const frame = voiceLanesFrame(state, sessionId, callLive ? laneSample : undefined);
+  const lanes = Object.entries(frame.board.lanes);
   const ended = state.phase === "error" || state.phase === "idle";
+  const kitOrb = orbStyle.orb === "classic" || surfaceFailed ? null : orbStyle.orb;
+
+  const selectOrb = (orb: VoiceOrbOption) => {
+    setSurfaceFailed(false);
+    onChangeOrbStyle({ ...orbStyle, orb });
+  };
+  const selectTheme = (theme: KitTheme) => {
+    setSurfaceFailed(false);
+    onChangeOrbStyle({ ...orbStyle, theme });
+  };
+
   return (
     <View style={{ flex: 1 }}>
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 16 }}>
-        <OrbMotionProvider>
-          <AgentOrb size="hero" phase={voiceOrbPhase(state.phase)} label={`z0live ${label}`} />
-        </OrbMotionProvider>
+        {kitOrb ? (
+          <VoiceLanesSurface
+            key={`${kitOrb}:${orbStyle.theme}:${reducedMotion}`}
+            orb={kitOrb}
+            theme={orbStyle.theme}
+            reduce={reducedMotion}
+            frame={frame}
+            onFailure={() => setSurfaceFailed(true)}
+          />
+        ) : (
+          <OrbMotionProvider>
+            <AgentOrb size="hero" phase={voiceOrbPhase(state.phase)} label={`z0live ${label}`} />
+          </OrbMotionProvider>
+        )}
         <Text accessibilityLiveRegion="polite" className="text-lg text-white">
           {label}
           {state.muted ? " · Muted" : ""}
@@ -167,7 +253,7 @@ function Call({
             ))}
           </View>
         ) : null}
-        <ScrollView style={{ maxHeight: 140, alignSelf: "stretch" }}>
+        <ScrollView style={{ maxHeight: 120, alignSelf: "stretch" }}>
           <Text
             className={
               caption?.role === "user" ? "text-center text-white/60" : "text-center text-white"
@@ -177,6 +263,14 @@ function Call({
           </Text>
         </ScrollView>
         {state.note ? <Text className="text-center text-amber-300">{state.note}</Text> : null}
+        <OrbStylePills options={VOICE_ORB_OPTIONS} selected={orbStyle.orb} onSelect={selectOrb} />
+        {orbStyle.orb !== "classic" ? (
+          <OrbThemePills
+            themes={VOICE_THEME_OPTIONS}
+            selected={orbStyle.theme}
+            onSelect={selectTheme}
+          />
+        ) : null}
       </View>
       <View style={{ flexDirection: "row", gap: 12 }}>
         <Pressable
@@ -211,5 +305,85 @@ function Call({
         </Pressable>
       ) : null}
     </View>
+  );
+}
+
+function OrbStylePills({
+  options,
+  selected,
+  onSelect,
+}: {
+  options: readonly VoiceOrbOption[];
+  selected: VoiceOrbOption;
+  onSelect(orb: VoiceOrbOption): void;
+}) {
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={{ maxHeight: 36, flexGrow: 0 }}
+      contentContainerStyle={{ gap: 8, paddingHorizontal: 4 }}
+    >
+      {options.map((option) => {
+        const active = option === selected;
+        return (
+          <Pressable
+            key={option}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
+            onPress={() => onSelect(option)}
+            className={
+              active
+                ? "rounded-full bg-white px-3 py-1.5"
+                : "rounded-full border border-white/25 px-3 py-1.5"
+            }
+          >
+            <Text className={active ? "text-xs font-t3-bold text-black" : "text-xs text-white/75"}>
+              {ORB_LABELS[option]}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+function OrbThemePills({
+  themes,
+  selected,
+  onSelect,
+}: {
+  themes: readonly KitTheme[];
+  selected: KitTheme;
+  onSelect(theme: KitTheme): void;
+}) {
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={{ maxHeight: 32, flexGrow: 0 }}
+      contentContainerStyle={{ gap: 6, paddingHorizontal: 4 }}
+    >
+      {themes.map((theme) => {
+        const active = theme === selected;
+        return (
+          <Pressable
+            key={theme}
+            accessibilityRole="button"
+            accessibilityState={{ selected: active }}
+            onPress={() => onSelect(theme)}
+            className={
+              active
+                ? "rounded-full border border-white bg-white/20 px-2.5 py-1"
+                : "rounded-full border border-white/15 px-2.5 py-1"
+            }
+          >
+            <Text className={active ? "text-xs font-t3-bold text-white" : "text-xs text-white/55"}>
+              {theme}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
   );
 }
