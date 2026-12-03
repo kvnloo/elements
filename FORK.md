@@ -29,6 +29,10 @@ All new code lives in `apps/mobile/src/z0/` (fork-owned). The feature is off unl
 
 Needs the z0live broker to accept `client: "t3code"` (today its enum is `lawnchair|assistant|dash|web`).
 
+### Background calls (Android foreground service)
+
+A call survives switching apps and locking the screen. `apps/mobile/modules/z0-call-service/` (fork-owned Expo module, autolinked; no upstream file touched) runs a `microphone`-type foreground service with an ongoing **Mute / Hang up** notification and a partial wakelock (4 h cap, renewed on each refresh). `src/z0/call-service.ts` starts it when a call goes live and stops it when the call ends; notification taps drive `hangUp()` / `setMuted()` in JS. Nothing stops the call on background. The service is only ever started when the flag is on, but the module's manifest (`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MICROPHONE`, `POST_NOTIFICATIONS`, `WAKE_LOCK`, one `<service>`) merges into every Android build. Dash can reuse the module as is (copy the directory; rename the package if both apps need distinct ids).
+
 ### Touch points (upstream files edited)
 
 | File                                                | Change                                                                                                       |
