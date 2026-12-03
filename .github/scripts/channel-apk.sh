@@ -51,6 +51,11 @@ set +o pipefail
 yes | sdkmanager --licenses >/dev/null
 set -o pipefail
 cd apps/mobile
+# z0live side-by-side build: own applicationId/label/scheme so it installs next to Preview with no signature clash (applied after the tests, which pin the preview identity).
+if [ "${Z0LIVE_SIDE_BY_SIDE:-}" = 1 ]; then
+  sed -i 's/androidPackage: "com.t3tools.t3code.preview"/androidPackage: "com.t3tools.t3code.z0live"/; s/appName: "T3 Code Preview"/appName: "t3code z0live"/; s/scheme: "t3code-preview"/scheme: "t3code-z0live"/' app.config.ts
+  grep -q 'com.t3tools.t3code.z0live' app.config.ts
+fi
 pnpm exec expo prebuild --platform android --no-install
 cd android
 ./gradlew :app:assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon --max-workers=4 -Dorg.gradle.jvmargs='-Xmx6g -XX:MaxMetaspaceSize=2g' > ../../../android-result/android-build.log 2>&1 || { tail -n 160 ../../../android-result/android-build.log; exit 1; }
