@@ -1,3 +1,4 @@
+import * as SecureStore from "expo-secure-store";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 vi.mock("expo-secure-store", () => ({
@@ -6,7 +7,7 @@ vi.mock("expo-secure-store", () => ({
 }));
 
 import type { VoiceState } from "./continuous-voice";
-import { DEFAULT_ORB_STYLE, normalizeOrbStyle } from "./orb-style";
+import { DEFAULT_ORB_STYLE, loadOrbStyle, saveOrbStyle } from "./orb-style";
 import { voiceLanesFrame } from "./voice-lanes";
 import { lanesHtml, lanesInjection, lanesMessage } from "./voice-lanes-host";
 import { parseBrokerLaneStatus, type Z0LiveLanes } from "./z0live-lanes";
@@ -90,9 +91,20 @@ describe("parseBrokerLaneStatus", () => {
 });
 
 describe("lanes-kit host", () => {
-  it("embeds config safely and defaults to jarvis-orb on jarvis theme", () => {
+  it("embeds config safely and persists normalized orb styles via SecureStore", async () => {
     expect(DEFAULT_ORB_STYLE).toEqual({ orb: "jarvis-orb", theme: "jarvis" });
-    expect(normalizeOrbStyle({ orb: "unknown", theme: "ice" })).toEqual(DEFAULT_ORB_STYLE);
+    vi.mocked(SecureStore.getItemAsync).mockResolvedValueOnce(
+      JSON.stringify({ orb: "unknown", theme: "ice" }),
+    );
+    await expect(loadOrbStyle()).resolves.toEqual(DEFAULT_ORB_STYLE);
+
+    vi.mocked(SecureStore.setItemAsync).mockResolvedValueOnce(undefined);
+    await saveOrbStyle({ orb: "ice-orb", theme: "dash" });
+    expect(SecureStore.setItemAsync).toHaveBeenCalledWith(
+      "t3code.z0live.orb.v1",
+      JSON.stringify({ orb: "ice-orb", theme: "dash" }),
+    );
+
     const html = lanesHtml("jarvis-orb", "jarvis", false);
     expect(html).toContain('"orb":"jarvis-orb"');
     expect(html).toContain('"theme":"jarvis"');
