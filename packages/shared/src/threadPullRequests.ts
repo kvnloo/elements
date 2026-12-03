@@ -1,13 +1,17 @@
 import type { ThreadLinkedPullRequest, ThreadPullRequestLink } from "@t3tools/contracts";
 
+import { parseUrl } from "./url.ts";
+
 /** Tombstones prevent sync from re-adding hidden members. */
 export function visibleThreadPullRequests(
   links: ReadonlyArray<ThreadPullRequestLink>,
 ): ReadonlyArray<ThreadPullRequestLink> {
-  return links.filter((link) => link.source !== "stack-dismissed");
+  const isVisible = (link: ThreadPullRequestLink) => link.source !== "stack-dismissed";
+  // Keep the caller's array when nothing is dismissed, so memoized consumers stay stable.
+  return links.every(isVisible) ? links : links.filter(isVisible);
 }
 
-function latestUpdatedAt(link: ThreadPullRequestLink): number {
+export function threadPullRequestUpdatedAtMs(link: ThreadPullRequestLink): number {
   const value = link.snapshot?.updatedAt ?? link.linkedAt;
   const ms = Date.parse(value);
   return Number.isNaN(ms) ? 0 : ms;
@@ -40,11 +44,24 @@ export function threadSearchPullRequests(thread: {
   if (thread.pullRequests !== undefined && thread.pullRequests.length > 0) {
     // Every pull request matches by number and link, but only the newest few
     // by title: a triage thread linked to dozens would match almost any word.
-    const newestFirst = [...visibleThreadPullRequests(thread.pullRequests)].sort(
-      (left, right) => latestUpdatedAt(right) - latestUpdatedAt(left),
+    const newestFirst = visibleThreadPullRequests(thread.pullRequests)
+      .map((link, index) => ({ link, index, updatedAt: threadPullRequestUpdatedAtMs(link) }))
+      .sort((left, right) => right.updatedAt - left.updatedAt || left.index - right.index);
+    // The synced link carries the title, so the same PR from the branch would only shadow it.
+    // Only the URL names the host; another forge can share the repository path and number.
+    const branchPullRequest = thread.branchPullRequest;
+    const branchUrl = branchPullRequest?.url.toLowerCase();
+    // A tombstone keeps the link the PR was linked through, such as a comment or files-tab URL,
+    // so it matches the branch PR by identity rather than by URL.
+    const branchIsListed = thread.pullRequests.some((link) =>
+      link.source === "stack-dismissed" && branchPullRequest
+        ? link.number === branchPullRequest.number &&
+          link.repository.toLowerCase() === branchPullRequest.repository.toLowerCase() &&
+          parseUrl(link.url)?.host === parseUrl(branchPullRequest.url)?.host
+        : link.url.toLowerCase() === branchUrl,
     );
-    return branch.concat(
-      newestFirst.map((link, index) =>
+    return (branchIsListed ? [] : branch).concat(
+      newestFirst.map(({ link }, index) =>
         entry(link, index < SEARCHED_PULL_REQUEST_TITLES ? (link.snapshot?.title ?? null) : null),
       ),
     );
