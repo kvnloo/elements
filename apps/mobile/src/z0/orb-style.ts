@@ -28,7 +28,7 @@ const ORB_STYLE_KEY = "t3code.z0live.orb.v1";
 const KIT_ORBS = new Set<string>(LANES_KIT_ORBS);
 const KIT_THEMES = new Set<string>(LANES_KIT_THEMES);
 
-export function normalizeOrbStyle(raw: unknown): VoiceOrbStyle {
+function normalizeOrbStyle(raw: unknown): VoiceOrbStyle {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return DEFAULT_ORB_STYLE;
   const candidate = raw as { orb?: unknown; theme?: unknown };
   const orb =
