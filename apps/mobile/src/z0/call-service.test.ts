@@ -1,11 +1,17 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
+const requestPermissionMock = vi.fn();
+
 vi.mock("react-native", () => ({
   Platform: { OS: "android", Version: 34 },
-  PermissionsAndroid: {},
+  PermissionsAndroid: {
+    PERMISSIONS: { RECORD_AUDIO: "android.permission.RECORD_AUDIO" },
+    RESULTS: { GRANTED: "granted", DENIED: "denied" },
+    request: requestPermissionMock,
+  },
 }));
 
-import { bindCallService, type CallServicePort } from "./call-service";
+import { bindCallService, requestCallPermissions, type CallServicePort } from "./call-service";
 import type { VoiceState } from "./continuous-voice";
 import { createStore } from "./store";
 
@@ -66,5 +72,25 @@ describe("bindCallService", () => {
     state.set({ ...idle, phase: "speaking" });
     unbind();
     expect(calls).toEqual(["start:Speaking:false", "unlisten", "stop"]);
+  });
+});
+
+describe("requestCallPermissions", () => {
+  it("returns false without prompting notifications when microphone access is denied", async () => {
+    requestPermissionMock.mockReset();
+    requestPermissionMock.mockResolvedValueOnce("denied");
+    await expect(requestCallPermissions()).resolves.toBe(false);
+    expect(requestPermissionMock).toHaveBeenCalledTimes(1);
+    expect(requestPermissionMock).toHaveBeenCalledWith("android.permission.RECORD_AUDIO");
+  });
+
+  it("requests notification permission on Android 13+ only after microphone access is granted", async () => {
+    requestPermissionMock.mockReset();
+    requestPermissionMock.mockResolvedValueOnce("granted").mockResolvedValueOnce("granted");
+    await expect(requestCallPermissions()).resolves.toBe(true);
+    expect(requestPermissionMock.mock.calls).toEqual([
+      ["android.permission.RECORD_AUDIO"],
+      ["android.permission.POST_NOTIFICATIONS"],
+    ]);
   });
 });
