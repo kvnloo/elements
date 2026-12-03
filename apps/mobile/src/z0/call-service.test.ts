@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
-const requestPermissionMock = vi.fn();
+const { requestPermissionMock } = vi.hoisted(() => ({ requestPermissionMock: vi.fn() }));
 
 vi.mock("react-native", () => ({
   Platform: { OS: "android", Version: 34 },
