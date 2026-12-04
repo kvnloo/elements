@@ -1,6 +1,6 @@
 import type { ProviderInstanceConfig } from "@t3tools/contracts";
 import { ProviderDriverKind } from "@t3tools/contracts";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 
 import { resolveHermesMeetingsUrl, selectHermesMeetingsUrl } from "./hermesMeetings";
 
@@ -48,13 +48,19 @@ describe("selectHermesMeetingsUrl", () => {
     expect(selectHermesMeetingsUrl({})).toBeNull();
     expect(
       selectHermesMeetingsUrl({
-        codex: { driver: ProviderDriverKind.make("codex"), enabled: true, config: { meetingsUrl: MEETINGS } },
+        codex: {
+          driver: ProviderDriverKind.make("codex"),
+          enabled: true,
+          config: { meetingsUrl: MEETINGS },
+        },
       }),
     ).toBeNull();
   });
 
   it("is off when Hermes is disabled or has no URL", () => {
-    expect(selectHermesMeetingsUrl({ hermes: hermes(false, { meetingsUrl: MEETINGS }) })).toBeNull();
+    expect(
+      selectHermesMeetingsUrl({ hermes: hermes(false, { meetingsUrl: MEETINGS }) }),
+    ).toBeNull();
     expect(selectHermesMeetingsUrl({ hermes: hermes(true, {}) })).toBeNull();
     expect(selectHermesMeetingsUrl({ hermes: hermes(true, undefined) })).toBeNull();
     expect(selectHermesMeetingsUrl({ hermes: hermes(true, { meetingsUrl: "" }) })).toBeNull();
