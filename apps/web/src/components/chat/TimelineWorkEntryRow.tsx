@@ -413,8 +413,7 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
         : gt`Thought`
       : appActivity
         ? workEntryAppActivityLabel(workEntry)!
-        : questionHeading ||
-          (displayLabel ?? workEntryDisplayLabel(workEntry, workspaceRoot, m));
+        : questionHeading || (displayLabel ?? workEntryDisplayLabel(workEntry, workspaceRoot, m));
   const item = workEntry.projectedItem?.item;
   const labelOnly = item !== undefined && inspectorRepeatsLabel(item, previewText);
   const labelRef = useRef<HTMLSpanElement>(null);

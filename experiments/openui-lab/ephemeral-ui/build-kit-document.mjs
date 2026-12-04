@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* oxlint-disable t3code/namespace-node-imports, t3code/no-low-value-comments -- fork-owned OpenUI ephemeral-cards surface (PR #81); written before these staging rules landed, English-only until it graduates. */
 // Regenerates packages/client-runtime/src/ephemeralUiKitDocument.generated.ts from a
 // kvnloo/ephemeral-ui checkout: the kit's own card code, CSS and public fixtures in one offline
 // HTML document. Hosts insert the card list between HEAD and TAIL and show it in a sandbox.

@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fork-owned OpenUI ephemeral-cards surface (PR #81); written before these staging rules landed, English-only until it graduates. */
 /**
  * Brands for connector tools: activity rows read "Searching Gmail · invoices" with the app's color,
  * matched by MCP server name so every provider gets it. The OpenUI app cards share these brands.

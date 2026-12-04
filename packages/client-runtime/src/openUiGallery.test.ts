@@ -59,7 +59,10 @@ test("image sources are paths or http(s), never other schemes", () => {
 });
 
 test("a board rejects unsafe slides with a reason", () => {
-  NodeAssert.equal(chartPanelProblem({ typeName: "Gallery", props: { title: "Shots", slides } }), null);
+  NodeAssert.equal(
+    chartPanelProblem({ typeName: "Gallery", props: { title: "Shots", slides } }),
+    null,
+  );
   NodeAssert.match(
     chartPanelProblem({
       typeName: "Gallery",
@@ -70,7 +73,10 @@ test("a board rejects unsafe slides with a reason", () => {
   NodeAssert.match(
     chartPanelProblem({
       typeName: "Gallery",
-      props: { title: "Shots", slides: [{ image: "/a.png", title: "Bad link", link: "javascript:x" }] },
+      props: {
+        title: "Shots",
+        slides: [{ image: "/a.png", title: "Bad link", link: "javascript:x" }],
+      },
     }) ?? "",
     /link must be an http/,
   );

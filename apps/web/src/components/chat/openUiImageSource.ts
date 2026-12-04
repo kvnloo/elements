@@ -16,9 +16,9 @@ export type OpenUiImageTarget =
  * Chat Markdown provides this so cards resolve image paths exactly like Markdown images do.
  * Without it (previews, tests) only http(s) URLs load.
  */
-export const OpenUiImageSourceContext = createContext<((source: string) => OpenUiImageTarget | null) | null>(
-  null,
-);
+export const OpenUiImageSourceContext = createContext<
+  ((source: string) => OpenUiImageTarget | null) | null
+>(null);
 
 export type OpenUiImageState =
   | { readonly status: "loading" }

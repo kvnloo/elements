@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/namespace-node-imports -- fork-owned OpenUI ephemeral-cards surface (PR #81); written before these staging rules landed, English-only until it graduates. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement } from "react";

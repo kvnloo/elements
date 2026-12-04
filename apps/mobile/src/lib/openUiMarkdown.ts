@@ -15,7 +15,11 @@ export function splitOpenUiMarkdown(markdown: string): OpenUiMarkdownPart[] {
   for (const line of lines) {
     const opening = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)/.exec(line);
     if (!fence && opening) {
-      fence = { marker: opening[1]![0]!, length: opening[1]!.length, version: REPORT_VERSIONS[opening[2]!.trim()] };
+      fence = {
+        marker: opening[1]![0]!,
+        length: opening[1]!.length,
+        version: REPORT_VERSIONS[opening[2]!.trim()],
+      };
       block = line;
       continue;
     }
@@ -24,7 +28,11 @@ export function splitOpenUiMarkdown(markdown: string): OpenUiMarkdownPart[] {
       if (closing && closing[1]![0] === fence.marker && closing[1]!.length >= fence.length) {
         if (fence.version) {
           if (pending) parts.push({ kind: "markdown", text: pending });
-          parts.push({ kind: "report", version: fence.version, code: block.slice(block.indexOf("\n") + 1).replace(/\r?\n$/, "") });
+          parts.push({
+            kind: "report",
+            version: fence.version,
+            code: block.slice(block.indexOf("\n") + 1).replace(/\r?\n$/, ""),
+          });
           pending = "";
         } else pending += block + line;
         block = "";

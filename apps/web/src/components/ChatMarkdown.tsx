@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-manual-memo -- fork-owned OpenUI ephemeral-cards surface (PR #81); written before these staging rules landed, English-only until it graduates. */
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages } from "gt-react";
@@ -1938,7 +1939,11 @@ const CHAT_MARKDOWN_COMPONENTS = {
     if (language === "openui-v1" || language === "openui-v2") {
       return (
         <OpenUiMarkdownImages>
-          <MarkdownOpenUiCodeBlock code={codeBlock.code} version={language === "openui-v2" ? 2 : 1} isStreaming={isStreaming && !isClosedCodeFence(node, text, codeBlock.code)} />
+          <MarkdownOpenUiCodeBlock
+            code={codeBlock.code}
+            version={language === "openui-v2" ? 2 : 1}
+            isStreaming={isStreaming && !isClosedCodeFence(node, text, codeBlock.code)}
+          />
         </OpenUiMarkdownImages>
       );
     }

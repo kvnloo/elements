@@ -1,3 +1,4 @@
+/* oxlint-disable unicorn/no-useless-fallback-in-spread -- fork-owned OpenUI ephemeral-cards surface (PR #81); written before these staging rules landed, English-only until it graduates. */
 // Boot for one sandboxed ephemeral-ui card document (bundled by build-kit-document.mjs).
 // Imports resolve against a kvnloo/ephemeral-ui checkout; the kit's own make() draws every card.
 // Host contract: window.__T3_KIT_CARDS = { scheme: "light" | "dark", cards: [{ kind, app?, input?, options? }] }.

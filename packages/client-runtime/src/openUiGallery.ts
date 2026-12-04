@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fork-owned OpenUI ephemeral-cards surface (PR #81); written before these staging rules landed, English-only until it graduates. */
 /**
  * Gallery card for the `openui-v2` catalog: a swipeable carousel of images the agent already has,
  * in the ephemeral-ui card style (accent per group, caption over the picture, thumbnails, tags).
@@ -76,7 +77,11 @@ export function galleryGroups(
   slides.forEach((slide, index) => {
     const key = galleryGroupKey(slide);
     if (!groups.some((group) => group.key === key)) {
-      groups.push({ key, accent: GALLERY_ACCENTS[groups.length % GALLERY_ACCENTS.length]!, first: index });
+      groups.push({
+        key,
+        accent: GALLERY_ACCENTS[groups.length % GALLERY_ACCENTS.length]!,
+        first: index,
+      });
     }
   });
   return groups;
@@ -138,7 +143,9 @@ export function isGalleryImageSource(source: string): boolean {
 export function galleryProblem(panel: GalleryPanel): string | null {
   const bad = panel.props.slides.find((slide) => !isGalleryImageSource(slide.image));
   if (bad) return `Gallery slide "${bad.title}" needs a file path or an https image.`;
-  const link = panel.props.slides.find((slide) => slide.link !== undefined && !HTTP_URL.test(slide.link));
+  const link = panel.props.slides.find(
+    (slide) => slide.link !== undefined && !HTTP_URL.test(slide.link),
+  );
   if (link) return `Gallery slide "${link.title}" link must be an http(s) URL.`;
   return null;
 }

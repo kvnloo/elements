@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-low-value-comments, t3code/no-untranslated-copy -- fork-owned OpenUI ephemeral-cards surface (PR #81); written before these staging rules landed, English-only until it graduates. */
 /**
  * Pure layout and validation for the OpenUI chart catalog (`openui-v2` fences).
  *
@@ -7,9 +8,25 @@
  * zod and OpenUI copies, which keeps duplicate React/zod instances out of either bundle.
  */
 
-import { APP_CARD_EXAMPLE, APP_CARD_PROMPT_RULES, appCardProblem, isAppCardType, type AppCardPanel } from "./openUiAppCards.ts";
-import { GALLERY_EXAMPLE, GALLERY_PROMPT_RULE, galleryProblem, type GalleryPanel } from "./openUiGallery.ts";
-import { KIT_CARDS_EXAMPLE, KIT_CARDS_PROMPT_RULE, kitCardsProblem, type KitCardsPanel } from "./openUiKitCards.ts";
+import {
+  APP_CARD_EXAMPLE,
+  APP_CARD_PROMPT_RULES,
+  appCardProblem,
+  isAppCardType,
+  type AppCardPanel,
+} from "./openUiAppCards.ts";
+import {
+  GALLERY_EXAMPLE,
+  GALLERY_PROMPT_RULE,
+  galleryProblem,
+  type GalleryPanel,
+} from "./openUiGallery.ts";
+import {
+  KIT_CARDS_EXAMPLE,
+  KIT_CARDS_PROMPT_RULE,
+  kitCardsProblem,
+  type KitCardsPanel,
+} from "./openUiKitCards.ts";
 
 export const OPENUI_CHART_FENCE = "openui-v2";
 
@@ -32,15 +49,21 @@ export const OPENUI_CHART_LIMITS = {
 } as const;
 
 export const OPENUI_CHART_DESCRIPTIONS = {
-  Board: "Read-only chart board: a title, a one-paragraph summary, then chart panels in reading order.",
-  Treemap: "Nested rectangles from '/'-separated paths. Area is size, darker is color. Readers tap folders to drill in.",
-  BarChart: "Horizontal bars of raw non-negative values, drawn relative to the largest bar, in the given order.",
-  StackedArea: "Raw counts per category stacked by series. Every series has one value per category.",
-  Heatmap: "Grid of counts: one row of counts per row label, one count per column label. Zeros are real cells.",
+  Board:
+    "Read-only chart board: a title, a one-paragraph summary, then chart panels in reading order.",
+  Treemap:
+    "Nested rectangles from '/'-separated paths. Area is size, darker is color. Readers tap folders to drill in.",
+  BarChart:
+    "Horizontal bars of raw non-negative values, drawn relative to the largest bar, in the given order.",
+  StackedArea:
+    "Raw counts per category stacked by series. Every series has one value per category.",
+  Heatmap:
+    "Grid of counts: one row of counts per row label, one count per column label. Zeros are real cells.",
 } as const;
 
 export const OPENUI_CHART_PROMPT = {
-  preamble: "Create a read-only T3 chart board using only supplied facts. Never invent, round away or extend data.",
+  preamble:
+    "Create a read-only T3 chart board using only supplied facts. Never invent, round away or extend data.",
   additionalRules: [
     `Return the program inside an ${OPENUI_CHART_FENCE} fenced code block.`,
     "Do not use Query, Mutation, actions, state, tools or functions. Every argument is a literal. URLs appear only where a component asks for one.",
@@ -70,16 +93,23 @@ export interface ParsedChartProgram {
   readonly queryStatements: ReadonlyArray<unknown>;
   readonly mutationStatements: ReadonlyArray<unknown>;
   readonly stateDeclarations: Readonly<Record<string, unknown>>;
-  readonly meta: { readonly incomplete: boolean; readonly unresolved: ReadonlyArray<unknown>; readonly errors: ReadonlyArray<unknown> };
+  readonly meta: {
+    readonly incomplete: boolean;
+    readonly unresolved: ReadonlyArray<unknown>;
+    readonly errors: ReadonlyArray<unknown>;
+  };
 }
 
-type SafeParse = (value: unknown) => { readonly success: true; readonly data: unknown } | { readonly success: false };
+type SafeParse = (
+  value: unknown,
+) => { readonly success: true; readonly data: unknown } | { readonly success: false };
 
 export type OpenUiChartStatus =
   | { readonly kind: "ready" }
   | { readonly kind: "incomplete" | "invalid"; readonly reason: string };
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
 
 /** Decide whether a parsed board may render: read-only, complete, schema-valid and coherent. */
 /**
@@ -90,12 +120,18 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 export function streamingChartBoard(code: string): string | null {
   // The last line is still arriving; Markdown hands an open fence over with a newline appended.
   const body = code.replace(/\n$/, "");
-  const lines = body.slice(0, body.lastIndexOf("\n") + 1).split("\n").filter((line) => line.trim());
+  const lines = body
+    .slice(0, body.lastIndexOf("\n") + 1)
+    .split("\n")
+    .filter((line) => line.trim());
   const defined = new Set(lines.map((line) => /^\s*([A-Za-z_]\w*)\s*=/.exec(line)?.[1]));
   const rootIndex = lines.findIndex((line) => /^\s*root\s*=/.test(line));
   const panels = rootIndex < 0 ? null : /\[([^[\]]*)\]\)\s*$/.exec(lines[rootIndex]!);
   if (!panels) return null;
-  const kept = panels[1]!.split(",").map((name) => name.trim()).filter((name) => defined.has(name));
+  const kept = panels[1]!
+    .split(",")
+    .map((name) => name.trim())
+    .filter((name) => defined.has(name));
   if (kept.length === 0) return null;
   lines[rootIndex] = `${lines[rootIndex]!.slice(0, panels.index)}[${kept.join(", ")}])`;
   return lines.join("\n");
@@ -105,23 +141,45 @@ export function inspectParsedChartBoard(
   parsed: ParsedChartProgram,
   panelSchemas: Readonly<Record<ChartPanel["typeName"], SafeParse>>,
 ): OpenUiChartStatus {
-  if (parsed.queryStatements.length || parsed.mutationStatements.length || Object.keys(parsed.stateDeclarations).length) {
-    return { kind: "invalid", reason: "This catalog is read-only; tools and state are not supported." };
+  if (
+    parsed.queryStatements.length ||
+    parsed.mutationStatements.length ||
+    Object.keys(parsed.stateDeclarations).length
+  ) {
+    return {
+      kind: "invalid",
+      reason: "This catalog is read-only; tools and state are not supported.",
+    };
   }
   if (parsed.meta.incomplete || parsed.meta.unresolved.length || !parsed.root) {
-    return { kind: "incomplete", reason: "Chart board is incomplete. The original source remains available." };
+    return {
+      kind: "incomplete",
+      reason: "Chart board is incomplete. The original source remains available.",
+    };
   }
-  const panels = isRecord(parsed.root.props) && Array.isArray(parsed.root.props.panels) ? parsed.root.props.panels : [];
+  const panels =
+    isRecord(parsed.root.props) && Array.isArray(parsed.root.props.panels)
+      ? parsed.root.props.panels
+      : [];
   if (parsed.meta.errors.length || parsed.root.typeName !== "Board" || panels.length === 0) {
     return { kind: "invalid", reason: "Chart board does not match catalog version 2." };
   }
   for (const panel of panels) {
     const typeName = isRecord(panel) ? panel.typeName : undefined;
-    if (typeName !== "Treemap" && typeName !== "BarChart" && typeName !== "StackedArea" && typeName !== "Heatmap" && typeName !== "Gallery" && typeName !== "EphemeralCards" && !isAppCardType(typeName)) {
+    if (
+      typeName !== "Treemap" &&
+      typeName !== "BarChart" &&
+      typeName !== "StackedArea" &&
+      typeName !== "Heatmap" &&
+      typeName !== "Gallery" &&
+      typeName !== "EphemeralCards" &&
+      !isAppCardType(typeName)
+    ) {
       return { kind: "invalid", reason: "Chart board contains an unknown panel." };
     }
     const props = panelSchemas[typeName](isRecord(panel) ? panel.props : undefined);
-    if (!props.success) return { kind: "invalid", reason: `${typeName} does not match catalog version 2.` };
+    if (!props.success)
+      return { kind: "invalid", reason: `${typeName} does not match catalog version 2.` };
     const problem = chartPanelProblem({ typeName, props: props.data } as ChartPanel);
     if (problem) return { kind: "invalid", reason: problem };
   }
@@ -171,7 +229,14 @@ export function buildTreemap(rows: ReadonlyArray<TreemapRow>): TreemapNode {
     parts.forEach((part, index) => {
       let child = node.children.find((candidate) => candidate.name === part);
       if (!child) {
-        child = { name: part, path: parts.slice(0, index + 1).join("/"), size: 0, color: 0, children: [], parent: node };
+        child = {
+          name: part,
+          path: parts.slice(0, index + 1).join("/"),
+          size: 0,
+          color: 0,
+          children: [],
+          parent: node,
+        };
         node.children.push(child);
       }
       node = child;
@@ -219,7 +284,9 @@ export function findTreemapNode(root: TreemapNode, path: string): TreemapNode {
   const target = pathParts(path).join("/");
   let node = root;
   while (node.path !== target) {
-    const child = node.children.find((candidate) => target === candidate.path || target.startsWith(`${candidate.path}/`));
+    const child = node.children.find(
+      (candidate) => target === candidate.path || target.startsWith(`${candidate.path}/`),
+    );
     if (!child) return root;
     node = child;
   }
@@ -240,7 +307,11 @@ export function layoutTreemap(node: TreemapNode, width: number, height: number):
   const worst = (row: ReadonlyArray<TreemapNode>, side: number) => {
     const areas = row.map((item) => item.size * scale);
     const sum = areas.reduce((acc, area) => acc + area, 0);
-    return Math.max(...areas.map((area) => Math.max((side * side * area) / (sum * sum), (sum * sum) / (side * side * area))));
+    return Math.max(
+      ...areas.map((area) =>
+        Math.max((side * side * area) / (sum * sum), (sum * sum) / (side * side * area)),
+      ),
+    );
   };
   const place = (row: ReadonlyArray<TreemapNode>) => {
     const sum = row.reduce((acc, item) => acc + item.size * scale, 0);
@@ -304,7 +375,13 @@ export function categoryX(index: number, count: number, width: number) {
   return count > 1 ? (index * width) / (count - 1) : 0;
 }
 
-export function bandPoints(lower: ReadonlyArray<number>, upper: ReadonlyArray<number>, max: number, width: number, height: number) {
+export function bandPoints(
+  lower: ReadonlyArray<number>,
+  upper: ReadonlyArray<number>,
+  max: number,
+  width: number,
+  height: number,
+) {
   const step = upper.length > 1 ? width / (upper.length - 1) : 0;
   const y = (value: number) => (max > 0 ? height - (value / max) * height : height);
   const top = upper.map((value, index) => `${index * step},${y(value)}`);
@@ -327,7 +404,16 @@ export function shade(value: number, max: number) {
 }
 
 /** Fixed categorical palette shared by both clients so legends match across surfaces. */
-export const OPENUI_SERIES_COLORS = ["#4b9c8b", "#5c83cf", "#c98a3a", "#a15fb5", "#c4566a", "#6f8f3d", "#3f8fb5", "#8a7a5c"] as const;
+export const OPENUI_SERIES_COLORS = [
+  "#4b9c8b",
+  "#5c83cf",
+  "#c98a3a",
+  "#a15fb5",
+  "#c4566a",
+  "#6f8f3d",
+  "#3f8fb5",
+  "#8a7a5c",
+] as const;
 
 /** Sequential blue scale from light (0) to dark (1); white labels stay legible from ~0.35. */
 export function sequentialColor(intensity: number) {
@@ -340,7 +426,9 @@ export function sequentialLabelColor(intensity: number) {
 }
 
 export function formatCount(value: number) {
-  return Number.isInteger(value) ? value.toLocaleString("en-US") : value.toLocaleString("en-US", { maximumFractionDigits: 2 });
+  return Number.isInteger(value)
+    ? value.toLocaleString("en-US")
+    : value.toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 
 /** Truncates a label with an ellipsis so it fits `widthPx` at roughly `charPx` per character (SVG text cannot clip itself). */
@@ -358,15 +446,23 @@ export function tailPath(label: string, maxChars: number) {
   return `…${chars.slice(chars.length - (maxChars - 1)).join("")}`;
 }
 
-const withUnit = (value: number, unit: string) => (unit ? `${formatCount(value)} ${unit}` : formatCount(value));
+const withUnit = (value: number, unit: string) =>
+  unit ? `${formatCount(value)} ${unit}` : formatCount(value);
 
 export function treemapReadout(node: TreemapNode, sizeLabel: string, colorLabel: string) {
   const size = `${node.path || "All files"} · ${formatCount(node.size)} ${sizeLabel}`;
   // Disk-style maps color by the size metric; repeating the same figure adds nothing.
-  return colorLabel === sizeLabel && node.color === node.size ? size : `${size} · ${formatCount(node.color)} ${colorLabel}`;
+  return colorLabel === sizeLabel && node.color === node.size
+    ? size
+    : `${size} · ${formatCount(node.color)} ${colorLabel}`;
 }
 
-export function stackedReadout(category: string, series: ReadonlyArray<StackedSeries>, index: number, unit: string) {
+export function stackedReadout(
+  category: string,
+  series: ReadonlyArray<StackedSeries>,
+  index: number,
+  unit: string,
+) {
   const parts = series.map((entry) => `${entry.name} ${formatCount(entry.values[index] ?? 0)}`);
   const total = series.reduce((sum, entry) => sum + (entry.values[index] ?? 0), 0);
   return `${category} · ${parts.join(" · ")} · total ${withUnit(total, unit)}`;
@@ -378,9 +474,27 @@ export function heatmapReadout(row: string, column: string, value: number, unit:
 
 export type ChartPanel =
   | { readonly typeName: "Treemap"; readonly props: { readonly rows: ReadonlyArray<TreemapRow> } }
-  | { readonly typeName: "BarChart"; readonly props: { readonly bars: ReadonlyArray<{ readonly label: string; readonly value: number }> } }
-  | { readonly typeName: "StackedArea"; readonly props: { readonly categories: ReadonlyArray<string>; readonly series: ReadonlyArray<StackedSeries> } }
-  | { readonly typeName: "Heatmap"; readonly props: { readonly rows: ReadonlyArray<string>; readonly columns: ReadonlyArray<string>; readonly counts: ReadonlyArray<ReadonlyArray<number>> } }
+  | {
+      readonly typeName: "BarChart";
+      readonly props: {
+        readonly bars: ReadonlyArray<{ readonly label: string; readonly value: number }>;
+      };
+    }
+  | {
+      readonly typeName: "StackedArea";
+      readonly props: {
+        readonly categories: ReadonlyArray<string>;
+        readonly series: ReadonlyArray<StackedSeries>;
+      };
+    }
+  | {
+      readonly typeName: "Heatmap";
+      readonly props: {
+        readonly rows: ReadonlyArray<string>;
+        readonly columns: ReadonlyArray<string>;
+        readonly counts: ReadonlyArray<ReadonlyArray<number>>;
+      };
+    }
   | AppCardPanel
   | GalleryPanel
   | KitCardsPanel;
@@ -397,7 +511,8 @@ export function chartPanelProblem(panel: ChartPanel): string | null {
         paths.add(path);
       }
       for (const path of paths) {
-        if ([...paths].some((other) => other.startsWith(`${path}/`))) return `Treemap path "${path}" is both a file and a folder.`;
+        if ([...paths].some((other) => other.startsWith(`${path}/`)))
+          return `Treemap path "${path}" is both a file and a folder.`;
       }
       return null;
     }

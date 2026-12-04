@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fork-owned OpenUI ephemeral-cards surface (PR #81); written before these staging rules landed, English-only until it graduates. */
 import "@fontsource-variable/google-sans";
 import "@fontsource-variable/inter-tight";
 import "@fontsource-variable/mona-sans";

@@ -1,3 +1,4 @@
+/* oxlint-disable react/no-array-index-key, shadcn/no-arbitrary-values, shadcn/no-restyle, t3code/no-outset-state-indicators, t3code/no-unreasoned-state-sync, t3code/no-untranslated-copy -- fork-owned OpenUI ephemeral-cards surface (PR #81); written before these staging rules landed, English-only until it graduates. */
 import { defineComponent } from "@openuidev/react-lang";
 import {
   GALLERY_ACCENT_INK,
@@ -12,8 +13,23 @@ import {
   gallerySlideLabel,
   gallerySwipeTarget,
 } from "@t3tools/client-runtime/openui-gallery";
-import { ChevronLeftIcon, ChevronRightIcon, ExternalLinkIcon, ImageOffIcon, Maximize2Icon, StarIcon, XIcon } from "lucide-react";
-import { memo, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ExternalLinkIcon,
+  ImageOffIcon,
+  Maximize2Icon,
+  StarIcon,
+  XIcon,
+} from "lucide-react";
+import {
+  memo,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { z } from "zod/v4";
 
 import { cn } from "../../lib/utils";
@@ -35,7 +51,10 @@ export const galleryProps = z.object({
           .max(LIMITS.tags)
           .optional(),
         note: short(LIMITS.note).optional(),
-        link: z.url({ protocol: /^https?$/ }).max(LIMITS.source).optional(),
+        link: z
+          .url({ protocol: /^https?$/ })
+          .max(LIMITS.source)
+          .optional(),
       }),
     )
     .min(1)
@@ -53,7 +72,15 @@ const TONE_CLASS: Record<(typeof GALLERY_TONES)[number], string> = {
 
 const EASE = "cubic-bezier(.22,1,.36,1)";
 
-function SlideImage({ slide, fit, className }: { slide: Slide; fit: "cover" | "contain"; className?: string }) {
+function SlideImage({
+  slide,
+  fit,
+  className,
+}: {
+  slide: Slide;
+  fit: "cover" | "contain";
+  className?: string;
+}) {
   const image = useOpenUiImage(slide.image);
   if (image.status === "ready") {
     return (
@@ -61,22 +88,45 @@ function SlideImage({ slide, fit, className }: { slide: Slide; fit: "cover" | "c
         src={image.url}
         alt=""
         draggable={false}
-        className={cn("pointer-events-none block size-full select-none", fit === "cover" ? "object-cover object-left-top" : "object-contain", className)}
+        className={cn(
+          "pointer-events-none block size-full select-none",
+          fit === "cover" ? "object-cover object-left-top" : "object-contain",
+          className,
+        )}
       />
     );
   }
   return (
     <div className="flex size-full items-center justify-center gap-2 text-xs text-white/70">
-      {image.status === "loading" ? <span className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white/80" /> : <ImageOffIcon className="size-4" />}
+      {image.status === "loading" ? (
+        <span className="size-4 animate-spin rounded-full border-2 border-white/30 border-t-white/80" />
+      ) : (
+        <ImageOffIcon className="size-4" />
+      )}
       {image.status === "loading" ? null : <span>Image unavailable</span>}
     </div>
   );
 }
 
-function Lightbox({ slides, index, onIndex, onClose }: { slides: ReadonlyArray<Slide>; index: number; onIndex: (next: number) => void; onClose: () => void }) {
+function Lightbox({
+  slides,
+  index,
+  onIndex,
+  onClose,
+}: {
+  slides: ReadonlyArray<Slide>;
+  index: number;
+  onIndex: (next: number) => void;
+  onClose: () => void;
+}) {
   const slide = slides[index]!;
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
       <DialogPopup
         variant="media"
         bottomStickOnMobile={false}
@@ -90,22 +140,34 @@ function Lightbox({ slides, index, onIndex, onClose }: { slides: ReadonlyArray<S
           }
         }}
       >
-      <DialogTitle className="sr-only">{gallerySlideLabel(slide, index, slides.length)}</DialogTitle>
-      <div className="flex items-center gap-3 text-white">
-        <span className="min-w-0 flex-1 truncate text-sm">
-          <b>{slide.title}</b>
-          {slide.caption ? <span className="text-white/70"> · {slide.caption}</span> : null}
-        </span>
-        <span className="font-mono text-xs text-white/70">{galleryCounter(index, slides.length)}</span>
-        <button type="button" aria-label="Close" onClick={onClose} className="grid size-9 place-items-center rounded-full bg-white/10 hover:bg-white/20">
-          <XIcon className="size-4" />
-        </button>
-      </div>
-      <div className="relative mt-3 min-h-0 flex-1" onClick={(event) => event.target === event.currentTarget && onClose()}>
-        <SlideImage slide={slide} fit="contain" />
-        <NavButton side="left" onClick={() => onIndex(index - 1)} />
-        <NavButton side="right" onClick={() => onIndex(index + 1)} />
-      </div>
+        <DialogTitle className="sr-only">
+          {gallerySlideLabel(slide, index, slides.length)}
+        </DialogTitle>
+        <div className="flex items-center gap-3 text-white">
+          <span className="min-w-0 flex-1 truncate text-sm">
+            <b>{slide.title}</b>
+            {slide.caption ? <span className="text-white/70"> · {slide.caption}</span> : null}
+          </span>
+          <span className="font-mono text-xs text-white/70">
+            {galleryCounter(index, slides.length)}
+          </span>
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={onClose}
+            className="grid size-9 place-items-center rounded-full bg-white/10 hover:bg-white/20"
+          >
+            <XIcon className="size-4" />
+          </button>
+        </div>
+        <div
+          className="relative mt-3 min-h-0 flex-1"
+          onClick={(event) => event.target === event.currentTarget && onClose()}
+        >
+          <SlideImage slide={slide} fit="contain" />
+          <NavButton side="left" onClick={() => onIndex(index - 1)} />
+          <NavButton side="right" onClick={() => onIndex(index + 1)} />
+        </div>
       </DialogPopup>
     </Dialog>
   );
@@ -150,7 +212,11 @@ export const GalleryPanel = memo(function GalleryPanel({ props }: { props: Galle
   useEffect(() => {
     const strip = thumbs.current;
     const thumb = strip?.children[current] as HTMLElement | undefined;
-    if (strip && thumb) strip.scrollTo({ left: thumb.offsetLeft - strip.clientWidth / 2 + thumb.clientWidth / 2, behavior: "smooth" });
+    if (strip && thumb)
+      strip.scrollTo({
+        left: thumb.offsetLeft - strip.clientWidth / 2 + thumb.clientWidth / 2,
+        behavior: "smooth",
+      });
   }, [current]);
 
   const onPointerDown = (event: ReactPointerEvent) => {
@@ -176,7 +242,10 @@ export const GalleryPanel = memo(function GalleryPanel({ props }: { props: Galle
     go(gallerySwipeTarget(current, slides.length, dx, stage.current?.clientWidth ?? 0, velocity));
   };
 
-  const accentStyle = { "--gallery-accent": accent, "--gallery-ink": GALLERY_ACCENT_INK } as CSSProperties;
+  const accentStyle = {
+    "--gallery-accent": accent,
+    "--gallery-ink": GALLERY_ACCENT_INK,
+  } as CSSProperties;
   return (
     <section
       aria-label={props.title}
@@ -200,9 +269,15 @@ export const GalleryPanel = memo(function GalleryPanel({ props }: { props: Galle
         </span>
         <span className="flex min-w-0 flex-1 flex-col leading-tight">
           <b className="truncate text-sm">{props.title}</b>
-          <span className="truncate text-xs text-muted-foreground">{slide.title}{slide.caption ? ` · ${slide.caption}` : ""}</span>
+          <span className="truncate text-xs text-muted-foreground">
+            {slide.title}
+            {slide.caption ? ` · ${slide.caption}` : ""}
+          </span>
         </span>
-        <span className="shrink-0 rounded-full bg-secondary px-2 py-1 font-mono text-[11px] text-muted-foreground" aria-live="polite">
+        <span
+          className="shrink-0 rounded-full bg-secondary px-2 py-1 font-mono text-[11px] text-muted-foreground"
+          aria-live="polite"
+        >
           {picked.size ? `${picked.size} starred` : galleryCounter(current, slides.length)}
         </span>
       </header>
@@ -234,20 +309,33 @@ export const GalleryPanel = memo(function GalleryPanel({ props }: { props: Galle
               aria-hidden={position !== current}
               className="relative h-full w-full shrink-0"
             >
-              {position === current || position === galleryIndex(current + 1, slides.length) || position === galleryIndex(current - 1, slides.length) ? (
+              {position === current ||
+              position === galleryIndex(current + 1, slides.length) ||
+              position === galleryIndex(current - 1, slides.length) ? (
                 <SlideImage slide={entry} fit="cover" />
               ) : null}
             </div>
           ))}
         </div>
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[46%] bg-gradient-to-t from-black/85 to-transparent" />
-        <div key={current} className="pointer-events-none absolute inset-x-3.5 bottom-3 flex items-end gap-2.5 text-white motion-safe:animate-[openui-gallery-in_.45s_cubic-bezier(.22,1,.36,1)]">
-          <span className="rounded-md px-1.5 py-1 font-mono text-[11px] leading-none font-semibold" style={{ background: "var(--gallery-accent)", color: "var(--gallery-ink)" }}>
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-[46%] bg-gradient-to-t from-black/85 to-transparent"
+        />
+        <div
+          key={current}
+          className="pointer-events-none absolute inset-x-3.5 bottom-3 flex items-end gap-2.5 text-white motion-safe:animate-[openui-gallery-in_.45s_cubic-bezier(.22,1,.36,1)]"
+        >
+          <span
+            className="rounded-md px-1.5 py-1 font-mono text-[11px] leading-none font-semibold"
+            style={{ background: "var(--gallery-accent)", color: "var(--gallery-ink)" }}
+          >
             {slide.group ?? slide.title}
           </span>
           <span className="min-w-0">
             <b className="block truncate text-[17px] leading-tight">{slide.title}</b>
-            {slide.caption ? <span className="block truncate text-xs opacity-85">{slide.caption}</span> : null}
+            {slide.caption ? (
+              <span className="block truncate text-xs opacity-85">{slide.caption}</span>
+            ) : null}
           </span>
         </div>
         {slides.length > 1 ? (
@@ -267,7 +355,10 @@ export const GalleryPanel = memo(function GalleryPanel({ props }: { props: Galle
       </div>
 
       {slides.length > 1 ? (
-        <div ref={thumbs} className="flex gap-1.5 overflow-x-auto px-3 pt-2.5 pb-1 [scrollbar-width:none]">
+        <div
+          ref={thumbs}
+          className="flex gap-1.5 overflow-x-auto px-3 pt-2.5 pb-1 [scrollbar-width:none]"
+        >
           {slides.map((entry, position) => {
             const active = position === current;
             return (
@@ -279,7 +370,9 @@ export const GalleryPanel = memo(function GalleryPanel({ props }: { props: Galle
                 onClick={() => go(position)}
                 className={cn(
                   "h-[42px] w-[72px] shrink-0 overflow-hidden rounded-md border-2 bg-black transition-[opacity,transform,border-color] duration-300",
-                  active ? "-translate-y-0.5 opacity-100" : "border-transparent opacity-50 hover:opacity-85",
+                  active
+                    ? "-translate-y-0.5 opacity-100"
+                    : "border-transparent opacity-50 hover:opacity-85",
                 )}
                 style={active ? { borderColor: "var(--gallery-accent)" } : undefined}
               >
@@ -296,17 +389,32 @@ export const GalleryPanel = memo(function GalleryPanel({ props }: { props: Galle
             <span
               key={entry.key}
               className="h-1 rounded-sm transition-[width,background-color] duration-300"
-              style={{ width: entry.key === group ? 28 : 14, background: entry.key === group ? entry.accent : "color-mix(in srgb, currentColor 12%, transparent)" }}
+              style={{
+                width: entry.key === group ? 28 : 14,
+                background:
+                  entry.key === group
+                    ? entry.accent
+                    : "color-mix(in srgb, currentColor 12%, transparent)",
+              }}
             />
           ))}
         </div>
       ) : null}
 
-      <div key={group} className="flex min-h-12 flex-col gap-2 px-4 pt-2.5 pb-1 motion-safe:animate-[openui-gallery-in_.45s_cubic-bezier(.22,1,.36,1)]">
+      <div
+        key={group}
+        className="flex min-h-12 flex-col gap-2 px-4 pt-2.5 pb-1 motion-safe:animate-[openui-gallery-in_.45s_cubic-bezier(.22,1,.36,1)]"
+      >
         {slide.tags?.length ? (
           <div className="flex flex-wrap gap-1.5">
             {slide.tags.map((tag, position) => (
-              <span key={position} className={cn("rounded-full border px-2 py-1 font-mono text-[11px] leading-none", TONE_CLASS[tag.tone])}>
+              <span
+                key={position}
+                className={cn(
+                  "rounded-full border px-2 py-1 font-mono text-[11px] leading-none",
+                  TONE_CLASS[tag.tone],
+                )}
+              >
                 {tag.text}
               </span>
             ))}
@@ -343,12 +451,21 @@ export const GalleryPanel = memo(function GalleryPanel({ props }: { props: Galle
             Open <ExternalLinkIcon className="size-3.5" />
           </a>
         ) : null}
-        <span className="ml-auto text-[11.5px] text-muted-foreground">swipe · ← → · tap to enlarge</span>
+        <span className="ml-auto text-[11.5px] text-muted-foreground">
+          swipe · ← → · tap to enlarge
+        </span>
       </footer>
-      {expanded ? <Lightbox slides={slides} index={current} onIndex={go} onClose={() => setExpanded(false)} /> : null}
+      {expanded ? (
+        <Lightbox slides={slides} index={current} onIndex={go} onClose={() => setExpanded(false)} />
+      ) : null}
     </section>
   );
 });
 
-export const Gallery = defineComponent({ name: "Gallery", description: GALLERY_DESCRIPTION, props: galleryProps, component: GalleryPanel });
+export const Gallery = defineComponent({
+  name: "Gallery",
+  description: GALLERY_DESCRIPTION,
+  props: galleryProps,
+  component: GalleryPanel,
+});
 export const gallerySchema = { Gallery: (value: unknown) => galleryProps.safeParse(value) };

@@ -1,3 +1,4 @@
+/* oxlint-disable react/no-array-index-key, react/set-state-in-effect, t3code/no-mobile-uniwind-theme-escape-hatches, t3code/no-unreasoned-state-sync, t3code/no-untranslated-copy -- fork-owned OpenUI ephemeral-cards surface (PR #81); written before these staging rules landed, English-only until it graduates. */
 import { defineComponent } from "@openuidev/react-lang";
 import { Image } from "expo-image";
 import { memo, use, useEffect, useRef, useState, type ComponentRef } from "react";
@@ -48,7 +49,10 @@ export const galleryProps = z.object({
           .max(LIMITS.tags)
           .optional(),
         note: short(LIMITS.note).optional(),
-        link: z.url({ protocol: /^https?$/ }).max(LIMITS.source).optional(),
+        link: z
+          .url({ protocol: /^https?$/ })
+          .max(LIMITS.source)
+          .optional(),
       }),
     )
     .min(1)
@@ -123,7 +127,17 @@ function toneColor(tone: GalleryTone, scheme: "dark" | "light") {
   return TONES[tone][scheme];
 }
 
-function RoundButton({ label, glyph, onPress, style }: { label: string; glyph: string; onPress: () => void; style?: object }) {
+function RoundButton({
+  label,
+  glyph,
+  onPress,
+  style,
+}: {
+  label: string;
+  glyph: string;
+  onPress: () => void;
+  style?: object;
+}) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -185,7 +199,10 @@ function Pager({
     position === galleryIndex(index + 1, slides.length) ||
     position === galleryIndex(index - 1, slides.length);
   return (
-    <View style={{ flex: 1 }} onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}>
+    <View
+      style={{ flex: 1 }}
+      onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}
+    >
       {width > 0 ? (
         <ScrollView
           ref={scroller}
@@ -245,45 +262,176 @@ const GalleryPanel = memo(function GalleryPanel({ props }: { props: GalleryProps
         backgroundColor: theme["--color-card"],
       }}
     >
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 8 }}>
-        <View style={{ width: 26, height: 26, borderRadius: 7, alignItems: "center", justifyContent: "center", backgroundColor: accent }}>
-          <AppText style={{ color: GALLERY_ACCENT_INK, fontSize: 11, fontWeight: "700", fontFamily: "monospace" }}>{groupNumber}</AppText>
-        </View>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <AppText numberOfLines={1} style={{ fontSize: 14, fontWeight: "600", color: theme["--color-foreground"] }}>{props.title}</AppText>
-          <AppText numberOfLines={1} style={{ fontSize: 12, color: theme["--color-foreground-muted"] }}>
-            {slide.title}{slide.caption ? ` · ${slide.caption}` : ""}
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 10,
+          paddingHorizontal: 14,
+          paddingTop: 12,
+          paddingBottom: 8,
+        }}
+      >
+        <View
+          style={{
+            width: 26,
+            height: 26,
+            borderRadius: 7,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: accent,
+          }}
+        >
+          <AppText
+            style={{
+              color: GALLERY_ACCENT_INK,
+              fontSize: 11,
+              fontWeight: "700",
+              fontFamily: "monospace",
+            }}
+          >
+            {groupNumber}
           </AppText>
         </View>
-        <View style={{ borderRadius: 999, paddingHorizontal: 8, paddingVertical: 4, backgroundColor: theme["--color-subtle"] }}>
-          <AppText accessibilityLiveRegion="polite" style={{ fontSize: 11, fontFamily: "monospace", color: theme["--color-foreground-muted"] }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <AppText
+            numberOfLines={1}
+            style={{ fontSize: 14, fontWeight: "600", color: theme["--color-foreground"] }}
+          >
+            {props.title}
+          </AppText>
+          <AppText
+            numberOfLines={1}
+            style={{ fontSize: 12, color: theme["--color-foreground-muted"] }}
+          >
+            {slide.title}
+            {slide.caption ? ` · ${slide.caption}` : ""}
+          </AppText>
+        </View>
+        <View
+          style={{
+            borderRadius: 999,
+            paddingHorizontal: 8,
+            paddingVertical: 4,
+            backgroundColor: theme["--color-subtle"],
+          }}
+        >
+          <AppText
+            accessibilityLiveRegion="polite"
+            style={{
+              fontSize: 11,
+              fontFamily: "monospace",
+              color: theme["--color-foreground-muted"],
+            }}
+          >
             {starred.size ? `${starred.size} starred` : galleryCounter(current, slides.length)}
           </AppText>
         </View>
       </View>
 
-      <View style={{ marginHorizontal: 10, aspectRatio: 16 / 10, borderRadius: 10, overflow: "hidden", backgroundColor: "#000" }}>
-        <Pager slides={slides} index={current} onIndex={go} fit="cover" onTap={() => setExpanded(true)} />
-        <View pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: "46%", experimental_backgroundImage: "linear-gradient(to top, rgba(0,0,0,0.85), transparent)" }} />
-        <Animated.View key={current} entering={enter} pointerEvents="none" style={{ position: "absolute", left: 12, right: 12, bottom: 10, flexDirection: "row", alignItems: "flex-end", gap: 8 }}>
-          <View style={{ borderRadius: 6, paddingHorizontal: 6, paddingVertical: 3, backgroundColor: accent }}>
-            <AppText numberOfLines={1} style={{ color: GALLERY_ACCENT_INK, fontSize: 11, fontWeight: "600", fontFamily: "monospace" }}>{slide.group ?? slide.title}</AppText>
+      <View
+        style={{
+          marginHorizontal: 10,
+          aspectRatio: 16 / 10,
+          borderRadius: 10,
+          overflow: "hidden",
+          backgroundColor: "#000",
+        }}
+      >
+        <Pager
+          slides={slides}
+          index={current}
+          onIndex={go}
+          fit="cover"
+          onTap={() => setExpanded(true)}
+        />
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: "46%",
+            experimental_backgroundImage: "linear-gradient(to top, rgba(0,0,0,0.85), transparent)",
+          }}
+        />
+        <Animated.View
+          key={current}
+          entering={enter}
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            left: 12,
+            right: 12,
+            bottom: 10,
+            flexDirection: "row",
+            alignItems: "flex-end",
+            gap: 8,
+          }}
+        >
+          <View
+            style={{
+              borderRadius: 6,
+              paddingHorizontal: 6,
+              paddingVertical: 3,
+              backgroundColor: accent,
+            }}
+          >
+            <AppText
+              numberOfLines={1}
+              style={{
+                color: GALLERY_ACCENT_INK,
+                fontSize: 11,
+                fontWeight: "600",
+                fontFamily: "monospace",
+              }}
+            >
+              {slide.group ?? slide.title}
+            </AppText>
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
-            <AppText numberOfLines={1} style={{ color: "#fff", fontSize: 17, fontWeight: "700" }}>{slide.title}</AppText>
-            {slide.caption ? <AppText numberOfLines={1} style={{ color: "rgba(255,255,255,0.85)", fontSize: 12 }}>{slide.caption}</AppText> : null}
+            <AppText numberOfLines={1} style={{ color: "#fff", fontSize: 17, fontWeight: "700" }}>
+              {slide.title}
+            </AppText>
+            {slide.caption ? (
+              <AppText numberOfLines={1} style={{ color: "rgba(255,255,255,0.85)", fontSize: 12 }}>
+                {slide.caption}
+              </AppText>
+            ) : null}
           </View>
         </Animated.View>
         {slides.length > 1 ? (
           <>
-            <RoundButton label="Previous image" glyph="‹" onPress={() => go(current - 1)} style={{ left: 8, top: "50%", marginTop: -18 }} />
-            <RoundButton label="Next image" glyph="›" onPress={() => go(current + 1)} style={{ right: 8, top: "50%", marginTop: -18 }} />
+            <RoundButton
+              label="Previous image"
+              glyph="‹"
+              onPress={() => go(current - 1)}
+              style={{ left: 8, top: "50%", marginTop: -18 }}
+            />
+            <RoundButton
+              label="Next image"
+              glyph="›"
+              onPress={() => go(current + 1)}
+              style={{ right: 8, top: "50%", marginTop: -18 }}
+            />
           </>
         ) : null}
       </View>
 
       {slides.length > 1 ? (
-        <ScrollView ref={thumbs} horizontal showsHorizontalScrollIndicator={false} nestedScrollEnabled contentContainerStyle={{ gap: 6, paddingHorizontal: 10, paddingTop: 10, paddingBottom: 4 }}>
+        <ScrollView
+          ref={thumbs}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          nestedScrollEnabled
+          contentContainerStyle={{
+            gap: 6,
+            paddingHorizontal: 10,
+            paddingTop: 10,
+            paddingBottom: 4,
+          }}
+        >
           {slides.map((entry, position) => {
             const active = position === current;
             return (
@@ -315,28 +463,71 @@ const GalleryPanel = memo(function GalleryPanel({ props }: { props: GalleryProps
       {groups.length > 1 ? (
         <View style={{ flexDirection: "row", justifyContent: "center", gap: 5, paddingTop: 6 }}>
           {groups.map((entry) => (
-            <View key={entry.key} style={{ height: 4, borderRadius: 2, width: entry.key === group ? 28 : 14, backgroundColor: entry.key === group ? entry.accent : theme["--color-foreground-muted"], opacity: entry.key === group ? 1 : 0.35 }} />
+            <View
+              key={entry.key}
+              style={{
+                height: 4,
+                borderRadius: 2,
+                width: entry.key === group ? 28 : 14,
+                backgroundColor:
+                  entry.key === group ? entry.accent : theme["--color-foreground-muted"],
+                opacity: entry.key === group ? 1 : 0.35,
+              }}
+            />
           ))}
         </View>
       ) : null}
 
-      <Animated.View key={group} entering={enter} style={{ gap: 8, paddingHorizontal: 14, paddingTop: 10, minHeight: 40 }}>
+      <Animated.View
+        key={group}
+        entering={enter}
+        style={{ gap: 8, paddingHorizontal: 14, paddingTop: 10, minHeight: 40 }}
+      >
         {slide.tags?.length ? (
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
             {slide.tags.map((tag, position) => {
               const color = toneColor(tag.tone, scheme);
               return (
-                <View key={position} style={{ borderRadius: 999, borderWidth: 1, borderColor: color, paddingHorizontal: 8, paddingVertical: 3 }}>
-                  <AppText style={{ color, fontSize: 11, fontFamily: "monospace" }}>{tag.text}</AppText>
+                <View
+                  key={position}
+                  style={{
+                    borderRadius: 999,
+                    borderWidth: 1,
+                    borderColor: color,
+                    paddingHorizontal: 8,
+                    paddingVertical: 3,
+                  }}
+                >
+                  <AppText style={{ color, fontSize: 11, fontFamily: "monospace" }}>
+                    {tag.text}
+                  </AppText>
                 </View>
               );
             })}
           </View>
         ) : null}
-        {slide.note ? <AppText selectable style={{ fontSize: 13, lineHeight: 19, color: theme["--color-foreground"] }}>{slide.note}</AppText> : null}
+        {slide.note ? (
+          <AppText
+            selectable
+            style={{ fontSize: 13, lineHeight: 19, color: theme["--color-foreground"] }}
+          >
+            {slide.note}
+          </AppText>
+        ) : null}
       </Animated.View>
 
-      <View style={{ marginTop: 10, flexDirection: "row", alignItems: "center", gap: 8, borderTopWidth: 1, borderTopColor: theme["--color-border"], paddingHorizontal: 14, paddingVertical: 10 }}>
+      <View
+        style={{
+          marginTop: 10,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 8,
+          borderTopWidth: 1,
+          borderTopColor: theme["--color-border"],
+          paddingHorizontal: 14,
+          paddingVertical: 10,
+        }}
+      >
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ selected: isStarred }}
@@ -348,30 +539,84 @@ const GalleryPanel = memo(function GalleryPanel({ props }: { props: GalleryProps
               return next;
             })
           }
-          style={({ pressed }) => ({ borderRadius: 8, paddingHorizontal: 12, paddingVertical: 7, backgroundColor: accent, transform: [{ scale: pressed ? 0.97 : 1 }] })}
+          style={({ pressed }) => ({
+            borderRadius: 8,
+            paddingHorizontal: 12,
+            paddingVertical: 7,
+            backgroundColor: accent,
+            transform: [{ scale: pressed ? 0.97 : 1 }],
+          })}
         >
-          <AppText style={{ color: GALLERY_ACCENT_INK, fontSize: 13, fontWeight: "600" }}>{isStarred ? "★ Starred" : "☆ Star"}</AppText>
+          <AppText style={{ color: GALLERY_ACCENT_INK, fontSize: 13, fontWeight: "600" }}>
+            {isStarred ? "★ Starred" : "☆ Star"}
+          </AppText>
         </Pressable>
         {slide.link ? (
           <Pressable
             accessibilityRole="link"
             onPress={() => void Linking.openURL(slide.link!)}
-            style={{ borderRadius: 8, borderWidth: 1, borderColor: theme["--color-border"], paddingHorizontal: 12, paddingVertical: 7 }}
+            style={{
+              borderRadius: 8,
+              borderWidth: 1,
+              borderColor: theme["--color-border"],
+              paddingHorizontal: 12,
+              paddingVertical: 7,
+            }}
           >
-            <AppText style={{ fontSize: 13, fontWeight: "600", color: theme["--color-foreground"] }}>Open ↗</AppText>
+            <AppText
+              style={{ fontSize: 13, fontWeight: "600", color: theme["--color-foreground"] }}
+            >
+              Open ↗
+            </AppText>
           </Pressable>
         ) : null}
-        <AppText style={{ marginLeft: "auto", fontSize: 11, color: theme["--color-foreground-muted"] }}>swipe · tap to enlarge</AppText>
+        <AppText
+          style={{ marginLeft: "auto", fontSize: 11, color: theme["--color-foreground-muted"] }}
+        >
+          swipe · tap to enlarge
+        </AppText>
       </View>
 
-      <Modal visible={expanded} transparent animationType="fade" onRequestClose={() => setExpanded(false)} statusBarTranslucent>
+      <Modal
+        visible={expanded}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setExpanded(false)}
+        statusBarTranslucent
+      >
         <View style={{ flex: 1, backgroundColor: "#000", paddingTop: 44, paddingBottom: 24 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingBottom: 12 }}>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 10,
+              paddingHorizontal: 16,
+              paddingBottom: 12,
+            }}
+          >
             <AppText numberOfLines={1} style={{ flex: 1, color: "#fff", fontSize: 14 }}>
-              {slide.title}{slide.caption ? ` · ${slide.caption}` : ""}
+              {slide.title}
+              {slide.caption ? ` · ${slide.caption}` : ""}
             </AppText>
-            <AppText style={{ color: "rgba(255,255,255,0.7)", fontSize: 12, fontFamily: "monospace" }}>{galleryCounter(current, slides.length)}</AppText>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} onPress={() => setExpanded(false)} style={{ width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.12)" }}>
+            <AppText
+              style={{ color: "rgba(255,255,255,0.7)", fontSize: 12, fontFamily: "monospace" }}
+            >
+              {galleryCounter(current, slides.length)}
+            </AppText>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close"
+              hitSlop={10}
+              onPress={() => setExpanded(false)}
+              style={{
+                width: 36,
+                height: 36,
+                borderRadius: 18,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: "rgba(255,255,255,0.12)",
+              }}
+            >
               <AppText style={{ color: "#fff", fontSize: 16 }}>✕</AppText>
             </Pressable>
           </View>
@@ -382,5 +627,10 @@ const GalleryPanel = memo(function GalleryPanel({ props }: { props: GalleryProps
   );
 });
 
-export const Gallery = defineComponent({ name: "Gallery", description: GALLERY_DESCRIPTION, props: galleryProps, component: GalleryPanel });
+export const Gallery = defineComponent({
+  name: "Gallery",
+  description: GALLERY_DESCRIPTION,
+  props: galleryProps,
+  component: GalleryPanel,
+});
 export const gallerySchema = { Gallery: (value: unknown) => galleryProps.safeParse(value) };

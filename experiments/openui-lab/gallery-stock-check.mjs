@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/namespace-node-imports -- fork-owned OpenUI ephemeral-cards surface (PR #81); written before these staging rules landed, English-only until it graduates. */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -6,7 +7,25 @@ import { spawnSync } from "node:child_process";
 const out = join(process.env.TMPDIR, "openui-gallery-stock");
 mkdirSync(out, { recursive: true });
 writeFileSync(join(out, "package.json"), JSON.stringify({ type: "module", private: true }));
-const install = spawnSync("npm", ["install", "--prefix", out, "--ignore-scripts", "--no-audit", "--no-fund", "@openuidev/lang-core@1.0.2", "@openuidev/react-lang@1.0.2", "react@19.3.0", "react-dom@19.3.0", "zod@4.1.12", "lucide-react@0.564.0", "typescript@6.0.3"], { stdio: "inherit" });
+const install = spawnSync(
+  "npm",
+  [
+    "install",
+    "--prefix",
+    out,
+    "--ignore-scripts",
+    "--no-audit",
+    "--no-fund",
+    "@openuidev/lang-core@1.0.2",
+    "@openuidev/react-lang@1.0.2",
+    "react@19.3.0",
+    "react-dom@19.3.0",
+    "zod@4.1.12",
+    "lucide-react@0.564.0",
+    "typescript@6.0.3",
+  ],
+  { stdio: "inherit" },
+);
 if (install.status !== 0) process.exit(install.status ?? 1);
 const ts = (await import(join(out, "node_modules/typescript/lib/typescript.js"))).default;
 const source = (path) => readFileSync(path, "utf8");
@@ -14,9 +33,15 @@ const transpile = (name, text) => {
   const result = ts.transpileModule(text, {
     fileName: name,
     reportDiagnostics: true,
-    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, jsx: ts.JsxEmit.ReactJSX },
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.ESNext,
+      jsx: ts.JsxEmit.ReactJSX,
+    },
   });
-  const errors = (result.diagnostics ?? []).filter((d) => d.category === ts.DiagnosticCategory.Error);
+  const errors = (result.diagnostics ?? []).filter(
+    (d) => d.category === ts.DiagnosticCategory.Error,
+  );
   if (errors.length) throw new Error(JSON.stringify(errors));
   writeFileSync(join(out, name.replace(/\.tsx?$/, ".js")), result.outputText);
 };
@@ -27,14 +52,19 @@ let panel = source("apps/web/src/components/chat/OpenUiGallery.tsx")
   .replace('"../ui/dialog"', '"./host.js"')
   .replace('"./openUiImageSource"', '"./host.js"');
 transpile("Gallery.tsx", panel);
-writeFileSync(join(out, "host.js"), `
+writeFileSync(
+  join(out, "host.js"),
+  `
 export const cn = (...values) => values.filter(Boolean).join(" ");
 export function useOpenUiImage(source) { return { status: "ready", url: source }; }
 export const Dialog = () => null;
 export const DialogPopup = () => null;
 export const DialogTitle = () => null;
-`);
-writeFileSync(join(out, "verify.mjs"), `
+`,
+);
+writeFileSync(
+  join(out, "verify.mjs"),
+  `
 import assert from "node:assert/strict";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -64,6 +94,7 @@ assert.ok(html.includes('aria-roledescription="carousel"'));
 assert.ok(html.includes('/shots/a.jpg'));
 console.log("PASS: stock OpenUI 1.0.2 positional Gallery parser, schema bounds, unsafe source rejection and production web panel SSR");
 console.log("NOT tested: browser interaction, host asset signing, Android UI, installed nightly");
-`);
+`,
+);
 const result = spawnSync(process.execPath, [join(out, "verify.mjs")], { stdio: "inherit" });
 process.exit(result.status ?? 1);

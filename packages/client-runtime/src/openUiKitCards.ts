@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-low-value-comments, t3code/no-untranslated-copy -- fork-owned OpenUI ephemeral-cards surface (PR #81); written before these staging rules landed, English-only until it graduates. */
 /**
  * ephemeral-ui cards for the `openui-v2` catalog: the 50 card kinds of kvnloo/ephemeral-ui
  * (`schema/card.v0.json`), drawn by the kit's own code inside a sandboxed document with no network.

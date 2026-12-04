@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/namespace-node-imports -- fork-owned OpenUI ephemeral-cards surface (PR #81); written before these staging rules landed, English-only until it graduates. */
 import { mkdtempSync, readFileSync, writeFileSync, mkdirSync, copyFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve, join, dirname } from "node:path";
@@ -26,7 +27,8 @@ const sources = {
   "OpenUiKitCards.tsx": "apps/web/src/components/chat/OpenUiKitCards.tsx",
   "openUiKitCards.ts": "packages/client-runtime/src/openUiKitCards.ts",
   "openUiKitCardDocument.ts": "packages/client-runtime/src/openUiKitCardDocument.ts",
-  "ephemeralUiKitDocument.generated.ts": "packages/client-runtime/src/ephemeralUiKitDocument.generated.ts",
+  "ephemeralUiKitDocument.generated.ts":
+    "packages/client-runtime/src/ephemeralUiKitDocument.generated.ts",
   "kit-cards.test.ts": "experiments/openui-lab/kit-cards.test.ts",
   "report.test.ts": "experiments/openui-lab/report.test.ts",
   "charts.test.ts": "experiments/openui-lab/charts.test.ts",
@@ -46,7 +48,10 @@ const rewrites = [
   ["../../lib/utils", "./utils"],
   ["@t3tools/client-runtime/openui-kit-cards", "./openUiKitCards"],
   ["@t3tools/client-runtime/openui-kit-card-document", "./openUiKitCardDocument"],
-  ["../../packages/client-runtime/src/ephemeralUiKitDocument.generated.ts", "./ephemeralUiKitDocument.generated.ts"],
+  [
+    "../../packages/client-runtime/src/ephemeralUiKitDocument.generated.ts",
+    "./ephemeralUiKitDocument.generated.ts",
+  ],
   ["../../packages/client-runtime/src/openUiKitCardDocument.ts", "./openUiKitCardDocument.ts"],
   ["../../packages/client-runtime/src/openUiKitCards.ts", "./openUiKitCards.ts"],
   ["../ui/dialog", "./dialog"],
@@ -57,8 +62,10 @@ const stubs = {
   "useTheme.ts": 'export const useRenderedAppearance = () => "light";\n',
   // The host signs file paths through its asset route; SSR shows paths as given and no dialog.
   "utils.ts": 'export const cn = (...values: unknown[]) => values.filter(Boolean).join(" ");\n',
-  "dialog.tsx": "export const Dialog = (_: any) => null;\nexport const DialogPopup = (_: any) => null;\nexport const DialogTitle = (_: any) => null;\n",
-  "imageSource.ts": 'export const useOpenUiImage = (source: string) => ({ status: "ready" as const, url: source });\n',
+  "dialog.tsx":
+    "export const Dialog = (_: any) => null;\nexport const DialogPopup = (_: any) => null;\nexport const DialogTitle = (_: any) => null;\n",
+  "imageSource.ts":
+    'export const useOpenUiImage = (source: string) => ({ status: "ready" as const, url: source });\n',
 };
 const bundlerOnly = /^import "@fontsource[^"]*";\n/gm;
 const assetImport = /^import (\w+) from "~\/assets\/[^"]*\/([^"/]+)";$/gm;

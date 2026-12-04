@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fork-owned OpenUI ephemeral-cards surface (PR #81); written before these staging rules landed, English-only until it graduates. */
 /**
  * App cards for the `openui-v2` catalog: rides, mail, routes and pull requests in their app's colors.
  * Read-only like the charts: taps stay local to the card and nothing is booked, sent or merged.

@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-unreasoned-state-sync, t3code/no-untranslated-copy -- fork-owned OpenUI ephemeral-cards surface (PR #81); written before these staging rules landed, English-only until it graduates. */
 import { defineComponent } from "@openuidev/react-lang";
 import {
   KIT_CARD_KINDS,

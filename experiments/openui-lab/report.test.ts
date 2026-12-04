@@ -1,10 +1,16 @@
+/* oxlint-disable t3code/namespace-node-imports -- fork-owned OpenUI ephemeral-cards surface (PR #81); written before these staging rules landed, English-only until it graduates. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
-import { OpenUiReport, inspectOpenUiReport, openUiReportPrompt } from "../../apps/web/src/components/chat/OpenUiReport";
+import {
+  OpenUiReport,
+  inspectOpenUiReport,
+  openUiReportPrompt,
+} from "../../apps/web/src/components/chat/OpenUiReport";
 
-const valid = 'root = Report("Build results", "Focused suite", [{label: "Passed", value: "12"}], ["Suite", "Result"], [["Parser", "pass"]], [{label: "Pass rate", value: 100}])';
+const valid =
+  'root = Report("Build results", "Focused suite", [{label: "Passed", value: "12"}], ["Suite", "Result"], [["Parser", "pass"]], [{label: "Pass rate", value: 100}])';
 
 test("accepts the version-one catalog and renders the supplied data", () => {
   assert.equal(inspectOpenUiReport(valid).kind, "ready");
@@ -18,15 +24,16 @@ test("accepts the version-one catalog and renders the supplied data", () => {
 
 test("rejects malformed, unresolved, unknown and tool-bearing programs", () => {
   for (const code of [
-    'root = Report(',
+    "root = Report(",
     'root = Unknown("bad")',
-    'root = missing',
+    "root = missing",
     valid + '\ndata = Query("read_file", {})',
     valid + '\nmutation = Mutation("write_file", {})',
     'root = Report("Bad", "", [], ["one", "two"], [["one"]], [])',
     'root = Report("Bad", "", [], [], [], [{label: "bad", value: -1}])',
     'root = Report("Bad", "", [], [], [], [{label: "bad", value: 101}])',
-  ]) assert.notEqual(inspectOpenUiReport(code).kind, "ready", code);
+  ])
+    assert.notEqual(inspectOpenUiReport(code).kind, "ready", code);
 });
 
 test("interruption remains visibly incomplete and replay is deterministic", () => {

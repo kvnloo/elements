@@ -101,4 +101,3 @@ the same facts, model, prompt overhead, and completion criteria.
   Lyft artwork. The demo maps connector's route comes from
   [OSRM](https://project-osrm.org) and its map image from
   [OpenStreetMap](https://www.openstreetmap.org/copyright) data (ODbL).
-

@@ -18,7 +18,12 @@ export interface PinnedOpenUiState {
 }
 
 export type PinnedOpenUiAction =
-  | { readonly type: "pin"; readonly code: string; readonly version: 1 | 2; readonly resolver: MarkdownImageSourceResolver | undefined }
+  | {
+      readonly type: "pin";
+      readonly code: string;
+      readonly version: 1 | 2;
+      readonly resolver: MarkdownImageSourceResolver | undefined;
+    }
   | { readonly type: "expand"; readonly id: number }
   | { readonly type: "collapse" }
   | { readonly type: "unpin"; readonly id: number }
@@ -37,11 +42,15 @@ export function pinnedOpenUiReducer(
       return state.scopeKey === action.scopeKey ? state : createPinnedOpenUiState(action.scopeKey);
     case "pin": {
       if (action.code.length > MAX_PINNED_OPENUI_CODE_LENGTH) return state;
-      if (state.items.some((item) =>
-        item.code === action.code &&
-        item.version === action.version &&
-        item.resolver === action.resolver
-      )) return state;
+      if (
+        state.items.some(
+          (item) =>
+            item.code === action.code &&
+            item.version === action.version &&
+            item.resolver === action.resolver,
+        )
+      )
+        return state;
       const items = [
         ...state.items,
         { id: state.nextId, code: action.code, version: action.version, resolver: action.resolver },

@@ -1722,7 +1722,10 @@ function ThreadDetailBody(
                 pushes the resting content floor up by the same amount. */}
               <View onLayout={handleComposerOverlayLayout} className="w-full">
                 <View className="w-full self-center" style={{ maxWidth: contentMaxWidth }}>
-                  <PinnedOpenUiDock keyboardVisible={isKeyboardVisible} maxHeight={windowHeight * 0.38} />
+                  <PinnedOpenUiDock
+                    keyboardVisible={isKeyboardVisible}
+                    maxHeight={windowHeight * 0.38}
+                  />
                   <FloatingWorkingControl
                     colorScheme={isDarkMode ? "dark" : "light"}
                     status={floatingStatus}

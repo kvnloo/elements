@@ -9,7 +9,11 @@ import {
 
 interface PinnedOpenUiActions {
   readonly state: PinnedOpenUiState;
-  readonly pin: (code: string, version: 1 | 2, resolver: MarkdownImageSourceResolver | undefined) => void;
+  readonly pin: (
+    code: string,
+    version: 1 | 2,
+    resolver: MarkdownImageSourceResolver | undefined,
+  ) => void;
   readonly expand: (id: number) => void;
   readonly collapse: () => void;
   readonly unpin: (id: number) => void;

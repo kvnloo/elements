@@ -1,3 +1,4 @@
+/* oxlint-disable react/no-array-index-key -- fork-owned OpenUI ephemeral-cards surface (PR #81); written before these staging rules landed, English-only until it graduates. */
 import { Platform, View } from "react-native";
 import { useMemo, useState } from "react";
 import { useGT } from "gt-react-native";
