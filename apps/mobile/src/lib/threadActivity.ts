@@ -31,6 +31,7 @@ import {
   liveActivityToolStatus,
   toolGroupAction,
   resolveWorkEntryToolPresentation,
+  workEntryAppActivityLabel,
   summarizeToolGroup,
   toolGroupSummaryKind,
   workEntriesViewedImages,
@@ -313,6 +314,8 @@ export function workEntryRowLabel(
     return entry.toolLifecycleStatus === "inProgress"
       ? resolve(msg("Thinking"))
       : resolve(msg("Thought"));
+  const appLabel = workEntryAppActivityLabel(entry);
+  if (appLabel) return appLabel;
   const presentation = resolveWorkEntryToolPresentation(entry, undefined, resolve);
   if (presentation) return presentation.displayName;
   if (entry.command?.trim()) return compactWorkEntryText(commandDisplayText(entry.command));
@@ -999,6 +1002,11 @@ function singleToolCallLabel(
     return expanded
       ? resolve(msg("Thought"))
       : compactWorkEntryText(activity.workEntry.detail ?? "") || resolve(msg("Thought"));
+  const appLabel = workEntryAppActivityLabel(
+    activity.workEntry,
+    activity.workEntry.toolLifecycleStatus ?? "completed",
+  );
+  if (appLabel) return appLabel;
   const presentation = resolveWorkEntryToolPresentation(activity.workEntry, "completed", resolve);
   if (presentation) return presentation.displayName;
   const command = activity.workEntry.command?.trim();
@@ -2469,6 +2477,8 @@ function liveToolActivitySummary(
         (status === "inProgress" ? resolve(msg("Thinking")) : resolve(msg("Thought"))),
     );
   }
+  const appLabel = workEntryAppActivityLabel(activity.workEntry, status);
+  if (appLabel) return appLabel;
   const presentation = resolveWorkEntryToolPresentation(
     { ...activity.workEntry, toolLifecycleStatus: status },
     undefined,

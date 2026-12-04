@@ -25,6 +25,7 @@ import {
   liveActivityToolStatus,
   normalizeCompactToolLabel,
   resolveWorkEntryToolPresentation,
+  workEntryAppActivityLabel,
   summarizeToolGroup,
   toolGroupAction,
   toolGroupSummaryKind,
@@ -106,6 +107,8 @@ function singleToolCallLabel(entry: WorkLogEntry, resolve: MessageResolver): str
   if (entry.itemType === "reasoning") {
     return entry.detail?.trim().replace(/\s+/g, " ") || resolve(msg("Thought"));
   }
+  const appLabel = workEntryAppActivityLabel(entry, entry.toolLifecycleStatus ?? "completed");
+  if (appLabel) return appLabel;
   const toolPresentation = resolveWorkEntryToolPresentation(entry, "completed", resolve);
   if (toolPresentation) return toolPresentation.displayName;
   const item = entry.structuredPayload;
@@ -154,6 +157,8 @@ export function workEntryDisplayLabel(
     const thought = entry.detail?.trim().replace(/\s+/g, " ");
     return thought || entry.label;
   }
+  const appLabel = workEntryAppActivityLabel(entry);
+  if (appLabel) return appLabel;
   const toolPresentation = resolveWorkEntryToolPresentation(entry, undefined, resolve);
   if (toolPresentation) return toolPresentation.displayName;
   if (entry.command?.trim()) return commandDisplayText(entry.command);
@@ -253,6 +258,8 @@ export function liveWorkEntryLabel(
       (status === "inProgress" ? resolve(msg("Thinking")) : resolve(msg("Thought")))
     );
   }
+  const appLabel = workEntryAppActivityLabel(entry, status);
+  if (appLabel) return appLabel;
   const toolPresentation = resolveWorkEntryToolPresentation(
     { ...entry, toolLifecycleStatus: status },
     undefined,

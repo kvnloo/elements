@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-manual-memo -- fork-owned OpenUI ephemeral-cards surface (PR #81); written before these staging rules landed, English-only until it graduates. */
 import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages } from "gt-react";
@@ -203,6 +204,8 @@ import { resolveLinkTarget } from "../browser/browserLinkTarget";
 import { PullRequestLinkPreview } from "./pullRequest/PullRequestLinkPreview";
 import { IssueLinkPreview, IssueLinkPreviewFallback } from "./issue/IssueLinkPreview";
 import { MarkdownCodeBlock, SuspenseShikiCodeBlock } from "./chat/MarkdownCodeBlock";
+import { MarkdownOpenUiCodeBlock } from "./chat/MarkdownOpenUiCodeBlock";
+import { OpenUiImageSourceContext, type OpenUiImageTarget } from "./chat/openUiImageSource";
 import { createMarkdownRenderer } from "./chat/markdownRenderer";
 import type { MarkdownExtensions, WordsHastOptions } from "../markdown/wordsHast";
 import {
@@ -1171,6 +1174,31 @@ const ChatMarkdownRendererContext = React.createContext<
 // Isolate streamed source text from the renderer context; only offset-based renderers need it.
 const ChatMarkdownTextContext = React.createContext("");
 
+/** OpenUI cards load images the way Markdown images in the same message do. */
+function OpenUiMarkdownImages({ children }: { children: React.ReactNode }) {
+  const { cwd, imageBaseDir, threadRef } = use(ChatMarkdownRendererContext);
+  const hostImageUrl = use(HostImageUrlContext);
+  const resolve = React.useCallback(
+    (source: string): OpenUiImageTarget | null => {
+      const src = normalizeMarkdownLinkDestination(source.trim());
+      const imageSource = classifyMarkdownImageSource(src, imageBaseDir ?? cwd);
+      if (imageSource._tag === "Direct") {
+        return /^https?:\/\//i.test(imageSource.uri) ? { kind: "url", url: imageSource.uri } : null;
+      }
+      if (imageSource._tag !== "WorkspaceFile") return null;
+      if (hostImageUrl !== null) return { kind: "url", url: hostImageUrl(imageSource.path) };
+      if (!threadRef) return null;
+      return {
+        kind: "asset",
+        environmentId: threadRef.environmentId,
+        resource: { _tag: "media-file", threadId: threadRef.threadId, path: imageSource.path },
+      };
+    },
+    [cwd, imageBaseDir, threadRef, hostImageUrl],
+  );
+  return <OpenUiImageSourceContext value={resolve}>{children}</OpenUiImageSourceContext>;
+}
+
 // A quote card is a block. These say nothing else shares its paragraph or list item on that side.
 const LIST_MARKER = String.raw`(?:[-*+]|\d+[.)])[ \t]+`;
 const CITATION_LEADS_BLOCK = new RegExp(
@@ -1908,6 +1936,17 @@ const CHAT_MARKDOWN_COMPONENTS = {
         </Suspense>
       </RenderErrorBoundary>
     );
+    if (language === "openui-v1" || language === "openui-v2") {
+      return (
+        <OpenUiMarkdownImages>
+          <MarkdownOpenUiCodeBlock
+            code={codeBlock.code}
+            version={language === "openui-v2" ? 2 : 1}
+            isStreaming={isStreaming && !isClosedCodeFence(node, text, codeBlock.code)}
+          />
+        </OpenUiMarkdownImages>
+      );
+    }
     if (language === "mermaid") {
       return (
         <MarkdownMermaidCodeBlock

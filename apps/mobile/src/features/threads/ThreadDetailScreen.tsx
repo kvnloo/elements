@@ -224,6 +224,8 @@ import {
 import { ComposerPopoverHost } from "./ComposerPopoverHost";
 import { ThreadFeed, type ThreadFeedHistoryControls } from "./ThreadFeed";
 import { WorkspaceMutationIdProvider } from "./WorkspaceMutationIdProvider";
+import { PinnedOpenUiProvider } from "../../native/PinnedOpenUiContext";
+import { PinnedOpenUiDock } from "../../native/PinnedOpenUiDock";
 import { useThreadTurnSubagents } from "./ThreadAgentsSheet";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
@@ -429,12 +431,16 @@ export function ThreadDetailScreen(props: ThreadDetailScreenProps) {
     Record<string, BackgroundWorkStopRequest | undefined>
   >({});
   return (
-    <ThreadDetailBody
+    <PinnedOpenUiProvider
       key={scopedThreadKey(props.environmentId, props.selectedThread.id)}
-      {...props}
-      statusRequests={statusRequests}
-      setStatusRequests={setStatusRequests}
-    />
+      scopeKey={scopedThreadKey(props.environmentId, props.selectedThread.id)}
+    >
+      <ThreadDetailBody
+        {...props}
+        statusRequests={statusRequests}
+        setStatusRequests={setStatusRequests}
+      />
+    </PinnedOpenUiProvider>
   );
 }
 
@@ -1716,6 +1722,10 @@ function ThreadDetailBody(
                 pushes the resting content floor up by the same amount. */}
               <View onLayout={handleComposerOverlayLayout} className="w-full">
                 <View className="w-full self-center" style={{ maxWidth: contentMaxWidth }}>
+                  <PinnedOpenUiDock
+                    keyboardVisible={isKeyboardVisible}
+                    maxHeight={windowHeight * 0.38}
+                  />
                   <FloatingWorkingControl
                     colorScheme={isDarkMode ? "dark" : "light"}
                     status={floatingStatus}
