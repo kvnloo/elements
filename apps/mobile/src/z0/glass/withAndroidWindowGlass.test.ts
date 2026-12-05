@@ -53,11 +53,10 @@ async function runPlugins(contents: string) {
   );
 
   // Match app.config.ts plugin registration order (reverse execution order in Expo).
-  let config: Record<string, unknown> = { name: "T3 Code", slug: "t3code" };
-  config = withAndroidTabletOrientation(config);
+  let config = withAndroidTabletOrientation({ name: "T3 Code", slug: "t3code" });
   config = withAndroidWindowDisplayMetrics(config);
   config = withAndroidWindowGlass(config);
-  await compileModsAsync(config as Parameters<typeof compileModsAsync>[0], {
+  await compileModsAsync(config, {
     projectRoot,
     platforms: ["android"],
   });

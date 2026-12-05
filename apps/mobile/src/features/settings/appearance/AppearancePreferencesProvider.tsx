@@ -494,6 +494,26 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
     );
   };
 
+  const applyDesktopColorsJson = (json: string): boolean => {
+    const saved = saveDesktopColors(json);
+    if (saved) void savePreferences(createMobileThemePairPatch("desktop"));
+    return saved;
+  };
+
+  const extractSystemWallpaperColors = async (): Promise<boolean> => {
+    const json = await extractWallpaperColors();
+    if (!json) return false;
+    void savePreferences(createMobileThemePairPatch("desktop"));
+    return true;
+  };
+
+  const extractImageWallpaperColors = async (uri: string): Promise<boolean> => {
+    const json = await extractColorsFromImageUri(uri);
+    if (!json) return false;
+    void savePreferences(createMobileThemePairPatch("desktop"));
+    return true;
+  };
+
   const mathRenderingEnabled = storedPreferences?.mathRenderingEnabled === true;
   const setMathRenderingEnabled = (value: boolean) =>
     updatePreferences({ mathRenderingEnabled: value });
@@ -524,23 +544,9 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       setWindowGlass,
       setWindowGlassMaterial,
       setWindowGlassIntensity,
-      applyDesktopColorsJson: (json: string) => {
-        const saved = saveDesktopColors(json);
-        if (saved) void savePreferences(createMobileThemePairPatch("desktop"));
-        return saved;
-      },
-      extractSystemWallpaperColors: async () => {
-        const json = await extractWallpaperColors();
-        if (!json) return false;
-        void savePreferences(createMobileThemePairPatch("desktop"));
-        return true;
-      },
-      extractImageWallpaperColors: async (uri: string) => {
-        const json = await extractColorsFromImageUri(uri);
-        if (!json) return false;
-        void savePreferences(createMobileThemePairPatch("desktop"));
-        return true;
-      },
+      applyDesktopColorsJson,
+      extractSystemWallpaperColors,
+      extractImageWallpaperColors,
       isReady,
       setThemeIdForAppearance,
       setThemeIdForBothAppearances,
@@ -579,7 +585,11 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       windowGlassPane,
       glassRootColor,
       setWindowGlass,
-      savePreferences,
+      setWindowGlassMaterial,
+      setWindowGlassIntensity,
+      applyDesktopColorsJson,
+      extractSystemWallpaperColors,
+      extractImageWallpaperColors,
       isReady,
       setThemeIdForAppearance,
       setThemeIdForBothAppearances,

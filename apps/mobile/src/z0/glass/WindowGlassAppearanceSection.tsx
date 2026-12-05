@@ -196,7 +196,7 @@ export function WindowGlassAppearanceSection() {
           <View
             pointerEvents="none"
             style={[
-              StyleSheet.absoluteFillObject,
+              StyleSheet.absoluteFill,
               {
                 flexDirection: "row",
                 opacity: 0.72,
@@ -204,7 +204,9 @@ export function WindowGlassAppearanceSection() {
             ]}
           >
             <View style={{ flex: 1, backgroundColor: primary }} />
-            <View style={{ flex: 1, backgroundColor: activePalette?.secondary ?? "#5990d9" }} />
+            <View
+              style={{ flex: 1, backgroundColor: activePalette?.secondaryContainer ?? "#5990d9" }}
+            />
             <View style={{ flex: 1, backgroundColor: activePalette?.surface ?? "#181f23" }} />
             <View style={{ flex: 1, backgroundColor: activePalette?.tertiary ?? "#e75e78" }} />
           </View>
@@ -397,19 +399,19 @@ export function WindowGlassAppearanceSection() {
           {activePalette ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
               {[
-                activePalette.surface,
-                activePalette.surfaceContainer,
-                activePalette.primary,
-                activePalette.tertiary,
-                activePalette.onSurface,
-              ].map((hex, index) => (
+                { role: "surface", hex: activePalette.surface },
+                { role: "container", hex: activePalette.surfaceContainer },
+                { role: "primary", hex: activePalette.primary },
+                { role: "tertiary", hex: activePalette.tertiary },
+                { role: "onSurface", hex: activePalette.onSurface },
+              ].map((swatch) => (
                 <View
-                  key={`${hex}-${index}`}
+                  key={swatch.role}
                   style={{
                     width: 18,
                     height: 18,
                     borderRadius: 9,
-                    backgroundColor: hex,
+                    backgroundColor: swatch.hex,
                     borderWidth: 1,
                     borderColor: border,
                   }}
