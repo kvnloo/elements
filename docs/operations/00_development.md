@@ -49,6 +49,8 @@ With `origin` on the mirror, use `src` instead of `gh`. PRs into `main` still me
 
 `vp run dev` registers `Replay (dev)` ([dev-replay-agent.ts](../../apps/server/scripts/dev-replay-agent.ts)), a local ACP agent that streams recorded transcripts without calling a paid model. Add scenarios under `SCENARIOS` pointing at a generic ACP fixture (`registry_transcript.ndjson`) or a file in `apps/server/scripts/dev-replay`.
 
+The `App cards` scenario plays four demo connector calls (Gmail, Uber, Google Maps, GitHub) and an OpenUI board of app cards, which is the quickest way to check the cards on web, desktop and a paired phone. The same turn, shot frame by frame inside the app, is the app cards film: `VITE_APP_CARDS_FILM=<dir inside the repo> vp test run --project renders test/appCardsFilm.renders.tsx` in `apps/web`.
+
 ### Reusable dev credential
 
 Only use this on a hostname where you trust every service (browsers share cookies across ports on the same hostname). Generate one secret once and put it in the main checkout's gitignored `.env` (which `t3.json` links into worktrees):

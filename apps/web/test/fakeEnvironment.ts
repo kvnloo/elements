@@ -144,7 +144,7 @@ const serverConfig = (): ServerConfig =>
     ? { ...baseServerConfig, shellThreadFamilies: true }
     : baseServerConfig;
 
-const project: OrchestrationProjectShell = {
+let project: OrchestrationProjectShell = {
   id: PROJECT_ID,
   title: "render",
   workspaceRoot: "/workspace/render",
@@ -624,9 +624,13 @@ export function installFakeEnvironment(
     /** Commands left unanswered even when accepting, until `rejectPendingCommand`. */
     readonly holdCommand?: (command: OrchestrationV2Command) => boolean;
     readonly providers?: ReadonlyArray<unknown>;
+    readonly projectTitle?: string;
+    readonly environmentLabel?: string;
   },
 ): Disposable {
   threads = fixtures;
+  if (options?.projectTitle) project = { ...project, title: options.projectTitle };
+  if (options?.environmentLabel) descriptor.label = options.environmentLabel;
   baseServerConfig = {
     ...makeServerConfig(
       options?.providers ?? [CODEX_PROVIDER],
@@ -728,6 +732,11 @@ export function answerRpc(method: string, handler: (input: never) => unknown): D
   };
 }
 
+/** Whether the app holds a live subscription to the thread, so events reach it. */
+export function isThreadSubscribed(threadId: ThreadId): boolean {
+  return threadSubscribers.has(threadId);
+}
+
 /** Delivers one domain event, such as a run or turn-item update, to the thread's subscription. */
 export async function emitThreadEvent(
   threadId: ThreadId,
@@ -744,3 +753,37 @@ export async function emitThreadEvent(
     } as OrchestrationV2ThreadStreamItem),
   );
 }
+
+/** A tool call from an MCP server, as providers report it (`mcp__server__tool`). */
+export function toolItem(
+  threadId: ThreadId,
+  runId: RunId,
+  id: string,
+  ordinal: number,
+  toolName: string,
+  input: unknown,
+  running: boolean,
+) {
+  return {
+    ...base(threadId, runId, id, ordinal),
+    type: "dynamic_tool",
+    toolName,
+    input,
+    ...(running ? { status: "running" as const, completedAt: null } : {}),
+  } satisfies OrchestrationV2TurnItem;
+}
+
+/** An empty thread: the user has not sent anything yet. */
+export function emptyThread(name: string, title: string): FakeThread {
+  return { id: ThreadId.make(name), title, runs: [], items: [] };
+}
+
+export function runningRun(threadId: ThreadId, id: string, ordinal: number, userMessageId: string) {
+  return {
+    ...run(threadId, RunId.make(id), ordinal, userMessageId),
+    status: "running" as const,
+    completedAt: null,
+  };
+}
+
+export { userItem };
