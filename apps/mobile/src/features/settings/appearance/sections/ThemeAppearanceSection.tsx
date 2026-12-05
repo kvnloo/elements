@@ -327,6 +327,7 @@ export function ThemeAppearanceSection() {
     themeMode,
     systemColorsAvailable,
     desktopColorPalettes,
+    windowGlassAvailable,
   } = useAppearancePreferences();
 
   return (
@@ -354,7 +355,7 @@ export function ThemeAppearanceSection() {
           {MOBILE_THEME_OPTIONS.filter(
             (theme) =>
               (theme.id !== "material-you" || systemColorsAvailable) &&
-              (theme.id !== "desktop" || desktopColorPalettes !== null),
+              (theme.id !== "desktop" || windowGlassAvailable || desktopColorPalettes !== null),
           ).map((theme) => (
             <ThemeCard
               disabled={!isReady}

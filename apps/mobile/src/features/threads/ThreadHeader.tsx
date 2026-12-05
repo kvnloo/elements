@@ -17,6 +17,7 @@ import {
   useWorkspacePaneState,
 } from "../layout/AdaptiveWorkspaceLayout";
 import type { ThreadInspectorMode } from "./thread-inspector-navigation";
+import type { Z0CallThreadContext } from "../../z0/call-context";
 import { useZ0CallAction } from "../../z0/useZ0CallAction";
 import { useWorkspaceBackNavigation } from "../layout/workspace/useAndroidWorkspaceNavigation";
 import {
@@ -35,6 +36,7 @@ export function ThreadHeader(props: {
   readonly cwd: string | null;
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onOpenFilesInspector: () => void;
+  readonly callContext?: Z0CallThreadContext;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -80,7 +82,7 @@ export function ThreadHeader(props: {
       },
     });
   }
-  const z0Call = useZ0CallAction();
+  const z0Call = useZ0CallAction(props.callContext);
   if (z0Call) actions.push(z0Call);
   const menus = [gitMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu !== null);
 

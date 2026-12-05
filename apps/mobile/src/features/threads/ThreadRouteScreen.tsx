@@ -7,6 +7,7 @@ import { buildProjectThreadStartTurnInput } from "../../lib/projectThreadStartTu
 import { useWorktreeSetup } from "./use-worktree-setup";
 import { worktreeSetupAgentStarted } from "@t3tools/client-runtime/worktree-setup";
 import { AppBar } from "../../components/ui/AppBar";
+import { extractCallContext } from "../../z0/call-context";
 import {
   StackActions,
   useIsFocused,
@@ -1337,6 +1338,13 @@ function ThreadRouteContent(
               inspectorMode={inspectorMode}
               onOpenFilesInspector={handleOpenFilesInspector}
               onReturnToThread={props.onReturnToThread}
+              callContext={extractCallContext({
+                thread: selectedThread,
+                projectTitle: selectedThreadProject?.title,
+                cwd: requiresWorktreePath ? selectedThreadWorktreePath : selectedThreadCwd,
+                branch: threadGitControlProps.currentBranch,
+                feed: composer.selectedThreadFeed,
+              })}
             />
           )
         }

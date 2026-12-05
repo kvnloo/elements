@@ -24,7 +24,13 @@ import {
 } from "@t3tools/contracts";
 import { ToolCallVisibility } from "@t3tools/contracts/settings";
 import type { AndroidNavigationStyle } from "../lib/androidNavigationStyle";
-import type { WindowGlassMode } from "../z0/glass/windowGlass";
+import {
+  ELEMENTAL_MATERIALS,
+  WINDOW_GLASS_MODES,
+  normalizeWindowGlassIntensity,
+  type ElementalMaterial,
+  type WindowGlassMode,
+} from "../z0/glass/windowGlass";
 import type { MobileFontId, MobileMonoFontId } from "../lib/fontFamilies";
 import type { ComposerEnterBehavior } from "../lib/composerEnterBehavior";
 import type { FollowUpBehavior } from "../lib/followUpBehavior";
@@ -158,6 +164,10 @@ export interface Preferences {
   readonly androidNavigationStyle?: AndroidNavigationStyle;
   /** Android only: see-through window over the wallpaper. Unset means off. */
   readonly windowGlass?: WindowGlassMode;
+  /** Android only: ElementalUI procedural shader material layered on glass. */
+  readonly windowGlassMaterial?: ElementalMaterial;
+  /** Android only: glass optical intensity (0.15..1). */
+  readonly windowGlassIntensity?: number;
   readonly baseFontSize?: number;
   readonly fontId?: MobileFontId;
   readonly monoFontId?: MobileMonoFontId;
@@ -264,6 +274,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     themeMode?: MobileThemeMode;
     androidNavigationStyle?: AndroidNavigationStyle;
     windowGlass?: WindowGlassMode;
+    windowGlassMaterial?: ElementalMaterial;
+    windowGlassIntensity?: number;
     baseFontSize?: number;
     fontId?: MobileFontId;
     monoFontId?: MobileMonoFontId;
@@ -366,11 +378,22 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     preferences.androidNavigationStyle = parsed.androidNavigationStyle;
   }
   if (
-    parsed.windowGlass === "off" ||
-    parsed.windowGlass === "clear" ||
-    parsed.windowGlass === "frosted"
+    typeof parsed.windowGlass === "string" &&
+    (WINDOW_GLASS_MODES as readonly string[]).includes(parsed.windowGlass)
   ) {
-    preferences.windowGlass = parsed.windowGlass;
+    preferences.windowGlass = parsed.windowGlass as WindowGlassMode;
+  }
+  if (
+    typeof parsed.windowGlassMaterial === "string" &&
+    (ELEMENTAL_MATERIALS as readonly string[]).includes(parsed.windowGlassMaterial)
+  ) {
+    preferences.windowGlassMaterial = parsed.windowGlassMaterial as ElementalMaterial;
+  }
+  if (
+    typeof parsed.windowGlassIntensity === "number" &&
+    Number.isFinite(parsed.windowGlassIntensity)
+  ) {
+    preferences.windowGlassIntensity = normalizeWindowGlassIntensity(parsed.windowGlassIntensity);
   }
   if (typeof parsed.baseFontSize === "number") preferences.baseFontSize = parsed.baseFontSize;
   if (parsed.fontId === "system" || parsed.fontId === "dm-sans") preferences.fontId = parsed.fontId;

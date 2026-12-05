@@ -136,3 +136,86 @@ export function paletteAppearance(palette: { readonly surface: string }): "light
   // 0.179 is where black and white text have equal contrast on the surface.
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "light" : "dark";
 }
+
+export interface PywalPreset {
+  readonly id: string;
+  readonly name: string;
+  readonly colors: DesktopColors;
+}
+
+export const PYWAL_PRESETS: ReadonlyArray<PywalPreset> = [
+  {
+    id: "noctalia-forgotten",
+    name: "Noctalia Forgotten",
+    colors: {
+      surface: "#181f23",
+      onSurface: "#d1deda",
+      primary: "#c8be72",
+      onPrimary: "#101417",
+      secondary: "#c8be72",
+      surfaceVariant: "#282d2a",
+      outline: "#494c39",
+      error: "#e75e78",
+    },
+  },
+  {
+    id: "living-night",
+    name: "Living Night",
+    colors: {
+      surface: "#121417",
+      onSurface: "#ece6da",
+      primary: "#d7b986",
+      onPrimary: "#17130d",
+      secondary: "#8fb39a",
+      surfaceVariant: "#1f2328",
+      outline: "#3a4048",
+      error: "#e75e78",
+    },
+  },
+  {
+    id: "forgotten-ruins",
+    name: "Forgotten Ruins",
+    colors: {
+      surface: "#112122",
+      onSurface: "#dae5e7",
+      primary: "#90d8df",
+      onPrimary: "#0d1a1c",
+      secondary: "#72b8a8",
+      surfaceVariant: "#1b2f31",
+      outline: "#355356",
+      error: "#e75e78",
+    },
+  },
+  {
+    id: "black-hole",
+    name: "Black Hole",
+    colors: {
+      surface: "#1a1122",
+      onSurface: "#e1dae7",
+      primary: "#6168d1",
+      onPrimary: "#f2f0ff",
+      secondary: "#9b7bd8",
+      surfaceVariant: "#251a30",
+      outline: "#48375a",
+      error: "#e75e78",
+    },
+  },
+  {
+    id: "abstract-landscape",
+    name: "Abstract Landscape",
+    colors: {
+      surface: "#111622",
+      onSurface: "#dadee7",
+      primary: "#5990d9",
+      onPrimary: "#0c131f",
+      secondary: "#74b2c7",
+      surfaceVariant: "#1c2434",
+      outline: "#384660",
+      error: "#e75e78",
+    },
+  },
+];
+
+export function desktopColorsToJson(colors: DesktopColors): string {
+  return JSON.stringify(colors);
+}

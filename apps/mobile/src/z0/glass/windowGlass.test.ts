@@ -3,12 +3,19 @@ import { describe, expect, it } from "vite-plus/test";
 import defaultThemeVariables from "../../../generated-uniwind-default-theme-variables.json";
 import type { MobileThemeVariables } from "../../lib/mobileTheme";
 import {
+  DEFAULT_WINDOW_GLASS_INTENSITY,
+  ELEMENTAL_MATERIALS,
+  WINDOW_GLASS_MODES,
   applyWindowGlass,
   colorWithAlphaHex,
+  normalizeElementalMaterial,
+  normalizeWindowGlassIntensity,
   normalizeWindowGlassMode,
+  readableWindowGlassPlan,
   resolveWindowGlassPlan,
   windowGlassRootColor,
 } from "./windowGlass";
+import { PYWAL_PRESETS, desktopColorsToPalettes, parseDesktopColors } from "./desktopColors";
 
 const dark = (defaultThemeVariables as Record<string, MobileThemeVariables>).dark!;
 
@@ -25,6 +32,50 @@ describe("resolveWindowGlassPlan", () => {
     expect(blurred.blurDp).toBeGreaterThan(0);
     expect(unblurred.blurDp).toBe(0);
     expect(unblurred.tint).toBeGreaterThan(blurred.tint);
+  });
+
+  it("supports milk, smoke, and prism presets with intensity normalization", () => {
+    expect(WINDOW_GLASS_MODES).toEqual(["off", "clear", "frosted", "milk", "smoke", "prism"]);
+    for (const mode of ["milk", "smoke", "prism"] as const) {
+      expect(normalizeWindowGlassMode(mode)).toBe(mode);
+      const light = resolveWindowGlassPlan(mode, false, 0.25)!;
+      const deep = resolveWindowGlassPlan(mode, false, 0.95)!;
+      expect(deep.tint).toBeGreaterThan(light.tint);
+      expect(resolveWindowGlassPlan(mode, true)!.blurDp).toBeGreaterThan(0);
+    }
+    expect(normalizeWindowGlassIntensity(undefined)).toBe(DEFAULT_WINDOW_GLASS_INTENSITY);
+    expect(normalizeWindowGlassIntensity(0)).toBe(0.15);
+    expect(normalizeWindowGlassIntensity(5)).toBe(1);
+    expect(ELEMENTAL_MATERIALS).toEqual([
+      "none",
+      "water",
+      "quartz",
+      "slate",
+      "basalt",
+      "limestone",
+    ]);
+    for (const material of ELEMENTAL_MATERIALS) {
+      expect(normalizeElementalMaterial(material)).toBe(material);
+    }
+    expect(normalizeElementalMaterial("obsidian")).toBe("none");
+  });
+
+  it("keeps clear and prism readable below opaque levels", () => {
+    for (const mode of ["clear", "prism"] as const) {
+      const asked = resolveWindowGlassPlan(mode, false)!;
+      const readable = readableWindowGlassPlan(dark, asked)!;
+      expect(readable.tint).toBeGreaterThanOrEqual(asked.tint);
+      expect(readable.tint).toBeLessThan(0.85);
+    }
+  });
+
+  it("ships valid curated Pywal presets", () => {
+    expect(PYWAL_PRESETS.length).toBeGreaterThanOrEqual(5);
+    for (const preset of PYWAL_PRESETS) {
+      const parsed = parseDesktopColors(preset.colors);
+      expect(parsed, preset.id).not.toBeNull();
+      expect(desktopColorsToPalettes(parsed), preset.id).not.toBeNull();
+    }
   });
 });
 
