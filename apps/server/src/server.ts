@@ -234,7 +234,12 @@ import * as CursorAccountReader from "@t3tools/provider-cursor/server/CursorAcco
 import * as CursorUsageAccounts from "@t3tools/provider-cursor/server/CursorUsageAccounts";
 import * as UsageService from "./usage/UsageService.ts";
 import * as CodexUsageHistory from "./usage/CodexUsageHistory.ts";
+import * as HermesCronService from "./hermes/HermesCronService.ts";
+import * as HermesSkillsService from "./hermes/HermesSkillsService.ts";
+import * as HermesMemoryService from "./hermes/HermesMemoryService.ts";
+import * as HermesRunService from "./hermes/HermesRunService.ts";
 import * as RuntimeLayer from "./orchestration-v2/runtimeLayer.ts";
+import * as TurnItemPositionStore from "./orchestration-v2/TurnItemPositionStore.ts";
 import * as ThreadViewers from "./orchestration-v2/ThreadViewers.ts";
 import * as WorkflowForge from "./workflows/WorkflowForge.ts";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
@@ -342,6 +347,12 @@ const layerUsage = UsageService.layer.pipe(
   ),
   Layer.provide(layerServerSettings),
 );
+
+// Fork: Hermes panels (skills, tasks, memory). Reads of the Hermes home are inert until the `hermes`
+// driver is enabled.
+const layerHermesSkills = HermesSkillsService.layer.pipe(Layer.provide(layerServerSettings));
+const layerHermesMemory = HermesMemoryService.layer.pipe(Layer.provide(layerServerSettings));
+const layerHermesCron = HermesCronService.layer.pipe(Layer.provide(layerServerSettings));
 
 const layerResourceDiagnostics = Layer.mergeAll(
   HostResources.layer.pipe(Layer.provide(layerNativeTelemetry)),
@@ -787,6 +798,32 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   layerProviderInstallationRefresh,
   ProviderInstallation.layer,
   ReplayMarkers.layer,
+  // Fork: mirrors Hermes background runs into threads. Same layer references the orchestrator
+  // uses, so memoization shares one instance.
+  HermesRunService.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        RuntimeLayer.layerEventSink,
+        ProjectionStoreV2.layer,
+        TurnItemPositionStore.layer,
+      ),
+    ),
+  ),
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const service = yield* HermesRunService.HermesRunService;
+      yield* service.start();
+    }),
+  ).pipe(
+    Layer.provideMerge(HermesRunService.layer),
+    Layer.provide(
+      Layer.mergeAll(
+        RuntimeLayer.layerEventSink,
+        ProjectionStoreV2.layer,
+        TurnItemPositionStore.layer,
+      ),
+    ),
+  ),
   Layer.effectDiscard(ProjectSettingsOverrideSweep.sweep),
 ).pipe(
   Layer.provideMerge(layerOrchestrationApplication),
@@ -884,6 +921,9 @@ const layerRuntimeDependencies = layerRuntimeCoreDependencies.pipe(
   // The same layer the event sink uses; memoized, subscriptions and batch ranking share it.
   Layer.provideMerge(ThreadViewers.layer),
   Layer.provideMerge(layerResourceDiagnostics),
+  Layer.provideMerge(layerHermesCron),
+  Layer.provideMerge(layerHermesSkills),
+  Layer.provideMerge(layerHermesMemory),
   Layer.provideMerge(TraceDiagnostics.layer),
   Layer.provideMerge(TriageService.layer.pipe(Layer.provide(GitVcsDriver.layer))),
   // Layers memoize by reference, so this is the same policy the settings layer reads.

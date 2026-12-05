@@ -690,6 +690,22 @@
     "./pull-request-references": {
       "types": "./src/pullRequestReferences.ts",
       "default": "./src/pullRequestReferences.ts"
+    },
+    "./state/hermes-cron": {
+      "types": "./src/state/hermesCron.ts",
+      "default": "./src/state/hermesCron.ts"
+    },
+    "./state/hermes-skills": {
+      "types": "./src/state/hermesSkills.ts",
+      "default": "./src/state/hermesSkills.ts"
+    },
+    "./state/hermes-cron-seen": {
+      "types": "./src/state/hermesCronSeen.ts",
+      "default": "./src/state/hermesCronSeen.ts"
+    },
+    "./state/hermes-memory": {
+      "types": "./src/state/hermesMemory.ts",
+      "default": "./src/state/hermesMemory.ts"
     }
   },
   "scripts": {

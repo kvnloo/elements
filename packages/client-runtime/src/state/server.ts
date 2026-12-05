@@ -80,6 +80,7 @@ import {
 } from "./serverConfigProjection.ts";
 import { mFallback, msg, select, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
+import { emptyHermesCronView, foldHermesCronView } from "./hermesCron.ts";
 
 export type { ServerConfigProjection } from "./serverConfigProjection.ts";
 
@@ -1829,6 +1830,72 @@ export function createServerEnvironmentAtoms<R, E>(
       // Reopening Add provider reuses recent results. Submitting the same search asks the
       // server again, which reuses a Registry index fetched in the last five minutes.
       staleTimeMs: 5 * 60_000,
+    }),
+    // Built-in memory streams only while its tab is mounted.
+    hermesMemory: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:hermes-memory",
+      tag: WS_METHODS.subscribeHermesMemory,
+      idleTtlMs: 0,
+    }),
+    hermesMemoryMutate: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:hermes-memory-mutate",
+      tag: WS_METHODS.hermesMemoryMutate,
+    }),
+    /**
+     * Hermes scheduled tasks. A subscription rather than a query because the
+     * environment polls Hermes only while someone is watching, and pushes a
+     * snapshot only when it changed.
+     */
+    hermesCron: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:hermes-cron",
+      tag: WS_METHODS.subscribeHermesCron,
+      idleTtlMs: 0,
+      transform: (stream) =>
+        stream.pipe(Stream.mapAccum(() => emptyHermesCronView, foldHermesCronView)),
+    }),
+    // Only compact metadata is streamed; skill Markdown is read on demand.
+    hermesSkills: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:hermes-skills",
+      tag: WS_METHODS.subscribeHermesSkills,
+      idleTtlMs: 0,
+      transform: (stream) => stream.pipe(Stream.map((event) => event.snapshot)),
+    }),
+    hermesSkillsList: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:hermes-skills-list",
+      tag: WS_METHODS.hermesSkillsList,
+      staleTimeMs: 0,
+      idleTtlMs: 0,
+    }),
+    hermesSkillsGet: createEnvironmentQueryAtomFamily(runtime, {
+      label: "environment-data:server:hermes-skills-get",
+      // Revision is a client-only cache key. A new store or snapshot must not
+      // reuse a pending or completed read of the previous Markdown at this path.
+      execute: (input: { readonly path: string; readonly revision: string }) =>
+        request(WS_METHODS.hermesSkillsGet, { path: input.path }),
+      staleTimeMs: 0,
+      idleTtlMs: 0,
+    }),
+    hermesCronGetRunOutput: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:hermes-cron-get-run-output",
+      tag: WS_METHODS.hermesCronGetRunOutput,
+    }),
+    hermesCronSetEnabled: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:hermes-cron-set-enabled",
+      tag: WS_METHODS.hermesCronSetEnabled,
+    }),
+    hermesCronSetMuted: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:hermes-cron-set-muted",
+      tag: WS_METHODS.hermesCronSetMuted,
+    }),
+    /** Hermes background sources and which of them mirror their runs into threads. */
+    hermesRunSources: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:hermes-run-sources",
+      tag: WS_METHODS.hermesRunSourcesList,
+      staleTimeMs: 10_000,
+    }),
+    hermesRunSourceSet: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:hermes-run-source-set",
+      tag: WS_METHODS.hermesRunSourceSet,
     }),
     configProjection,
     welcome,

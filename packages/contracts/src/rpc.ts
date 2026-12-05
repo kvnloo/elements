@@ -500,6 +500,37 @@ import {
   SourceControlSignInPrompt,
   SourceControlSignInResult,
 } from "./sourceControl.ts";
+import {
+  HermesSkillsError,
+  HermesSkillsListInput,
+  HermesSkillsGetInput,
+  HermesSkillsSnapshot,
+  HermesSkillDetail,
+  HermesSkillsStreamEvent,
+} from "./hermesSkills.ts";
+import {
+  HermesMemoryError,
+  HermesMemoryReadInput,
+  HermesMemorySubscribeInput,
+  HermesMemoryMutateInput,
+  HermesMemorySnapshot,
+} from "./hermesMemory.ts";
+import {
+  HermesCronError,
+  HermesCronListInput,
+  HermesCronGetRunOutputInput,
+  HermesCronRunOutput,
+  HermesCronSetEnabledInput,
+  HermesCronSetMutedInput,
+  HermesCronSnapshot,
+  HermesCronStreamEvent,
+} from "./hermesCron.ts";
+import {
+  HermesRunError,
+  HermesRunSourceSetInput,
+  HermesRunSourcesListInput,
+  HermesRunSourcesResult,
+} from "./hermesRuns.ts";
 import { VcsError } from "./vcs.ts";
 import { Project, ProjectMutation, ProjectMutationError } from "./project.ts";
 
@@ -660,6 +691,17 @@ export const WS_METHODS = {
   serverSignalProcess: "server.signalProcess",
   serverReportClientActivity: "server.reportClientActivity",
   serverGetUsageSummary: "server.getUsageSummary",
+  hermesSkillsList: "hermes.skillsList",
+  hermesSkillsGet: "hermes.skillsGet",
+  hermesMemoryRead: "hermes.memoryRead",
+  hermesMemoryMutate: "hermes.memoryMutate",
+  subscribeHermesMemory: "subscribeHermesMemory",
+  hermesCronList: "hermes.cronList",
+  hermesCronGetRunOutput: "hermes.cronGetRunOutput",
+  hermesCronSetEnabled: "hermes.cronSetEnabled",
+  hermesCronSetMuted: "hermes.cronSetMuted",
+  hermesRunSourcesList: "hermes.runSourcesList",
+  hermesRunSourceSet: "hermes.runSourceSet",
   serverRefreshUsageRates: "server.refreshUsageRates",
 
   workflowsSubscribe: "workflows.subscribe",
@@ -768,6 +810,8 @@ export const WS_METHODS = {
   subscribeServerLifecycle: "subscribeServerLifecycle",
   subscribeAuthAccess: "subscribeAuthAccess",
   subscribeResourceTelemetry: "subscribeResourceTelemetry",
+  subscribeHermesSkills: "subscribeHermesSkills",
+  subscribeHermesCron: "subscribeHermesCron",
 } as const;
 
 const WsServerUpsertKeybindingRpc = Rpc.make(WS_METHODS.serverUpsertKeybinding, {
@@ -2599,12 +2643,112 @@ const WsSubscribeResourceTelemetryRpc = Rpc.make(WS_METHODS.subscribeResourceTel
   stream: true,
 });
 
+const WsHermesSkillsListRpc = Rpc.make(WS_METHODS.hermesSkillsList, {
+  payload: HermesSkillsListInput,
+  success: HermesSkillsSnapshot,
+  error: Schema.Union([EnvironmentAuthorizationError, HermesSkillsError]),
+});
+
+const WsHermesSkillsGetRpc = Rpc.make(WS_METHODS.hermesSkillsGet, {
+  payload: HermesSkillsGetInput,
+  success: HermesSkillDetail,
+  error: Schema.Union([EnvironmentAuthorizationError, HermesSkillsError]),
+});
+
+const WsSubscribeHermesSkillsRpc = Rpc.make(WS_METHODS.subscribeHermesSkills, {
+  payload: Schema.Struct({}),
+  success: HermesSkillsStreamEvent,
+  error: Schema.Union([EnvironmentAuthorizationError, HermesSkillsError]),
+  stream: true,
+});
+
+const WsHermesMemoryReadRpc = Rpc.make(WS_METHODS.hermesMemoryRead, {
+  payload: HermesMemoryReadInput,
+  success: HermesMemorySnapshot,
+  error: Schema.Union([EnvironmentAuthorizationError, HermesMemoryError]),
+});
+const WsHermesMemoryMutateRpc = Rpc.make(WS_METHODS.hermesMemoryMutate, {
+  payload: HermesMemoryMutateInput,
+  success: HermesMemorySnapshot,
+  error: Schema.Union([EnvironmentAuthorizationError, HermesMemoryError]),
+});
+const WsSubscribeHermesMemoryRpc = Rpc.make(WS_METHODS.subscribeHermesMemory, {
+  payload: HermesMemorySubscribeInput,
+  success: HermesMemorySnapshot,
+  error: Schema.Union([EnvironmentAuthorizationError, HermesMemoryError]),
+  stream: true,
+});
+
+const WsHermesCronGetRunOutputRpc = Rpc.make(WS_METHODS.hermesCronGetRunOutput, {
+  payload: HermesCronGetRunOutputInput,
+  success: HermesCronRunOutput,
+  error: Schema.Union([EnvironmentAuthorizationError, HermesCronError]),
+});
+
+const WsHermesCronListRpc = Rpc.make(WS_METHODS.hermesCronList, {
+  payload: HermesCronListInput,
+  success: HermesCronSnapshot,
+  error: Schema.Union([EnvironmentAuthorizationError, HermesCronError]),
+});
+
+const WsHermesCronSetEnabledRpc = Rpc.make(WS_METHODS.hermesCronSetEnabled, {
+  payload: HermesCronSetEnabledInput,
+  success: HermesCronSnapshot,
+  error: Schema.Union([EnvironmentAuthorizationError, HermesCronError]),
+});
+
+const WsHermesCronSetMutedRpc = Rpc.make(WS_METHODS.hermesCronSetMuted, {
+  payload: HermesCronSetMutedInput,
+  success: HermesCronSnapshot,
+  error: Schema.Union([EnvironmentAuthorizationError, HermesCronError]),
+});
+
+const WsHermesRunSourcesListRpc = Rpc.make(WS_METHODS.hermesRunSourcesList, {
+  payload: HermesRunSourcesListInput,
+  success: HermesRunSourcesResult,
+  error: Schema.Union([EnvironmentAuthorizationError, HermesRunError]),
+});
+
+const WsHermesRunSourceSetRpc = Rpc.make(WS_METHODS.hermesRunSourceSet, {
+  payload: HermesRunSourceSetInput,
+  success: HermesRunSourcesResult,
+  error: Schema.Union([EnvironmentAuthorizationError, HermesRunError]),
+});
+
+const WsSubscribeHermesCronRpc = Rpc.make(WS_METHODS.subscribeHermesCron, {
+  payload: Schema.Struct({}),
+  success: HermesCronStreamEvent,
+  error: Schema.Union([EnvironmentAuthorizationError, HermesCronError]),
+  stream: true,
+});
+
 export class RpcScopeAuthorization extends RpcMiddleware.Service<RpcScopeAuthorization>()(
   "t3/contracts/RpcScopeAuthorization",
   { error: EnvironmentAuthorizationError },
 ) {}
 
-export const WsRpcGroup = RpcGroup.make(
+/**
+ * Fork: the Hermes RPCs. They are a group of their own so the server implements them in a separate
+ * handler layer: one handler map for every RPC exceeds TypeScript's instantiation limit (TS2589).
+ */
+export const HermesWsRpcGroup = RpcGroup.make(
+  WsHermesSkillsListRpc,
+  WsHermesSkillsGetRpc,
+  WsSubscribeHermesSkillsRpc,
+  WsHermesMemoryReadRpc,
+  WsHermesMemoryMutateRpc,
+  WsSubscribeHermesMemoryRpc,
+  WsHermesCronListRpc,
+  WsHermesCronGetRunOutputRpc,
+  WsHermesCronSetEnabledRpc,
+  WsHermesCronSetMutedRpc,
+  WsHermesRunSourcesListRpc,
+  WsHermesRunSourceSetRpc,
+  WsSubscribeHermesCronRpc,
+).middleware(RpcScopeAuthorization);
+
+/** Every RPC upstream T3 Code serves; the fork's own are in `HermesWsRpcGroup`. */
+export const CoreWsRpcGroup = RpcGroup.make(
   WsIssuesListRpc,
   WsIssuesDetailRpc,
   WsIssuesCommentsRpc,
@@ -2874,3 +3018,5 @@ export const WsRpcGroup = RpcGroup.make(
   WsOrchestrationV2SubscribeCommandOutputRpc,
   WsOrchestrationV2SubscribePromptSuggestionRpc,
 ).middleware(RpcScopeAuthorization);
+
+export const WsRpcGroup = CoreWsRpcGroup.merge(HermesWsRpcGroup);

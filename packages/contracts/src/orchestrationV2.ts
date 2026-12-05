@@ -88,6 +88,7 @@ import {
   RuntimeMode,
 } from "./providerPolicy.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
+import { ThreadHermesRun } from "./hermesRuns.ts";
 import { OrchestrationProjectShell } from "./orchestrationProject.ts";
 import { PROJECT_TRACKED_FOLDERS_MAX } from "./project.ts";
 import {
@@ -630,6 +631,8 @@ export const OrchestrationV2AppThread = Schema.Struct({
       }),
     ),
   ),
+  /** Set on threads mirrored from a Hermes background run (fork); absent elsewhere. */
+  hermesRun: Schema.optional(Schema.NullOr(ThreadHermesRun)),
   lastTitleRegeneration: Schema.optional(Schema.NullOr(OrchestrationV2LastTitleRegeneration)),
   /** Set by a rename or a naming launch until a generated title replaces it; absent reads false. */
   titleRenamed: Schema.optional(Schema.Boolean),
@@ -2615,6 +2618,8 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   /** MCP servers and skills this thread switches on or off. Absent: tools follow settings. */
   toolOverrides: Schema.optional(ThreadToolOverrides),
   lastVisitedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
+  /** Set on threads mirrored from a Hermes background run (fork); absent elsewhere. */
+  hermesRun: Schema.optional(Schema.NullOr(ThreadHermesRun)),
   opens: Schema.optional(LenientThreadOpens),
   titleRegeneration: Schema.optional(
     Schema.NullOr(
@@ -4092,6 +4097,16 @@ const OrchestrationV2InternalCommand = Schema.Union([
         sections: Schema.optional(Schema.Array(PullRequestWakeSection)),
       }),
     ),
+  }),
+  /**
+   * Records the Hermes background run a thread mirrors (fork). Dispatched by
+   * HermesRunService only; emitted as `thread.metadata-updated`.
+   */
+  Schema.Struct({
+    type: Schema.Literal("thread.hermes-run.set"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    hermesRun: ThreadHermesRun,
   }),
   /**
    * Lifts the fence from a thread that was moved here over a link below full access. Internal:
