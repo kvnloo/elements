@@ -2,9 +2,11 @@ import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
 import { WorkLogButton, WorkLogList, WorkLogRow } from "./WorkLog";
 import type { WorktreeSetupSnapshot } from "@t3tools/contracts";
 import { type ToolActivityIcon } from "@t3tools/contracts";
+import type { AppBrand } from "@t3tools/client-runtime/app-connectors";
 import {
   liveThoughtLine,
   resolveViewedImageAsset,
+  resolveWorkEntryAppActivity,
   workEntriesViewedImagePaths,
 } from "@t3tools/client-runtime/work-log/presentation";
 import { resolveWorkGroupScrollAnchor } from "@t3tools/client-runtime/work-log/scroll-anchor";
@@ -55,6 +57,7 @@ import {
   ThreadReadLabel,
   ReasoningTraceContent,
   SimpleWorkEntryRow,
+  AppActivityMark,
 } from "./TimelineWorkEntryRow";
 import {
   sliceThoughtPreviewSource,
@@ -486,6 +489,7 @@ function LiveActivityRow({
   iconName,
   iconNode,
   toolIcon,
+  brand,
   failed = false,
   active = false,
   shimmer = false,
@@ -495,6 +499,7 @@ function LiveActivityRow({
   /** Replaces the named icon. */
   iconNode?: ReactNode;
   toolIcon?: ToolActivityIcon | undefined;
+  brand?: AppBrand | undefined;
   failed?: boolean;
   active?: boolean;
   shimmer?: boolean;
@@ -511,6 +516,7 @@ function LiveActivityRow({
         iconName={iconName}
         iconNode={iconNode}
         toolIcon={toolIcon}
+        brand={brand}
         failed={failed}
         announceFailure={failed}
         active={animated && !shimmer}
@@ -522,6 +528,7 @@ function LiveActivityRow({
             iconName={iconName}
             iconNode={iconNode}
             toolIcon={toolIcon}
+            brand={brand}
             highlighted
           />
         </ActivityShimmerOverlay>
@@ -535,6 +542,7 @@ function LiveActivityContent({
   iconName,
   iconNode,
   toolIcon,
+  brand,
   failed = false,
   announceFailure = false,
   active = false,
@@ -544,6 +552,7 @@ function LiveActivityContent({
   iconName: WorkEntryIconName | undefined;
   iconNode?: ReactNode;
   toolIcon?: ToolActivityIcon | undefined;
+  brand?: AppBrand | undefined;
   failed?: boolean;
   announceFailure?: boolean;
   active?: boolean;
@@ -556,7 +565,9 @@ function LiveActivityContent({
   return (
     <WorkLogRow
       icon={
-        iconName ? (
+        brand && !failed ? (
+          <AppActivityMark brand={brand} />
+        ) : iconName ? (
           <span
             className={cn(
               "flex size-4 items-center justify-center",
@@ -699,6 +710,7 @@ export function LiveWorkEntryTimelineRow({
         }
         iconName={workEntryIconName(row.entry)}
         toolIcon={row.entry.toolIcon ?? row.entry.toolSource?.icon}
+        brand={resolveWorkEntryAppActivity(row.entry)?.brand}
         failed={failed}
         active={row.active}
       />
