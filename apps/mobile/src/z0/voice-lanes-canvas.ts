@@ -40,7 +40,9 @@ export const LANES_CANVAS_RUNTIME_SCRIPT = `(function(){
   var frameIntervals = new Float64Array(RING);
   var drawDurations = new Float64Array(RING);
   var intervalCount = 0;
+  var intervalIdx = 0;
   var drawCount = 0;
+  var drawIdx = 0;
 
   function percentile(arr, count, p) {
     if (count === 0) return 0;
@@ -356,12 +358,14 @@ export const LANES_CANVAS_RUNTIME_SCRIPT = `(function(){
   function recordFrame(startMs, endMs) {
     if (lastTs > 0) {
       var dt = startMs - lastTs;
-      frameIntervals[intervalCount % RING] = dt;
+      frameIntervals[intervalIdx] = dt;
+      intervalIdx = (intervalIdx + 1) % RING;
       if (intervalCount < RING) intervalCount++;
       if (dt > 10.5) droppedOver10ms++;
     }
     lastTs = startMs;
-    drawDurations[drawCount % RING] = endMs - startMs;
+    drawDurations[drawIdx] = endMs - startMs;
+    drawIdx = (drawIdx + 1) % RING;
     if (drawCount < RING) drawCount++;
     frames++;
   }

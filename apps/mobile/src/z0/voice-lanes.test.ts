@@ -232,6 +232,7 @@ function createCanvasHarness(expanded = false) {
     createElement: (tag: string) => (tag === "canvas" ? canvasEl : null),
   };
 
+  let nowMs = 1000;
   const runner = new Function(
     "window",
     "document",
@@ -240,14 +241,19 @@ function createCanvasHarness(expanded = false) {
     "performance",
     LANES_CANVAS_RUNTIME_SCRIPT,
   );
-  runner(fakeWindow, fakeDocument, { prototype: nativeProto }, FakePath2D, { now: () => 1000 });
+  runner(fakeWindow, fakeDocument, { prototype: nativeProto }, FakePath2D, { now: () => nowMs });
 
   return {
     root,
     canvasEl,
+    advanceBy: (deltaMs: number) => {
+      nowMs += deltaMs;
+    },
     metrics: fakeWindow.__z0OrbMetrics as () => {
       renderer: string;
       frames: number;
+      fps: number;
+      avgFrameMs: number;
       dpr: number;
     },
     counts: () => ({
@@ -350,5 +356,22 @@ describe("lanes-kit Canvas2D runtime", () => {
     expect(harness.canvasEl.parentNode).toBeNull();
     expect(harness.counts().nativeHtml).toBe(unsupported);
     expect(harness.counts().saveCalls).toBe(harness.counts().restoreCalls);
+  });
+
+  it("wraps frame timing ring buffers cleanly after 120 frames", () => {
+    const harness = createCanvasHarness(false);
+    const frameSvg = '<svg viewBox="0 0 288 288"><circle cx="144" cy="144" r="20" fill="#fff"/></svg>';
+    for (let i = 0; i < 60; i += 1) {
+      harness.advanceBy(16.666);
+      harness.root.innerHTML = frameSvg;
+    }
+    expect(harness.metrics().fps).toBeCloseTo(60, 0);
+
+    for (let i = 0; i < 125; i += 1) {
+      harness.advanceBy(8.333);
+      harness.root.innerHTML = frameSvg;
+    }
+    expect(harness.metrics().frames).toBe(185);
+    expect(harness.metrics().fps).toBeCloseTo(120, 0);
   });
 });
