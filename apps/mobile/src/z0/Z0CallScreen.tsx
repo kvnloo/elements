@@ -1,6 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-owned, flag-gated dogfood surface; English-only until it graduates. */
-import { useNavigation } from "@react-navigation/native";
-import { useEffect, useState } from "react";
+import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { useEffect, useMemo, useState } from "react";
 import { AppState, Pressable, ScrollView, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -27,6 +27,11 @@ import {
   savePairing,
   type Z0Pairing,
 } from "./pairing";
+import {
+  buildT3CallContext,
+  readThreadTargetParams,
+  type Z0CallRouteParams,
+} from "./thread-target";
 import { voiceLanesFrame } from "./voice-lanes";
 import type { KitTheme } from "./voice-lanes-host";
 import { VoiceLanesSurface } from "./VoiceLanesSurface";
@@ -56,11 +61,23 @@ type PairingState =
   | { readonly kind: "paired"; readonly pairing: Z0Pairing };
 
 /** Call mode: tap Call, talk to the z0live broker over WebRTC, see the orb and captions, hang up. */
-export function Z0CallScreen() {
+export function Z0CallScreen({ route }: StaticScreenProps<Z0CallRouteParams | undefined>) {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const [pairing, setPairing] = useState<PairingState>({ kind: "loading" });
   const [orbStyle, setOrbStyle] = useState<VoiceOrbStyle>(DEFAULT_ORB_STYLE);
+  const threadTarget = readThreadTargetParams(route?.params);
+  const attachedThreadId = threadTarget?.threadId;
+  const attachedEnvironmentId = threadTarget?.environmentId;
+  const callContext = useMemo(
+    () =>
+      buildT3CallContext(
+        attachedThreadId
+          ? { threadId: attachedThreadId, environmentId: attachedEnvironmentId }
+          : undefined,
+      ),
+    [attachedThreadId, attachedEnvironmentId],
+  );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads pairing credential and saved orb preference from secure storage once on mount.
   useEffect(() => {
     void Promise.all([loadPairing(), loadOrbStyle()]).then(([savedPairing, savedStyle]) => {
@@ -108,6 +125,8 @@ export function Z0CallScreen() {
       ) : (
         <Call
           pairing={pairing.pairing}
+          callContext={callContext}
+          attachedThreadId={attachedThreadId}
           orbStyle={orbStyle}
           onChangeOrbStyle={updateOrbStyle}
           onClose={close}
@@ -168,12 +187,16 @@ function PairingForm({
 
 function Call({
   pairing,
+  callContext,
+  attachedThreadId,
   orbStyle,
   onChangeOrbStyle,
   onClose,
   onUnpair,
 }: {
   pairing: Z0Pairing;
+  callContext: ReturnType<typeof buildT3CallContext>;
+  attachedThreadId?: string;
   orbStyle: VoiceOrbStyle;
   onChangeOrbStyle(next: VoiceOrbStyle): void;
   onClose(): void;
@@ -187,8 +210,8 @@ function Call({
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the WebRTC call (native mic + broker session) when the screen shows.
   useEffect(() => {
-    void startCall(pairing);
-  }, [pairing]);
+    void startCall(pairing, callContext);
+  }, [pairing, callContext]);
 
   const sessionId = state.brokerSessionId;
   const callLive = sessionId !== undefined && state.phase !== "idle" && state.phase !== "error";
@@ -251,6 +274,11 @@ function Call({
           {label}
           {state.muted ? " · Muted" : ""}
         </Text>
+        {attachedThreadId ? (
+          <Text className="rounded-full border border-white/25 px-3 py-1 text-xs text-white/75">
+            Attached to thread
+          </Text>
+        ) : null}
         {lanes.length > 0 ? (
           <View
             style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "center" }}
@@ -297,7 +325,7 @@ function Call({
         {ended ? (
           <Pressable
             accessibilityRole="button"
-            onPress={() => void startCall(pairing)}
+            onPress={() => void startCall(pairing, callContext)}
             className="flex-1 rounded-full bg-white p-4"
           >
             <Text className="text-center font-t3-bold text-black">Call again</Text>
