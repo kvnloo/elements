@@ -16,8 +16,9 @@ import {
   useAdaptiveWorkspaceLayout,
   useWorkspacePaneState,
 } from "../layout/AdaptiveWorkspaceLayout";
+import type { ThreadFeedEntry } from "../../lib/threadActivity";
 import type { ThreadInspectorMode } from "./thread-inspector-navigation";
-import type { Z0CallThreadContext } from "../../z0/call-context";
+import { extractCallContext, type Z0CallThreadContext } from "../../z0/call-context";
 import { useZ0CallAction } from "../../z0/useZ0CallAction";
 import { useWorkspaceBackNavigation } from "../layout/workspace/useAndroidWorkspaceNavigation";
 import {
@@ -36,6 +37,8 @@ export function ThreadHeader(props: {
   readonly cwd: string | null;
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onOpenFilesInspector: () => void;
+  readonly projectTitle?: string | null;
+  readonly threadFeed?: ReadonlyArray<ThreadFeedEntry>;
   readonly callContext?: Z0CallThreadContext;
 }) {
   const gt = useGT();
@@ -82,7 +85,22 @@ export function ThreadHeader(props: {
       },
     });
   }
-  const z0Call = useZ0CallAction(props.callContext);
+  const resolvedCallContext =
+    props.callContext ??
+    extractCallContext({
+      thread: {
+        id: props.gitControls.threadId,
+        title: props.title,
+        environmentId: String(props.gitControls.environmentId),
+        branch: props.gitControls.currentBranch,
+      },
+      projectTitle: props.projectTitle,
+      cwd: props.cwd,
+      branch: props.gitControls.currentBranch,
+      feed: props.threadFeed,
+      draft: props.draft,
+    });
+  const z0Call = useZ0CallAction(resolvedCallContext);
   if (z0Call) actions.push(z0Call);
   const menus = [gitMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu !== null);
 

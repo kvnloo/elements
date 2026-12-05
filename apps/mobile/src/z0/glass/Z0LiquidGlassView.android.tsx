@@ -1,5 +1,4 @@
 import { requireNativeView } from "expo";
-import type { ComponentType } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { isWindowGlassAvailable } from "./native-window-glass";
@@ -21,23 +20,12 @@ interface NativeLiquidGlassViewProps {
   readonly style?: Z0LiquidGlassViewProps["style"];
 }
 
-let cachedNativeView: ComponentType<NativeLiquidGlassViewProps> | null = null;
-
-function getNativeGlassView(): ComponentType<NativeLiquidGlassViewProps> | null {
-  if (!isWindowGlassAvailable) return null;
-  if (!cachedNativeView) {
-    cachedNativeView = requireNativeView<NativeLiquidGlassViewProps>(
-      "T3WindowGlass",
-      "Z0LiquidGlassView",
-    );
-  }
-  return cachedNativeView;
-}
+const NativeGlassView = isWindowGlassAvailable
+  ? requireNativeView<NativeLiquidGlassViewProps>("T3WindowGlass", "Z0LiquidGlassView")
+  : null;
 
 export function Z0LiquidGlassView(props: Z0LiquidGlassViewProps) {
-  if (props.preset === "off") return null;
-  const NativeGlassView = getNativeGlassView();
-  if (!NativeGlassView) return null;
+  if (props.preset === "off" || !NativeGlassView) return null;
   const nativePreset = props.preset === "frosted" ? "frost" : props.preset;
   return (
     <View pointerEvents={props.pointerEvents ?? "none"} style={props.style}>

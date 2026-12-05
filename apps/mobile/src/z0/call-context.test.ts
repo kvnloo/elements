@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import type { ThreadFeedEntry } from "../lib/threadActivity";
 import { buildCallContextPayload, extractCallContext } from "./call-context";
 
-function makeMessageEntry(id: string, role: string, text: string): ThreadFeedEntry {
+function makeMessageEntry(id: string, role: "user" | "assistant", text: string): ThreadFeedEntry {
   return {
     type: "message",
     id,
@@ -12,7 +12,11 @@ function makeMessageEntry(id: string, role: string, text: string): ThreadFeedEnt
       id: id as never,
       role,
       text,
+      attachments: [],
+      runId: null,
       streaming: false,
+      visibility: "visible" as never,
+      sourceThreadId: "thread-1" as never,
       createdAt: "2026-12-05T12:00:00Z",
       updatedAt: "2026-12-05T12:00:00Z",
     },
