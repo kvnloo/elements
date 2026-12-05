@@ -98,10 +98,21 @@ export function bindCallService(
   };
 }
 
-/** Android 13+ hides the Hang up / Mute notification until this is granted; the service runs either way. */
-export async function requestNotificationPermission(): Promise<void> {
-  if (Platform.OS !== "android" || Number(Platform.Version) < 33) return;
-  await PermissionsAndroid.request("android.permission.POST_NOTIFICATIONS" as never).catch(
-    () => undefined,
+/**
+ * Requests Android's runtime microphone permission before starting the microphone foreground
+ * service (Android 14+ throws a SecurityException without `RECORD_AUDIO`), then requests the
+ * notification permission so Hang up / Mute controls stay visible.
+ */
+export async function requestCallPermissions(): Promise<boolean> {
+  if (Platform.OS !== "android") return true;
+  const audio = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO).catch(
+    () => PermissionsAndroid.RESULTS.DENIED,
   );
+  if (audio !== PermissionsAndroid.RESULTS.GRANTED) return false;
+  if (Number(Platform.Version) >= 33) {
+    await PermissionsAndroid.request("android.permission.POST_NOTIFICATIONS" as never).catch(
+      () => undefined,
+    );
+  }
+  return true;
 }
