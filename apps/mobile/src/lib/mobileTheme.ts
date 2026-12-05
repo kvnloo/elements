@@ -34,6 +34,7 @@ export const MOBILE_THEME_OPTIONS: ReadonlyArray<{
 }> = [
   { id: DEFAULT_MOBILE_THEME_ID, label: "T3 Code" },
   { id: "material-you", label: "Material You" },
+  // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-only desktop theme label; English-only until it graduates.
   { id: "desktop", label: "Desktop" },
   ...BUILT_IN_THEMES.map((theme) => ({ id: theme.id as MobileThemeId, label: theme.label })),
 ];

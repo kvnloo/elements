@@ -2,9 +2,7 @@
 import { View } from "react-native";
 
 import { ListChoiceRow as SettingsChoiceRow } from "../../components/ui/ListChoiceRow";
-import {
-  useAppearancePreferences,
-} from "../../features/settings/appearance/AppearancePreferencesProvider";
+import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import { SettingsSection } from "../../features/settings/components/SettingsSection";
 
 /** Android: see-through app background over the wallpaper, live wallpapers included. */

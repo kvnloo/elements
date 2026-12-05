@@ -3,11 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { flattenThemeColor, MOBILE_THEME_IDS } from "../../lib/mobileTheme";
 import { getMobileThemeRuntimeVariables } from "../../lib/mobileThemeVariables";
 import { TEXT_CONTRAST_MINIMUM } from "./themeContrastAudit";
-import {
-  resolveReadableTheme,
-  resolveWindowGlassPlan,
-  type WindowGlassMode,
-} from "./windowGlass";
+import { resolveReadableTheme, resolveWindowGlassPlan, type WindowGlassMode } from "./windowGlass";
 import {
   androidWorkspaceNavigationColors,
   GLASS_PILL_CONTENT_GHOST_MAX,
