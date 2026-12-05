@@ -1,5 +1,6 @@
 import { createContext, startTransition, use, useMemo, type ReactNode } from "react";
-import { AppState, Appearance, Platform, View, useColorScheme } from "react-native";
+import { AppState, Appearance, Platform, StyleSheet, View, useColorScheme } from "react-native";
+import { useReduceMotionEnabled } from "../../../lib/appState";
 
 import { manufacturer } from "expo-device";
 import {
@@ -42,19 +43,27 @@ import {
   parseDesktopColors,
 } from "../../../z0/glass/desktopColors";
 import {
+  DEFAULT_WINDOW_GLASS_INTENSITY,
+  normalizeElementalMaterial,
+  normalizeWindowGlassIntensity,
   normalizeWindowGlassMode,
   resolveReadableTheme,
   resolveWindowGlassPlan,
+  type ElementalMaterial,
   type ReadableTheme,
   type WindowGlassMode,
   type WindowGlassPlan,
 } from "../../../z0/glass/windowGlass";
 import {
+  extractColorsFromImageUri,
+  extractWallpaperColors,
   isWindowGlassAvailable,
   readDesktopColorsJson,
+  saveDesktopColors,
   setWindowGlass as applyNativeWindowGlass,
   subscribeDesktopColors,
 } from "../../../z0/glass/native-window-glass";
+import { Z0LiquidGlassView } from "../../../z0/glass/Z0LiquidGlassView";
 import { getMobileThemeRuntimeVariables } from "../../../lib/mobileThemeVariables";
 import type { MobileThemeVariables } from "../../../lib/mobileTheme";
 import {
@@ -95,12 +104,19 @@ interface AppearancePreferencesContextValue {
   readonly paletteThemeActive: boolean;
   readonly windowGlassAvailable: boolean;
   readonly windowGlass: WindowGlassMode;
+  readonly windowGlassMaterial: ElementalMaterial;
+  readonly windowGlassIntensity: number;
   readonly windowGlassBlurSupported: boolean;
   /** Pane opacity of the active glass plan; null for a solid window. */
   readonly windowGlassPane: number | null;
   /** The tint painted over the wallpaper at the root; undefined for a solid window. */
   readonly glassRootColor: string | undefined;
   readonly setWindowGlass: (value: WindowGlassMode) => void;
+  readonly setWindowGlassMaterial: (value: ElementalMaterial) => void;
+  readonly setWindowGlassIntensity: (value: number) => void;
+  readonly applyDesktopColorsJson: (json: string) => boolean;
+  readonly extractSystemWallpaperColors: () => Promise<boolean>;
+  readonly extractImageWallpaperColors: (uri: string) => Promise<boolean>;
   readonly isReady: boolean;
   readonly setThemeIdForAppearance: (
     appearance: MobileThemeAppearance,
@@ -179,6 +195,28 @@ const windowGlassModeAtom = Atom.make((get) =>
     : "off",
 );
 
+interface WindowGlassNativeTarget {
+  readonly mode: WindowGlassMode;
+  readonly blurDp: number;
+}
+
+// Stays null until SQLite preferences finish loading so startup never overwrites the persisted
+// native glass flag with false while preferences are still hydrating.
+const windowGlassResolvedTargetAtom = Atom.make((get): WindowGlassNativeTarget | null => {
+  const result = get(mobilePreferencesAtom);
+  if (!AsyncResult.isSuccess(result)) return null;
+  const mode = isWindowGlassAvailable ? normalizeWindowGlassMode(result.value.windowGlass) : "off";
+  const intensity = normalizeWindowGlassIntensity(result.value.windowGlassIntensity);
+  const plan = resolveWindowGlassPlan(mode, true, intensity);
+  return { mode, blurDp: plan?.blurDp ?? 0 };
+}).pipe(
+  Atom.withEquality(
+    (left: WindowGlassNativeTarget | null, right: WindowGlassNativeTarget | null) =>
+      left === right ||
+      (left !== null && right !== null && left.mode === right.mode && left.blurDp === right.blurDp),
+  ),
+);
+
 function resolveThemeVariablesByAppearance(
   themeIds: MobileThemeIds,
   palettes: Readonly<Record<"material-you" | "desktop", MaterialYouPalettes | null>>,
@@ -255,14 +293,24 @@ function currentRuntimeState() {
 }
 
 let windowGlassRequest = 0;
+let pendingWindowGlassPersist: Promise<unknown> = Promise.resolve();
+
+function queueWindowGlassPersist(work: Promise<unknown>) {
+  pendingWindowGlassPersist = work.catch(() => undefined);
+}
 
 // Blur support is only known after the first native apply, so query with blur requested first.
-function applyWindowGlassMode(mode: WindowGlassMode) {
+// Wait for any in-flight SQLite save to flush before calling native setGlass, which may relaunch.
+function applyWindowGlassTarget(target: WindowGlassNativeTarget | null) {
+  if (target === null) return;
   const request = ++windowGlassRequest;
-  const plan = resolveWindowGlassPlan(mode, true);
-  void applyNativeWindowGlass(plan !== null, plan?.blurDp ?? 0).then((state) => {
+  const enabled = target.mode !== "off";
+  void pendingWindowGlassPersist.then(() => {
     if (request !== windowGlassRequest) return;
-    appAtomRegistry.set(windowGlassBlurSupportedAtom, state.blurSupported);
+    return applyNativeWindowGlass(enabled, target.blurDp).then((state) => {
+      if (request !== windowGlassRequest) return;
+      appAtomRegistry.set(windowGlassBlurSupportedAtom, state.blurSupported);
+    });
   });
 }
 
@@ -278,7 +326,9 @@ export function installAppearanceRuntime(): () => void {
   const releasePalettes = appAtomRegistry.mount(systemColorPalettesAtom);
   const releaseDesktopPalettes = appAtomRegistry.mount(desktopColorPalettesAtom);
   const unsubscribeGlass = isWindowGlassAvailable
-    ? appAtomRegistry.subscribe(windowGlassModeAtom, applyWindowGlassMode, { immediate: true })
+    ? appAtomRegistry.subscribe(windowGlassResolvedTargetAtom, applyWindowGlassTarget, {
+        immediate: true,
+      })
     : () => {};
   return () => {
     unsubscribeRuntime();
@@ -318,8 +368,19 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
   const paletteThemeActive =
     systemColorsActive || (themeId === "desktop" && desktopColorPalettes !== null);
   const windowGlass = useAtomValue(windowGlassModeAtom);
+  const windowGlassMaterial = isWindowGlassAvailable
+    ? normalizeElementalMaterial(storedPreferences?.windowGlassMaterial)
+    : "none";
+  const windowGlassIntensity = isWindowGlassAvailable
+    ? normalizeWindowGlassIntensity(storedPreferences?.windowGlassIntensity)
+    : DEFAULT_WINDOW_GLASS_INTENSITY;
   const windowGlassBlurSupported = useAtomValue(windowGlassBlurSupportedAtom);
-  const windowGlassPlan = resolveWindowGlassPlan(windowGlass, windowGlassBlurSupported);
+  const windowGlassPlan = resolveWindowGlassPlan(
+    windowGlass,
+    windowGlassBlurSupported,
+    windowGlassIntensity,
+  );
+  const reducedMotion = useReduceMotionEnabled();
   const readableThemes = resolveThemeVariablesByAppearance(
     themeIds,
     { "material-you": systemColorPalettes, desktop: desktopColorPalettes },
@@ -419,7 +480,39 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
     updatePreferences({ codeWordBreak: value });
   };
 
-  const setWindowGlass = (value: WindowGlassMode) => updateThemePreferences({ windowGlass: value });
+  const setWindowGlass = (value: WindowGlassMode) => {
+    queueWindowGlassPersist(savePreferences({ windowGlass: value }));
+  };
+
+  const setWindowGlassMaterial = (value: ElementalMaterial) => {
+    updateThemePreferences({ windowGlassMaterial: value });
+  };
+
+  const setWindowGlassIntensity = (value: number) => {
+    queueWindowGlassPersist(
+      savePreferences({ windowGlassIntensity: normalizeWindowGlassIntensity(value) }),
+    );
+  };
+
+  const applyDesktopColorsJson = (json: string): boolean => {
+    const saved = saveDesktopColors(json);
+    if (saved) void savePreferences(createMobileThemePairPatch("desktop"));
+    return saved;
+  };
+
+  const extractSystemWallpaperColors = async (): Promise<boolean> => {
+    const json = await extractWallpaperColors();
+    if (!json) return false;
+    void savePreferences(createMobileThemePairPatch("desktop"));
+    return true;
+  };
+
+  const extractImageWallpaperColors = async (uri: string): Promise<boolean> => {
+    const json = await extractColorsFromImageUri(uri);
+    if (!json) return false;
+    void savePreferences(createMobileThemePairPatch("desktop"));
+    return true;
+  };
 
   const mathRenderingEnabled = storedPreferences?.mathRenderingEnabled === true;
   const setMathRenderingEnabled = (value: boolean) =>
@@ -443,10 +536,17 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       paletteThemeActive,
       windowGlassAvailable: isWindowGlassAvailable,
       windowGlass,
+      windowGlassMaterial,
+      windowGlassIntensity,
       windowGlassBlurSupported,
       windowGlassPane,
       glassRootColor,
       setWindowGlass,
+      setWindowGlassMaterial,
+      setWindowGlassIntensity,
+      applyDesktopColorsJson,
+      extractSystemWallpaperColors,
+      extractImageWallpaperColors,
       isReady,
       setThemeIdForAppearance,
       setThemeIdForBothAppearances,
@@ -479,10 +579,17 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       desktopColorPalettes,
       paletteThemeActive,
       windowGlass,
+      windowGlassMaterial,
+      windowGlassIntensity,
       windowGlassBlurSupported,
       windowGlassPane,
       glassRootColor,
       setWindowGlass,
+      setWindowGlassMaterial,
+      setWindowGlassIntensity,
+      applyDesktopColorsJson,
+      extractSystemWallpaperColors,
+      extractImageWallpaperColors,
       isReady,
       setThemeIdForAppearance,
       setThemeIdForBothAppearances,
@@ -504,8 +611,23 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
     <AppearancePreferencesContext.Provider value={value}>
       <ScopedTheme theme={activeThemeName}>
         <ScopedVariables variables={themeVariables}>
-          {/* The one tint layer over the wallpaper in glass mode; transparent otherwise. */}
-          <View style={{ flex: 1, backgroundColor: glassRootColor }}>{props.children}</View>
+          {/* The one tint layer + Plane-A AGSL glass over the wallpaper in glass mode. */}
+          <View style={{ flex: 1, backgroundColor: glassRootColor }}>
+            {isWindowGlassAvailable && windowGlass !== "off" ? (
+              <Z0LiquidGlassView
+                kind="backdrop"
+                preset={windowGlass}
+                material={windowGlassMaterial}
+                intensity={windowGlassIntensity}
+                tintColor={glassRootColor}
+                accentColor={themeVariables["--color-primary"]}
+                reduceMotion={reducedMotion}
+                pointerEvents="none"
+                style={StyleSheet.absoluteFill}
+              />
+            ) : null}
+            {props.children}
+          </View>
         </ScopedVariables>
       </ScopedTheme>
     </AppearancePreferencesContext.Provider>

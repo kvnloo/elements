@@ -1,4 +1,5 @@
 import type { ExpoConfig } from "expo/config";
+import { Z0_BRAND } from "@t3tools/z0-brand";
 
 import { BRAND_ASSET_PATHS } from "../../scripts/lib/brand-assets.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
@@ -11,6 +12,12 @@ Object.assign(process.env, repoEnv);
 process.env.EXPO_NO_TYPESCRIPT_SETUP = "1";
 
 const APP_VARIANT = resolveAppVariant(repoEnv.APP_VARIANT);
+const isZ0liveSideBySideBuild = process.env.Z0LIVE_SIDE_BY_SIDE === "1";
+const rawAndroidVersionCode = process.env.Z0CODE_ANDROID_VERSION_CODE?.trim();
+const androidVersionCode =
+  rawAndroidVersionCode && /^[1-9]\d*$/.test(rawAndroidVersionCode)
+    ? Number(rawAndroidVersionCode)
+    : undefined;
 const isIosPersonalTeamBuild = repoEnv.T3CODE_IOS_PERSONAL_TEAM === "1";
 const runtimeVersionPolicy =
   process.env.MOBILE_VERSION_POLICY ??
@@ -79,7 +86,7 @@ const RELEASE_ASSETS = {
 
 const VARIANT_CONFIG = {
   development: {
-    appName: "T3 Code Dev",
+    appName: Z0_BRAND.mobile.development,
     scheme: "t3code-dev",
     iosBundleIdentifier: "com.t3tools.t3code.dev",
     androidPackage: "com.t3tools.t3code.dev",
@@ -87,7 +94,7 @@ const VARIANT_CONFIG = {
     assets: DEVELOPMENT_ASSETS,
   },
   preview: {
-    appName: "T3 Code Preview",
+    appName: Z0_BRAND.mobile.preview,
     scheme: "t3code-preview",
     iosBundleIdentifier: "com.t3tools.t3code.preview",
     androidPackage: "com.t3tools.t3code.preview",
@@ -95,7 +102,7 @@ const VARIANT_CONFIG = {
     assets: PREVIEW_ASSETS,
   },
   production: {
-    appName: "T3 Code",
+    appName: Z0_BRAND.mobile.production,
     scheme: "t3code",
     iosBundleIdentifier: "com.t3tools.t3code",
     androidPackage: "com.t3tools.t3code",
@@ -165,7 +172,7 @@ const widgetsPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
       {
         name: "SubscriptionUsage",
         displayName: "Subscription usage",
-        description: "Subscription quotas from your connected T3 Code environments.",
+        description: `Subscription quotas from your connected ${Z0_BRAND.name} environments.`,
         ios: {
           configuration: {
             title: "Subscription usage",
@@ -217,7 +224,7 @@ const widgetsPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
       {
         name: "AgentActivity",
         displayName: "Agent Activity",
-        description: "Shows the current state of active T3 Code agents.",
+        description: `Shows the current state of active ${Z0_BRAND.name} agents.`,
         android: null,
         ios: {
           supportedFamilies: ["systemSmall", "systemMedium", "accessoryRectangular"],
@@ -257,10 +264,20 @@ const sharingPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
 // Match iOS PostScript names on Android so RN and the native composer share fonts before runtime loading.
 
 const config: ExpoConfig = {
-  name: process.env.T3_OPENUI_LAB_BUILD === "1" ? "T3 Code OpenUI" : variant.appName,
+  name:
+    process.env.T3_OPENUI_LAB_BUILD === "1"
+      ? Z0_BRAND.mobile.openuiLab
+      : isZ0liveSideBySideBuild
+        ? Z0_BRAND.name
+        : variant.appName,
   slug: "t3-code",
   platforms: ["ios", "android"],
-  scheme: process.env.T3_OPENUI_LAB_BUILD === "1" ? "t3code-openui" : variant.scheme,
+  scheme:
+    process.env.T3_OPENUI_LAB_BUILD === "1"
+      ? "t3code-openui"
+      : isZ0liveSideBySideBuild
+        ? "t3code-z0live"
+        : variant.scheme,
   version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.4.0",
   runtimeVersion: {
     // Skip costly fingerprinting on dev launches; preview and production OTAs require matching native projects.
@@ -299,11 +316,10 @@ const config: ExpoConfig = {
       NSAppTransportSecurity: {
         NSAllowsArbitraryLoads: true,
       },
-      NSLocalNetworkUsageDescription:
-        "Allow T3 Code to connect to T3 Code servers on your local network or tailnet.",
+      NSLocalNetworkUsageDescription: `Allow ${Z0_BRAND.name} to connect to ${Z0_BRAND.name} servers on your local network or tailnet.`,
       // Built with the iOS 27 SDK, only view controllers can hide or style the status bar.
       UIViewControllerBasedStatusBarAppearance: true,
-      NSPhotoLibraryAddUsageDescription: "Allow T3 Code to save images to your photo library.",
+      NSPhotoLibraryAddUsageDescription: `Allow ${Z0_BRAND.name} to save images to your photo library.`,
       // System picture in picture needs background audio to start and survive outside the app.
       UIBackgroundModes: ["audio"],
       ITSAppUsesNonExemptEncryption: false,
@@ -325,7 +341,10 @@ const config: ExpoConfig = {
     package:
       process.env.T3_OPENUI_LAB_BUILD === "1"
         ? "com.t3tools.t3code.openui"
-        : variant.androidPackage,
+        : isZ0liveSideBySideBuild
+          ? "com.t3tools.t3code.z0live"
+          : variant.androidPackage,
+    ...(androidVersionCode !== undefined ? { versionCode: androidVersionCode } : {}),
     ...(repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE
       ? { googleServicesFile: repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE }
       : {}),
@@ -436,7 +455,7 @@ const config: ExpoConfig = {
     [
       "expo-audio",
       {
-        microphonePermission: "Allow T3 Code to use your microphone for voice input.",
+        microphonePermission: `Allow ${Z0_BRAND.name} to use your microphone for voice input.`,
         recordAudioAndroid: true,
         enableBackgroundPlayback: false,
         enableBackgroundRecording: false,
@@ -445,7 +464,7 @@ const config: ExpoConfig = {
     [
       "expo-camera",
       {
-        cameraPermission: "Allow T3 Code to access your camera so you can scan pairing QR codes.",
+        cameraPermission: `Allow ${Z0_BRAND.name} to access your camera so you can scan pairing QR codes.`,
         microphonePermission: false,
         barcodeScannerEnabled: true,
         recordAudioAndroid: false,
@@ -456,7 +475,7 @@ const config: ExpoConfig = {
       {
         photosPermission: false,
         // `false` makes this plugin add RECORD_AUDIO to blockedPermissions, breaking Android dictation.
-        microphonePermission: "Allow T3 Code to use your microphone for voice input.",
+        microphonePermission: `Allow ${Z0_BRAND.name} to use your microphone for voice input.`,
       },
     ],
     [
@@ -514,6 +533,7 @@ const config: ExpoConfig = {
     "./plugins/withAndroidModernAlertDialog.cjs",
     "./plugins/withAndroidPredictiveBackCompat.cjs",
     // MainActivity mods run in reverse order; extend the tablet-orientation override.
+    "./modules/z0-window-glass/plugin/withAndroidWindowGlass.cjs",
     "./plugins/withAndroidWindowDisplayMetrics.cjs",
     "./plugins/withAndroidTabletOrientation.cjs",
     ...(isIosPersonalTeamBuild ? ["./plugins/withoutIosPersonalTeamCapabilities.cjs"] : []),

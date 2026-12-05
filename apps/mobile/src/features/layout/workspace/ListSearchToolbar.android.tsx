@@ -1,5 +1,6 @@
 import { useNavigation } from "@react-navigation/native";
 import { useGT } from "gt-react-native";
+import { Z0_BRAND } from "@t3tools/z0-brand";
 import { useEffect } from "react";
 import { BackHandler, Keyboard } from "react-native";
 import { AppBar } from "../../../components/ui/AppBar";
@@ -59,7 +60,7 @@ export function ListSearchToolbar(props: {
   }, [searching, closeSearch, navigation, isTabActive, section]);
   return (
     <AppBar
-      title="T3 Code"
+      title={Z0_BRAND.name}
       titleContent={
         <WorkspaceConnectionTitle
           grow

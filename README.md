@@ -1,33 +1,24 @@
-> **Fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code).** What's different, branch roles and sync: see [FORK.md](FORK.md).
+<!-- z0-brand:start -->
+
+> **Unofficial fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code).** z0code is an unofficial fork of T3 Code (pingdotgg/t3code). Not affiliated with or endorsed by T3 Tools Inc. What's different, branch roles, and sync: see [FORK.md](FORK.md).
 
 <p align="center">
-  <a href="https://t3.codes">
-    <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />
+  <a href="https://github.com/kvnloo/z0code">
+    <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="z0code logo" />
   </a>
 </p>
 
-<h1 align="center">T3 Code</h1>
+<h1 align="center">z0code</h1>
 
-<p align="center">The open-source control plane for coding agents.</p>
+<p align="center">Unofficial fork of T3 Code for coding agents.</p>
 
 <p align="center">
-  <a href="https://t3.codes/download"><strong>Download</strong></a> ·
-  <a href="https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824">iOS</a> ·
-  <a href="https://play.google.com/store/apps/details?id=com.t3tools.t3code">Android</a> ·
-  <a href="https://app.t3.codes">Web</a> ·
+  <a href="https://github.com/kvnloo/z0code"><strong>Repository</strong></a> ·
+  <a href="./FORK.md">Fork Notes</a> ·
   <a href="./docs/README.md">Docs</a> ·
-  <a href="https://discord.gg/jn4EGJjrvv">Discord</a>
+  <a href="https://github.com/pingdotgg/t3code">Upstream</a>
 </p>
-
-<p align="center">
-  <a href="https://t3.codes">
-    <img src="./.github/readme/hero.webp" width="100%" alt="T3 Code on desktop with a finished Claude thread, next to the phone app asking to approve a command from Codex" />
-  </a>
-</p>
-
-T3 Code runs the coding agents on your machine and gives them one fast interface. Start a thread at your desk, then approve the next step from your phone.
-
-It works with Claude Code, Codex, Cursor, OpenCode, Grok Build, Antigravity, Kiro, Pi, Muse Code, fx, and any [ACP](./docs/user/providers-acp.md) agent. If an agent is set up on your computer, T3 Code can control it.
+<!-- z0-brand:end -->
 
 ## What you get
 

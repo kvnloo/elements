@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" fill="none">
+  <defs>
+    <linearGradient id="grad-dev-1024" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#081C38" />
+      <stop offset="100%" stop-color="#133A70" />
+    </linearGradient>
+    <radialGradient id="glow-dev-1024" cx="0.5" cy="0.38" r="0.62">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#081C38" stop-opacity="0" />
+    </radialGradient>
+    <clipPath id="clip-dev-1024-230">
+      <rect x="0" y="0" width="1024" height="1024" rx="230" />
+    </clipPath>
+  </defs>
+  
+    <g clip-path="url(#clip-dev-1024-230)">
+      <rect x="0" y="0" width="1024" height="1024" rx="230" fill="url(#grad-dev-1024)" />
+      <rect x="0" y="0" width="1024" height="1024" rx="230" fill="url(#glow-dev-1024)" />
+      <line x1="128.0" y1="0" x2="128.0" y2="1024" stroke="#60A5FA" stroke-opacity="0.14" stroke-width="2.56" />
+    <line x1="0" y1="128.0" x2="1024" y2="128.0" stroke="#60A5FA" stroke-opacity="0.14" stroke-width="2.56" />
+    <line x1="256.0" y1="0" x2="256.0" y2="1024" stroke="#60A5FA" stroke-opacity="0.14" stroke-width="2.56" />
+    <line x1="0" y1="256.0" x2="1024" y2="256.0" stroke="#60A5FA" stroke-opacity="0.14" stroke-width="2.56" />
+    <line x1="384.0" y1="0" x2="384.0" y2="1024" stroke="#60A5FA" stroke-opacity="0.14" stroke-width="2.56" />
+    <line x1="0" y1="384.0" x2="1024" y2="384.0" stroke="#60A5FA" stroke-opacity="0.14" stroke-width="2.56" />
+    <line x1="512.0" y1="0" x2="512.0" y2="1024" stroke="#60A5FA" stroke-opacity="0.14" stroke-width="2.56" />
+    <line x1="0" y1="512.0" x2="1024" y2="512.0" stroke="#60A5FA" stroke-opacity="0.14" stroke-width="2.56" />
+    <line x1="640.0" y1="0" x2="640.0" y2="1024" stroke="#60A5FA" stroke-opacity="0.14" stroke-width="2.56" />
+    <line x1="0" y1="640.0" x2="1024" y2="640.0" stroke="#60A5FA" stroke-opacity="0.14" stroke-width="2.56" />
+    <line x1="768.0" y1="0" x2="768.0" y2="1024" stroke="#60A5FA" stroke-opacity="0.14" stroke-width="2.56" />
+    <line x1="0" y1="768.0" x2="1024" y2="768.0" stroke="#60A5FA" stroke-opacity="0.14" stroke-width="2.56" />
+    <line x1="896.0" y1="0" x2="896.0" y2="1024" stroke="#60A5FA" stroke-opacity="0.14" stroke-width="2.56" />
+    <line x1="0" y1="896.0" x2="1024" y2="896.0" stroke="#60A5FA" stroke-opacity="0.14" stroke-width="2.56" />
+    <circle cx="512.0" cy="512.0" r="348.2" stroke="#93C5FD" stroke-opacity="0.18" stroke-width="2.56" stroke-dasharray="15.4 15.4" fill="none" />
+    </g>
+    <rect x="2.05" y="2.05" width="1019.90" height="1019.90" rx="227.95" stroke="#2563EB" stroke-opacity="0.55" stroke-width="4.10" fill="none" />
+  <g transform="translate(130.930 114.212) scale(6.0750)">
+    <path d="M16 38H58V47.5L31.5 82H58V93H16V83.5L42.5 49H16V38Z" fill="#FFFFFF" />
+    <path d="M87 37.5C99.43 37.5 109.5 47.57 109.5 60V71C109.5 83.43 99.43 93.5 87 93.5C74.57 93.5 64.5 83.43 64.5 71V60C64.5 47.57 74.57 37.5 87 37.5ZM87 48.7C80.76 48.7 75.7 53.76 75.7 60V71C75.7 77.24 80.76 82.3 87 82.3C93.24 82.3 98.3 77.24 98.3 71V60C98.3 53.76 93.24 48.7 87 48.7Z" fill="#FFFFFF" fill-rule="evenodd" />
+    <circle cx="87" cy="65.5" r="4.5" fill="#38BDF8" />
+  </g>
+</svg>

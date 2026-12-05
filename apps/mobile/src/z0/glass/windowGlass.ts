@@ -9,9 +9,29 @@ import {
  * See-through app background (Android): the wallpaper, live wallpapers included, shows behind
  * the app the way a translucent Hyprland window shows the desktop.
  */
-export type WindowGlassMode = "off" | "clear" | "frosted";
+export type WindowGlassMode = "off" | "clear" | "frosted" | "milk" | "smoke" | "prism";
 
-export const WINDOW_GLASS_MODES: ReadonlyArray<WindowGlassMode> = ["off", "clear", "frosted"];
+export const WINDOW_GLASS_MODES: ReadonlyArray<WindowGlassMode> = [
+  "off",
+  "clear",
+  "frosted",
+  "milk",
+  "smoke",
+  "prism",
+];
+
+export type ElementalMaterial = "none" | "water" | "quartz" | "slate" | "basalt" | "limestone";
+
+export const ELEMENTAL_MATERIALS: ReadonlyArray<ElementalMaterial> = [
+  "none",
+  "water",
+  "quartz",
+  "slate",
+  "basalt",
+  "limestone",
+];
+
+export const DEFAULT_WINDOW_GLASS_INTENSITY = 0.65;
 
 export interface WindowGlassPlan {
   /** Opacity of the one tint layer painted over the wallpaper at the app root. */
@@ -22,24 +42,71 @@ export interface WindowGlassPlan {
   readonly blurDp: number;
 }
 
-// The blur covers the whole window, so one radius is enough; 28dp reads as frosted on a phone.
-const FROSTED_BLUR_DP = 28;
-// Without blur, wallpaper detail stays sharp behind text, so the tint has to carry legibility.
-const UNBLURRED_TINT_BOOST = 0.12;
+const MIN_INTENSITY = 0.15;
+const MAX_INTENSITY = 1;
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
 
 export function normalizeWindowGlassMode(value: unknown): WindowGlassMode {
-  return value === "clear" || value === "frosted" ? value : "off";
+  return value === "clear" ||
+    value === "frosted" ||
+    value === "milk" ||
+    value === "smoke" ||
+    value === "prism"
+    ? value
+    : "off";
+}
+
+export function normalizeElementalMaterial(value: unknown): ElementalMaterial {
+  return value === "water" ||
+    value === "quartz" ||
+    value === "slate" ||
+    value === "basalt" ||
+    value === "limestone"
+    ? value
+    : "none";
+}
+
+export function normalizeWindowGlassIntensity(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return DEFAULT_WINDOW_GLASS_INTENSITY;
+  return round2(Math.min(MAX_INTENSITY, Math.max(MIN_INTENSITY, value)));
 }
 
 export function resolveWindowGlassPlan(
   mode: WindowGlassMode,
   blurSupported: boolean,
+  intensity = DEFAULT_WINDOW_GLASS_INTENSITY,
 ): WindowGlassPlan | null {
   if (mode === "off") return null;
-  if (mode === "clear") return { tint: 0.45, pane: 0.25, blurDp: 0 };
-  return blurSupported
-    ? { tint: 0.6, pane: 0.3, blurDp: FROSTED_BLUR_DP }
-    : { tint: 0.6 + UNBLURRED_TINT_BOOST, pane: 0.3, blurDp: 0 };
+  const level = normalizeWindowGlassIntensity(intensity);
+  const scale = level / DEFAULT_WINDOW_GLASS_INTENSITY;
+
+  switch (mode) {
+    case "clear":
+      return {
+        tint: round2(0.26 + 0.29 * level),
+        pane: 0.25,
+        blurDp: 0,
+      };
+    case "frosted":
+      return blurSupported
+        ? { tint: round2(0.42 + 0.28 * level), pane: 0.3, blurDp: Math.round(28 * scale) }
+        : { tint: round2(0.54 + 0.28 * level), pane: 0.3, blurDp: 0 };
+    case "milk":
+      return blurSupported
+        ? { tint: round2(0.38 + 0.26 * level), pane: 0.36, blurDp: Math.round(34 * scale) }
+        : { tint: round2(0.48 + 0.26 * level), pane: 0.36, blurDp: 0 };
+    case "smoke":
+      return blurSupported
+        ? { tint: round2(0.42 + 0.3 * level), pane: 0.36, blurDp: Math.round(22 * scale) }
+        : { tint: round2(0.52 + 0.3 * level), pane: 0.36, blurDp: 0 };
+    case "prism":
+      return blurSupported
+        ? { tint: round2(0.22 + 0.24 * level), pane: 0.26, blurDp: Math.round(18 * scale) }
+        : { tint: round2(0.32 + 0.24 * level), pane: 0.26, blurDp: 0 };
+  }
 }
 
 // Full-screen backgrounds. Several of them stack on every screen (workspace frame, navigator
@@ -112,11 +179,10 @@ const PRIMARY_TEXT_ROLES = [
 ] as const satisfies ReadonlyArray<keyof MobileThemeVariables>;
 
 /**
- * Wallpaper detail behind unblurred glass is sharp, so body text gets AAA (7:1) there; behind a
- * real blur AA (4.5:1) reads as well as on a solid color.
+ * Keep Clear/Prism genuinely see-through (AA 4.5:1) while blurred or denser tints preserve higher headroom.
  */
 function primaryTextTarget(plan: WindowGlassPlan): number {
-  return plan.blurDp > 0 ? TEXT_CONTRAST_MINIMUM : 7;
+  return plan.blurDp > 0 || plan.tint < 0.52 ? TEXT_CONTRAST_MINIMUM : 5.5;
 }
 
 /**

@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import { initializeGT, setLocale } from "gt-i18n";
 
 import * as ElectronApp from "../electron/ElectronApp.ts";
+import { rebrandCatalog } from "@t3tools/z0-brand";
 
 /**
  * `m` resolves a `msg()` message in the active UI language at call time. Pass numbers as strings
@@ -33,7 +34,7 @@ const SUPPORTED_LOCALES = [DEFAULT_LOCALE, ...Object.keys(CATALOGS)];
 void initializeGT({
   defaultLocale: DEFAULT_LOCALE,
   locales: SUPPORTED_LOCALES,
-  loadTranslations: async (locale) => (await CATALOGS[locale]!()).default,
+  loadTranslations: async (locale) => rebrandCatalog((await CATALOGS[locale]!()).default),
 });
 
 /** Activates the saved `language` client setting; "system" follows the OS language order. */
