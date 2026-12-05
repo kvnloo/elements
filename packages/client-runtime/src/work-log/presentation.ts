@@ -16,7 +16,7 @@ import {
   type T3McpToolDefinition,
   type T3McpToolSummaryAction,
 } from "@t3tools/shared/t3McpToolPresentation";
-import { brandForServer, resolveAppActivity } from "@t3tools/client-runtime/app-connectors";
+import { brandForServer, resolveAppActivity } from "@t3tools/z0-openui/app-connectors";
 import { classifyMarkdownImageSource } from "@t3tools/client-runtime/markdown-images";
 import { resolveMediaSource } from "@t3tools/client-runtime/media-source";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";

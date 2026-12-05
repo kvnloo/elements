@@ -2,7 +2,7 @@ import { TimelinePendingApprovalRow } from "./TimelinePendingApprovalRow";
 import { WorkLogButton, WorkLogList, WorkLogRow } from "./WorkLog";
 import type { WorktreeSetupSnapshot } from "@t3tools/contracts";
 import { type ToolActivityIcon } from "@t3tools/contracts";
-import type { AppBrand } from "@t3tools/client-runtime/app-connectors";
+import type { AppBrand } from "@t3tools/z0-openui/app-connectors";
 import {
   liveThoughtLine,
   resolveViewedImageAsset,

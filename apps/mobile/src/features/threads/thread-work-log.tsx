@@ -95,7 +95,7 @@ import {
   resolveThreadWorkGroupInitialScroll,
   type ThreadWorkGroupScrollPosition,
 } from "./thread-feed-scroll-position";
-import type { AppBrand } from "@t3tools/client-runtime/app-connectors";
+import type { AppBrand } from "@t3tools/z0-openui/app-connectors";
 import {
   resolveWorkEntryAppActivity,
   resolveWorkEntryToolPresentation,

@@ -29,7 +29,7 @@ import {
   threadReadTarget,
   turnItemNeedsDetailFetch,
 } from "@t3tools/client-runtime/work-log/item-detail";
-import type { AppBrand } from "@t3tools/client-runtime/app-connectors";
+import type { AppBrand } from "@t3tools/z0-openui/app-connectors";
 import { claudeSkillInvocation } from "@t3tools/shared/toolActivity";
 import { msg, T, useGT, useMessages, Var, select, part } from "gt-react";
 import { memo, use, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";

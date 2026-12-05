@@ -204,8 +204,8 @@ import { resolveLinkTarget } from "../browser/browserLinkTarget";
 import { PullRequestLinkPreview } from "./pullRequest/PullRequestLinkPreview";
 import { IssueLinkPreview, IssueLinkPreviewFallback } from "./issue/IssueLinkPreview";
 import { MarkdownCodeBlock, SuspenseShikiCodeBlock } from "./chat/MarkdownCodeBlock";
-import { MarkdownOpenUiCodeBlock } from "./chat/MarkdownOpenUiCodeBlock";
-import { OpenUiImageSourceContext, type OpenUiImageTarget } from "./chat/openUiImageSource";
+import { MarkdownOpenUiCodeBlock } from "../z0/openui/MarkdownOpenUiCodeBlock";
+import { OpenUiImageSourceContext, type OpenUiImageTarget } from "../z0/openui/openUiImageSource";
 import { createMarkdownRenderer } from "./chat/markdownRenderer";
 import type { MarkdownExtensions, WordsHastOptions } from "../markdown/wordsHast";
 import {

@@ -706,38 +706,6 @@
     "./state/hermes-memory": {
       "types": "./src/state/hermesMemory.ts",
       "default": "./src/state/hermesMemory.ts"
-    },
-    "./openui-charts": {
-      "types": "./src/openUiCharts.ts",
-      "default": "./src/openUiCharts.ts"
-    },
-    "./app-connectors": {
-      "types": "./src/appConnectors.ts",
-      "default": "./src/appConnectors.ts"
-    },
-    "./openui-app-cards": {
-      "types": "./src/openUiAppCards.ts",
-      "default": "./src/openUiAppCards.ts"
-    },
-    "./openui-gallery": {
-      "types": "./src/openUiGallery.ts",
-      "default": "./src/openUiGallery.ts"
-    },
-    "./openui-kit-cards": {
-      "types": "./src/openUiKitCards.ts",
-      "default": "./src/openUiKitCards.ts"
-    },
-    "./openui-kit-card-document": {
-      "types": "./src/openUiKitCardDocument.ts",
-      "default": "./src/openUiKitCardDocument.ts"
-    },
-    "./app-card-themes": {
-      "types": "./src/appCardThemes.ts",
-      "default": "./src/appCardThemes.ts"
-    },
-    "./octicons": {
-      "types": "./src/octicons.ts",
-      "default": "./src/octicons.ts"
     }
   },
   "scripts": {
@@ -760,6 +728,7 @@
     "@t3tools/shared": "workspace:*",
     "@t3tools/source-control-core": "workspace:*",
     "@t3tools/source-control-definitions": "workspace:*",
+    "@t3tools/z0-openui": "workspace:*",
     "@zip.js/zip.js": "2.25.0",
     "effect": "catalog:",
     "gt-i18n": "2.0.0-samsara.15",

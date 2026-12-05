@@ -6,9 +6,9 @@ import type { AssistantCitation } from "@t3tools/contracts";
 import { parseAssistantCitationHref } from "@t3tools/shared/assistantCitations";
 import { AssistantCitationSheet } from "../components/AssistantCitationSheet";
 import { copyTextWithHaptic } from "../lib/copyTextWithHaptic";
-import { splitOpenUiMarkdown } from "../lib/openUiMarkdown";
-import { MarkdownOpenUiReport } from "./MarkdownOpenUiReport";
-import { OpenUiImageResolverContext } from "./openUiImageResolver";
+import { splitOpenUiMarkdown } from "../z0/openui/openUiMarkdown";
+import { MarkdownOpenUiReport } from "../z0/openui/MarkdownOpenUiReport";
+import { OpenUiImageResolverContext } from "../z0/openui/openUiImageResolver";
 import type { SelectableMarkdownTextProps } from "./SelectableMarkdownText.types";
 
 import { MobileEnrichedMarkdownText } from "./EnrichedMarkdownText";

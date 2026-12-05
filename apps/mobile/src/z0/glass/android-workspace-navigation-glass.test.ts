@@ -4,12 +4,12 @@ import { flattenThemeColor, MOBILE_THEME_IDS } from "../../lib/mobileTheme";
 import { getMobileThemeRuntimeVariables } from "../../lib/mobileThemeVariables";
 import { TEXT_CONTRAST_MINIMUM } from "./themeContrastAudit";
 import { resolveReadableTheme, resolveWindowGlassPlan, type WindowGlassMode } from "./windowGlass";
+import { androidWorkspaceNavigationColors } from "../../features/layout/workspace/android-workspace-navigation-colors";
 import {
-  androidWorkspaceNavigationColors,
   GLASS_PILL_CONTENT_GHOST_MAX,
   glassPillAlpha,
   glassPillContentGhost,
-} from "../../features/layout/workspace/android-workspace-navigation-colors";
+} from "./navigationGlass";
 
 function luminance(hex: string) {
   const channels = hex

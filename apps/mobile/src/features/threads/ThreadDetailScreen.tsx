@@ -224,8 +224,8 @@ import {
 import { ComposerPopoverHost } from "./ComposerPopoverHost";
 import { ThreadFeed, type ThreadFeedHistoryControls } from "./ThreadFeed";
 import { WorkspaceMutationIdProvider } from "./WorkspaceMutationIdProvider";
-import { PinnedOpenUiProvider } from "../../native/PinnedOpenUiContext";
-import { PinnedOpenUiDock } from "../../native/PinnedOpenUiDock";
+import { PinnedOpenUiProvider } from "../../z0/openui/PinnedOpenUiContext";
+import { PinnedOpenUiDock } from "../../z0/openui/PinnedOpenUiDock";
 import { useThreadTurnSubagents } from "./ThreadAgentsSheet";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
