@@ -360,7 +360,7 @@ describe("lanes-kit Canvas2D runtime", () => {
 
   it("wraps frame timing ring buffers cleanly after 120 frames", () => {
     const harness = createCanvasHarness(false);
-    const frameSvg = '<svg viewBox="0 0 288 288"><circle cx="144" cy="144" r="20" fill="#fff"/></svg>';
+    const frameSvg = '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="2" fill="#fff"/></svg>';
     for (let i = 0; i < 60; i += 1) {
       harness.advanceBy(16.666);
       harness.root.innerHTML = frameSvg;
