@@ -15,10 +15,7 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const kit = resolve(process.argv[2] ?? "");
 const esbuild = process.env.ESBUILD ?? "esbuild";
-const out = resolve(
-  here,
-  "../../../packages/client-runtime/src/ephemeralUiKitDocument.generated.ts",
-);
+const out = resolve(here, "../../src/ephemeralUiKitDocument.generated.ts");
 
 const revision = execFileSync("git", ["-C", kit, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
 const dirty = execFileSync("git", ["-C", kit, "status", "--porcelain", "--untracked-files=no"], {

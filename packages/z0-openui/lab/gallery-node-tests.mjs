@@ -11,8 +11,9 @@ for (const name of [
   "openUiCharts.ts",
   "openUiAppCards.ts",
   "appConnectors.ts",
+  "openUiKitCards.ts",
 ]) {
-  copyFileSync(join("packages/client-runtime/src", name), join(out, name));
+  copyFileSync(join("packages/z0-openui/src", name), join(out, name));
 }
 const test = readFileSync("packages/z0-openui/src/openUiGallery.test.ts", "utf8").replace(
   'import { it as test } from "vite-plus/test";',

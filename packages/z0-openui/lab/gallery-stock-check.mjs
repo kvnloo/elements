@@ -49,7 +49,7 @@ transpile("openUiGallery.ts", source("packages/z0-openui/src/openUiGallery.ts"))
 let panel = source("apps/web/src/z0/openui/OpenUiGallery.tsx")
   .replace('"@t3tools/z0-openui/openui-gallery"', '"./openUiGallery.js"')
   .replace('"../../lib/utils"', '"./host.js"')
-  .replace('"../ui/dialog"', '"./host.js"')
+  .replace('"../../components/ui/dialog"', '"./host.js"')
   .replace('"./openUiImageSource"', '"./host.js"');
 transpile("Gallery.tsx", panel);
 writeFileSync(

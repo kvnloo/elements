@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 
 // Runs the lab tests against the stock OpenUI packages in an isolated scratch install.
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const out = resolve(process.argv[2] ?? join(root, ".t3/openui-smoke"));
 const scratch = mkdtempSync(join(tmpdir(), "t3-openui-smoke-"));
 mkdirSync(out, { recursive: true });
@@ -35,8 +35,8 @@ const sources = {
   "source-demo-fences.md": "packages/z0-openui/lab/source-demo-fences.md",
 };
 const rewrites = [
-  ["../../apps/web/src/components/chat/OpenUiReport", "./OpenUiReport"],
-  ["../../apps/web/src/components/chat/OpenUiCharts", "./OpenUiCharts"],
+  ["../../../apps/web/src/z0/openui/OpenUiReport", "./OpenUiReport"],
+  ["../../../apps/web/src/z0/openui/OpenUiCharts", "./OpenUiCharts"],
   ["@t3tools/z0-openui/openui-charts", "./openUiCharts"],
   ["@t3tools/z0-openui/openui-app-cards", "./openUiAppCards"],
   ["@t3tools/z0-openui/app-connectors", "./appConnectors"],
@@ -44,17 +44,13 @@ const rewrites = [
   ["@t3tools/z0-openui/octicons", "./octicons"],
   ["~/hooks/useTheme", "./useTheme"],
   ["@t3tools/z0-openui/openui-gallery", "./openUiGallery"],
-  ["../../apps/web/src/components/chat/OpenUiGallery", "./OpenUiGallery"],
   ["../../lib/utils", "./utils"],
   ["@t3tools/z0-openui/openui-kit-cards", "./openUiKitCards"],
   ["@t3tools/z0-openui/openui-kit-card-document", "./openUiKitCardDocument"],
-  [
-    "../../packages/client-runtime/src/ephemeralUiKitDocument.generated.ts",
-    "./ephemeralUiKitDocument.generated.ts",
-  ],
-  ["../../packages/client-runtime/src/openUiKitCardDocument.ts", "./openUiKitCardDocument.ts"],
-  ["../../packages/client-runtime/src/openUiKitCards.ts", "./openUiKitCards.ts"],
-  ["../ui/dialog", "./dialog"],
+  ["../src/ephemeralUiKitDocument.generated.ts", "./ephemeralUiKitDocument.generated.ts"],
+  ["../src/openUiKitCardDocument.ts", "./openUiKitCardDocument.ts"],
+  ["../src/openUiKitCards.ts", "./openUiKitCards.ts"],
+  ["../../components/ui/dialog", "./dialog"],
   ["./openUiImageSource", "./imageSource"],
 ];
 // SSR in plain Node has no bundler: fonts are dropped, images become their file names, the theme is light.
