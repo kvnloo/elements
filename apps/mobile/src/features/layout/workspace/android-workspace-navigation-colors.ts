@@ -5,6 +5,10 @@ import {
   themeColorWithContrast,
   type MobileThemeVariables,
 } from "../../../lib/mobileTheme";
+import {
+  glassFloatingColors,
+  type AndroidNavigationGlass,
+} from "../../../z0/glass/navigationGlass";
 
 // A dark page swallows the native shadow, so the fill alone has to lift the pill off the page
 // and off the cards it floats over.
@@ -23,7 +27,9 @@ export function androidWorkspaceNavigationColors(
   colors: MobileThemeVariables,
   rail: boolean,
   floating = false,
+  glass?: AndroidNavigationGlass,
 ) {
+  if (floating && !rail && glass) return glassFloatingColors(colors, glass);
   const screen = colors["--color-screen"];
   const header = flattenThemeColor(colors["--color-header"], screen);
   const containerColor = rail
