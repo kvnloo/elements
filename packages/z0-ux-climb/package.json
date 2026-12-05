@@ -1,0 +1,24 @@
+{
+  "name": "@t3tools/z0-ux-climb",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./receipt": {
+      "types": "./src/receipt.ts",
+      "default": "./src/receipt.ts"
+    },
+    "./score": {
+      "types": "./src/score.ts",
+      "default": "./src/score.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit",
+    "test": "vp test run",
+    "climb:receipt": "node bin/ux-climb.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

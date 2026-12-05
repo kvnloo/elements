@@ -1,0 +1,157 @@
+[
+  {
+    "id": "cold-launch-live-state",
+    "title": "Cold launch, visual settle, live threads, zero stale banners",
+    "surfaces": ["mobile", "web", "desktop"],
+    "tier": "phone",
+    "dashProvenance": "dash#764",
+    "rubricAxes": ["A4", "A7", "G7"],
+    "gate": true,
+    "spec": "pending-wave",
+    "status": "planned"
+  },
+  {
+    "id": "talk-while-using-phone",
+    "title": "z0live call survives external app switch for 120s over FGS",
+    "surfaces": ["mobile"],
+    "tier": "phone",
+    "dashProvenance": "dash#773",
+    "rubricAxes": ["A1", "A4", "G1"],
+    "gate": true,
+    "spec": "pending-wave",
+    "status": "planned"
+  },
+  {
+    "id": "openui-app-cards",
+    "title": "OpenUI native/web app cards, charts, and local interaction isolation",
+    "surfaces": ["web", "desktop", "mobile"],
+    "tier": "both",
+    "dashProvenance": "dash#656",
+    "rubricAxes": ["A1", "A6"],
+    "gate": false,
+    "spec": "apps/web/src/z0/openui/OpenUiAppCards.browser.test.tsx",
+    "matchByFile": true,
+    "status": "active"
+  },
+  {
+    "id": "pinned-ephemeral-dock",
+    "title": "Pin ephemeral OpenUI/topology cards above composer, toggle, isolate per thread",
+    "surfaces": ["web", "desktop", "mobile"],
+    "tier": "both",
+    "dashProvenance": "dash#778",
+    "rubricAxes": ["A1", "A4"],
+    "gate": true,
+    "spec": "apps/web/src/z0/ux-climb/fullAppUx.browser.test.tsx",
+    "status": "active"
+  },
+  {
+    "id": "ripple-swarm-topology",
+    "title": "Ripple AODL live swarm topology card with non-color state labels and explicit feedback",
+    "surfaces": ["web", "desktop", "mobile"],
+    "tier": "both",
+    "dashProvenance": "dash#776",
+    "rubricAxes": ["A1"],
+    "gate": true,
+    "spec": "apps/web/src/z0/ux-climb/fullAppUx.browser.test.tsx",
+    "status": "active"
+  },
+  {
+    "id": "voice-lanes-orb-styles",
+    "title": "Selectable 4-style lanes-kit orb picker and context board expansion",
+    "surfaces": ["mobile", "web", "desktop"],
+    "tier": "both",
+    "dashProvenance": "dash#772",
+    "rubricAxes": ["A1", "A2"],
+    "gate": false,
+    "spec": "pending-wave",
+    "status": "planned"
+  },
+  {
+    "id": "voice-focus-lane-transcripts",
+    "title": "Scrollable lane-tagged transcripts in Voice focus + bubble-only Chats list",
+    "surfaces": ["mobile", "web", "desktop"],
+    "tier": "both",
+    "dashProvenance": "dash#767",
+    "rubricAxes": ["A1"],
+    "gate": false,
+    "spec": "pending-wave",
+    "status": "planned"
+  },
+  {
+    "id": "prompt-decision-rail",
+    "title": "Scrubbable decision rail without transcript jump or Markdown parse in drag loop",
+    "surfaces": ["web", "desktop", "mobile"],
+    "tier": "both",
+    "dashProvenance": "dash/PROMPT-RAIL.md",
+    "rubricAxes": ["A1", "A2"],
+    "gate": false,
+    "spec": "pending-wave",
+    "status": "planned"
+  },
+  {
+    "id": "wcag-contrast-dark-light",
+    "title": "WCAG-AA >= 4.5:1 text contrast across dark and light themes on fork surfaces",
+    "surfaces": ["web", "desktop", "mobile"],
+    "tier": "both",
+    "dashProvenance": "dash#748",
+    "rubricAxes": ["A1", "G4"],
+    "gate": true,
+    "spec": "apps/web/src/z0/ux-climb/fullAppUx.browser.test.tsx",
+    "status": "active"
+  },
+  {
+    "id": "hit-targets-zero-overlap",
+    "title": "Minimum 44px hit targets and zero interactive element overlap at desktop and phone widths",
+    "surfaces": ["web", "desktop", "mobile"],
+    "tier": "both",
+    "dashProvenance": "dash/gear-overlap",
+    "rubricAxes": ["A1", "G4"],
+    "gate": true,
+    "spec": "apps/web/src/z0/ux-climb/fullAppUx.browser.test.tsx",
+    "status": "active"
+  },
+  {
+    "id": "a29-non-accumulation",
+    "title": "20 interactive cycles without unbounded DOM node or latency accumulation",
+    "surfaces": ["web", "desktop"],
+    "tier": "bench",
+    "dashProvenance": "dash#530",
+    "rubricAxes": ["A1", "A2", "A4"],
+    "gate": true,
+    "spec": "apps/web/src/z0/ux-climb/fullAppUx.browser.test.tsx",
+    "status": "active"
+  },
+  {
+    "id": "root-pin-mount-stability",
+    "title": "Covering/docked panels never remount or clear active composer state",
+    "surfaces": ["web", "desktop", "mobile"],
+    "tier": "both",
+    "dashProvenance": "dash#765",
+    "rubricAxes": ["A1", "A4"],
+    "gate": true,
+    "spec": "apps/web/src/z0/ux-climb/fullAppUx.browser.test.tsx",
+    "status": "active"
+  },
+  {
+    "id": "needs-you-explicit-feedback",
+    "title": "Unified Needs-You queue with evidence freshness and explicit accept/defer/reject events",
+    "surfaces": ["web", "desktop", "mobile"],
+    "tier": "both",
+    "dashProvenance": "dash/PRINCIPLES.md",
+    "rubricAxes": ["A1"],
+    "gate": false,
+    "spec": "pending-wave",
+    "status": "planned"
+  },
+  {
+    "id": "glass-pywal-120fps-perfetto",
+    "title": "5-step Pywal + thermal headroom Glass at p99 <= 8.3ms on S25 virtual display",
+    "surfaces": ["mobile"],
+    "tier": "phone",
+    "dashProvenance": "dash/wallpaper-glass",
+    "rubricAxes": ["A2", "A4", "G4"],
+    "gate": true,
+    "spec": "pending-wave",
+    "status": "planned"
+  }
+]
