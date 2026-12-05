@@ -116,7 +116,7 @@ export async function setVoiceHighRefreshRate(
 ): Promise<DisplayRefreshRateState | null> {
   if (Platform.OS !== "android") return null;
   try {
-    const { requireNativeModule } = require("expo") as typeof import("expo");
+    const { requireNativeModule } = await import("expo");
     const native = requireNativeModule<{
       setHighRefreshRate?: (enabled: boolean) => Promise<DisplayRefreshRateState>;
     }>("Z0CallService");

@@ -3,12 +3,9 @@ export const LANES_HOST_STYLE =
   "#dash-lanes{width:240px;height:240px;border-radius:50%;overflow:hidden;position:relative}#dash-lanes>canvas{display:block;width:240px;height:240px}";
 
 /**
- * Runs inside the sandboxed lanes-kit WebView right before the kit script.
- *
- * In compact orb mode, lanes-kit writes an SVG string to `#dash-lanes.innerHTML` on every animation
- * frame (30-45 KB / 229-615 elements). Intercepting that write onto a single persistent DPR-scaled
- * `<canvas>` eliminates DOM teardown/parse/layout churn on Android WebView so the frame fits well
- * inside the 8.33 ms 120 Hz frame budget, while falling back cleanly to SVG on any unsupported tag.
+ * Runs inside the lanes-kit WebView before the kit script to intercept compact orb SVG
+ * `innerHTML` writes onto a DPR-scaled `<canvas>`, avoiding per-frame DOM teardown at 120 Hz.
+ * Falls back to native SVG `innerHTML` if expanded mode is set or an unsupported tag appears.
  */
 export const LANES_CANVAS_RUNTIME_SCRIPT = `(function(){
   var root = document.getElementById("dash-lanes");
