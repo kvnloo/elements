@@ -17,13 +17,18 @@ export function VoiceLanesSurface({ orb, theme, reduce, frame, onFailure }: Lane
   const webRef = useRef<WebView<object>>(null);
   const loaded = useRef(false);
   const latestFrame = useRef(frame);
+  const lastInjected = useRef<string | null>(null);
   const html = lanesHtml(orb, theme, reduce);
+  const source = { html, baseUrl: "about:blank" };
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes live voice and lane frames into the mounted WebView visualizer.
   useEffect(() => {
     latestFrame.current = frame;
     if (!loaded.current) return;
-    webRef.current?.injectJavaScript(lanesInjection(lanesMessage(frame)));
+    const script = lanesInjection(lanesMessage(frame));
+    if (script === lastInjected.current) return;
+    lastInjected.current = script;
+    webRef.current?.injectJavaScript(script);
   }, [frame]);
 
   return (
@@ -32,15 +37,14 @@ export function VoiceLanesSurface({ orb, theme, reduce, frame, onFailure }: Lane
       style={{
         width: ORB_SIZE,
         height: ORB_SIZE,
-        borderRadius: ORB_SIZE / 2,
-        overflow: "hidden",
       }}
     >
       <WebView<object>
         ref={webRef}
-        source={{ html, baseUrl: "about:blank" }}
+        source={source}
         originWhitelist={["about:blank"]}
         javaScriptEnabled
+        androidLayerType="hardware"
         scrollEnabled={false}
         bounces={false}
         overScrollMode="never"
@@ -50,7 +54,9 @@ export function VoiceLanesSurface({ orb, theme, reduce, frame, onFailure }: Lane
         style={{ width: ORB_SIZE, height: ORB_SIZE, backgroundColor: "transparent" }}
         onLoadEnd={() => {
           loaded.current = true;
-          webRef.current?.injectJavaScript(lanesInjection(lanesMessage(latestFrame.current)));
+          const script = lanesInjection(lanesMessage(latestFrame.current));
+          lastInjected.current = script;
+          webRef.current?.injectJavaScript(script);
         }}
         onError={onFailure}
         onHttpError={onFailure}

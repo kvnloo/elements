@@ -11,6 +11,14 @@ export interface CallServicePort {
   onAction(listener: (action: string) => void): () => void;
 }
 
+export interface DisplayRefreshRateState {
+  readonly enabled: boolean;
+  readonly requestedHz: number;
+  readonly activeHz: number;
+  readonly maxHz: number;
+  readonly modeId: number;
+}
+
 const TITLE = "z0live call";
 const TEXT: Record<VoiceState["phase"], string> = {
   idle: "",
@@ -96,6 +104,27 @@ export function bindCallService(
     stopListening();
     if (running) port.stop();
   };
+}
+
+/**
+ * Locks Android's Activity display mode and Android 15+ frame-rate vote to the highest supported
+ * refresh rate (120 Hz on Samsung S25) while voice animations run on screen, and restores it
+ * when disabled or backgrounded. Returns null off Android or in builds without the module.
+ */
+export async function setVoiceHighRefreshRate(
+  enabled: boolean,
+): Promise<DisplayRefreshRateState | null> {
+  if (Platform.OS !== "android") return null;
+  try {
+    const { requireNativeModule } = require("expo") as typeof import("expo");
+    const native = requireNativeModule<{
+      setHighRefreshRate?: (enabled: boolean) => Promise<DisplayRefreshRateState>;
+    }>("Z0CallService");
+    if (typeof native.setHighRefreshRate !== "function") return null;
+    return await native.setHighRefreshRate(enabled);
+  } catch {
+    return null;
+  }
 }
 
 /**

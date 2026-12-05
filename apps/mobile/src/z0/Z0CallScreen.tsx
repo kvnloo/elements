@@ -1,7 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-owned, flag-gated dogfood surface; English-only until it graduates. */
 import { useNavigation } from "@react-navigation/native";
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { AppState, Pressable, ScrollView, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -9,6 +9,7 @@ import { AppText as Text, AppTextInput } from "../components/ui/AppText";
 import { AgentOrb } from "./AgentOrb";
 import { fetchBrokerLanes } from "./broker-io";
 import { callCaption, callState, hangUp, setMuted, startCall } from "./call-controller";
+import { setVoiceHighRefreshRate } from "./call-service";
 import { OrbMotionProvider } from "./OrbMotion";
 import {
   DEFAULT_ORB_STYLE,
@@ -70,6 +71,17 @@ export function Z0CallScreen() {
   // Leaving the screen is hanging up: a call never outlives the surface that shows it.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases the microphone and broker session on unmount.
   useEffect(() => () => void hangUp(), []);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- locks Android display refresh rate to max (120Hz on S25) while the call screen is foregrounded.
+  useEffect(() => {
+    void setVoiceHighRefreshRate(AppState.currentState === "active");
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      void setVoiceHighRefreshRate(nextState === "active");
+    });
+    return () => {
+      subscription.remove();
+      void setVoiceHighRefreshRate(false);
+    };
+  }, []);
   const close = () => {
     void hangUp().finally(() => navigation.goBack());
   };

@@ -1,9 +1,23 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
-const { requestPermissionMock } = vi.hoisted(() => ({ requestPermissionMock: vi.fn() }));
+const { requestPermissionMock, setHighRefreshRateMock, requireNativeModuleMock } = vi.hoisted(
+  () => ({
+    requestPermissionMock: vi.fn(),
+    setHighRefreshRateMock: vi.fn(),
+    requireNativeModuleMock: vi.fn(() => ({
+      setHighRefreshRate: setHighRefreshRateMock,
+    })),
+  }),
+);
+
+const platformState = vi.hoisted(() => ({ OS: "android", Version: 35 }));
+
+vi.mock("expo", () => ({
+  requireNativeModule: requireNativeModuleMock,
+}));
 
 vi.mock("react-native", () => ({
-  Platform: { OS: "android", Version: 34 },
+  Platform: platformState,
   PermissionsAndroid: {
     PERMISSIONS: { RECORD_AUDIO: "android.permission.RECORD_AUDIO" },
     RESULTS: { GRANTED: "granted", DENIED: "denied" },
@@ -11,7 +25,12 @@ vi.mock("react-native", () => ({
   },
 }));
 
-import { bindCallService, requestCallPermissions, type CallServicePort } from "./call-service";
+import {
+  bindCallService,
+  requestCallPermissions,
+  setVoiceHighRefreshRate,
+  type CallServicePort,
+} from "./call-service";
 import type { VoiceState } from "./continuous-voice";
 import { createStore } from "./store";
 
@@ -92,5 +111,36 @@ describe("requestCallPermissions", () => {
       ["android.permission.RECORD_AUDIO"],
       ["android.permission.POST_NOTIFICATIONS"],
     ]);
+  });
+});
+
+describe("setVoiceHighRefreshRate", () => {
+  it("invokes the native Android 120Hz lock when available and returns null off Android", async () => {
+    platformState.OS = "android";
+    setHighRefreshRateMock.mockReset();
+    setHighRefreshRateMock.mockResolvedValueOnce({
+      enabled: true,
+      requestedHz: 120,
+      activeHz: 120,
+      maxHz: 120,
+      modeId: 1,
+    });
+    await expect(setVoiceHighRefreshRate(true)).resolves.toEqual({
+      enabled: true,
+      requestedHz: 120,
+      activeHz: 120,
+      maxHz: 120,
+      modeId: 1,
+    });
+    expect(setHighRefreshRateMock).toHaveBeenCalledWith(true);
+
+    platformState.OS = "ios";
+    await expect(setVoiceHighRefreshRate(true)).resolves.toBeNull();
+    platformState.OS = "android";
+
+    requireNativeModuleMock.mockImplementationOnce(() => {
+      throw new Error("missing native module");
+    });
+    await expect(setVoiceHighRefreshRate(false)).resolves.toBeNull();
   });
 });
