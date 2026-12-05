@@ -1,13 +1,15 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-owned, flag-gated dogfood surface; English-only until it graduates. */
-import { useNavigation } from "@react-navigation/native";
-import { useEffect, useState } from "react";
+import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { useEffect, useMemo, useState } from "react";
 import { AppState, Pressable, ScrollView, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { AppText as Text, AppTextInput } from "../components/ui/AppText";
 import { AgentOrb } from "./AgentOrb";
 import { fetchBrokerLanes } from "./broker-io";
+import { buildCallContextPayload, type Z0CallThreadContext } from "./call-context";
 import { callCaption, callState, hangUp, setMuted, startCall } from "./call-controller";
 import { setVoiceHighRefreshRate } from "./call-service";
 import { OrbMotionProvider } from "./OrbMotion";
@@ -55,10 +57,16 @@ type PairingState =
   | { readonly kind: "unpaired" }
   | { readonly kind: "paired"; readonly pairing: Z0Pairing };
 
+type Z0CallScreenProps = StaticScreenProps<
+  { readonly callContext?: Z0CallThreadContext } | undefined
+>;
+
 /** Call mode: tap Call, talk to the z0live broker over WebRTC, see the orb and captions, hang up. */
-export function Z0CallScreen() {
+export function Z0CallScreen({ route }: Z0CallScreenProps) {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
+  const { glassRootColor } = useAppearancePreferences();
+  const callContext = route.params?.callContext;
   const [pairing, setPairing] = useState<PairingState>({ kind: "loading" });
   const [orbStyle, setOrbStyle] = useState<VoiceOrbStyle>(DEFAULT_ORB_STYLE);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads pairing credential and saved orb preference from secure storage once on mount.
@@ -94,7 +102,7 @@ export function Z0CallScreen() {
     <View
       style={{
         flex: 1,
-        backgroundColor: "#000",
+        backgroundColor: glassRootColor ?? "#000",
         paddingTop: insets.top + 12,
         paddingBottom: insets.bottom + 16,
         paddingHorizontal: 20,
@@ -108,6 +116,7 @@ export function Z0CallScreen() {
       ) : (
         <Call
           pairing={pairing.pairing}
+          callContext={callContext}
           orbStyle={orbStyle}
           onChangeOrbStyle={updateOrbStyle}
           onClose={close}
@@ -168,12 +177,14 @@ function PairingForm({
 
 function Call({
   pairing,
+  callContext,
   orbStyle,
   onChangeOrbStyle,
   onClose,
   onUnpair,
 }: {
   pairing: Z0Pairing;
+  callContext?: Z0CallThreadContext;
   orbStyle: VoiceOrbStyle;
   onChangeOrbStyle(next: VoiceOrbStyle): void;
   onClose(): void;
@@ -184,11 +195,12 @@ function Call({
   const reducedMotion = useReducedMotion();
   const [surfaceFailed, setSurfaceFailed] = useState(false);
   const [laneSample, setLaneSample] = useState<Z0LiveLanes | undefined>(undefined);
+  const callPayload = useMemo(() => buildCallContextPayload(callContext), [callContext]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the WebRTC call (native mic + broker session) when the screen shows.
   useEffect(() => {
-    void startCall(pairing);
-  }, [pairing]);
+    void startCall(pairing, callPayload);
+  }, [pairing, callPayload]);
 
   const sessionId = state.brokerSessionId;
   const callLive = sessionId !== undefined && state.phase !== "idle" && state.phase !== "error";
@@ -232,6 +244,16 @@ function Call({
 
   return (
     <View style={{ flex: 1 }}>
+      {callContext?.title || callContext?.project ? (
+        <View style={{ alignItems: "center", paddingTop: 4 }}>
+          <Text
+            numberOfLines={1}
+            className="rounded-full border border-white/25 px-3 py-1 text-xs text-white/80"
+          >
+            {[callContext.project, callContext.title].filter(Boolean).join(" · ")}
+          </Text>
+        </View>
+      ) : null}
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 16 }}>
         {kitOrb ? (
           <VoiceLanesSurface
@@ -297,7 +319,7 @@ function Call({
         {ended ? (
           <Pressable
             accessibilityRole="button"
-            onPress={() => void startCall(pairing)}
+            onPress={() => void startCall(pairing, callPayload)}
             className="flex-1 rounded-full bg-white p-4"
           >
             <Text className="text-center font-t3-bold text-black">Call again</Text>

@@ -1,13 +1,15 @@
 package expo.modules.z0windowglass
 
 import android.app.Activity
+import android.app.ActivityOptions
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.ColorDrawable
-import android.graphics.drawable.Drawable
 import android.os.Build
+import android.view.Display
 import android.view.WindowManager
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
@@ -18,17 +20,92 @@ private const val DESKTOP_COLORS_PREFS = "t3_desktop_colors"
 private const val DESKTOP_COLORS_KEY = "colors"
 
 /**
- * See-through window and desktop colors for Android.
- *
- * `setGlass(true, blurDp)` shows the wallpaper (live wallpapers included) behind the app and, where
- * the platform allows cross-window blur (API 31+, not in battery saver, not on most Samsung builds),
- * blurs it. `setGlass(false, 0)` restores the opaque window exactly as the theme created it.
- *
- * Desktop colors arrive through [T3DesktopColorsReceiver] and are read with `readDesktopColors`.
+ * Configures MainActivity's window in onCreate (before and after super.onCreate) when window glass
+ * is enabled, without calling Activity.setTranslucent(true) so Android keeps the Activity's
+ * launcher task occluded while SurfaceFlinger reveals the live wallpaper behind our window.
+ */
+object T3WindowGlassHost {
+  private const val GLASS_PREFS = "t3_window_glass"
+  private const val KEY_ENABLED = "enabled"
+  private const val KEY_BLUR_DP = "blur_dp"
+
+  @JvmStatic
+  fun isEnabled(context: Context): Boolean =
+    context.getSharedPreferences(GLASS_PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, false)
+
+  @JvmStatic
+  fun blurDp(context: Context): Double =
+    context.getSharedPreferences(GLASS_PREFS, Context.MODE_PRIVATE).getFloat(KEY_BLUR_DP, 0f).toDouble()
+
+  @JvmStatic
+  fun saveState(context: Context, enabled: Boolean, blurDp: Double) {
+    // Synchronously flush so an immediate relaunch reads the new mode in MainActivity.onCreate.
+    context.getSharedPreferences(GLASS_PREFS, Context.MODE_PRIVATE)
+      .edit()
+      .putBoolean(KEY_ENABLED, enabled)
+      .putFloat(KEY_BLUR_DP, blurDp.toFloat())
+      .commit()
+  }
+
+  @JvmStatic
+  fun configureWindow(activity: Activity) {
+    if (!isEnabled(activity)) return
+    val window = activity.window
+    window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+    window.setFormat(PixelFormat.TRANSLUCENT)
+    window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+    applyBlur(activity, blurDp(activity))
+  }
+
+  @JvmStatic
+  fun applyBlur(activity: Activity, blurDp: Double) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    val window = activity.window
+    if (window.peekDecorView() == null) return
+    val px = if (blurSupported(activity) && blurDp > 0.0) {
+      (blurDp.coerceIn(0.0, 120.0) * activity.resources.displayMetrics.density).toInt()
+    } else {
+      0
+    }
+    window.setBackgroundBlurRadius(px)
+  }
+
+  @JvmStatic
+  fun blurSupported(activity: Activity): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && activity.windowManager.isCrossWindowBlurEnabled
+
+  @JvmStatic
+  fun relaunch(activity: Activity) {
+    val intent = Intent(activity, activity.javaClass)
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+    val options = relaunchOptions(currentDisplayId(activity))?.toBundle()
+    activity.startActivity(intent, options)
+    activity.finish()
+    @Suppress("DEPRECATION")
+    activity.overridePendingTransition(0, 0)
+  }
+
+  private fun currentDisplayId(activity: Activity): Int {
+    val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      runCatching { activity.display }.getOrNull()
+    } else {
+      null
+    }
+    @Suppress("DEPRECATION")
+    return (display ?: activity.windowManager.defaultDisplay).displayId
+  }
+
+  private fun relaunchOptions(displayId: Int): ActivityOptions? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return null
+    if (displayId == Display.DEFAULT_DISPLAY || displayId == Display.INVALID_DISPLAY) return null
+    return ActivityOptions.makeBasic().setLaunchDisplayId(displayId)
+  }
+}
+
+/**
+ * See-through window, AGSL Liquid Glass surfaces, and Pywal/desktop colors for Android.
  */
 class T3WindowGlassModule : Module() {
-  private var original: OriginalWindow? = null
-
   override fun definition() = ModuleDefinition {
     Name("T3WindowGlass")
     Events("onDesktopColorsChange")
@@ -47,13 +124,60 @@ class T3WindowGlassModule : Module() {
         ?.apply()
     }
 
+    Function("saveDesktopColors") { json: String ->
+      val context = appContext.reactContext ?: return@Function false
+      saveAndNotifyColors(context, json)
+      true
+    }
+
+    AsyncFunction("extractWallpaperColors") {
+      val context = appContext.reactContext ?: return@AsyncFunction null
+      val json = PywalExtractor.extractWallpaperColorsJson(context) ?: return@AsyncFunction null
+      saveAndNotifyColors(context, json)
+      json
+    }
+
+    AsyncFunction("extractColorsFromImageUri") { uriString: String ->
+      val context = appContext.reactContext ?: return@AsyncFunction null
+      val json = PywalExtractor.extractColorsFromImageUri(context, uriString) ?: return@AsyncFunction null
+      saveAndNotifyColors(context, json)
+      json
+    }
+
     AsyncFunction("setGlass") { enabled: Boolean, blurDp: Double ->
       val activity = appContext.currentActivity ?: return@AsyncFunction state(null)
-      if (enabled) applyGlass(activity, blurDp) else restore(activity)
-      state(activity)
+      val wasEnabled = T3WindowGlassHost.isEnabled(activity)
+      val hasWallpaperFlag =
+        (activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER) != 0
+      T3WindowGlassHost.saveState(activity, enabled, blurDp)
+
+      val needsRelaunch = (wasEnabled != enabled) || (enabled && !hasWallpaperFlag)
+      if (needsRelaunch) {
+        // Relaunch so MainActivity configures FLAG_SHOW_WALLPAPER cleanly without setTranslucent(true),
+        // preventing Launcher/Recents tasks underneath from bleeding through clear glass.
+        activity.window.decorView.post { T3WindowGlassHost.relaunch(activity) }
+        return@AsyncFunction state(activity) + ("relaunching" to true)
+      }
+
+      if (enabled) {
+        T3WindowGlassHost.applyBlur(activity, blurDp)
+      }
+      state(activity) + ("relaunching" to false)
     }.runOnQueue(Queues.MAIN)
 
     AsyncFunction("state") { -> state(appContext.currentActivity) }.runOnQueue(Queues.MAIN)
+
+    View(Z0LiquidGlassView::class) {
+      Prop("kind") { view: Z0LiquidGlassView, value: String -> view.setKind(value) }
+      Prop("preset") { view: Z0LiquidGlassView, value: String -> view.setPreset(value) }
+      Prop("material") { view: Z0LiquidGlassView, value: String -> view.setMaterial(value) }
+      Prop("intensity") { view: Z0LiquidGlassView, value: Double -> view.setIntensity(value) }
+      Prop("blurRadius") { view: Z0LiquidGlassView, value: Double -> view.setBlurRadius(value) }
+      Prop("cornerRadius") { view: Z0LiquidGlassView, value: Double -> view.setCornerRadius(value) }
+      Prop("tintColor") { view: Z0LiquidGlassView, value: String -> view.setTintColor(value) }
+      Prop("accentColor") { view: Z0LiquidGlassView, value: String -> view.setAccentColor(value) }
+      Prop("reduceMotion") { view: Z0LiquidGlassView, value: Boolean -> view.setReduceMotion(value) }
+    }
 
     OnStartObserving {
       desktopColorsListener = { json -> sendEvent("onDesktopColorsChange", mapOf("colors" to json)) }
@@ -61,77 +185,20 @@ class T3WindowGlassModule : Module() {
     OnStopObserving { desktopColorsListener = null }
   }
 
-  private fun applyGlass(activity: Activity, blurDp: Double) {
-    val window = activity.window
-    if (original == null) {
-      // Window pixel format alone does not release the Activity's opaque surface.
-      // Convert it now so Settings does not need a background/resume to reveal wallpaper.
-      val background = window.decorView.background
-      val format = window.attributes.format
-      val restoreOpacity = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-        activity.setTranslucent(true)
-      original = OriginalWindow(background, format, restoreOpacity)
-    }
-    window.setFormat(PixelFormat.TRANSLUCENT)
-    window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
-    window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      val px = if (blurSupported(activity)) {
-        (blurDp.coerceIn(0.0, 120.0) * activity.resources.displayMetrics.density).toInt()
-      } else {
-        0
-      }
-      window.setBackgroundBlurRadius(px)
-    }
-    window.decorView.postDelayed({ logOpaqueBackgrounds(window.decorView, 0) }, 1500)
+  private fun saveAndNotifyColors(context: Context, json: String) {
+    context.getSharedPreferences(DESKTOP_COLORS_PREFS, Context.MODE_PRIVATE)
+      .edit()
+      .putString(DESKTOP_COLORS_KEY, json)
+      .apply()
+    desktopColorsListener?.invoke(json)
   }
-
-  // Experiment diagnostics: every full-width view that paints a background, so an opaque layer
-  // hiding the wallpaper can be found in logcat (`adb logcat -s T3WindowGlass`).
-  private fun logOpaqueBackgrounds(view: android.view.View, depth: Int) {
-    if (depth > 40) return
-    val background = view.background
-    if (background != null && view.width >= view.rootView.width / 2 && view.visibility == android.view.View.VISIBLE) {
-      val color = (background as? ColorDrawable)?.color?.let { String.format("#%08X", it) }
-      android.util.Log.i(
-        "T3WindowGlass",
-        "${" ".repeat(depth)}${view.javaClass.simpleName} ${view.width}x${view.height} " +
-          "bg=${background.javaClass.simpleName} color=$color opacity=${background.opacity} alpha=${view.alpha}"
-      )
-    }
-    if (view is android.view.ViewGroup) {
-      for (index in 0 until view.childCount) logOpaqueBackgrounds(view.getChildAt(index), depth + 1)
-    }
-  }
-
-  private fun restore(activity: Activity) {
-    val saved = original ?: return
-    val window = activity.window
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) window.setBackgroundBlurRadius(0)
-    window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-    window.setBackgroundDrawable(saved.background)
-    window.setFormat(saved.format)
-    if (saved.restoreOpacity && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-      activity.setTranslucent(false)
-    }
-    original = null
-  }
-
-  private fun blurSupported(activity: Activity): Boolean =
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && activity.windowManager.isCrossWindowBlurEnabled
 
   private fun state(activity: Activity?): Map<String, Any> = mapOf(
-    "blurSupported" to (activity != null && blurSupported(activity)),
+    "blurSupported" to (activity != null && T3WindowGlassHost.blurSupported(activity)),
     "showsWallpaper" to (
       activity != null &&
         (activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER) != 0
-      )
-  )
-
-  private data class OriginalWindow(
-    val background: Drawable?,
-    val format: Int,
-    val restoreOpacity: Boolean,
+      ),
   )
 
   companion object {

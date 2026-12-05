@@ -19,6 +19,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAndroidControlSizing } from "../../../components/ui/useAndroidControlSizing";
 import { useToolbarLayout } from "../../../components/ui/useToolbarLayout";
 import { rootNavigationRef } from "../../../lib/rootNavigation";
+import { useReduceMotionEnabled } from "../../../lib/appState";
+import { colorWithAlphaHex } from "../../../z0/glass/windowGlass";
+import { Z0LiquidGlassView } from "../../../z0/glass/Z0LiquidGlassView";
 import { useWorkspaceConnectionState } from "../../../state/workspace";
 import { androidWorkspaceNavigationColors } from "./android-workspace-navigation-colors";
 import {
@@ -101,9 +104,14 @@ export function AndroidWorkspaceNavigation(props: {
   const {
     themeAppearance,
     themeVariables: colors,
+    windowGlass,
+    windowGlassMaterial,
+    windowGlassIntensity,
+    windowGlassAvailable,
     windowGlassPane,
     glassRootColor,
   } = useAppearancePreferences();
+  const reducedMotion = useReduceMotionEnabled();
   const { scale, fabSize } = useAndroidControlSizing();
   const window = useWindowDimensions();
   const rail = Boolean(props.rail);
@@ -132,6 +140,11 @@ export function AndroidWorkspaceNavigation(props: {
   const metrics = floatingTabsMetrics(tabs.length, scale, fabSize, barWidth, props.fillWidth);
   if (!rail && keyboardVisible) return null;
 
+  const floatingGlassPill = floating && windowGlassAvailable && windowGlass !== "off";
+  const nativeContainerColor = floatingGlassPill
+    ? colorWithAlphaHex(containerColor, 0.22)
+    : containerColor;
+
   return (
     <View
       style={
@@ -144,6 +157,27 @@ export function AndroidWorkspaceNavigation(props: {
             : { backgroundColor: containerColor, paddingBottom: insets.bottom }
       }
     >
+      {floatingGlassPill ? (
+        <Z0LiquidGlassView
+          kind="lens"
+          preset={windowGlass}
+          material={windowGlassMaterial}
+          intensity={windowGlassIntensity}
+          blurRadius={24}
+          cornerRadius={metrics.height / 2}
+          tintColor={containerColor}
+          accentColor={colors["--color-primary"]}
+          reduceMotion={reducedMotion}
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            left: FLOATING_TABS.shadow,
+            top: FLOATING_TABS.shadow,
+            width: metrics.pill,
+            height: metrics.height,
+          }}
+        />
+      ) : null}
       <NativeNavigation
         rail={rail}
         floating={floating}
@@ -158,7 +192,7 @@ export function AndroidWorkspaceNavigation(props: {
         safeAreaTop={toolbar.paddingTop}
         safeAreaBottom={insets.bottom}
         headerHeight={toolbar.height}
-        containerColor={nativeColor(containerColor)}
+        containerColor={nativeColor(nativeContainerColor)}
         selectedColor={nativeColor(selectedColor)}
         indicatorColor={nativeColor(indicatorColor)}
         unselectedColor={nativeColor(unselectedColor)}

@@ -15,6 +15,7 @@ import { useEnvironmentScope } from "../../state/session";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { vcsActionManager, vcsEnvironment } from "../../state/vcs";
 import { useVcsActionState } from "../../state/use-vcs-action-state";
+import { extractCallContext } from "../../z0/call-context";
 import { ThreadHeader } from "./ThreadHeader";
 
 export function DraftThreadHeader(props: {
@@ -47,6 +48,13 @@ export function DraftThreadHeader(props: {
   };
   const requiresThread = () =>
     Dialog.alert(gt`Available after the first message`, gt`This action needs a saved thread.`);
+  const callContext = extractCallContext({
+    thread: props.thread,
+    projectTitle: props.project.title,
+    cwd: props.cwd,
+    branch: props.thread.branch,
+    draft: true,
+  });
   return (
     <ThreadHeader
       draft
@@ -56,6 +64,7 @@ export function DraftThreadHeader(props: {
       cwd={props.cwd}
       inspectorMode={null}
       onOpenFilesInspector={openFiles}
+      callContext={callContext}
       gitControls={{
         environmentId,
         threadId: props.thread.id,
