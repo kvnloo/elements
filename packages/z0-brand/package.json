@@ -1,0 +1,25 @@
+{
+  "name": "@t3tools/z0-brand",
+  "private": true,
+  "bin": {
+    "z0-brand": "./scripts/apply-brand.mjs"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "apply": "node ./scripts/apply-brand.mjs",
+    "check": "node ./scripts/apply-brand.mjs --check",
+    "typecheck": "effect-tsgo tsrs --noEmit",
+    "test": "vp test run"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "sharp": "0.35.5",
+    "vite-plus": "catalog:"
+  }
+}

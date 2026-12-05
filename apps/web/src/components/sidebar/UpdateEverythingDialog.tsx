@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { EnvironmentId } from "@t3tools/contracts";
+import { Z0_BRAND } from "@t3tools/z0-brand";
 import { Atom } from "effect/reactivity";
 import { ChevronRightIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
@@ -155,7 +156,7 @@ function UpdateEverythingDialogContent({
           <AlertDialogDescription>
             {version !== null ? (
               <>
-                T3 Code <span className="font-mono text-xs">{version}</span>
+                {Z0_BRAND.name} <span className="font-mono text-xs">{version}</span>
               </>
             ) : null}
             {version !== null && providerCount > 0 ? " · " : null}
@@ -195,7 +196,7 @@ function UpdateEverythingDialogContent({
                   <span role="columnheader">
                     <T>Machine</T>
                   </span>
-                  <span role="columnheader">T3 Code</span>
+                  <span role="columnheader">{Z0_BRAND.name}</span>
                   <span role="columnheader">
                     <T>Providers</T>
                   </span>

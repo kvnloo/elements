@@ -1,4 +1,4 @@
-# FORK.md: kvnloo/t3code
+# FORK.md: kvnloo/z0code
 
 Fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code).
 
@@ -21,8 +21,12 @@ Fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code).
 
 ## Differences from upstream that aren't features
 
+- **`packages/z0-brand/` (`@t3tools/z0-brand`)** owns the `z0code` rebrand (`brand.json`, geometric `z0` SVG wordmark/icon sources, runtime string/catalog overrides with `Z0_BRAND_*` env overrides, and `scripts/apply-brand.mjs`). Upstream asset _filenames_, `@t3tools/*` workspace package names, Clerk/T3 Connect auth domains (`clerk.t3.codes`, `relay.t3.codes`), mobile default bundle IDs, `i18n/translations/*.json` catalogs, and the default `~/.t3` state directory remain unchanged so upstream syncs stay isolated.
+  - Refresh generated branding, manifests, and raster icons after editing `packages/z0-brand/brand.json` or syncing upstream: `pnpm --filter @t3tools/z0-brand apply` (or `node packages/z0-brand/scripts/apply-brand.mjs`).
+  - Verify zero branding drift in CI: `pnpm --filter @t3tools/z0-brand check` (`node packages/z0-brand/scripts/apply-brand.mjs --check`).
+  - Apply `packages/z0-brand/workflows.patch` (`git apply packages/z0-brand/workflows.patch` using a `workflow`-scoped token) to enable auto-reapply in `.github/workflows/fork-sync.yml` (`kvnloo/z0code`) and branding drift checking in `.github/workflows/fork-ci.yml`.
 - `.github/workflows/fork-ci.yml` replaces upstream `ci.yml` on this fork. It is `ci.yml` with Blacksmith runners mapped to free GitHub-hosted runners (`ubuntu-24.04`, `macos-latest`). Upstream `ci.yml` is **disabled in repo Actions settings**, not edited, so syncs never conflict. Regenerate `fork-ci.yml` from `ci.yml` after a sync that changes it. This replaces fork commit 618e8ca7.
-- `README.md` differs from upstream by one pointer line.
+- `README.md` replaces the upstream header block via `<!-- z0-brand:start --> ... <!-- z0-brand:end -->` markers managed by `apply-brand.mjs`.
 
 ## z0live call mode
 

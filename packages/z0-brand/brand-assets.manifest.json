@@ -1,0 +1,255 @@
+{
+  "sourceHash": "7227f003cce859d0ad6d21d061a9d18d67efb9a21f7401732b79c49b78de971b",
+  "files": {
+    "assets/prod/black-ios-1024.png": {
+      "kind": "png",
+      "sha256": "7d35630a72faa217d94315ca2cc5624c8555fd052007ca8cd4491294cf871648",
+      "width": 1024,
+      "height": 1024
+    },
+    "assets/prod/black-macos-1024.png": {
+      "kind": "png",
+      "sha256": "39d1712fab72a0d1dcd8d2e2e1018893a7a19876784311f5a7d19c52a761d9b3",
+      "width": 1024,
+      "height": 1024
+    },
+    "assets/prod/black-universal-1024.png": {
+      "kind": "png",
+      "sha256": "957dbd17200d5b910f28d30702da301714ee062870e77583d49bf55f3b8e3191",
+      "width": 1024,
+      "height": 1024
+    },
+    "assets/prod/t3-black-web-apple-touch-180.png": {
+      "kind": "png",
+      "sha256": "706064a76bbc993b333ba5e448ccf418ae33fba9d052bd7ea9bcba34e2beb0db",
+      "width": 180,
+      "height": 180
+    },
+    "assets/prod/t3-black-web-icon-512x512.png": {
+      "kind": "png",
+      "sha256": "5bf9bbb9f9b8e2e4dabe7913e50e948b2745dbe03fedeeb7471092c93124a8a2",
+      "width": 512,
+      "height": 512
+    },
+    "assets/prod/t3-black-web-icon-192x192.png": {
+      "kind": "png",
+      "sha256": "fc1e5509d510dddaabf48ba4126059e0724e799b976db7aeadda8527e1b65f52",
+      "width": 192,
+      "height": 192
+    },
+    "assets/prod/t3-black-web-favicon-32x32.png": {
+      "kind": "png",
+      "sha256": "1b778e8c71ae510786d9d964072b98078bb550e72060b68b7bf6f1d44df662b1",
+      "width": 32,
+      "height": 32
+    },
+    "assets/prod/t3-black-web-favicon-16x16.png": {
+      "kind": "png",
+      "sha256": "6edf459beadd5377929ad3b0c1c90f2fc2441c4dc86a5d200221f1994b31d7bf",
+      "width": 16,
+      "height": 16
+    },
+    "assets/prod/t3-black-web-favicon.ico": {
+      "kind": "ico",
+      "sha256": "52cd4a23718fe2ca5ab8d1fa00b82a40f34cf9a5c3a55773707849497c829e4f"
+    },
+    "assets/prod/t3-black-windows.ico": {
+      "kind": "ico",
+      "sha256": "52cd4a23718fe2ca5ab8d1fa00b82a40f34cf9a5c3a55773707849497c829e4f"
+    },
+    "assets/nightly/nightly-ios-1024.png": {
+      "kind": "png",
+      "sha256": "f285d280dcd0095c6485b6921e94c95561f3d2b1411d4a8f45e0ac8e2767b39a",
+      "width": 1024,
+      "height": 1024
+    },
+    "assets/nightly/nightly-macos-1024.png": {
+      "kind": "png",
+      "sha256": "04bdd67381b630981ae23e71e2c452c1e00132bd842f7f015aea56f11b924544",
+      "width": 1024,
+      "height": 1024
+    },
+    "assets/nightly/nightly-universal-1024.png": {
+      "kind": "png",
+      "sha256": "3a28f0e0decc484a83781aef64dc609c8c9a4eba5b68fd9a1f65cc9bbb5695d7",
+      "width": 1024,
+      "height": 1024
+    },
+    "assets/nightly/nightly-web-apple-touch-180.png": {
+      "kind": "png",
+      "sha256": "a896d23ebcd747d3a5a26131c627e6259bdedfcccf33f1192b9c137f7161d76e",
+      "width": 180,
+      "height": 180
+    },
+    "assets/nightly/nightly-web-icon-512x512.png": {
+      "kind": "png",
+      "sha256": "94fa890fdac0de038eb5d895a4df6785ee4aa7b4fa97952b396ad3a18cbe9a4f",
+      "width": 512,
+      "height": 512
+    },
+    "assets/nightly/nightly-web-icon-192x192.png": {
+      "kind": "png",
+      "sha256": "15905c2613d53c932e955f168ab90e14802ea4995a9d19b7106010b9a793b865",
+      "width": 192,
+      "height": 192
+    },
+    "assets/nightly/nightly-web-favicon-32x32.png": {
+      "kind": "png",
+      "sha256": "647f38c3ae98ed39f32637bcb62d7f2bee75e1eabe79f797c4286ef3c3325471",
+      "width": 32,
+      "height": 32
+    },
+    "assets/nightly/nightly-web-favicon-16x16.png": {
+      "kind": "png",
+      "sha256": "e7b33fd4de60e50c302d8c4d86271ed93d3dab0d9f7d52d84eaf536136ad3a1d",
+      "width": 16,
+      "height": 16
+    },
+    "assets/nightly/nightly-web-favicon.ico": {
+      "kind": "ico",
+      "sha256": "740f18ab88a25458c730ea5a299aa1718aa24dfcb1ba72aea1336c82637af874"
+    },
+    "assets/nightly/nightly-windows.ico": {
+      "kind": "ico",
+      "sha256": "740f18ab88a25458c730ea5a299aa1718aa24dfcb1ba72aea1336c82637af874"
+    },
+    "assets/dev/blueprint-ios-1024.png": {
+      "kind": "png",
+      "sha256": "2668c7c57acac8a5559ea1f4c621a28d5b18230a01b445ebac388f0676506a07",
+      "width": 1024,
+      "height": 1024
+    },
+    "assets/dev/blueprint-macos-1024.png": {
+      "kind": "png",
+      "sha256": "b304164c0660acc339194d713fb78c0627c2062bed29d8388adf72d8205d6d89",
+      "width": 1024,
+      "height": 1024
+    },
+    "assets/dev/blueprint-universal-1024.png": {
+      "kind": "png",
+      "sha256": "ee46d817bcb1bafdc71f6a030ebc5b2fcfeca93b1fc1b39a997389e2b6b1197a",
+      "width": 1024,
+      "height": 1024
+    },
+    "assets/dev/blueprint-web-apple-touch-180.png": {
+      "kind": "png",
+      "sha256": "d4373c00f7aab3626a3fdb186d02879a76b880fc7f196f5fed2392163d705d19",
+      "width": 180,
+      "height": 180
+    },
+    "assets/dev/blueprint-web-icon-512x512.png": {
+      "kind": "png",
+      "sha256": "3c5a30c0ba7b01bf9b5152ea5ab1639137e4657fc74175f068126354e27d5840",
+      "width": 512,
+      "height": 512
+    },
+    "assets/dev/blueprint-web-icon-192x192.png": {
+      "kind": "png",
+      "sha256": "26ad07362fc7084a2c888bd47fe357e793f89f2b95a8041b63da3df8c8711d1a",
+      "width": 192,
+      "height": 192
+    },
+    "assets/dev/blueprint-web-favicon-32x32.png": {
+      "kind": "png",
+      "sha256": "0f85f0b953d71eaed95cbc6cb8f04c873a1e9bc2f265f3ca3ea06d56d3c03303",
+      "width": 32,
+      "height": 32
+    },
+    "assets/dev/blueprint-web-favicon-16x16.png": {
+      "kind": "png",
+      "sha256": "03f4b6c5879391d523dcf20e556b8089f4d6374ce9f4a92ae446be3c52ac616b",
+      "width": 16,
+      "height": 16
+    },
+    "assets/dev/blueprint-web-favicon.ico": {
+      "kind": "ico",
+      "sha256": "38fbba6080e2abf18759003667bbc51ce79602173acc059b68db4c804ce2d6e7"
+    },
+    "assets/dev/blueprint-windows.ico": {
+      "kind": "ico",
+      "sha256": "38fbba6080e2abf18759003667bbc51ce79602173acc059b68db4c804ce2d6e7"
+    },
+    "apps/web/public/apple-touch-icon.png": {
+      "kind": "png",
+      "sha256": "d4373c00f7aab3626a3fdb186d02879a76b880fc7f196f5fed2392163d705d19",
+      "width": 180,
+      "height": 180
+    },
+    "apps/web/public/icon-512x512.png": {
+      "kind": "png",
+      "sha256": "3c5a30c0ba7b01bf9b5152ea5ab1639137e4657fc74175f068126354e27d5840",
+      "width": 512,
+      "height": 512
+    },
+    "apps/web/public/icon-192x192.png": {
+      "kind": "png",
+      "sha256": "26ad07362fc7084a2c888bd47fe357e793f89f2b95a8041b63da3df8c8711d1a",
+      "width": 192,
+      "height": 192
+    },
+    "apps/web/public/favicon-32x32.png": {
+      "kind": "png",
+      "sha256": "0f85f0b953d71eaed95cbc6cb8f04c873a1e9bc2f265f3ca3ea06d56d3c03303",
+      "width": 32,
+      "height": 32
+    },
+    "apps/web/public/favicon-16x16.png": {
+      "kind": "png",
+      "sha256": "03f4b6c5879391d523dcf20e556b8089f4d6374ce9f4a92ae446be3c52ac616b",
+      "width": 16,
+      "height": 16
+    },
+    "apps/web/public/favicon.ico": {
+      "kind": "ico",
+      "sha256": "38fbba6080e2abf18759003667bbc51ce79602173acc059b68db4c804ce2d6e7"
+    },
+    "apps/mobile/assets/android-icon-foreground.png": {
+      "kind": "png",
+      "sha256": "48ea8a3c9e286ddffa69b4c773dce3473d80fd4fb5f0ada23be3493407ee52bf",
+      "width": 432,
+      "height": 432
+    },
+    "apps/mobile/assets/android-icon-mark.png": {
+      "kind": "png",
+      "sha256": "e1def63c7fc2fa716beaa0d7c9dc296cdad2fffb483eea4764263d5dd7168b39",
+      "width": 432,
+      "height": 432
+    },
+    "apps/mobile/assets/android-icon-background-dev.png": {
+      "kind": "png",
+      "sha256": "a1cc34bb0012423badfce4dc04afae7ce243288ff71e1fd55d8bb6cec99f84f0",
+      "width": 432,
+      "height": 432
+    },
+    "apps/mobile/assets/android-icon-background-nightly.png": {
+      "kind": "png",
+      "sha256": "2c3420dc1311b5c2b0c57a334240cf31c5afb3658854a56c0c82241a6b6d764d",
+      "width": 432,
+      "height": 432
+    },
+    "apps/mobile/assets/android-splash-icon-prod.png": {
+      "kind": "png",
+      "sha256": "85c27140c42cf858c4c4e1258575aa187bfc67dceee27239c3fd64513d5130c6",
+      "width": 1152,
+      "height": 1152
+    },
+    "apps/mobile/assets/android-splash-icon-nightly.png": {
+      "kind": "png",
+      "sha256": "434f01f54b0b62be300454411098f5ffb72a37ec3747ac45849ba1884610d2fc",
+      "width": 1152,
+      "height": 1152
+    },
+    "apps/mobile/assets/android-splash-icon-dev.png": {
+      "kind": "png",
+      "sha256": "fcf48d1c45aac30bd616094320710e821bd808d2eb38fdd2b1330f625c5b37ab",
+      "width": 1152,
+      "height": 1152
+    },
+    "apps/mobile/assets/android-notification-icon.png": {
+      "kind": "png",
+      "sha256": "d4e54fca7f37aced78a4a596b0a0c1f4362d3be73201bcc87f74ab5e927e7b7a",
+      "width": 96,
+      "height": 96
+    }
+  }
+}
