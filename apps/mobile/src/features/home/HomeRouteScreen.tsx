@@ -45,6 +45,8 @@ import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspace
 import { WorkspaceListEmptyDetail } from "../layout/workspace/WorkspaceListEmptyDetail";
 import { WorkspaceListHeader } from "../layout/workspace/WorkspaceListHeader";
 import { buildHomeListFilterMenuItems, homeListFilterEnvironments } from "./home-list-filter-menu";
+import { Z0LIVE_ENABLED } from "../../z0/flag";
+import { setAttachedThread } from "../../z0/composer/attachedThreadStore";
 
 export function HomeRouteScreen() {
   const gt = useGT();
@@ -81,8 +83,16 @@ export function HomeRouteScreen() {
       runWhenHomeCovered(() => workspace.cancelSearch("threads"));
     selectDetail({ name: "Thread", params });
   };
-  const handleSelectThread = (thread: EnvironmentThreadShell) =>
+  const handleSelectThread = (thread: EnvironmentThreadShell) => {
+    if (Z0LIVE_ENABLED) {
+      setAttachedThread({
+        environmentId: String(thread.environmentId),
+        threadId: String(thread.id),
+        title: thread.title,
+      });
+    }
     selectThreadRoute({ environmentId: String(thread.environmentId), threadId: String(thread.id) });
+  };
   const handleNewThreadOnBranch = (thread: EnvironmentThreadShell) => {
     selectThreadRoute({
       draft: {

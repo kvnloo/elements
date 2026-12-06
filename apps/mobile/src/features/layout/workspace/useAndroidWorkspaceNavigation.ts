@@ -1,14 +1,20 @@
 import { StackActions, useFocusEffect, useNavigation } from "@react-navigation/native";
-import { useCallback } from "react";
+import { use, useCallback } from "react";
 import { BackHandler, Keyboard, Platform } from "react-native";
 import { returnToAndroidWorkspaceList } from "../../../lib/android-workspace-navigation";
+import { ThreadWindowCloseContext } from "../../../z0/motion/threadWindowMorph";
 
 export function useWorkspaceBackNavigation() {
   const navigation = useNavigation();
+  const closeWindow = use(ThreadWindowCloseContext);
   return () => {
-    if (Platform.OS === "android") returnToAndroidWorkspaceList(navigation);
-    else if (navigation.canGoBack()) navigation.goBack();
-    else navigation.dispatch(StackActions.replace("Home"));
+    const performBack = () => {
+      if (Platform.OS === "android") returnToAndroidWorkspaceList(navigation);
+      else if (navigation.canGoBack()) navigation.goBack();
+      else navigation.dispatch(StackActions.replace("Home"));
+    };
+    if (closeWindow) closeWindow(performBack);
+    else performBack();
   };
 }
 

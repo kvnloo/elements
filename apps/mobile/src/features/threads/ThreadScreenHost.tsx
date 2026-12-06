@@ -6,9 +6,10 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { View } from "react-native";
+import { Platform } from "react-native";
 
 import { ScreenContent } from "../../components/ui/ScreenContent";
+import { ThreadWindowMorphFrame } from "../../z0/motion/ThreadWindowMorphFrame";
 import { ThreadDetailScreen, type ThreadDetailScreenProps } from "./ThreadDetailScreen";
 
 type ThreadScreenContent =
@@ -133,10 +134,10 @@ export function ThreadScreenHost({ children }: { readonly children: ReactNode })
   const [store] = useState(createThreadScreenStore);
   return (
     <ThreadScreenContext.Provider value={store}>
-      {children}
-      <View className="flex-1 bg-screen android:bg-header">
+      <ThreadWindowMorphFrame android={Platform?.OS === "android"}>
+        {children}
         <ThreadScreenOutlet />
-      </View>
+      </ThreadWindowMorphFrame>
     </ThreadScreenContext.Provider>
   );
 }

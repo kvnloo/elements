@@ -1,4 +1,5 @@
 import { useGT } from "gt-react-native";
+import { useNavigation } from "@react-navigation/native";
 import { useAndroidFloatingTabs } from "../../settings/appearance/AppearancePreferencesProvider";
 import { WorkspaceNoTabs } from "./WorkspaceNoTabs";
 import { useEnabledNavigationTabs } from "./navigation-tabs";
@@ -26,12 +27,17 @@ import {
   useWorkspaceTabsSelector,
 } from "./WorkspaceTabsContext";
 import { WorkspaceTabPanes } from "./WorkspaceTabPanes";
-import { WorkspaceAppBarScope } from "../../../components/ui/WorkspaceAppBar.android";
+import {
+  WorkspaceAppBarHost,
+  WorkspaceAppBarScope,
+} from "../../../components/ui/WorkspaceAppBar.android";
 import { usePaneRole } from "../../../components/ui/Pane";
 import { AndroidWorkspaceSidebar } from "./AndroidWorkspaceSidebar.android";
 import { workspaceUsesColumns, type WorkspaceTab } from "./workspace-tabs-state";
 import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
+import { callState } from "../../../z0/call-controller";
 import { Z0LIVE_ENABLED } from "../../../z0/flag";
+import { GelNavIconButton } from "../../../z0/nav/GelNav";
 import { Z0WorkspaceShell, z0ShellTabs } from "./Z0WorkspaceShell";
 import { useHardwareBack } from "../../../lib/backHandler";
 
@@ -43,6 +49,8 @@ export function WorkspaceRootScreen() {
 
 function WorkspaceRoot() {
   const gt = useGT();
+  const navigation = useNavigation();
+  const callActive = callState.useStore((state) => state.phase !== "idle");
   const floatingTabsEnabled = useAndroidFloatingTabs();
   const { layout, startNewTask, workspacePageWidth } = useAdaptiveWorkspaceLayout();
   const controls = useWorkspaceTabControls()!;
@@ -152,13 +160,31 @@ function WorkspaceRoot() {
             {layout.usesSplitView ? <View className="flex-1 bg-screen" /> : <WorkspaceNoTabs />}
           </SafeAreaInsetsContext>
         ) : (
-          <WorkspaceAppBarScope enabled={!layout.usesSplitView}>
+          <WorkspaceAppBarScope enabled={!layout.usesSplitView} renderHost={!shellTabs}>
             {shellTabs ? (
               <Z0WorkspaceShell
                 tabs={shellTabs}
                 selected={shellTabs.includes(tab) ? tab : shellTabs[0]!}
                 onSelect={selectTab}
                 renderTab={renderShellTab}
+                headerBar={<WorkspaceAppBarHost insetTop={false} compact />}
+                leading={
+                  <GelNavIconButton
+                    testID="z0-voice-button"
+                    icon="headphones"
+                    accessibilityLabel={gt`Live voice`}
+                    active={callActive}
+                    onPress={() => navigation.navigate("Z0Call")}
+                  />
+                }
+                trailing={
+                  <GelNavIconButton
+                    testID="z0-settings-button"
+                    icon="gearshape"
+                    accessibilityLabel={gt`Settings`}
+                    onPress={() => selectTab("settings")}
+                  />
+                }
               />
             ) : (
               <WorkspaceTabPanes tabs={TABS} selected={tab} renderTab={renderShellTab} />

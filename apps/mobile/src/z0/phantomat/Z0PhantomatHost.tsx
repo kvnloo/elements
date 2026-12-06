@@ -157,6 +157,10 @@ function Host({ children, entries: fixtureEntries, onAccept }: HostProps) {
   };
 
   const chip = state.chip;
+  // Hide the floating draggable orb over thread rows when idle; show it during an active voice call,
+  // when docked onto an approval card, or on the dedicated fixture route.
+  const showOrb =
+    fixtureEntries !== undefined || call.phase !== "idle" || state.dock.kind === "docked";
   return (
     <View style={{ flex: 1 }}>
       <GestureDetector gesture={zoomGesture}>
@@ -174,17 +178,19 @@ function Host({ children, entries: fixtureEntries, onAccept }: HostProps) {
           </AppText>
         )}
       </View>
-      <GestureDetector gesture={orbGesture}>
-        <Animated.View
-          accessibilityLabel={
-            state.dock.kind === "docked" ? "z0live orb, docked. Tap to release" : "z0live orb"
-          }
-          onTouchEnd={state.dock.kind === "docked" ? undockOrb : undefined}
-          style={[{ position: "absolute", top: 0, left: 0, width: ORB, height: ORB }, orbStyle]}
-        >
-          <AgentOrb phase={voiceOrbPhase(call.phase)} size={ORB} />
-        </Animated.View>
-      </GestureDetector>
+      {showOrb ? (
+        <GestureDetector gesture={orbGesture}>
+          <Animated.View
+            accessibilityLabel={
+              state.dock.kind === "docked" ? "z0live orb, docked. Tap to release" : "z0live orb"
+            }
+            onTouchEnd={state.dock.kind === "docked" ? undockOrb : undefined}
+            style={[{ position: "absolute", top: 0, left: 0, width: ORB, height: ORB }, orbStyle]}
+          >
+            <AgentOrb phase={voiceOrbPhase(call.phase)} size={ORB} />
+          </Animated.View>
+        </GestureDetector>
+      ) : null}
       {chip ? (
         <View className="absolute inset-x-3 bottom-24 gap-2 rounded-[16px] border border-border bg-card-alt p-3">
           <AppText className="text-xs text-foreground-secondary">{chip.label}</AppText>
