@@ -29,6 +29,11 @@ import {
   savePairing,
   type Z0Pairing,
 } from "./pairing";
+import {
+  buildT3CallContext,
+  readThreadTargetParams,
+  type Z0CallRouteParams,
+} from "./thread-target";
 import { voiceLanesFrame } from "./voice-lanes";
 import type { KitTheme } from "./voice-lanes-host";
 import { VoiceLanesSurface } from "./VoiceLanesSurface";
@@ -58,7 +63,7 @@ type PairingState =
   | { readonly kind: "paired"; readonly pairing: Z0Pairing };
 
 type Z0CallScreenProps = StaticScreenProps<
-  { readonly callContext?: Z0CallThreadContext } | undefined
+  (Z0CallRouteParams & { readonly callContext?: Z0CallThreadContext }) | undefined
 >;
 
 /** Call mode: tap Call, talk to the z0live broker over WebRTC, see the orb and captions, hang up. */
@@ -66,9 +71,18 @@ export function Z0CallScreen({ route }: Z0CallScreenProps) {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const { glassRootColor } = useAppearancePreferences();
-  const callContext = route.params?.callContext;
+  const callContext = route?.params?.callContext;
   const [pairing, setPairing] = useState<PairingState>({ kind: "loading" });
   const [orbStyle, setOrbStyle] = useState<VoiceOrbStyle>(DEFAULT_ORB_STYLE);
+  const threadTarget =
+    readThreadTargetParams(route?.params) ??
+    (callContext?.threadId
+      ? readThreadTargetParams({
+          threadId: callContext.threadId,
+          environmentId: callContext.environmentId,
+        })
+      : undefined);
+  const attachedThreadId = threadTarget?.threadId;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads pairing credential and saved orb preference from secure storage once on mount.
   useEffect(() => {
     void Promise.all([loadPairing(), loadOrbStyle()]).then(([savedPairing, savedStyle]) => {
@@ -117,6 +131,8 @@ export function Z0CallScreen({ route }: Z0CallScreenProps) {
         <Call
           pairing={pairing.pairing}
           callContext={callContext}
+          threadTarget={threadTarget}
+          attachedThreadId={attachedThreadId}
           orbStyle={orbStyle}
           onChangeOrbStyle={updateOrbStyle}
           onClose={close}
@@ -178,6 +194,8 @@ function PairingForm({
 function Call({
   pairing,
   callContext,
+  threadTarget,
+  attachedThreadId,
   orbStyle,
   onChangeOrbStyle,
   onClose,
@@ -185,6 +203,8 @@ function Call({
 }: {
   pairing: Z0Pairing;
   callContext?: Z0CallThreadContext;
+  threadTarget?: Z0CallRouteParams;
+  attachedThreadId?: string;
   orbStyle: VoiceOrbStyle;
   onChangeOrbStyle(next: VoiceOrbStyle): void;
   onClose(): void;
@@ -195,7 +215,12 @@ function Call({
   const reducedMotion = useReducedMotion();
   const [surfaceFailed, setSurfaceFailed] = useState(false);
   const [laneSample, setLaneSample] = useState<Z0LiveLanes | undefined>(undefined);
-  const callPayload = useMemo(() => buildCallContextPayload(callContext), [callContext]);
+  const callPayload = useMemo(() => {
+    const t3Payload = buildT3CallContext(threadTarget);
+    const richPayload = buildCallContextPayload(callContext);
+    if (!t3Payload && !richPayload) return undefined;
+    return { ...richPayload, ...t3Payload };
+  }, [threadTarget, callContext]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the WebRTC call (native mic + broker session) when the screen shows.
   useEffect(() => {
@@ -273,6 +298,11 @@ function Call({
           {label}
           {state.muted ? " · Muted" : ""}
         </Text>
+        {!callContext?.title && !callContext?.project && attachedThreadId ? (
+          <Text className="rounded-full border border-white/25 px-3 py-1 text-xs text-white/75">
+            Attached to thread
+          </Text>
+        ) : null}
         {lanes.length > 0 ? (
           <View
             style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "center" }}
