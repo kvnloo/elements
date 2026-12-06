@@ -38,6 +38,7 @@ export function nextDetent(
   dx: number,
   geometry: SwipeGeometry = DEFAULT_SWIPE_GEOMETRY,
 ): SwipeDetent {
+  "worklet";
   if (dx >= geometry.settleArm) return "settle";
   if (previous === "settle" && dx >= geometry.settleDisarm) return "settle";
   if (dx >= geometry.snoozeArm) return "snooze";
@@ -47,6 +48,7 @@ export function nextDetent(
 
 /** Card translation for a finger offset: 1:1 to settleArm, then resisted and capped. */
 export function trackOffset(dx: number, geometry: SwipeGeometry = DEFAULT_SWIPE_GEOMETRY): number {
+  "worklet";
   if (dx <= 0) return 0;
   if (dx <= geometry.settleArm) return dx;
   const resisted = geometry.settleArm + (dx - geometry.settleArm) * geometry.overscrollResistance;
@@ -60,6 +62,7 @@ export function arbitrateCardSwipe(
   delta: { readonly dx: number; readonly dy: number },
   geometry: SwipeGeometry = DEFAULT_SWIPE_GEOMETRY,
 ): ClaimDecision {
+  "worklet";
   if (start.x < geometry.edgeGuard) return "yield";
   if (delta.dx < -geometry.claimSlop) return "yield";
   const ax = Math.abs(delta.dx);
@@ -73,6 +76,7 @@ export function arbitrateCardSwipe(
 export type DetentHaptic = "light" | "medium" | "soft";
 
 export function detentHaptic(previous: SwipeDetent, next: SwipeDetent): DetentHaptic | null {
+  "worklet";
   if (previous === next) return null;
   if (next === "settle") return "medium";
   if (next === "snooze" && previous === "none") return "light";
@@ -89,6 +93,7 @@ export function commitAction(
   dx = 0,
   geometry: SwipeGeometry = DEFAULT_SWIPE_GEOMETRY,
 ): "snooze" | "settle" | "cancel" {
+  "worklet";
   if (detent !== "none") return detent;
   return velocity > geometry.flingVelocity && dx >= geometry.claimSlop ? "snooze" : "cancel";
 }

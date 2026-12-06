@@ -11665,6 +11665,9 @@
   "612d4933262f05d8": "Abre a thread. Deslize para a esquerda para concluir.",
   "b24786c2d168ef2b": "Abre a thread. Deslize para a esquerda para concluir e adiar.",
   "b457763e63509c34": ["Escolha até quando adiar ", ["title"]],
+  "0d777962d3d0e779": ["Adiado ", ["when"]],
+  "8e4718c779c60cce": "Concluído",
+  "2156b07a36c86480": "Reaberto",
   "898d04352debc06e": "Abre a thread",
   "a94f4f487f873c7c": "Rascunho",
   "79e1c2414afe8ab5": "Envia ao reconectar",
@@ -12320,6 +12323,10 @@
       "v": "v"
     }
   ],
+  "644a320cfd5d7dcc": "Adicione um projeto antes de iniciar uma tarefa.",
+  "af96352737147d90": "Não foi possível iniciar a tarefa",
+  "b844124d878b01e9": "Pergunte qualquer coisa. @ para contexto, $ para skills, /usage para limites.",
+  "9f742188f127e183": "Páginas principais do espaço de trabalho",
   "759e059abd6a7235": "z0live is on this card",
   "ba43378de66d6d16": ["Approve ", ["count"], " safe"],
   "ebca1b949acd0b6f": [
