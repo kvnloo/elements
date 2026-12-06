@@ -93,8 +93,8 @@ function PillOption({
       disabled={disabled}
       onPress={onPress}
       style={{
-        minHeight: 44,
-        minWidth: 44,
+        minHeight: 48,
+        minWidth: 48,
         justifyContent: "center",
         borderRadius: 999,
         borderWidth: 1,

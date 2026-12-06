@@ -142,7 +142,7 @@ class Run:
                    {"delta_pct": dict(deltas)})
 
     def slider_set(self, frac):
-        n = fsd.find(self.s.dump(), r"Blur strength")
+        n = fsd.find(self.s.dump(), r"^Blur strength, \d+%")
         if not n:
             raise RuntimeError("Blur strength slider not found")
         x1, y1, x2, y2 = n.bounds

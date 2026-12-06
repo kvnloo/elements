@@ -181,7 +181,8 @@ export function ThemeAppearanceSection() {
         <Pressable
           accessibilityRole="button"
           accessibilityState={{ expanded: splitOpen }}
-          className="min-h-11 justify-center px-2 active:opacity-70"
+          className="justify-center px-2 active:opacity-70"
+          style={{ minHeight: 48 }}
           onPress={() => {
             // Collapsing back to one theme keeps what the current appearance shows.
             if (splitOpen) setThemeIdForBothAppearances(themeIds[themeAppearance]);
