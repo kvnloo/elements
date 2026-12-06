@@ -12,7 +12,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { registerCard } from "../phantomat/cardRegistry";
 import { phantomat } from "../phantomat/phantomatStore";
 import { needsYouEntriesAtom } from "./needsYouAtom";
-import { needsYouItemId, toNeedsYouItems } from "./needsYouItems";
+import { needsYouItemId, selectInlineLines, toNeedsYouItems } from "./needsYouItems";
 
 /** The thread asking for you. Opens it; the approval itself is answered in the thread or in bulk. */
 export function NeedsYouHeroDock({
@@ -52,7 +52,7 @@ export function NeedsYouHeroDock({
         }),
     });
   }, [cardRef, heroId, heroRequestId, heroThreadId, heroTitle]);
-  const inlineLines = phantomat.useStore((s) => (heroId ? (s.inline[heroId] ?? []) : []));
+  const inlineLines = phantomat.useStore((s) => selectInlineLines(s.inline, heroId));
   const docked = phantomat.useStore((s) => s.dock.kind === "docked" && s.dock.cardId === heroId);
   if (dock.pending === 0) return null;
 

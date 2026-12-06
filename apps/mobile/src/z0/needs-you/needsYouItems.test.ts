@@ -3,7 +3,7 @@ import type { ChildThreadApproval } from "@t3tools/client-runtime/state/thread-r
 import { buildHeroDock, resolveNeedsYou } from "@t3tools/z0-cards/needs-you";
 import { describe, expect, it } from "vite-plus/test";
 
-import { toNeedsYouItems } from "./needsYouItems";
+import { selectInlineLines, toNeedsYouItems } from "./needsYouItems";
 
 const entry = (
   id: string,
@@ -48,5 +48,16 @@ describe("needs-you items", () => {
         ),
       ).label,
     ).toBe("All clear");
+  });
+});
+
+describe("selectInlineLines", () => {
+  it("returns one stable reference when a card has no lines", () => {
+    expect(selectInlineLines({}, "a")).toBe(selectInlineLines({}, "b"));
+    expect(selectInlineLines({}, undefined)).toBe(selectInlineLines({}, "a"));
+  });
+  it("returns the stored lines", () => {
+    const lines = ["x"];
+    expect(selectInlineLines({ a: lines }, "a")).toBe(lines);
   });
 });
