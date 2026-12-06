@@ -1,0 +1,275 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
+import type { StaticScreenProps } from "@react-navigation/native";
+import { avatarFor } from "@t3tools/z0-hermes/avatar";
+import { ageSeconds, freshnessOf, type Stamped } from "@t3tools/z0-hermes/freshness";
+import { boardCard, kanbanActions } from "@t3tools/z0-hermes/kanban";
+import { routineActions, type Routine } from "@t3tools/z0-hermes/routines";
+import { useEffect, useState } from "react";
+import { Pressable, ScrollView, Switch, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { AppText as Text, AppTextInput } from "../components/ui/AppText";
+import { canAuthenticate } from "../../modules/z0-system-surfaces";
+import {
+  connectHermes,
+  disconnectHermes,
+  hermesClient,
+  hermesStore,
+  loadHermes,
+  refreshHermes,
+  setResumeLock,
+} from "./hermes-store";
+
+const POLL_MS = 20_000;
+
+function useNow(intervalMs: number): number {
+  const [now, setNow] = useState(() => Date.now());
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- timer/polling synced with the gateway.
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), intervalMs);
+    return () => clearInterval(id);
+  }, [intervalMs]);
+  return now;
+}
+
+function Age({ stamped, now }: { stamped: Stamped<unknown> | null; now: number }) {
+  const f = freshnessOf(stamped, now);
+  const label =
+    f === "never" || !stamped
+      ? "not loaded"
+      : `${f === "stale" ? "stale · " : ""}${ageSeconds(stamped, now)}s ago`;
+  return (
+    <Text
+      style={{
+        opacity: f === "fresh" ? 0.5 : 1,
+        color: f === "stale" ? "#e5a50a" : undefined,
+        fontSize: 12,
+      }}
+    >
+      {label}
+    </Text>
+  );
+}
+
+function Section({
+  title,
+  right,
+  children,
+}: {
+  title: string;
+  right?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <View style={{ marginTop: 20, gap: 8 }}>
+      <View
+        style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" }}
+      >
+        <Text style={{ fontSize: 15, fontWeight: "600" }}>{title}</Text>
+        {right}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
+  const insets = useSafeAreaInsets();
+  const { link, snapshot, resumeLock } = hermesStore.useStore((s) => s);
+  const now = useNow(5_000);
+  const [input, setInput] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const lockAvailable = canAuthenticate();
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- timer/polling synced with the gateway.
+  useEffect(() => {
+    void loadHermes().then(() => refreshHermes(true));
+    const id = setInterval(() => void refreshHermes(), POLL_MS);
+    return () => clearInterval(id);
+  }, []);
+
+  const act = async (run: () => Promise<unknown>) => {
+    try {
+      await run();
+      await refreshHermes(true);
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "action failed");
+    }
+  };
+
+  if (!link) {
+    return (
+      <View style={{ flex: 1, padding: 20, paddingTop: insets.top + 20, gap: 12 }}>
+        <Text style={{ fontSize: 20, fontWeight: "600" }}>Connect Hermes</Text>
+        <Text style={{ opacity: 0.6 }}>
+          Paste a link like
+          z0hermes://connect?url=https://studio.&lt;tailnet&gt;.ts.net:9119&amp;token=…
+        </Text>
+        <AppTextInput
+          value={input}
+          onChangeText={setInput}
+          autoCapitalize="none"
+          autoCorrect={false}
+          placeholder="z0hermes://connect?…"
+        />
+        <Pressable
+          onPress={() =>
+            void connectHermes(input).then((ok) => {
+              setError(ok ? null : "Not a valid tailnet gateway link");
+              if (ok) void refreshHermes(true);
+            })
+          }
+        >
+          <Text style={{ fontWeight: "600" }}>Connect</Text>
+        </Pressable>
+        {error ? <Text style={{ color: "#e5484d" }}>{error}</Text> : null}
+      </View>
+    );
+  }
+
+  const board = snapshot.board?.value ?? [];
+  const card = boardCard(board, new Date(now).toISOString(), 12);
+  const rows = card?.kind === "list" ? card.body.rows : [];
+  const usage = snapshot.usage?.value;
+
+  return (
+    <ScrollView
+      contentContainerStyle={{
+        padding: 20,
+        paddingTop: insets.top + 20,
+        paddingBottom: insets.bottom + 40,
+      }}
+    >
+      <Text style={{ fontSize: 20, fontWeight: "600" }}>Hermes</Text>
+      <Text style={{ opacity: 0.5, fontSize: 12 }}>{link.origin}</Text>
+      {usage ? (
+        <Section title="Usage today" right={<Age stamped={snapshot.usage} now={now} />}>
+          <Text>
+            {usage.sessions} sessions · {usage.inputTokens.toLocaleString()} in ·{" "}
+            {usage.outputTokens.toLocaleString()} out
+          </Text>
+        </Section>
+      ) : null}
+
+      <Section title="Bots" right={<Age stamped={snapshot.roster} now={now} />}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
+          {(snapshot.roster?.value ?? []).map((bot) => {
+            const a = avatarFor(bot.name);
+            return (
+              <View key={bot.name} style={{ alignItems: "center", width: 64 }}>
+                <View
+                  style={{
+                    width: 44,
+                    height: 44,
+                    borderRadius:
+                      a.shape === "circle" || a.shape === "ring"
+                        ? 22
+                        : a.shape === "squircle"
+                          ? 14
+                          : 6,
+                    transform: [{ rotate: `${a.shape === "diamond" ? 45 : 0}deg` }],
+                    backgroundColor: `hsl(${a.hue} 60% 42%)`,
+                    borderWidth: a.shape === "ring" ? 3 : 0,
+                    borderColor: `hsl(${a.accentHue} 70% 60%)`,
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: "#fff",
+                      fontWeight: "700",
+                      transform: [{ rotate: `${a.shape === "diamond" ? -45 : 0}deg` }],
+                    }}
+                  >
+                    {a.initials}
+                  </Text>
+                </View>
+                <Text numberOfLines={1} style={{ fontSize: 11, marginTop: 4 }}>
+                  {bot.label}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+      </Section>
+
+      <Section title="Kanban" right={<Age stamped={snapshot.board} now={now} />}>
+        {rows.length === 0 ? <Text style={{ opacity: 0.5 }}>Nothing open</Text> : null}
+        {rows.map((row) => (
+          <View key={row.id} style={{ gap: 2 }}>
+            <Text numberOfLines={2}>{row.label}</Text>
+            <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+              <Text style={{ opacity: 0.5, fontSize: 12 }}>
+                {row.id} · {row.detail}
+              </Text>
+              {row.detail?.startsWith("blocked") ? (
+                <Pressable
+                  onPress={() => {
+                    const c = hermesClient();
+                    if (c) void act(() => kanbanActions.setStatus(c, row.id, "ready"));
+                  }}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: "600" }}>Unblock</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          </View>
+        ))}
+      </Section>
+
+      <Section title="Routines" right={<Age stamped={snapshot.routines} now={now} />}>
+        {(snapshot.routines?.value ?? []).map((r: Routine) => (
+          <View
+            key={`${r.profile ?? ""}:${r.id}`}
+            style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}
+          >
+            <View style={{ flex: 1 }}>
+              <Text numberOfLines={1}>{r.name}</Text>
+              <Text style={{ opacity: 0.5, fontSize: 12 }}>
+                {r.schedule}
+                {r.paused ? " · paused" : ""}
+              </Text>
+            </View>
+            <Pressable
+              onPress={() => {
+                const c = hermesClient();
+                if (c) void act(() => routineActions.runNow(c, r));
+              }}
+              style={{ paddingHorizontal: 10 }}
+            >
+              <Text style={{ fontSize: 12 }}>Run</Text>
+            </Pressable>
+            <Switch
+              value={!r.paused}
+              onValueChange={() => {
+                const c = hermesClient();
+                if (c) void act(() => routineActions.toggle(c, r));
+              }}
+            />
+          </View>
+        ))}
+      </Section>
+
+      <Section title="Security">
+        <View
+          style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}
+        >
+          <Text style={{ opacity: lockAvailable ? 1 : 0.5 }}>
+            Require unlock on resume{lockAvailable ? "" : " (no screen lock set up)"}
+          </Text>
+          <Switch
+            disabled={!lockAvailable}
+            value={resumeLock}
+            onValueChange={(v) => void setResumeLock(v)}
+          />
+        </View>
+        <Pressable onPress={() => void disconnectHermes()}>
+          <Text style={{ color: "#e5484d" }}>Disconnect</Text>
+        </Pressable>
+      </Section>
+      {error ? <Text style={{ color: "#e5484d", marginTop: 12 }}>{error}</Text> : null}
+    </ScrollView>
+  );
+}

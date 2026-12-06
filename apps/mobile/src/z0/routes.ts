@@ -2,7 +2,18 @@ import { createNativeStackScreen } from "@react-navigation/native-stack";
 
 import { modalRoute } from "../features/layout/route-options";
 import { Z0CallScreen } from "./Z0CallScreen";
+import { Z0HermesScreen } from "./Z0HermesScreen";
 import { Z0LIVE_ENABLED } from "./flag";
+
+/** Hermes board, routines, bots and resume lock. Needs no voice stack, so it is not flag-gated. */
+const hermesScreens = {
+  Z0Hermes: createNativeStackScreen({
+    screen: Z0HermesScreen,
+    linking: "z0/hermes",
+    // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-owned screen; English-only.
+    options: { title: "Hermes" },
+  }),
+};
 
 const screens = {
   Z0Call: createNativeStackScreen({
@@ -16,4 +27,7 @@ const screens = {
  * Spread into the root stack. Empty unless the build sets EXPO_PUBLIC_Z0LIVE=1; the cast keeps the
  * navigator's route types stable, since a conditional union would collapse them app-wide.
  */
-export const Z0_SCREENS = (Z0LIVE_ENABLED ? screens : {}) as typeof screens;
+export const Z0_SCREENS = {
+  ...hermesScreens,
+  ...(Z0LIVE_ENABLED ? screens : {}),
+} as typeof screens & typeof hermesScreens;

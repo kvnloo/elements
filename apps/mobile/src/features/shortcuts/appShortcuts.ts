@@ -5,8 +5,10 @@ import { EnvironmentId, ThreadId, type ScopedThreadRef } from "@t3tools/contract
 
 import { m } from "../../i18n/messages";
 import type { RecentThreadShortcut } from "../../persistence/imperative";
+import { Z0_SHORTCUT_HREFS, z0ShortcutActions } from "../../z0/shortcuts";
 
 const MAX_RECENT_THREAD_SHORTCUTS = 3;
+const MAX_LAUNCHER_SHORTCUTS = 4;
 
 const NEW_TASK_SHORTCUT_ID = "new-task";
 const NEW_TASK_SHORTCUT_HREF = "/new";
@@ -70,7 +72,11 @@ export function shortcutHref(action: Action): string | null {
     return null;
   }
 
-  return href === NEW_TASK_SHORTCUT_HREF || THREAD_SHORTCUT_HREF_PATTERN.test(href) ? href : null;
+  return href === NEW_TASK_SHORTCUT_HREF ||
+    Z0_SHORTCUT_HREFS.includes(href) ||
+    THREAD_SHORTCUT_HREF_PATTERN.test(href)
+    ? href
+    : null;
 }
 
 export function withRecentThreadShortcut(
@@ -100,12 +106,16 @@ export function buildShortcutActions(recents: ReadonlyArray<RecentThreadShortcut
       icon: SHORTCUT_ICON,
       params: { href: NEW_TASK_SHORTCUT_HREF },
     },
-    ...recents.slice(0, MAX_RECENT_THREAD_SHORTCUTS).map((thread): Action => ({
-      // URI-encoded hrefs avoid env/thread id collisions that plain hyphen joins allow.
-      id: `thread:${threadShortcutHref(thread)}`,
-      title: threadShortcutLabel(thread),
-      icon: SHORTCUT_ICON,
-      params: { href: threadShortcutHref(thread) },
-    })),
+    // Launchers show 4 shortcuts: New task + z0 destinations first, recents fill the rest.
+    ...recents
+      .slice(0, Math.max(0, MAX_LAUNCHER_SHORTCUTS - 1 - z0ShortcutActions().length))
+      .map((thread): Action => ({
+        // URI-encoded hrefs avoid env/thread id collisions that plain hyphen joins allow.
+        id: `thread:${threadShortcutHref(thread)}`,
+        title: threadShortcutLabel(thread),
+        icon: SHORTCUT_ICON,
+        params: { href: threadShortcutHref(thread) },
+      })),
+    ...z0ShortcutActions(),
   ];
 }

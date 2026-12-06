@@ -26,6 +26,8 @@ import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { ProjectChipIconRasterizer } from "./native/ProjectChipIconImages";
 import { ThreadArrangementHost } from "./features/threads/ThreadArrangementSheet";
 import * as Dialog from "./components/ui/Dialog";
+import Constants from "expo-constants";
+import { ResumeLockHost } from "./z0/ResumeLockHost";
 import { CloudAuthProvider } from "./features/cloud/CloudAuthProvider";
 import { prepareNativeShowcaseCapture } from "./features/showcase/nativeShowcaseScene";
 import { installShowcaseCapture } from "./features/showcase/ShowcaseCaptureCoordinator";
@@ -144,6 +146,8 @@ const appLinking = {
     "t3code://",
     "t3code-dev://",
     "t3code-preview://",
+    // Quick Settings tiles open the variant's own scheme (e.g. t3code-z0live://z0/call).
+    ...(Constants.expoConfig?.scheme ? [`${String(Constants.expoConfig.scheme)}://`] : []),
     DEFAULT_HOSTED_APP_URL,
   ],
   config: { initialRouteName: "Home" },
@@ -326,6 +330,7 @@ function AppContent() {
                 <Dialog.Host />
                 <ThreadArrangementHost />
                 <ProjectChipIconRasterizer />
+                <ResumeLockHost />
               </NativeLayoutMetricsProvider>
             </GlobalVoiceInputControl>
             <OverlayPortalHost />

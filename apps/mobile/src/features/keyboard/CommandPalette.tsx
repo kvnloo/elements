@@ -22,7 +22,8 @@ import {
 } from "@t3tools/shared/paletteSearch";
 import { searchMatchHintLabel } from "@t3tools/shared/paletteSearchCopy";
 import { T, useGT, useMessages } from "gt-react-native";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useHermesPaletteItems } from "../../z0/useHermesPaletteItems";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -309,6 +310,8 @@ export function CommandPalette(props: {
       .filter((match) => match.source === "user" || match.source === "assistant")
       .map((match) => [scopedThreadKey(match.environmentId, match.threadId), match]),
   );
+  const openHermes = useCallback(() => navigation.navigate("Z0Hermes"), [navigation]);
+  const hermesItems = useHermesPaletteItems(openHermes);
   const items = useMemo(() => {
     const actions: CommandPaletteItem[] = [
       {
@@ -538,9 +541,10 @@ export function CommandPalette(props: {
         (right.threadSearch ? threadRecentUse(right.threadSearch) : 0) -
         (left.threadSearch ? threadRecentUse(left.threadSearch) : 0),
     );
-    return [...actions, ...projectItems, ...threadItems];
+    return [...actions, ...hermesItems, ...projectItems, ...threadItems];
   }, [
     selectTab,
+    hermesItems,
     activeThread,
     activeThreadRef,
     environments.length,

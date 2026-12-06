@@ -35,8 +35,16 @@ describe("buildShortcutActions", () => {
     const actions = buildShortcutActions([
       { environmentId: "env 1", threadId: "thread/2", title: "Spaced out" },
     ]);
-    expect(actions[1]?.params?.href).toBe("/threads/env%201/thread%2F2");
-    expect(actions[1]?.title).toBe("Spaced out");
+    const threadAction = actions.find((action) => action.title === "Spaced out");
+    expect(threadAction?.params?.href).toBe("/threads/env%201/thread%2F2");
+  });
+
+  it("offers Hermes next to New task and stays within the launcher shortcut limit", () => {
+    const recents = ["a", "b", "c"].map((s) => thread(s));
+    const actions = buildShortcutActions(recents);
+    expect(actions[0]?.params?.href).toBe("/new");
+    expect(actions.some((action) => action.params?.href === "/z0/hermes")).toBe(true);
+    expect(actions.length).toBeLessThanOrEqual(4);
   });
 });
 
