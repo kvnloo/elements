@@ -11510,6 +11510,33 @@
   "ae256243ff39801c": "워크플로는 에이전트, 코드, 일정, 사용자에게 묻는 질문을 다시 시작해도 유지되는 하나의 실행으로 묶습니다. 컴퓨터에서 워크플로 → 정의로 이동해 작성하세요.",
   "4a5656545d7afcc7": "모든 유형",
   "4ac409f8bf70ce6e": "기타",
+  "d55c974ea0752283": "Review & allow",
+  "b3b64259d6648e1d": "Decline",
+  "7b0aa21dde485b57": "Open",
+  "0c74d1bfbb308dbd": "Answer",
+  "80eea8bf570080ab": "Review",
+  "098b9e2f07fce0ea": "Verified",
+  "3960c60b8c00b206": "Unverified",
+  "fee8811d56fdbd4a": [
+    "+",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " −",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "ba43378de66d6d16": ["Approve ", ["count"], " safe"],
+  "ebca1b949acd0b6f": [
+    "Next: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "1cddd78588e82fc5": "채팅",
   "e680f3baa388d993": "이슈 검색",
   "f86e230035fbc5eb": "이슈 필터",

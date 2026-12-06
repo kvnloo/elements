@@ -13331,6 +13331,33 @@
   "ae256243ff39801c": "Workflow wiąże agentów, kod, harmonogramy i pytania do Ciebie w jedno uruchomienie, które przeżywa restarty. Napisz go na swoim komputerze, w sekcji Workflows, a potem Definitions.",
   "4a5656545d7afcc7": "Wszystkie rodzaje",
   "4ac409f8bf70ce6e": "Inne",
+  "d55c974ea0752283": "Review & allow",
+  "b3b64259d6648e1d": "Decline",
+  "7b0aa21dde485b57": "Open",
+  "0c74d1bfbb308dbd": "Answer",
+  "80eea8bf570080ab": "Review",
+  "098b9e2f07fce0ea": "Verified",
+  "3960c60b8c00b206": "Unverified",
+  "fee8811d56fdbd4a": [
+    "+",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " −",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "ba43378de66d6d16": ["Approve ", ["count"], " safe"],
+  "ebca1b949acd0b6f": [
+    "Next: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "1cddd78588e82fc5": "Czaty",
   "e680f3baa388d993": "Szukaj zgłoszeń",
   "f86e230035fbc5eb": "Filtruj zgłoszenia",
