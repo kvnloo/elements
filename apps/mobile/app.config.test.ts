@@ -13,10 +13,18 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-async function loadConfig(variant: string | undefined, sideBySide?: string | undefined) {
+async function loadConfig(
+  variant: string | undefined,
+  extraEnv: Readonly<Record<string, string | undefined>> = {},
+) {
   vi.resetModules();
   vi.stubEnv("APP_VARIANT", variant);
-  vi.stubEnv("Z0LIVE_SIDE_BY_SIDE", sideBySide);
+  vi.stubEnv("Z0LIVE_SIDE_BY_SIDE", extraEnv.Z0LIVE_SIDE_BY_SIDE);
+  vi.stubEnv("Z0CODE_IOS_BUNDLE_ID", extraEnv.Z0CODE_IOS_BUNDLE_ID);
+  vi.stubEnv("Z0CODE_APPLE_TEAM_ID", extraEnv.Z0CODE_APPLE_TEAM_ID);
+  vi.stubEnv("Z0CODE_EAS_PROJECT_ID", extraEnv.Z0CODE_EAS_PROJECT_ID);
+  vi.stubEnv("Z0CODE_EXPO_OWNER", extraEnv.Z0CODE_EXPO_OWNER);
+  vi.stubEnv("Z0CODE_ASSOCIATED_DOMAINS", extraEnv.Z0CODE_ASSOCIATED_DOMAINS);
   return (await import("./app.config.ts")).default;
 }
 
@@ -47,8 +55,32 @@ it.each([
   expect(assetLinks.map((link) => link.target.package_name)).toContain(identifier);
 });
 
-it("uses the z0live side-by-side Android package and scheme only when Z0LIVE_SIDE_BY_SIDE=1", async () => {
-  const config = await loadConfig(undefined, "1");
+it("uses the z0live side-by-side iOS, Android, and keychain IDs when Z0LIVE_SIDE_BY_SIDE=1", async () => {
+  const config = await loadConfig(undefined, { Z0LIVE_SIDE_BY_SIDE: "1" });
   expect(config.android?.package).toBe("com.t3tools.t3code.z0live");
+  expect(config.ios?.bundleIdentifier).toBe("com.t3tools.t3code.z0live");
+  expect(config.ios?.entitlements?.["keychain-access-groups"]).toEqual([
+    "$(AppIdentifierPrefix)com.t3tools.t3code.z0live",
+  ]);
   expect(config.scheme).toBe("t3code-z0live");
+});
+
+it("supports custom Apple Team, iOS bundle ID, and EAS project overrides for fork TestFlight", async () => {
+  const config = await loadConfig("production", {
+    Z0CODE_IOS_BUNDLE_ID: "com.kvnloo.z0code",
+    Z0CODE_APPLE_TEAM_ID: "TEAM123456",
+    Z0CODE_EAS_PROJECT_ID: "11111111-2222-3333-4444-555555555555",
+    Z0CODE_EXPO_OWNER: "kvnloo",
+  });
+  expect(config.ios?.bundleIdentifier).toBe("com.kvnloo.z0code");
+  expect(config.ios?.appleTeamId).toBe("TEAM123456");
+  expect(config.ios?.associatedDomains).toEqual([]);
+  expect(config.ios?.entitlements?.["keychain-access-groups"]).toEqual([
+    "$(AppIdentifierPrefix)com.kvnloo.z0code",
+  ]);
+  expect(config.owner).toBe("kvnloo");
+  expect(config.updates?.url).toBe("https://u.expo.dev/11111111-2222-3333-4444-555555555555");
+  expect((config.extra as { eas?: { projectId?: string } }).eas?.projectId).toBe(
+    "11111111-2222-3333-4444-555555555555",
+  );
 });

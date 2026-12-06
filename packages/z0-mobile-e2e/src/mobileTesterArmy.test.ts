@@ -7,6 +7,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { runDesignSystemAudit } from "./designSystemAudit.js";
 import { evaluateFrameBudget, parseGfxInfoFrameStats } from "./frameBudget.js";
 import { buildMobileAuditReceipt } from "./mobileAudit.js";
+import { runPlatformParityAudit } from "./platformParityAudit.js";
 
 const REPO_ROOT = NodePath.resolve(__dirname, "..", "..", "..");
 
@@ -49,6 +50,14 @@ describe("z0-mobile-e2e tester army", () => {
     expect(report.score).toBeGreaterThanOrEqual(95);
   });
 
+  it("audits iOS <-> Android feature parity across all 11 z0code features cleanly", () => {
+    const parity = runPlatformParityAudit(REPO_ROOT);
+    expect(parity.violations).toEqual([]);
+    expect(parity.passed).toBe(true);
+    expect(parity.score).toBe(100);
+    expect(parity.featureCount).toBe(11);
+  });
+
   it("covers all 10 mobile user journeys in mobile-journeys.json and builds valid O15 receipt", () => {
     const journeys = JSON.parse(
       NodeFS.readFileSync(
@@ -59,12 +68,14 @@ describe("z0-mobile-e2e tester army", () => {
     expect(journeys.journeys).toHaveLength(10);
 
     const report = runDesignSystemAudit(REPO_ROOT);
+    const platformParity = runPlatformParityAudit(REPO_ROOT);
     const receipt = buildMobileAuditReceipt({
       mode: "ci",
       gitSha: "deadbeef",
       dirty: false,
       journeyCount: journeys.journeys.length,
       designSystem: report,
+      platformParity,
       frameBudget: evaluateFrameBudget(parseGfxInfoFrameStats(SMOOTH_FRAMESTATS)),
     });
     expect(receipt.decision).toBe("KEEP");
@@ -86,5 +97,7 @@ describe("z0-mobile-e2e tester army", () => {
     expect(parsed.schemaVersion).toBe("z0code.mobile-e2e.receipt.v1");
     expect(parsed.decision).toBe("KEEP");
     expect(parsed.sections.designSystem.violations).toEqual([]);
+    expect(parsed.sections.platformParity.passed).toBe(true);
+    expect(parsed.sections.platformParity.violations).toEqual([]);
   });
 });

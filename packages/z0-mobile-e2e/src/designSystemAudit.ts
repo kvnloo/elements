@@ -63,6 +63,7 @@ export function runDesignSystemAudit(repoRoot: string): DesignSystemAuditReport 
   const auditedTargets = [
     NodePath.join(repoRoot, "apps/mobile/src/z0/Z0CallScreen.tsx"),
     NodePath.join(repoRoot, "apps/mobile/src/z0/glass/WindowGlassAppearanceSection.tsx"),
+    NodePath.join(repoRoot, "apps/mobile/src/z0/glass/Z0LiquidGlassView.ios.tsx"),
     ...collectFiles(NodePath.join(repoRoot, "apps/mobile/src/z0/gestures"), [".ts", ".tsx"]),
   ];
 

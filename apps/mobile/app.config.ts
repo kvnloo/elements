@@ -24,7 +24,26 @@ const runtimeVersionPolicy =
   (APP_VARIANT === "development" ? "appVersion" : "fingerprint");
 
 const personalTeamBundleIdentifier = repoEnv.T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID?.trim();
+const customIosBundleId = (
+  process.env.Z0CODE_IOS_BUNDLE_ID ?? repoEnv.Z0CODE_IOS_BUNDLE_ID
+)?.trim();
+const customAppleTeamId = (
+  process.env.Z0CODE_APPLE_TEAM_ID ?? repoEnv.Z0CODE_APPLE_TEAM_ID
+)?.trim();
+const customEasProjectId = (
+  process.env.Z0CODE_EAS_PROJECT_ID ?? repoEnv.Z0CODE_EAS_PROJECT_ID
+)?.trim();
+const customExpoOwner = (process.env.Z0CODE_EXPO_OWNER ?? repoEnv.Z0CODE_EXPO_OWNER)?.trim();
+const customAssociatedDomainsRaw = (
+  process.env.Z0CODE_ASSOCIATED_DOMAINS ?? repoEnv.Z0CODE_ASSOCIATED_DOMAINS
+)?.trim();
 const IOS_BUNDLE_IDENTIFIER_PATTERN = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
+
+if (customIosBundleId && !IOS_BUNDLE_IDENTIFIER_PATTERN.test(customIosBundleId)) {
+  throw new Error(
+    "Z0CODE_IOS_BUNDLE_ID must be a reverse-DNS identifier such as com.example.z0code.",
+  );
+}
 
 // Compiled into the native project. Without a relay, Observe's native side could dispatch to
 // Expo's own ingest before observe.ts turns it off; `.invalid` never resolves (RFC 6761).
@@ -129,7 +148,27 @@ const variant = VARIANT_CONFIG[APP_VARIANT];
 const HOSTED_APP_HOST = "app.t3.codes";
 const iosBundleIdentifier = isIosPersonalTeamBuild
   ? personalTeamBundleIdentifier!
-  : variant.iosBundleIdentifier;
+  : customIosBundleId
+    ? customIosBundleId
+    : isZ0liveSideBySideBuild
+      ? "com.t3tools.t3code.z0live"
+      : variant.iosBundleIdentifier;
+const appleTeamId = customAppleTeamId || "ARK85ZXQ4Z";
+const easProjectId = customEasProjectId || "d763fcb8-d37c-41ea-a773-b54a0ab4a454";
+const expoOwner = customExpoOwner || "pingdotgg";
+const associatedDomains =
+  customAssociatedDomainsRaw !== undefined
+    ? customAssociatedDomainsRaw
+        .split(",")
+        .map((domain: string) => domain.trim())
+        .filter((domain: string) => domain.length > 0)
+    : customIosBundleId || isIosPersonalTeamBuild
+      ? []
+      : [
+          `applinks:${variant.relyingParty}`,
+          `webcredentials:${variant.relyingParty}`,
+          `applinks:${HOSTED_APP_HOST}`,
+        ];
 
 const dmSansFonts = {
   regular: "@expo-google-fonts/dm-sans/400Regular/DMSans_400Regular.ttf",
@@ -288,7 +327,7 @@ const config: ExpoConfig = {
   userInterfaceStyle: "automatic",
   updates: {
     enabled: repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0",
-    url: "https://u.expo.dev/d763fcb8-d37c-41ea-a773-b54a0ab4a454",
+    url: `https://u.expo.dev/${easProjectId}`,
     checkAutomatically: "ON_LOAD",
     fallbackToCacheTimeout: 0,
   },
@@ -298,14 +337,10 @@ const config: ExpoConfig = {
     requireFullScreen: process.env.T3_SHOWCASE_CAPTURE_BUILD === "1",
     bundleIdentifier: iosBundleIdentifier,
     // Avoid Personal Team fallback: it cannot sign App Groups, Apple sign-in or push entitlements.
-    appleTeamId: "ARK85ZXQ4Z",
-    associatedDomains: [
-      `applinks:${variant.relyingParty}`,
-      `webcredentials:${variant.relyingParty}`,
-      `applinks:${HOSTED_APP_HOST}`,
-    ],
+    appleTeamId,
+    associatedDomains,
     entitlements: {
-      "keychain-access-groups": [`$(AppIdentifierPrefix)${variant.iosBundleIdentifier}`],
+      "keychain-access-groups": [`$(AppIdentifierPrefix)${iosBundleIdentifier}`],
     },
     infoPlist: {
       UISupportedInterfaceOrientations: [
@@ -559,11 +594,11 @@ const config: ExpoConfig = {
       tracesToken: repoEnv.EXPO_PUBLIC_OTLP_TRACES_TOKEN ?? null,
     },
     eas: {
-      projectId: "d763fcb8-d37c-41ea-a773-b54a0ab4a454",
+      projectId: easProjectId,
       observe: { endpointUrl: observeEndpointUrl },
     },
   },
-  owner: "pingdotgg",
+  owner: expoOwner,
   experiments: {
     // Metro only runs babel-plugin-react-compiler when this is set; see src/reactCompilerCoverage.test.ts.
     reactCompiler: true,

@@ -3,7 +3,7 @@ import { PermissionsAndroid, Platform } from "react-native";
 import type { VoiceState } from "./continuous-voice";
 import type { Store } from "./store";
 
-/** The Android foreground service that keeps a call alive in the background (modules/z0-call-service). */
+/** Keeps the call active across backgrounding: Android foreground service or iOS audio session. */
 export interface CallServicePort {
   start(title: string, text: string, muted: boolean): void;
   update(title: string, text: string, muted: boolean): void;
@@ -30,8 +30,35 @@ const TEXT: Record<VoiceState["phase"], string> = {
   speaking: "Speaking",
 };
 
-/** Null off Android or in a build without the module (flag off, Expo Go): the call then lives and dies with the app. */
+function iosCallAudioSessionService(): CallServicePort {
+  const configureSession = (active: boolean) => {
+    void import("expo-audio")
+      .then(({ setAudioModeAsync }) =>
+        setAudioModeAsync({
+          allowsRecording: active,
+          playsInSilentMode: true,
+          shouldPlayInBackground: active,
+          interruptionMode: "doNotMix",
+        }),
+      )
+      .catch(() => undefined);
+    void import("expo-keep-awake")
+      .then(({ activateKeepAwakeAsync, deactivateKeepAwake }) =>
+        active ? activateKeepAwakeAsync("z0live-call") : deactivateKeepAwake("z0live-call"),
+      )
+      .catch(() => undefined);
+  };
+  return {
+    start: () => configureSession(true),
+    update: () => {},
+    stop: () => configureSession(false),
+    onAction: () => () => {},
+  };
+}
+
+/** Keeps the call alive across backgrounding via Android Z0CallService or iOS audio session. */
 export function nativeCallService(): CallServicePort | null {
+  if (Platform.OS === "ios") return iosCallAudioSessionService();
   if (Platform.OS !== "android") return null;
   try {
     const { requireNativeModule } = require("expo") as typeof import("expo");
@@ -128,11 +155,19 @@ export async function setVoiceHighRefreshRate(
 }
 
 /**
- * Requests Android's runtime microphone permission before starting the microphone foreground
- * service (Android 14+ throws a SecurityException without `RECORD_AUDIO`), then requests the
- * notification permission so Hang up / Mute controls stay visible.
+ * Requests runtime microphone permission on iOS (`expo-audio`) and Android (`RECORD_AUDIO`),
+ * plus Android 13+ notification permission so Hang up / Mute controls stay visible.
  */
 export async function requestCallPermissions(): Promise<boolean> {
+  if (Platform.OS === "ios") {
+    try {
+      const { requestRecordingPermissionsAsync } = await import("expo-audio");
+      const permission = await requestRecordingPermissionsAsync();
+      return Boolean(permission.granted);
+    } catch {
+      return false;
+    }
+  }
   if (Platform.OS !== "android") return true;
   const audio = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO).catch(
     () => PermissionsAndroid.RESULTS.DENIED,

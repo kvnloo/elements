@@ -10,6 +10,7 @@ import * as NodeURL from "node:url";
 import { runDesignSystemAudit } from "../src/designSystemAudit.ts";
 import { evaluateFrameBudget, parseGfxInfoFrameStats } from "../src/frameBudget.ts";
 import { buildMobileAuditReceipt } from "../src/mobileAudit.ts";
+import { runPlatformParityAudit } from "../src/platformParityAudit.ts";
 
 const here = NodePath.dirname(NodeURL.fileURLToPath(import.meta.url));
 const pkgRoot = NodePath.resolve(here, "..");
@@ -66,6 +67,7 @@ function main() {
   );
   const journeyCount = Array.isArray(journeysRaw.journeys) ? journeysRaw.journeys.length : 0;
   const designSystem = runDesignSystemAudit(repoRoot);
+  const platformParity = runPlatformParityAudit(repoRoot);
   const { gitSha, dirty } = readGitState();
 
   let frameBudget = null;
@@ -94,6 +96,7 @@ function main() {
     dirty,
     journeyCount,
     designSystem,
+    platformParity,
     frameBudget,
   });
 

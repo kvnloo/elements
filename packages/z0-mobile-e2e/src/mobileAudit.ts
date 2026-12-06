@@ -7,6 +7,7 @@ import {
 } from "@t3tools/z0-gestures/thumb-zone-audit";
 import type { DesignSystemAuditReport } from "./designSystemAudit.ts";
 import type { FrameBudgetSummary } from "./frameBudget.ts";
+import type { PlatformParityAuditReport } from "./platformParityAudit.ts";
 
 export interface MobileAuditInput {
   readonly mode: "ci" | "device";
@@ -14,6 +15,7 @@ export interface MobileAuditInput {
   readonly dirty: boolean;
   readonly journeyCount: number;
   readonly designSystem: DesignSystemAuditReport;
+  readonly platformParity?: PlatformParityAuditReport;
   readonly frameBudget: FrameBudgetSummary | null;
   readonly viewportHeight?: number;
   readonly auditedControls?: ReadonlyArray<AuditedThumbControl>;
@@ -32,6 +34,7 @@ export interface MobileAuditReceipt {
   readonly gateReasons: ReadonlyArray<string>;
   readonly sections: {
     readonly designSystem: DesignSystemAuditReport;
+    readonly platformParity?: PlatformParityAuditReport;
     readonly thumbErgonomics: ThumbErgonomicsReport;
     readonly frameBudget: FrameBudgetSummary | null;
   };
@@ -121,6 +124,7 @@ export function buildMobileAuditReceipt(input: MobileAuditInput): MobileAuditRec
 
   const gateReasons: string[] = [
     ...input.designSystem.violations.map((v) => `${v.id}:${v.file}`),
+    ...(input.platformParity?.violations.map((v) => `${v.id}:${v.file}`) ?? []),
     ...thumbErgonomics.gatedReasons,
     ...(input.frameBudget?.gateReasons ?? []),
   ];
@@ -143,15 +147,22 @@ export function buildMobileAuditReceipt(input: MobileAuditInput): MobileAuditRec
             ),
           );
 
+  const parityScore = input.platformParity?.score ?? 100;
   const compositeScore =
     Math.round(
-      (input.designSystem.score * 0.45 + thumbErgonomics.score * 0.3 + frameScore * 0.25) * 10,
+      (input.designSystem.score * 0.35 +
+        parityScore * 0.2 +
+        thumbErgonomics.score * 0.25 +
+        frameScore * 0.2) *
+        10,
     ) / 10;
 
   const passedFrameGate = input.mode === "ci" ? true : Boolean(input.frameBudget?.passed120Hz);
+  const passedParityGate = input.platformParity ? input.platformParity.passed : true;
 
   const decision: "KEEP" | "DISCARD" =
     input.designSystem.passed &&
+    passedParityGate &&
     thumbErgonomics.gatedReasons.length === 0 &&
     passedFrameGate &&
     compositeScore >= 90
@@ -173,6 +184,7 @@ export function buildMobileAuditReceipt(input: MobileAuditInput): MobileAuditRec
     gateReasons,
     sections: {
       designSystem: input.designSystem,
+      ...(input.platformParity ? { platformParity: input.platformParity } : {}),
       thumbErgonomics,
       frameBudget: input.frameBudget,
     },

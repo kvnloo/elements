@@ -36,6 +36,20 @@ export async function extractColorsFromImageUri(_uri: string): Promise<string | 
 
 export function clearDesktopColors(): void {}
 
+/** Whether system OS wallpaper extraction or live behind-window wallpaper blur is supported. */
+export const isSystemWallpaperSupported = false;
+
+/** Persistent user-selected photo backdrop URI used when system wallpaper is sandboxed. */
+export function readBackdropPhotoUri(): string | null {
+  return null;
+}
+
+export function clearBackdropPhotoUri(): void {}
+
+export function subscribeBackdropPhotoUri(_listener: (uri: string | null) => void): () => void {
+  return () => {};
+}
+
 export function subscribeDesktopColors(_listener: (json: string) => void): () => void {
   return () => {};
 }
