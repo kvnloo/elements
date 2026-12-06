@@ -1,0 +1,88 @@
+diff --git a/.github/workflows/fork-ci.yml b/.github/workflows/fork-ci.yml
+index a55a9ac0f8..ffd08a6728 100644
+--- a/.github/workflows/fork-ci.yml
++++ b/.github/workflows/fork-ci.yml
+@@ -119,6 +119,9 @@ jobs:
+       - name: Check i18n catalogs
+         run: vp run i18n:check
+ 
++      - name: Check z0code branding drift
++        run: node packages/z0-brand/scripts/apply-brand.mjs --check
++
+       - name: Check
+         run: vp check
+ 
+diff --git a/.github/workflows/fork-sync.yml b/.github/workflows/fork-sync.yml
+index 0510c08ae2..5ffdea96bc 100644
+--- a/.github/workflows/fork-sync.yml
++++ b/.github/workflows/fork-sync.yml
+@@ -18,7 +18,7 @@ concurrency: fork-sync
+ 
+ jobs:
+   sync:
+-    if: github.repository == 'kvnloo/t3code'
++    if: github.repository == 'kvnloo/z0code'
+     runs-on: ubuntu-24.04
+     timeout-minutes: 20
+     env:
+@@ -32,6 +32,7 @@ jobs:
+       - name: Fast-forward main from upstream
+         run: gh api -X POST "repos/${GITHUB_REPOSITORY}/merge-upstream" -f branch=main || echo "main not fast-forwardable; check by hand"
+       - name: Merge main into a sync branch
++        id: merge
+         run: |
+           set -u
+           git config user.name "Kevin Rajan"
+@@ -39,19 +40,46 @@ jobs:
+           git fetch origin main staging
+           behind=$(git rev-list --count origin/staging..origin/main)
+           echo "staging is $behind commits behind main"
+-          if [ "$behind" = 0 ]; then exit 0; fi
++          if [ "$behind" = 0 ]; then
++            echo "merged=false" >> "$GITHUB_OUTPUT"
++            exit 0
++          fi
+           B="sync/upstream-$(date -u +%Y%m%d)"
+           git switch -c "$B" origin/staging
+           if git merge --no-edit origin/main; then
+-            # lockfile: take upstream's, then regenerate if it was touched
+-            git push -u origin "$B"
+-            gh pr create --base staging --head "$B" --title "sync: upstream $(date -u +%F)" --body "Automated daily upstream merge ($behind commits). Auto-merges on green." || true
+-            gh pr merge --auto --squash "$B" || true
++            echo "merged=true" >> "$GITHUB_OUTPUT"
++            echo "branch=$B" >> "$GITHUB_OUTPUT"
++            echo "behind=$behind" >> "$GITHUB_OUTPUT"
+           else
+-            git diff --name-only --diff-filter=U > conflicts.txt
++            {
++              echo "Conflicting files:"
++              git diff --name-only --diff-filter=U
++              echo ""
++              echo "If conflicts are only in branded assets/manifests, run \`node packages/z0-brand/scripts/apply-brand.mjs\` after accepting upstream's base."
++            } > conflicts.txt
+             git merge --abort
++            echo "merged=false" >> "$GITHUB_OUTPUT"
+             gh issue create --title "sync conflict $(date -u +%F)" --body-file conflicts.txt || true
+           fi
+           if [ "$behind" -gt 150 ]; then
+             gh issue create --title "staging is $behind commits behind upstream" --body "Freshness alert: threshold 150." || true
+           fi
++      - name: Setup branding tooling
++        if: steps.merge.outputs.merged == 'true'
++        uses: ./.github/actions/setup-ci-deps
++        with:
++          install-args: --filter @t3tools/z0-brand
++      - name: Re-apply z0code branding and open PR
++        if: steps.merge.outputs.merged == 'true'
++        run: |
++          set -u
++          B="${{ steps.merge.outputs.branch }}"
++          behind="${{ steps.merge.outputs.behind }}"
++          node packages/z0-brand/scripts/apply-brand.mjs
++          if [ -n "$(git status --porcelain)" ]; then
++            git add -A
++            git commit -m "chore(brand): re-apply z0code branding after upstream sync"
++          fi
++          git push -u origin "$B"
++          gh pr create --base staging --head "$B" --title "sync: upstream $(date -u +%F)" --body "Automated daily upstream merge ($behind commits). Re-applied z0code branding automatically. Auto-merges on green." || true
++          gh pr merge --auto --squash "$B" || true

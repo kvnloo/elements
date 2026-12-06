@@ -71,7 +71,9 @@ export function ComponentCatalogScreen() {
             {MOBILE_THEME_IDS.filter(
               (id) =>
                 (id !== "material-you" || appearance.systemColorsAvailable) &&
-                (id !== "desktop" || appearance.desktopColorPalettes !== null),
+                (id !== "desktop" ||
+                  appearance.windowGlassAvailable ||
+                  appearance.desktopColorPalettes !== null),
             ).map((id) => (
               <Chip
                 key={id}

@@ -7,6 +7,7 @@ import { WorkspaceSettingsList } from "../../settings/SettingsRouteScreen";
 import { WorkspaceSectionToolbar } from "./WorkspaceSectionToolbar";
 import { useNavigation } from "@react-navigation/native";
 import { useGT, useMessages } from "gt-react-native";
+import { Z0_BRAND } from "@t3tools/z0-brand";
 import { use } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { useKeyboardState } from "react-native-keyboard-controller";
@@ -75,7 +76,7 @@ function WorkspaceRootTitle(props: {
             <SharedSlotTitle tab={state.selectedTab} />
           ) : (
             <CompactBrandTitle
-              accessibilityLabel={gt`${{ product: "T3 Code" }}, ${{ title: tabTitle }}`}
+              accessibilityLabel={gt`${{ product: Z0_BRAND.name }}, ${{ title: tabTitle }}`}
               fit
             />
           )

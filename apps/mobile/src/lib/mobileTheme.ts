@@ -1,3 +1,4 @@
+import { Z0_BRAND } from "@t3tools/z0-brand";
 import {
   BUILT_IN_THEMES,
   T3_CHAT_THEME,
@@ -32,7 +33,7 @@ export const MOBILE_THEME_OPTIONS: ReadonlyArray<{
   readonly id: MobileThemeId;
   readonly label: string;
 }> = [
-  { id: DEFAULT_MOBILE_THEME_ID, label: "T3 Code" },
+  { id: DEFAULT_MOBILE_THEME_ID, label: Z0_BRAND.name },
   { id: "material-you", label: "Material You" },
   // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-only desktop theme label; English-only until it graduates.
   { id: "desktop", label: "Desktop" },

@@ -8,6 +8,9 @@ interface T3WindowGlassModule {
   setGlass(enabled: boolean, blurDp: number): Promise<WindowGlassState>;
   state(): Promise<WindowGlassState>;
   readDesktopColors(): string | null;
+  saveDesktopColors(json: string): boolean;
+  extractWallpaperColors(): Promise<string | null>;
+  extractColorsFromImageUri(uri: string): Promise<string | null>;
   clearDesktopColors(): void;
   addListener(
     event: "onDesktopColorsChange",
@@ -31,6 +34,18 @@ export async function readWindowGlassState(): Promise<WindowGlassState> {
 
 export function readDesktopColorsJson(): string | null {
   return NativeWindowGlass?.readDesktopColors() ?? null;
+}
+
+export function saveDesktopColors(json: string): boolean {
+  return NativeWindowGlass?.saveDesktopColors(json) ?? false;
+}
+
+export async function extractWallpaperColors(): Promise<string | null> {
+  return NativeWindowGlass ? NativeWindowGlass.extractWallpaperColors() : null;
+}
+
+export async function extractColorsFromImageUri(uri: string): Promise<string | null> {
+  return NativeWindowGlass ? NativeWindowGlass.extractColorsFromImageUri(uri) : null;
 }
 
 export function clearDesktopColors(): void {

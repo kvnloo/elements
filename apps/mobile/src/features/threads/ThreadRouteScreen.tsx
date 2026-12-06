@@ -1337,6 +1337,8 @@ function ThreadRouteContent(
               inspectorMode={inspectorMode}
               onOpenFilesInspector={handleOpenFilesInspector}
               onReturnToThread={props.onReturnToThread}
+              projectTitle={selectedThreadProject?.title}
+              threadFeed={composer.selectedThreadFeed}
             />
           )
         }

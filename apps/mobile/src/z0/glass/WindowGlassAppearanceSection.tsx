@@ -1,45 +1,427 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-owned, flag-gated dogfood surface; English-only until it graduates. */
-import { View } from "react-native";
+import { useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import { ListChoiceRow as SettingsChoiceRow } from "../../components/ui/ListChoiceRow";
+import { useReduceMotionEnabled } from "../../lib/appState";
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import { SettingsSection } from "../../features/settings/components/SettingsSection";
+import { Z0LiquidGlassView } from "./Z0LiquidGlassView";
+import { PYWAL_PRESETS, desktopColorsToJson } from "./desktopColors";
+import { colorWithAlphaHex, type ElementalMaterial, type WindowGlassMode } from "./windowGlass";
 
-/** Android: see-through app background over the wallpaper, live wallpapers included. */
-export function WindowGlassAppearanceSection() {
-  const { isReady, windowGlass, windowGlassAvailable, windowGlassBlurSupported, setWindowGlass } =
-    useAppearancePreferences();
-  if (!windowGlassAvailable) return null;
+const GLASS_PRESETS: ReadonlyArray<{
+  readonly mode: WindowGlassMode;
+  readonly label: string;
+  readonly blur: string;
+}> = [
+  { mode: "off", label: "Solid", blur: "Theme surface" },
+  { mode: "clear", label: "Clear", blur: "Live wallpaper window" },
+  { mode: "frosted", label: "Frost", blur: "GPU frosted blur" },
+  { mode: "milk", label: "Milk", blur: "Diffused milky haze" },
+  { mode: "smoke", label: "Smoke", blur: "Cinema dark veil" },
+  { mode: "prism", label: "Prism", blur: "Specular RGB rim" },
+];
+
+const MATERIAL_OPTIONS: ReadonlyArray<{
+  readonly id: ElementalMaterial;
+  readonly label: string;
+}> = [
+  { id: "none", label: "None" },
+  { id: "water", label: "Water" },
+  { id: "quartz", label: "Quartz" },
+  { id: "slate", label: "Slate" },
+  { id: "basalt", label: "Basalt" },
+  { id: "limestone", label: "Limestone" },
+];
+
+const STRENGTH_OPTIONS: ReadonlyArray<{
+  readonly label: string;
+  readonly value: number;
+}> = [
+  { label: "Light", value: 0.35 },
+  { label: "Balanced", value: 0.65 },
+  { label: "Deep", value: 0.9 },
+];
+
+async function pickWallpaperImageAndExtract(
+  extractImageWallpaperColors: (uri: string) => Promise<boolean>,
+): Promise<"extracted" | "cancelled" | "failed"> {
+  try {
+    const picker = await import("expo-image-picker");
+    const result = await picker.launchImageLibraryAsync({
+      mediaTypes: ["images"],
+      selectionLimit: 1,
+      quality: 0.7,
+    });
+    if (result.canceled || !result.assets[0]?.uri) return "cancelled";
+    const ok = await extractImageWallpaperColors(result.assets[0].uri);
+    return ok ? "extracted" : "failed";
+  } catch {
+    return "failed";
+  }
+}
+
+async function readSystemWallpaperSafe(
+  extractSystemWallpaperColors: () => Promise<boolean>,
+): Promise<boolean> {
+  try {
+    return await extractSystemWallpaperColors();
+  } catch {
+    return false;
+  }
+}
+
+function PillOption({
+  label,
+  selected,
+  disabled,
+  accent,
+  borderColor,
+  textColor,
+  onPress,
+}: {
+  readonly label: string;
+  readonly selected: boolean;
+  readonly disabled: boolean;
+  readonly accent: string;
+  readonly borderColor: string;
+  readonly textColor: string;
+  readonly onPress: () => void;
+}) {
   return (
-    <SettingsSection title="Background">
-      <View accessibilityRole="radiogroup">
-        <SettingsChoiceRow
-          label="Solid"
-          description="The theme's background color."
-          disabled={!isReady}
-          selected={windowGlass === "off"}
-          onPress={() => setWindowGlass("off")}
-        />
-        <SettingsChoiceRow
-          label="See-through"
-          description="Your wallpaper shows behind the app."
-          disabled={!isReady}
-          selected={windowGlass === "clear"}
-          onPress={() => setWindowGlass("clear")}
-          separated
-        />
-        <SettingsChoiceRow
-          label="Frosted"
-          description={
-            windowGlassBlurSupported
-              ? "Your wallpaper shows behind the app, blurred."
-              : "Your wallpaper shows behind a deeper tint. This device does not allow window blur."
-          }
-          disabled={!isReady}
-          selected={windowGlass === "frosted"}
-          onPress={() => setWindowGlass("frosted")}
-          separated
-        />
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      disabled={disabled}
+      onPress={onPress}
+      style={{
+        borderRadius: 999,
+        borderWidth: 1,
+        borderColor: selected ? accent : borderColor,
+        backgroundColor: selected ? colorWithAlphaHex(accent, 0.2) : "transparent",
+        paddingHorizontal: 12,
+        paddingVertical: 7,
+        opacity: disabled ? 0.5 : 1,
+      }}
+    >
+      <Text
+        style={{
+          color: selected ? accent : textColor,
+          fontSize: 13,
+          fontWeight: selected ? "700" : "500",
+        }}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** Android: two-plane AGSL + RenderEffect Liquid Glass and Pywal wallpaper matching. */
+export function WindowGlassAppearanceSection() {
+  const {
+    isReady,
+    themeId,
+    themeAppearance,
+    themeVariables,
+    desktopColorPalettes,
+    windowGlass,
+    windowGlassMaterial,
+    windowGlassIntensity,
+    windowGlassAvailable,
+    windowGlassBlurSupported,
+    setWindowGlass,
+    setWindowGlassMaterial,
+    setWindowGlassIntensity,
+    applyDesktopColorsJson,
+    extractSystemWallpaperColors,
+    extractImageWallpaperColors,
+  } = useAppearancePreferences();
+  const reducedMotion = useReduceMotionEnabled();
+  const [pywalNote, setPywalNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  if (!windowGlassAvailable) return null;
+
+  const primary = themeVariables["--color-primary"];
+  const foreground = themeVariables["--color-foreground"];
+  const muted = themeVariables["--color-foreground-muted"];
+  const border = themeVariables["--color-border"];
+  const cardBg = themeVariables["--color-grouped-card"];
+  const activePalette = desktopColorPalettes?.[themeAppearance] ?? null;
+
+  const activePresetInfo = GLASS_PRESETS.find((p) => p.mode === windowGlass) ?? GLASS_PRESETS[0]!;
+
+  const handleMatchPhoto = () => {
+    if (busy) return;
+    setBusy(true);
+    setPywalNote(null);
+    void pickWallpaperImageAndExtract(extractImageWallpaperColors).then((outcome) => {
+      setBusy(false);
+      if (outcome === "extracted") setPywalNote("Matched colors from selected image.");
+      else if (outcome === "failed") setPywalNote("Could not extract colors from that image.");
+    });
+  };
+
+  const handleReadSystemWallpaper = () => {
+    if (busy) return;
+    setBusy(true);
+    setPywalNote(null);
+    void readSystemWallpaperSafe(extractSystemWallpaperColors).then((ok) => {
+      setBusy(false);
+      setPywalNote(
+        ok
+          ? "Matched system wallpaper colors."
+          : "Live wallpaper reports black seed colors. Pick a frame image or preset below.",
+      );
+    });
+  };
+
+  return (
+    <SettingsSection title="Liquid Glass & Pywal">
+      <View className="gap-4 px-4 py-3">
+        {/* Live Plane-B RenderEffect + AGSL optical preview over synthetic wallpaper bands */}
+        <View
+          style={{
+            height: 86,
+            borderRadius: 20,
+            overflow: "hidden",
+            borderWidth: 1,
+            borderColor: border,
+            justifyContent: "center",
+            alignItems: "center",
+            backgroundColor: cardBg,
+          }}
+        >
+          <View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                flexDirection: "row",
+                opacity: 0.72,
+              },
+            ]}
+          >
+            <View style={{ flex: 1, backgroundColor: primary }} />
+            <View
+              style={{ flex: 1, backgroundColor: activePalette?.secondaryContainer ?? "#5990d9" }}
+            />
+            <View style={{ flex: 1, backgroundColor: activePalette?.surface ?? "#181f23" }} />
+            <View style={{ flex: 1, backgroundColor: activePalette?.tertiary ?? "#e75e78" }} />
+          </View>
+          {windowGlass !== "off" ? (
+            <Z0LiquidGlassView
+              kind="lens"
+              preset={windowGlass}
+              material={windowGlassMaterial}
+              intensity={windowGlassIntensity}
+              blurRadius={24}
+              cornerRadius={22}
+              tintColor={colorWithAlphaHex(cardBg, 0.45)}
+              accentColor={primary}
+              reduceMotion={reducedMotion}
+              pointerEvents="none"
+              style={{ width: "86%", height: 54 }}
+            />
+          ) : null}
+          <View
+            pointerEvents="none"
+            style={{
+              paddingHorizontal: 14,
+              paddingVertical: 6,
+              borderRadius: 999,
+              backgroundColor:
+                windowGlass === "off"
+                  ? colorWithAlphaHex(cardBg, 0.92)
+                  : colorWithAlphaHex(cardBg, 0.25),
+            }}
+          >
+            <Text style={{ color: foreground, fontSize: 12, fontWeight: "600" }}>
+              {activePresetInfo.label} · {activePresetInfo.blur}
+              {windowGlass !== "off" && windowGlassMaterial !== "none"
+                ? ` · ${windowGlassMaterial}`
+                : ""}
+            </Text>
+          </View>
+        </View>
+
+        {/* Glass presets */}
+        <View className="gap-2">
+          <Text style={{ color: muted, fontSize: 12, fontWeight: "600" }}>GLASS MODE</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {GLASS_PRESETS.map((item) => (
+              <PillOption
+                key={item.mode}
+                label={item.label}
+                selected={windowGlass === item.mode}
+                disabled={!isReady}
+                accent={primary}
+                borderColor={border}
+                textColor={foreground}
+                onPress={() => setWindowGlass(item.mode)}
+              />
+            ))}
+          </View>
+          <Text style={{ color: muted, fontSize: 12 }}>
+            {windowGlass === "off"
+              ? "Opaque theme surface (launcher hidden)."
+              : windowGlassBlurSupported
+                ? "Window blur + GPU RenderEffect lens blur + AGSL shader active."
+                : "Plane-B GPU lens blur active; AGSL translucent window over live wallpaper."}
+          </Text>
+        </View>
+
+        {windowGlass !== "off" ? (
+          <>
+            {/* ElementalUI material layer */}
+            <View className="gap-2">
+              <Text style={{ color: muted, fontSize: 12, fontWeight: "600" }}>
+                ELEMENTALUI TEXTURE
+              </Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                {MATERIAL_OPTIONS.map((item) => (
+                  <PillOption
+                    key={item.id}
+                    label={item.label}
+                    selected={windowGlassMaterial === item.id}
+                    disabled={!isReady}
+                    accent={primary}
+                    borderColor={border}
+                    textColor={foreground}
+                    onPress={() => setWindowGlassMaterial(item.id)}
+                  />
+                ))}
+              </View>
+            </View>
+
+            {/* Glass optical strength */}
+            <View className="gap-2">
+              <Text style={{ color: muted, fontSize: 12, fontWeight: "600" }}>GLASS DEPTH</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                {STRENGTH_OPTIONS.map((item) => (
+                  <PillOption
+                    key={item.label}
+                    label={item.label}
+                    selected={Math.abs(windowGlassIntensity - item.value) < 0.08}
+                    disabled={!isReady}
+                    accent={primary}
+                    borderColor={border}
+                    textColor={foreground}
+                    onPress={() => setWindowGlassIntensity(item.value)}
+                  />
+                ))}
+              </View>
+            </View>
+          </>
+        ) : null}
+
+        {/* Pywal wallpaper color matching & curated presets */}
+        <View className="gap-2">
+          <Text style={{ color: muted, fontSize: 12, fontWeight: "600" }}>
+            PYWAL WALLPAPER COLORS {themeId === "desktop" ? "(ACTIVE)" : ""}
+          </Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            <PillOption
+              label="Match Photo / Wallpaper"
+              selected={false}
+              disabled={!isReady || busy}
+              accent={primary}
+              borderColor={border}
+              textColor={foreground}
+              onPress={handleMatchPhoto}
+            />
+            <PillOption
+              label="Read System Wallpaper"
+              selected={false}
+              disabled={!isReady || busy}
+              accent={primary}
+              borderColor={border}
+              textColor={foreground}
+              onPress={handleReadSystemWallpaper}
+            />
+          </View>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {PYWAL_PRESETS.map((preset) => {
+              const active =
+                themeId === "desktop" &&
+                activePalette?.surface.toLowerCase() === preset.colors.surface.toLowerCase() &&
+                activePalette?.primary.toLowerCase() === preset.colors.primary.toLowerCase();
+              return (
+                <Pressable
+                  key={preset.id}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  disabled={!isReady}
+                  onPress={() => {
+                    const ok = applyDesktopColorsJson(desktopColorsToJson(preset.colors));
+                    setPywalNote(
+                      ok
+                        ? `Applied Pywal preset "${preset.name}".`
+                        : "Could not save Pywal preset.",
+                    );
+                  }}
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 6,
+                    borderRadius: 999,
+                    borderWidth: 1,
+                    borderColor: active ? primary : border,
+                    backgroundColor: active ? colorWithAlphaHex(primary, 0.18) : "transparent",
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 12,
+                      height: 12,
+                      borderRadius: 6,
+                      backgroundColor: preset.colors.primary,
+                      borderWidth: 1,
+                      borderColor: preset.colors.surface,
+                    }}
+                  />
+                  <Text
+                    style={{
+                      color: active ? primary : foreground,
+                      fontSize: 12,
+                      fontWeight: active ? "700" : "500",
+                    }}
+                  >
+                    {preset.name}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          {activePalette ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
+              {[
+                { role: "surface", hex: activePalette.surface },
+                { role: "container", hex: activePalette.surfaceContainer },
+                { role: "primary", hex: activePalette.primary },
+                { role: "tertiary", hex: activePalette.tertiary },
+                { role: "onSurface", hex: activePalette.onSurface },
+              ].map((swatch) => (
+                <View
+                  key={swatch.role}
+                  style={{
+                    width: 18,
+                    height: 18,
+                    borderRadius: 9,
+                    backgroundColor: swatch.hex,
+                    borderWidth: 1,
+                    borderColor: border,
+                  }}
+                />
+              ))}
+              <Text style={{ color: muted, fontSize: 11 }}>Synced · {activePalette.primary}</Text>
+            </View>
+          ) : null}
+          {pywalNote ? <Text style={{ color: muted, fontSize: 12 }}>{pywalNote}</Text> : null}
+        </View>
       </View>
     </SettingsSection>
   );

@@ -1,6 +1,7 @@
 export interface WindowGlassState {
   readonly blurSupported: boolean;
   readonly showsWallpaper: boolean;
+  readonly relaunching?: boolean;
 }
 
 /** The see-through window and desktop colors are Android-only. */
@@ -18,6 +19,18 @@ export async function readWindowGlassState(): Promise<WindowGlassState> {
 }
 
 export function readDesktopColorsJson(): string | null {
+  return null;
+}
+
+export function saveDesktopColors(_json: string): boolean {
+  return false;
+}
+
+export async function extractWallpaperColors(): Promise<string | null> {
+  return null;
+}
+
+export async function extractColorsFromImageUri(_uri: string): Promise<string | null> {
   return null;
 }
 
