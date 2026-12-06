@@ -21,9 +21,9 @@
     Pop $1
     System::Call 'kernel32::SetEnvironmentVariable(t "T3CODE_INSTALL_DIR", p 0)'
     ${If} $0 == 0
-      ${If} $1 == "z0code (Alpha)"
-      ${OrIf} $1 == "z0code (Beta)"
-      ${OrIf} $1 == "z0code (Nightly)"
+      ${If} $1 == "elements (Alpha)"
+      ${OrIf} $1 == "elements (Beta)"
+      ${OrIf} $1 == "elements (Nightly)"
         ${T3StrRep} $appRunningMessage $appRunningMessage "${PRODUCT_NAME}" $1
         ${T3StrRep} $appClosingMessage $appClosingMessage "${PRODUCT_NAME}" $1
         ${T3StrRep} $appCannotBeClosedMessage $appCannotBeClosedMessage "${PRODUCT_NAME}" $1
