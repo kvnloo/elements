@@ -5,7 +5,11 @@ import type { WindowGlassState } from "./native-window-glass";
 export type { WindowGlassState } from "./native-window-glass";
 
 interface T3WindowGlassModule {
-  setGlass(enabled: boolean, blurDp: number): Promise<WindowGlassState>;
+  setGlass(enabled: boolean, blurDp: number, restorePath: string | null): Promise<WindowGlassState>;
+  consumeRestorePath(): string | null;
+  readBackdropPhotoUri(): string | null;
+  saveBackdropPhoto(uri: string): Promise<string | null>;
+  clearBackdropPhotoUri(): void;
   state(): Promise<WindowGlassState>;
   readDesktopColors(): string | null;
   saveDesktopColors(json: string): boolean;
@@ -27,8 +31,14 @@ const UNAVAILABLE: WindowGlassState = { blurSupported: false, showsWallpaper: fa
 export const isWindowGlassAvailable = NativeWindowGlass !== null;
 export const isSystemWallpaperSupported = NativeWindowGlass !== null;
 
-export async function setWindowGlass(enabled: boolean, blurDp: number): Promise<WindowGlassState> {
-  return NativeWindowGlass ? NativeWindowGlass.setGlass(enabled, blurDp) : UNAVAILABLE;
+export async function setWindowGlass(
+  enabled: boolean,
+  blurDp: number,
+  restorePath?: string,
+): Promise<WindowGlassState> {
+  return NativeWindowGlass
+    ? NativeWindowGlass.setGlass(enabled, blurDp, restorePath ?? null)
+    : UNAVAILABLE;
 }
 
 export async function readWindowGlassState(): Promise<WindowGlassState> {
@@ -48,7 +58,10 @@ export async function extractWallpaperColors(): Promise<string | null> {
 }
 
 export async function extractColorsFromImageUri(uri: string): Promise<string | null> {
-  return NativeWindowGlass ? NativeWindowGlass.extractColorsFromImageUri(uri) : null;
+  if (!NativeWindowGlass) return null;
+  // Keep the picked frame: it is the only blurrable backdrop when the OS blocks live-wallpaper blur.
+  await saveBackdropPhoto(uri).catch(() => false);
+  return NativeWindowGlass.extractColorsFromImageUri(uri);
 }
 
 /** `PowerManager.getThermalHeadroom(10)`; NaN when unsupported. */
@@ -65,14 +78,39 @@ export function clearDesktopColors(): void {
   NativeWindowGlass?.clearDesktopColors();
 }
 
-export function readBackdropPhotoUri(): string | null {
-  return null;
+const backdropListeners = new Set<() => void>();
+let backdropPhotoUri: string | null | undefined;
+
+function emitBackdropPhotoUri(uri: string | null): void {
+  backdropPhotoUri = uri;
+  for (const listener of backdropListeners) listener();
 }
 
-export function clearBackdropPhotoUri(): void {}
+/** The wallpaper frame the user picked, copied into app storage so it outlives the picker cache. */
+export function readBackdropPhotoUri(): string | null {
+  backdropPhotoUri ??= NativeWindowGlass?.readBackdropPhotoUri() ?? null;
+  return backdropPhotoUri;
+}
 
-export function subscribeBackdropPhotoUri(_listener: (uri: string | null) => void): () => void {
-  return () => {};
+export async function saveBackdropPhoto(uri: string): Promise<boolean> {
+  const saved = (await NativeWindowGlass?.saveBackdropPhoto(uri)) ?? null;
+  if (saved !== null) emitBackdropPhotoUri(saved);
+  return saved !== null;
+}
+
+export function clearBackdropPhotoUri(): void {
+  NativeWindowGlass?.clearBackdropPhotoUri();
+  emitBackdropPhotoUri(null);
+}
+
+export function subscribeBackdropPhotoUri(listener: () => void): () => void {
+  backdropListeners.add(listener);
+  return () => backdropListeners.delete(listener);
+}
+
+/** One-shot route to reopen after toggling Solid/Glass relaunched the activity. */
+export function consumeWindowGlassRestorePath(): string | null {
+  return NativeWindowGlass?.consumeRestorePath() ?? null;
 }
 
 export function subscribeDesktopColors(listener: (json: string) => void): () => void {

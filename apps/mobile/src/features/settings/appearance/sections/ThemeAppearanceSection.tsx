@@ -1,10 +1,13 @@
 import { msg, useGT, useMessages, type Msg } from "gt-react-native";
 import { memo, useId } from "react";
-import { Pressable, View } from "react-native";
+import { Platform, Pressable, View } from "react-native";
 import Svg, { Circle, Defs, RadialGradient, Stop } from "react-native-svg";
-import { ScopedTheme, ScopedVariables } from "uniwind";
 
-import { mixThemePreviewBase, THEME_PREVIEW_RENDER_SPECS } from "@t3tools/shared/themePreview";
+import {
+  mixThemePreviewBase,
+  THEME_PREVIEW_RENDER_SPECS,
+  type ThemePreviewColors,
+} from "@t3tools/shared/themePreview";
 
 import { SymbolView } from "../../../../components/ui/AppSymbol";
 import { AppText as Text } from "../../../../components/ui/AppText";
@@ -15,8 +18,9 @@ import {
   type MobileThemeId,
   type MobileThemeIds,
   type MobileThemeMode,
+  type MobileThemeVariables,
 } from "../../../../lib/mobileTheme";
-import { getMobileUniwindThemeName } from "../../../../lib/mobileThemeRuntime";
+import { getMobileThemeRuntimeVariables } from "../../../../lib/mobileThemeVariables";
 import type { MessageResolver } from "../../../../i18n/messages";
 import { cn } from "../../../../lib/cn";
 import { useAppearancePreferences } from "../AppearancePreferencesProvider";
@@ -47,24 +51,40 @@ const APPEARANCE_MODES: ReadonlyArray<{
 
 const previewPercentage = (value: number) => `${value * 100}%`;
 
+function resolvePreviewColors(
+  themeId: MobileThemeId,
+  appearance: MobileThemeAppearance,
+  palettes: Pick<
+    ReturnType<typeof useAppearancePreferences>,
+    "systemColorPalettes" | "desktopColorPalettes"
+  >,
+) {
+  const palette =
+    themeId === "desktop"
+      ? palettes.desktopColorPalettes?.[appearance]
+      : themeId === "material-you"
+        ? palettes.systemColorPalettes?.[appearance]
+        : undefined;
+  return palette
+    ? { canvas: palette.surface, accent: palette.primary, messageAction: palette.tertiary }
+    : getMobileThemePreviewColors(themeId, appearance);
+}
+
+// Colors arrive as primitives so memo skips the 16 SVG gradients when unrelated state changes.
 const PreviewOrb = memo(function PreviewOrb(props: {
   readonly appearance: MobileThemeAppearance;
-  readonly compact?: boolean;
-  readonly themeId: MobileThemeId;
+  readonly canvas: string;
+  readonly accent: string;
+  readonly messageAction: string;
 }) {
   const idPrefix = useId().replaceAll(":", "");
   const accentGradientId = `${idPrefix}-accent-glow`;
   const actionGradientId = `${idPrefix}-action-glow`;
-  const { systemColorPalettes, desktopColorPalettes } = useAppearancePreferences();
-  const palette =
-    props.themeId === "desktop"
-      ? desktopColorPalettes?.[props.appearance]
-      : props.themeId === "material-you"
-        ? systemColorPalettes?.[props.appearance]
-        : undefined;
-  const colors = palette
-    ? { canvas: palette.surface, accent: palette.primary, messageAction: palette.tertiary }
-    : getMobileThemePreviewColors(props.themeId, props.appearance);
+  const colors = {
+    canvas: props.canvas,
+    accent: props.accent,
+    messageAction: props.messageAction,
+  };
   const spec = THEME_PREVIEW_RENDER_SPECS[props.appearance];
   const accentRadius = Math.hypot(
     Math.max(spec.accent.center[0], 1 - spec.accent.center[0]),
@@ -76,7 +96,7 @@ const PreviewOrb = memo(function PreviewOrb(props: {
   );
   return (
     <View
-      className={`${props.compact ? "size-14" : "size-16"} overflow-hidden rounded-full border`}
+      className="size-14 overflow-hidden rounded-full border"
       style={{
         borderColor:
           props.appearance === "dark" ? "rgba(255, 255, 255, 0.14)" : "rgba(0, 0, 0, 0.1)",
@@ -141,7 +161,7 @@ function ThemeCard(props: {
   readonly lightSelected: boolean;
   readonly onSelectBoth: () => void;
   readonly onSelect: (appearance: MobileThemeAppearance) => void;
-  readonly themeId: MobileThemeId;
+  readonly previewColors: Readonly<Record<MobileThemeAppearance, ThemePreviewColors>>;
 }) {
   const gt = useGT();
   const choice = (appearance: MobileThemeAppearance, selected: boolean) => (
@@ -165,7 +185,12 @@ function ThemeCard(props: {
       disabled={props.disabled}
       onPress={() => props.onSelect(appearance)}
     >
-      <PreviewOrb appearance={appearance} compact themeId={props.themeId} />
+      <PreviewOrb
+        accent={props.previewColors[appearance].accent}
+        appearance={appearance}
+        canvas={props.previewColors[appearance].canvas}
+        messageAction={props.previewColors[appearance].messageAction}
+      />
       {selected ? (
         <View className="absolute -bottom-0.5 -right-0.5 size-5 items-center justify-center rounded-full border border-border bg-card">
           <SymbolView
@@ -209,29 +234,58 @@ function ThemeCard(props: {
   );
 }
 
-function PreviewPane(props: { readonly compact?: boolean }) {
+type PreviewPaneColors = Pick<
+  MobileThemeVariables,
+  | "--color-screen"
+  | "--color-card"
+  | "--color-primary"
+  | "--color-foreground-muted"
+  | "--color-subtle-strong"
+  | "--color-user-bubble"
+>;
+
+// Solid palette for the mini phone. Settings renders over a glass window, so the live
+// (transparent) theme variables would show the wallpaper through the preview.
+function previewPaneColors(themeId: MobileThemeId, appearance: MobileThemeAppearance) {
+  return getMobileThemeRuntimeVariables(themeId, appearance, Platform.OS);
+}
+
+function PreviewPane(props: { readonly colors: PreviewPaneColors }) {
+  const { colors } = props;
   return (
-    <View className="flex-1 overflow-hidden bg-screen">
-      <View
-        className={cn("bg-card", props.compact ? "h-[18px] gap-0.5 px-1" : "h-[18px] gap-1 px-1.5")}
-      >
+    <View className="flex-1 overflow-hidden" style={{ backgroundColor: colors["--color-screen"] }}>
+      <View className="h-[18px] gap-0.5 px-1" style={{ backgroundColor: colors["--color-card"] }}>
         <View className="mt-2 flex-row items-center gap-1">
-          <View className="size-1.5 rounded-full bg-primary" />
-          <View className="h-1 flex-1 rounded-full bg-foreground-muted" />
+          <View
+            className="size-1.5 rounded-full"
+            style={{ backgroundColor: colors["--color-primary"] }}
+          />
+          <View
+            className="h-1 flex-1 rounded-full"
+            style={{ backgroundColor: colors["--color-foreground-muted"] }}
+          />
         </View>
       </View>
-      <View
-        className={
-          props.compact ? "flex-1 justify-between px-1 py-2" : "flex-1 justify-between px-1.5 py-2"
-        }
-      >
+      <View className="flex-1 justify-between px-1 py-2">
         <View className="gap-1">
-          <View className="h-1.5 w-[72%] rounded-full bg-subtle-strong" />
-          <View className="h-1.5 w-[46%] rounded-full bg-subtle-strong" />
+          <View
+            className="h-1.5 w-[72%] rounded-full"
+            style={{ backgroundColor: colors["--color-subtle-strong"] }}
+          />
+          <View
+            className="h-1.5 w-[46%] rounded-full"
+            style={{ backgroundColor: colors["--color-subtle-strong"] }}
+          />
         </View>
         <View className="items-end gap-1 pb-2">
-          <View className="h-3 w-[78%] rounded-full bg-user-bubble" />
-          <View className="h-1 w-[38%] rounded-full bg-foreground-muted" />
+          <View
+            className="h-3 w-[78%] rounded-full"
+            style={{ backgroundColor: colors["--color-user-bubble"] }}
+          />
+          <View
+            className="h-1 w-[38%] rounded-full"
+            style={{ backgroundColor: colors["--color-foreground-muted"] }}
+          />
         </View>
       </View>
     </View>
@@ -239,38 +293,19 @@ function PreviewPane(props: { readonly compact?: boolean }) {
 }
 
 function ModePreview(props: { readonly mode: MobileThemeMode; readonly themeIds: MobileThemeIds }) {
-  const { themeVariablesByAppearance } = useAppearancePreferences();
-  if (props.mode === "system") {
-    return (
-      <View className="h-24 w-14 self-center rounded-[16px] border-[1.5px] border-border bg-drawer p-[3px]">
-        <View className="flex-1 flex-row overflow-hidden rounded-[11px]">
-          <ScopedTheme theme={getMobileUniwindThemeName(props.themeIds.light, "light")}>
-            <ScopedVariables variables={themeVariablesByAppearance.light}>
-              <PreviewPane compact />
-            </ScopedVariables>
-          </ScopedTheme>
-          <ScopedTheme theme={getMobileUniwindThemeName(props.themeIds.dark, "dark")}>
-            <ScopedVariables variables={themeVariablesByAppearance.dark}>
-              <PreviewPane compact />
-            </ScopedVariables>
-          </ScopedTheme>
-        </View>
-        <View className="absolute bottom-[6px] left-1/2 h-1 w-4 -translate-x-1/2 rounded-full bg-foreground-muted" />
-      </View>
-    );
-  }
-
+  const panes = props.mode === "system" ? (["light", "dark"] as const) : ([props.mode] as const);
   return (
-    <ScopedTheme theme={getMobileUniwindThemeName(props.themeIds[props.mode], props.mode)}>
-      <View className="h-24 w-14 self-center rounded-[16px] border-[1.5px] border-border bg-drawer p-[3px]">
-        <View className="flex-1 flex-row overflow-hidden rounded-[11px]">
-          <ScopedVariables variables={themeVariablesByAppearance[props.mode]}>
-            <PreviewPane />
-          </ScopedVariables>
-        </View>
-        <View className="absolute bottom-[6px] left-1/2 h-1 w-4 -translate-x-1/2 rounded-full bg-foreground-muted" />
+    <View className="h-24 w-14 self-center rounded-[16px] border-[1.5px] border-border bg-drawer p-[3px]">
+      <View className="flex-1 flex-row overflow-hidden rounded-[11px]">
+        {panes.map((appearance) => (
+          <PreviewPane
+            colors={previewPaneColors(props.themeIds[appearance], appearance)}
+            key={appearance}
+          />
+        ))}
       </View>
-    </ScopedTheme>
+      <View className="absolute bottom-[6px] left-1/2 h-1 w-4 -translate-x-1/2 rounded-full bg-foreground-muted" />
+    </View>
   );
 }
 
@@ -327,8 +362,10 @@ export function ThemeAppearanceSection() {
     themeMode,
     systemColorsAvailable,
     desktopColorPalettes,
+    systemColorPalettes,
     windowGlassAvailable,
   } = useAppearancePreferences();
+  const palettes = { systemColorPalettes, desktopColorPalettes };
 
   return (
     <View className="gap-6">
@@ -365,7 +402,10 @@ export function ThemeAppearanceSection() {
               lightSelected={theme.id === themeIds.light}
               onSelect={(appearance) => setThemeIdForAppearance(appearance, theme.id)}
               onSelectBoth={() => setThemeIdForBothAppearances(theme.id)}
-              themeId={theme.id}
+              previewColors={{
+                light: resolvePreviewColors(theme.id, "light", palettes),
+                dark: resolvePreviewColors(theme.id, "dark", palettes),
+              }}
             />
           ))}
         </View>

@@ -2,8 +2,11 @@ import * as NodeFS from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 
 import defaultThemeVariables from "../../../generated-uniwind-default-theme-variables.json";
-import type { MobileThemeVariables } from "../../lib/mobileTheme";
+import { MOBILE_THEME_IDS, type MobileThemeVariables } from "../../lib/mobileTheme";
+import { getMobileThemeRuntimeVariables } from "../../lib/mobileThemeVariables";
 import {
+  normalizeWindowGlassBlurStrength,
+  resolveReadableTheme,
   DEFAULT_WINDOW_GLASS_INTENSITY,
   ELEMENTAL_MATERIALS,
   WINDOW_GLASS_MODES,
@@ -137,6 +140,34 @@ describe("colorWithAlphaHex", () => {
   });
 });
 
+describe("resolved theme variables", () => {
+  it("never contain rgba() strings, which Uniwind ScopedVariables drop", () => {
+    for (const themeId of MOBILE_THEME_IDS) {
+      for (const appearance of ["light", "dark"] as const) {
+        for (const platform of ["android", "ios"]) {
+          const base = getMobileThemeRuntimeVariables(themeId, appearance, platform);
+          for (const mode of WINDOW_GLASS_MODES) {
+            for (const blurSupported of [true, false]) {
+              const { variables, glassRootColor } = resolveReadableTheme(
+                base,
+                resolveWindowGlassPlan(mode, blurSupported),
+              );
+              const offenders = Object.entries(variables).filter(([, value]) =>
+                value.includes("rgba("),
+              );
+              expect(
+                offenders,
+                `${themeId}/${appearance}/${platform}/${mode}/blur=${blurSupported}`,
+              ).toEqual([]);
+              expect(glassRootColor ?? "").not.toContain("rgba(");
+            }
+          }
+        }
+      }
+    }
+  });
+});
+
 describe("T3WindowGlassModule.kt decor guard", () => {
   const source = NodeFS.readFileSync(
     new URL(
@@ -165,5 +196,26 @@ describe("T3WindowGlassModule.kt decor guard", () => {
     expect(guard).toBeLessThan(apply.indexOf("window.attributes"));
     expect(apply).toContain("FLAG_BLUR_BEHIND");
     expect(apply).toContain("setBackgroundBlurRadius(px)");
+  });
+});
+
+describe("blur strength", () => {
+  it("normalizes to 5% steps and defaults to 0.6", () => {
+    expect(normalizeWindowGlassBlurStrength(undefined)).toBe(0.6);
+    expect(normalizeWindowGlassBlurStrength(0.62)).toBe(0.6);
+    expect(normalizeWindowGlassBlurStrength(7)).toBe(1);
+  });
+
+  it("drives blurDp when the OS can blur, independent of depth", () => {
+    expect(resolveWindowGlassPlan("frosted", true, 0.35, 1)?.blurDp).toBe(64);
+    expect(resolveWindowGlassPlan("frosted", true, 0.9, 1)?.blurDp).toBe(64);
+    expect(resolveWindowGlassPlan("frosted", true, 0.65, 0)?.blurDp).toBe(0);
+  });
+
+  it("thickens the scrim with strength when the OS blocks blur", () => {
+    const low = resolveWindowGlassPlan("frosted", false, 0.65, 0)!;
+    const high = resolveWindowGlassPlan("frosted", false, 0.65, 1)!;
+    expect(low.blurDp).toBe(0);
+    expect(high.tint).toBeGreaterThan(low.tint + 0.1);
   });
 });

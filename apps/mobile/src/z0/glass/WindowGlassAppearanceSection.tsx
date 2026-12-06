@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useReduceMotionEnabled } from "../../lib/appState";
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import { SettingsSection } from "../../features/settings/components/SettingsSection";
+import { SliderRow } from "../../components/ui/SliderRow";
 import { Z0LiquidGlassView } from "./Z0LiquidGlassView";
 import { PYWAL_PRESETS, desktopColorsToJson } from "./desktopColors";
 import {
@@ -137,11 +138,13 @@ export function WindowGlassAppearanceSection() {
     windowGlass,
     windowGlassMaterial,
     windowGlassIntensity,
+    windowGlassBlurStrength,
     windowGlassAvailable,
     windowGlassBlurSupported,
     setWindowGlass,
     setWindowGlassMaterial,
     setWindowGlassIntensity,
+    setWindowGlassBlurStrength,
     applyDesktopColorsJson,
     extractSystemWallpaperColors,
     extractImageWallpaperColors,
@@ -167,6 +170,16 @@ export function WindowGlassAppearanceSection() {
   const activePalette = desktopColorPalettes?.[themeAppearance] ?? null;
 
   const activePresetInfo = GLASS_PRESETS.find((p) => p.mode === windowGlass) ?? GLASS_PRESETS[0]!;
+
+  const showPickFrame =
+    isSystemWallpaperSupported && !windowGlassBlurSupported && !backdropPhotoUri;
+  const blurStatus = !isSystemWallpaperSupported
+    ? "Blur strength tunes the native glass."
+    : windowGlassBlurSupported
+      ? "Window blur active."
+      : backdropPhotoUri
+        ? "GPU blur active on your wallpaper frame."
+        : "OneUI blocks live-wallpaper blur. Pick a wallpaper frame for true GPU blur, or adjust Frosted Diffusion.";
 
   const handleMatchPhoto = () => {
     if (busy) return;
@@ -288,8 +301,10 @@ export function WindowGlassAppearanceSection() {
                 : "Opaque theme surface."
               : isSystemWallpaperSupported
                 ? windowGlassBlurSupported
-                  ? "Window blur + GPU RenderEffect lens blur + AGSL shader active."
-                  : "Plane-B GPU lens blur active; AGSL translucent window over live wallpaper."
+                  ? "Window blur active."
+                  : backdropPhotoUri
+                    ? "GPU blur active on your wallpaper frame."
+                    : "Translucent window over the live wallpaper."
                 : "Native iOS Liquid Glass, UIKit blur, and ElementalUI surfaces active."}
           </Text>
         </View>
@@ -335,6 +350,38 @@ export function WindowGlassAppearanceSection() {
                 ))}
               </View>
             </View>
+
+            {windowGlass !== "clear" ? (
+              <View className="gap-2">
+                <View style={{ borderRadius: 14, borderWidth: 1, borderColor: border }}>
+                  <SliderRow
+                    icon="textformat.size"
+                    label="Blur strength"
+                    valueLabel={`${Math.round(windowGlassBlurStrength * 100)}%`}
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    value={windowGlassBlurStrength}
+                    disabled={!isReady}
+                    onChange={setWindowGlassBlurStrength}
+                  />
+                </View>
+                <Text style={{ color: muted, fontSize: 12 }}>{blurStatus}</Text>
+                {showPickFrame ? (
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                    <PillOption
+                      label="Pick Wallpaper Frame"
+                      selected={false}
+                      disabled={!isReady || busy}
+                      accent={primary}
+                      borderColor={border}
+                      textColor={foreground}
+                      onPress={handleMatchPhoto}
+                    />
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
           </>
         ) : null}
 

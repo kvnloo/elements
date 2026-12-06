@@ -134,7 +134,10 @@ export function runDesignSystemAudit(repoRoot: string): DesignSystemAuditReport 
   const missingBackdropMats = ELEMENTAL_MATERIALS.filter((m) => !backdropSlice.includes(m));
   const missingLensMats = ELEMENTAL_MATERIALS.filter((m) => !lensSlice.includes(m));
   const hasThrottle = Boolean(
-    glassKt && glassKt.includes("scale = 0.25f") && glassKt.includes("minIntervalMs"),
+    glassKt &&
+    !glassKt.includes("OnPreDrawListener") &&
+    !glassKt.includes("drawBehindTarget") &&
+    glassKt.includes("RenderEffect.createBlurEffect"),
   );
   const shadersReady =
     missingBackdropMats.length === 0 && missingLensMats.length === 0 && hasThrottle;
@@ -150,8 +153,8 @@ export function runDesignSystemAudit(repoRoot: string): DesignSystemAuditReport 
     id: "glass_shaders_and_predraw_throttle",
     passed: shadersReady,
     detail: shadersReady
-      ? "All 5 ElementalUI materials implemented in BACKDROP_AGSL + LENS_AGSL with quarter-res throttled capture"
-      : "Incomplete shader materials or unthrottled lens capture",
+      ? "All 5 ElementalUI materials implemented in BACKDROP_AGSL + LENS_AGSL with GPU RenderEffect backdrop blur and no pre-draw view-tree capture"
+      : "Incomplete shader materials, missing RenderEffect blur, or pre-draw lens capture",
   });
 
   // 4. Glass transitions crossfade on Android to avoid transparent slide-bleed.

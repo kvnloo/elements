@@ -15,6 +15,7 @@ import {
 import { getMobileThemeRuntimeVariables } from "./mobileThemeVariables";
 
 import {
+  colorToHexAlpha,
   createMobileThemeSelectionPatch,
   createMobileThemeVariables,
   DEFAULT_MOBILE_THEME_ID,
@@ -44,16 +45,7 @@ function contrastRatio(first: string, second: string): number {
 }
 
 function compositeOver(overlay: string, background: string): string {
-  const overlayMatch = /^rgba\((\d+), (\d+), (\d+), ([\d.]+)\)$/.exec(overlay)!;
-  const backgroundChannels = background
-    .slice(1)
-    .match(/.{2}/g)!
-    .map((channel) => Number.parseInt(channel, 16));
-  const alpha = Number(overlayMatch[4]);
-  const channels = [1, 2, 3].map((index) =>
-    Math.round(Number(overlayMatch[index]) * alpha + backgroundChannels[index - 1]! * (1 - alpha)),
-  );
-  return `#${channels.map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
+  return flattenThemeColor(overlay, background);
 }
 
 describe("mobile themes", () => {
@@ -87,7 +79,12 @@ describe("mobile themes", () => {
       );
       expect(variables["--color-card"]).toBe(themeColorToNativeColor(colors.surface));
       expect(variables["--color-composer-surface"]).toBe(
-        themeColorWithAlpha(variables["--color-grouped-card"], appearance === "dark" ? 0.9 : 0.94),
+        colorToHexAlpha(
+          themeColorWithAlpha(
+            variables["--color-grouped-card"],
+            appearance === "dark" ? 0.9 : 0.94,
+          ),
+        ),
       );
       expect(variables["--color-thread-selected"]).toBe(
         themeColorToNativeColor(colors.sidebarRowActive),

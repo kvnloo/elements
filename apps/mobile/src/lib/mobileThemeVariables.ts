@@ -9,6 +9,7 @@ import {
   type MobileThemeAppearance,
   type MobileThemeId,
   type MobileThemeVariables,
+  withHexAlphaColors,
 } from "./mobileTheme";
 
 const defaults = defaultThemeVariables as Readonly<
@@ -48,7 +49,9 @@ export function getMobileThemeRuntimeVariables(
   appearance: MobileThemeAppearance,
   platform: string,
 ): MobileThemeVariables {
-  return withVisibleSelection(platformThemeVariables(themeId, appearance, platform));
+  return withHexAlphaColors(
+    withVisibleSelection(platformThemeVariables(themeId, appearance, platform)),
+  );
 }
 
 function platformThemeVariables(

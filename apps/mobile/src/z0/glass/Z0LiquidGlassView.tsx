@@ -14,6 +14,8 @@ export interface Z0LiquidGlassViewProps {
   readonly accentColor?: string;
   readonly reduceMotion?: boolean;
   readonly captureBackdrop?: boolean;
+  /** Android: user-picked wallpaper frame, GPU-blurred when the OS blocks live-wallpaper blur. */
+  readonly photoUri?: string;
   readonly pointerEvents?: ViewProps["pointerEvents"];
   readonly style?: StyleProp<ViewStyle>;
 }

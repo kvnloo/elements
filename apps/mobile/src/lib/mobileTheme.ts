@@ -332,6 +332,32 @@ export function themeColorWithAlpha(color: string, alpha: number): string {
   return rgb ? `rgba(${rgb[1]}, ${rgb[2]}, ${rgb[3]}, ${alpha})` : color;
 }
 
+const RGBA_PATTERN = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?\s*\)$/i;
+
+/** `rgba()` -> `#RRGGBBAA`. Uniwind scoped variables drop `rgba()` strings, so translucent tokens must be hex. */
+export function colorToHexAlpha(color: string): string {
+  const match = RGBA_PATTERN.exec(color.trim());
+  if (!match) return color;
+  const alpha = match[4] === undefined ? 1 : Math.min(1, Math.max(0, Number(match[4])));
+  const hex = [match[1], match[2], match[3]]
+    .map((channel) =>
+      Math.max(0, Math.min(255, Math.round(Number(channel))))
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("");
+  const alphaHex = Math.round(alpha * 255)
+    .toString(16)
+    .padStart(2, "0");
+  return `#${hex}${alpha === 1 ? "" : alphaHex}`;
+}
+
+export function withHexAlphaColors<T extends Readonly<Record<string, string>>>(variables: T): T {
+  return Object.fromEntries(
+    Object.entries(variables).map(([name, color]) => [name, colorToHexAlpha(color)]),
+  ) as T;
+}
+
 export function createMobileThemeVariables(
   colors: ThemeColors,
   appearance: MobileThemeAppearance,
@@ -349,7 +375,7 @@ export function createMobileThemeVariables(
     c.secondary,
     groupedCard,
   ];
-  return {
+  return withHexAlphaColors({
     "--color-screen": c.canvas,
     "--color-sheet": withAlpha(c.chrome, 0.98),
     "--color-sheet-solid": c.chrome,
@@ -454,7 +480,7 @@ export function createMobileThemeVariables(
     "--color-dot-separator": withAlpha(c.textMuted, 0.35),
     "--color-wordmark": c.text,
     "--color-chevron": withAlpha(c.textMuted, 0.42),
-  };
+  });
 }
 
 export function getMobileThemeColors(
