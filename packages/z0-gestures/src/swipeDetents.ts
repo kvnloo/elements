@@ -20,25 +20,35 @@ export interface SwipeGeometry {
 }
 
 /** dp, tuned for a 384dp S25 / ~352dp card. */
-export const DEFAULT_SWIPE_GEOMETRY: SwipeGeometry = {
-  snoozeArm: 64,
-  snoozeDisarm: 40,
-  settleArm: 176,
-  settleDisarm: 148,
-  overscrollResistance: 0.35,
-  maxTravel: 240,
-  claimSlop: 10,
-  edgeGuard: 36,
-  flingVelocity: 800,
-};
+function swipeGeometry(override?: SwipeGeometry): SwipeGeometry {
+  "worklet";
+  // Built inside the worklet: Reanimated does not capture module constants referenced from
+  // default parameters, so a `= DEFAULT_SWIPE_GEOMETRY` default throws on the UI thread.
+  return (
+    override ?? {
+      snoozeArm: 64,
+      snoozeDisarm: 40,
+      settleArm: 176,
+      settleDisarm: 148,
+      overscrollResistance: 0.35,
+      maxTravel: 240,
+      claimSlop: 10,
+      edgeGuard: 36,
+      flingVelocity: 800,
+    }
+  );
+}
+
+export const DEFAULT_SWIPE_GEOMETRY: SwipeGeometry = swipeGeometry();
 
 /** Detent after the finger moves to `dx`, given the detent it was showing. */
 export function nextDetent(
   previous: SwipeDetent,
   dx: number,
-  geometry: SwipeGeometry = DEFAULT_SWIPE_GEOMETRY,
+  geometryOverride?: SwipeGeometry,
 ): SwipeDetent {
   "worklet";
+  const geometry = swipeGeometry(geometryOverride);
   if (dx >= geometry.settleArm) return "settle";
   if (previous === "settle" && dx >= geometry.settleDisarm) return "settle";
   if (dx >= geometry.snoozeArm) return "snooze";
@@ -47,8 +57,9 @@ export function nextDetent(
 }
 
 /** Card translation for a finger offset: 1:1 to settleArm, then resisted and capped. */
-export function trackOffset(dx: number, geometry: SwipeGeometry = DEFAULT_SWIPE_GEOMETRY): number {
+export function trackOffset(dx: number, geometryOverride?: SwipeGeometry): number {
   "worklet";
+  const geometry = swipeGeometry(geometryOverride);
   if (dx <= 0) return 0;
   if (dx <= geometry.settleArm) return dx;
   const resisted = geometry.settleArm + (dx - geometry.settleArm) * geometry.overscrollResistance;
@@ -60,9 +71,10 @@ export type ClaimDecision = "claim" | "pending" | "yield";
 export function arbitrateCardSwipe(
   start: { readonly x: number },
   delta: { readonly dx: number; readonly dy: number },
-  geometry: SwipeGeometry = DEFAULT_SWIPE_GEOMETRY,
+  geometryOverride?: SwipeGeometry,
 ): ClaimDecision {
   "worklet";
+  const geometry = swipeGeometry(geometryOverride);
   if (start.x < geometry.edgeGuard) return "yield";
   if (delta.dx < -geometry.claimSlop) return "yield";
   const ax = Math.abs(delta.dx);
@@ -91,9 +103,10 @@ export function commitAction(
   detent: SwipeDetent,
   velocity = 0,
   dx = 0,
-  geometry: SwipeGeometry = DEFAULT_SWIPE_GEOMETRY,
+  geometryOverride?: SwipeGeometry,
 ): "snooze" | "settle" | "cancel" {
   "worklet";
+  const geometry = swipeGeometry(geometryOverride);
   if (detent !== "none") return detent;
   return velocity > geometry.flingVelocity && dx >= geometry.claimSlop ? "snooze" : "cancel";
 }
