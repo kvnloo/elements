@@ -1,0 +1,31 @@
+{
+  "name": "@t3tools/z0-mobile-e2e",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./frame-budget": {
+      "types": "./src/frameBudget.ts",
+      "default": "./src/frameBudget.ts"
+    },
+    "./design-system-audit": {
+      "types": "./src/designSystemAudit.ts",
+      "default": "./src/designSystemAudit.ts"
+    },
+    "./mobile-audit": {
+      "types": "./src/mobileAudit.ts",
+      "default": "./src/mobileAudit.ts"
+    }
+  },
+  "scripts": {
+    "audit:ci": "node ./bin/mobile-tester-army.mjs --mode ci",
+    "test": "vp test run",
+    "typecheck": "effect-tsgo tsrs --noEmit"
+  },
+  "dependencies": {
+    "@t3tools/z0-gestures": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

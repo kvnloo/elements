@@ -11,10 +11,15 @@ export function useZ0CallAction(callContext?: Z0CallThreadContext): AppBarAction
   const navigation = useNavigation();
   const route = useRoute();
   if (!Z0LIVE_ENABLED) return null;
-  const target = readThreadTargetParams(route.params);
+  const isDraft = callContext?.screen === "draft-thread";
+  const target = isDraft ? undefined : readThreadTargetParams(route.params);
   const params =
     target || callContext
-      ? { ...target, ...(callContext ? { callContext } : undefined) }
+      ? {
+          ...target,
+          ...(isDraft ? { draft: true } : undefined),
+          ...(callContext ? { callContext } : undefined),
+        }
       : undefined;
   return {
     accessibilityLabel: "Call z0live",

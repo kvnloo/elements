@@ -18,8 +18,7 @@ import {
 } from "../layout/AdaptiveWorkspaceLayout";
 import type { ThreadFeedEntry } from "../../lib/threadActivity";
 import type { ThreadInspectorMode } from "./thread-inspector-navigation";
-import { extractCallContext, type Z0CallThreadContext } from "../../z0/call-context";
-import { useZ0CallAction } from "../../z0/useZ0CallAction";
+import type { Z0CallThreadContext } from "../../z0/call-context";
 import { useWorkspaceBackNavigation } from "../layout/workspace/useAndroidWorkspaceNavigation";
 import {
   threadTerminalMenu,
@@ -85,23 +84,6 @@ export function ThreadHeader(props: {
       },
     });
   }
-  const resolvedCallContext =
-    props.callContext ??
-    extractCallContext({
-      thread: {
-        id: props.gitControls.threadId,
-        title: props.title,
-        environmentId: String(props.gitControls.environmentId),
-        branch: props.gitControls.currentBranch,
-      },
-      projectTitle: props.projectTitle,
-      cwd: props.cwd,
-      branch: props.gitControls.currentBranch,
-      feed: props.threadFeed,
-      draft: props.draft,
-    });
-  const z0Call = useZ0CallAction(resolvedCallContext);
-  if (z0Call) actions.push(z0Call);
   const menus = [gitMenu, terminalMenu].filter((menu): menu is AppBarMenu => menu !== null);
 
   return (

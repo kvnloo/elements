@@ -86,26 +86,26 @@ export function resolveWindowGlassPlan(
   switch (mode) {
     case "clear":
       return {
-        tint: round2(0.26 + 0.29 * level),
-        pane: 0.25,
+        tint: round2(0.24 + 0.28 * level),
+        pane: 0.24,
         blurDp: 0,
       };
     case "frosted":
       return blurSupported
-        ? { tint: round2(0.42 + 0.28 * level), pane: 0.3, blurDp: Math.round(28 * scale) }
-        : { tint: round2(0.54 + 0.28 * level), pane: 0.3, blurDp: 0 };
+        ? { tint: round2(0.28 + 0.24 * level), pane: 0.28, blurDp: Math.round(32 * scale) }
+        : { tint: round2(0.46 + 0.26 * level), pane: 0.28, blurDp: 0 };
     case "milk":
       return blurSupported
-        ? { tint: round2(0.38 + 0.26 * level), pane: 0.36, blurDp: Math.round(34 * scale) }
-        : { tint: round2(0.48 + 0.26 * level), pane: 0.36, blurDp: 0 };
+        ? { tint: round2(0.3 + 0.24 * level), pane: 0.34, blurDp: Math.round(52 * scale) }
+        : { tint: round2(0.46 + 0.26 * level), pane: 0.34, blurDp: 0 };
     case "smoke":
       return blurSupported
-        ? { tint: round2(0.42 + 0.3 * level), pane: 0.36, blurDp: Math.round(22 * scale) }
-        : { tint: round2(0.52 + 0.3 * level), pane: 0.36, blurDp: 0 };
+        ? { tint: round2(0.4 + 0.28 * level), pane: 0.36, blurDp: Math.round(26 * scale) }
+        : { tint: round2(0.52 + 0.28 * level), pane: 0.36, blurDp: 0 };
     case "prism":
       return blurSupported
-        ? { tint: round2(0.22 + 0.24 * level), pane: 0.26, blurDp: Math.round(18 * scale) }
-        : { tint: round2(0.32 + 0.24 * level), pane: 0.26, blurDp: 0 };
+        ? { tint: round2(0.18 + 0.22 * level), pane: 0.24, blurDp: Math.round(22 * scale) }
+        : { tint: round2(0.3 + 0.24 * level), pane: 0.24, blurDp: 0 };
   }
 }
 

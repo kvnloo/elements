@@ -12,6 +12,7 @@ export interface Z0LiquidGlassViewProps {
   readonly tintColor?: string;
   readonly accentColor?: string;
   readonly reduceMotion?: boolean;
+  readonly captureBackdrop?: boolean;
   readonly pointerEvents?: ViewProps["pointerEvents"];
   readonly style?: StyleProp<ViewStyle>;
 }
