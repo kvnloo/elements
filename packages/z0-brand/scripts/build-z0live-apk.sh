@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs inside fleet-runner from the root of a kvnloo/z0code checkout.
-# Builds the side-by-side z0code Android APK (`com.t3tools.t3code.z0live`) with z0live + glass + A8 hardening.
+# Builds the side-by-side elements Android APK (`com.t3tools.t3code.z0live`) with z0live + glass + A8 hardening.
 set -euo pipefail
 
 T3_CHANNEL="${T3_CHANNEL:-preview}"
@@ -72,7 +72,7 @@ set -o pipefail
 
 export Z0LIVE_SIDE_BY_SIDE="${Z0LIVE_SIDE_BY_SIDE:-1}"
 export Z0CODE_ANDROID_VERSION_CODE="${Z0CODE_ANDROID_VERSION_CODE:-2026120503}"
-export T3CODE_MOBILE_VERSION="${T3CODE_MOBILE_VERSION:-2.4.0-z0code.staging}"
+export T3CODE_MOBILE_VERSION="${T3CODE_MOBILE_VERSION:-2.4.0-elements.staging}"
 
 cd apps/mobile
 pnpm exec expo prebuild --platform android --no-install

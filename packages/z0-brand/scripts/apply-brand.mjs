@@ -17,37 +17,37 @@ const WINDOWS_ICON_SIZES = [16, 24, 32, 48, 64, 128, 256];
 const ANDROID_ADAPTIVE_CANVAS = 432;
 const ANDROID_SPLASH_CANVAS = 1152;
 const ANDROID_NOTIFICATION_CANVAS = 96;
-const TEMPLATE_VERSION = "z0code-brand-v1";
+const TEMPLATE_VERSION = "elements-brand-v1";
 
-const TEXT_BOX = { x: 15.5309, y: 37, width: 94.3941, height: 56.96 };
+const TEXT_BOX = { x: 10, y: 10, width: 100, height: 100 };
 
 const CHANNELS = {
   prod: {
-    bgTop: "#080A10",
-    bgBottom: "#121A2B",
-    glowColor: "#1D4ED8",
-    glowOpacity: "0.24",
-    borderColor: "#334155",
-    markFill: "#F8FAFC",
-    dotFill: "#38BDF8",
+    bgTop: "#0B0C0C",
+    bgBottom: "#1A160F",
+    glowColor: "#D7B986",
+    glowOpacity: "0.22",
+    borderColor: "#4A3F29",
+    markFill: "#ECE8DF",
+    dotFill: "#D7B986",
   },
   nightly: {
-    bgTop: "#090B1A",
-    bgBottom: "#1E1B4B",
-    glowColor: "#6366F1",
-    glowOpacity: "0.28",
-    borderColor: "#4338CA",
-    markFill: "#F8FAFC",
-    dotFill: "#A78BFA",
+    bgTop: "#07090D",
+    bgBottom: "#0E1C27",
+    glowColor: "#5FD0E0",
+    glowOpacity: "0.20",
+    borderColor: "#1D5A66",
+    markFill: "#ECE8DF",
+    dotFill: "#5FD0E0",
   },
   dev: {
-    bgTop: "#081C38",
-    bgBottom: "#133A70",
-    glowColor: "#38BDF8",
-    glowOpacity: "0.22",
-    borderColor: "#2563EB",
-    markFill: "#FFFFFF",
-    dotFill: "#38BDF8",
+    bgTop: "#E6CC9A",
+    bgBottom: "#C9A56A",
+    glowColor: "#FFFFFF",
+    glowOpacity: "0.30",
+    borderColor: "#8A6A35",
+    markFill: "#1A1409",
+    dotFill: "#0B5563",
   },
 };
 
@@ -146,20 +146,20 @@ function buildChannelBackgroundLayer(channelKey, size, rx = 0, inset = 0) {
     for (let i = 1; i < 8; i++) {
       const pos = (inset + i * step).toFixed(1);
       lines.push(
-        `<line x1="${pos}" y1="${inset}" x2="${pos}" y2="${inset + innerSize}" stroke="#60A5FA" stroke-opacity="0.14" stroke-width="${Math.max(1, size * 0.0025).toFixed(2)}" />`,
-        `<line x1="${inset}" y1="${pos}" x2="${inset + innerSize}" y2="${pos}" stroke="#60A5FA" stroke-opacity="0.14" stroke-width="${Math.max(1, size * 0.0025).toFixed(2)}" />`,
+        `<line x1="${pos}" y1="${inset}" x2="${pos}" y2="${inset + innerSize}" stroke="#1A1409" stroke-opacity="0.1" stroke-width="${Math.max(1, size * 0.0025).toFixed(2)}" />`,
+        `<line x1="${inset}" y1="${pos}" x2="${inset + innerSize}" y2="${pos}" stroke="#1A1409" stroke-opacity="0.1" stroke-width="${Math.max(1, size * 0.0025).toFixed(2)}" />`,
       );
     }
     const center = (size / 2).toFixed(1);
     const guideR = (innerSize * 0.34).toFixed(1);
     lines.push(
-      `<circle cx="${center}" cy="${center}" r="${guideR}" stroke="#93C5FD" stroke-opacity="0.18" stroke-width="${Math.max(1, size * 0.0025).toFixed(2)}" stroke-dasharray="${(size * 0.015).toFixed(1)} ${(size * 0.015).toFixed(1)}" fill="none" />`,
+      `<circle cx="${center}" cy="${center}" r="${guideR}" stroke="#1A1409" stroke-opacity="0.12" stroke-width="${Math.max(1, size * 0.0025).toFixed(2)}" stroke-dasharray="${(size * 0.015).toFixed(1)} ${(size * 0.015).toFixed(1)}" fill="none" />`,
     );
     channelDecor = lines.join("\n    ");
   } else if (channelKey === "nightly") {
     const y1 = (inset + innerSize * 0.72).toFixed(1);
     const y2 = (inset + innerSize * 0.28).toFixed(1);
-    channelDecor = `<path d="M ${inset} ${y1} C ${(inset + innerSize * 0.32).toFixed(1)} ${(inset + innerSize * 0.45).toFixed(1)}, ${(inset + innerSize * 0.65).toFixed(1)} ${(inset + innerSize * 0.62).toFixed(1)}, ${inset + innerSize} ${y2} L ${inset + innerSize} ${inset + innerSize} L ${inset} ${inset + innerSize} Z" fill="#4F46E5" fill-opacity="0.16" />`;
+    channelDecor = `<path d="M ${inset} ${y1} C ${(inset + innerSize * 0.32).toFixed(1)} ${(inset + innerSize * 0.45).toFixed(1)}, ${(inset + innerSize * 0.65).toFixed(1)} ${(inset + innerSize * 0.62).toFixed(1)}, ${inset + innerSize} ${y2} L ${inset + innerSize} ${inset + innerSize} L ${inset} ${inset + innerSize} Z" fill="#5FD0E0" fill-opacity="0.1" />`;
   }
 
   return {
@@ -190,7 +190,7 @@ function buildChannelBackgroundLayer(channelKey, size, rx = 0, inset = 0) {
 }
 
 function buildChannelIconSvg(brand, channelKey, options) {
-  const { size, rounded = false, macInset = false, markFraction = 0.56 } = options;
+  const { size, rounded = false, macInset = false, markFraction = 0.58 } = options;
   const palette = CHANNELS[channelKey];
   const inset = macInset ? Math.round(size * (100 / 1024)) : 0;
   const tileSize = size - inset * 2;
@@ -221,11 +221,11 @@ function buildTextLayerSvg(brand) {
 }
 
 function buildLogoSvg(brand) {
-  return `<svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">\n  <path d="M0 24C0 10.7452 10.7452 0 24 0H104C117.255 0 128 10.7452 128 24V104C128 117.255 117.255 128 104 128H24C10.7452 128 0 117.255 0 104V24Z" fill="#0B0D12"/>\n  <path d="${brand.wordmark.zPath}" fill="#F8FAFC"/>\n  <path d="${brand.wordmark.outerZeroPath}" fill="#F8FAFC" fill-rule="evenodd"/>\n  <circle cx="${brand.wordmark.accentDot.cx}" cy="${brand.wordmark.accentDot.cy}" r="${brand.wordmark.accentDot.r}" fill="#38BDF8"/>\n</svg>\n`;
+  return `<svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">\n  <path d="M0 24C0 10.7452 10.7452 0 24 0H104C117.255 0 128 10.7452 128 24V104C128 117.255 117.255 128 104 128H24C10.7452 128 0 117.255 0 104V24Z" fill="#0B0C0C"/>\n  <path d="${brand.wordmark.zPath}" fill="#ECE8DF"/>\n  <path d="${brand.wordmark.outerZeroPath}" fill="#ECE8DF" fill-rule="evenodd"/>\n  <circle cx="${brand.wordmark.accentDot.cx}" cy="${brand.wordmark.accentDot.cy}" r="${brand.wordmark.accentDot.r}" fill="#D7B986"/>\n</svg>\n`;
 }
 
 function buildWidgetMarkSvg(brand) {
-  return `<svg width="111" height="74" viewBox="7 29 111 74" fill="none" xmlns="http://www.w3.org/2000/svg">\n  <path d="${brand.wordmark.path}" fill="black" fill-rule="evenodd"/>\n</svg>\n`;
+  return `<svg width="100" height="100" viewBox="${brand.wordmark.viewBox}" fill="none" xmlns="http://www.w3.org/2000/svg">\n  <path d="${brand.wordmark.path}" fill="black" fill-rule="evenodd"/>\n</svg>\n`;
 }
 
 function formatTsValue(value, indentLevel = 0) {
@@ -244,7 +244,7 @@ function formatTsValue(value, indentLevel = 0) {
       if (typeof entryValue === "string") {
         const encoded = JSON.stringify(entryValue);
         const inline = `${childIndent}${safeKey}: ${encoded},`;
-        if (inline.length > 100 && safeKey.length > 6) {
+        if (inline.length > 100 && safeKey.length > 4) {
           return `${childIndent}${safeKey}:\n${childIndent}  ${encoded},`;
         }
         return inline;
@@ -340,11 +340,11 @@ function applyReadmeHeader(existing, brand) {
 
 function applyDmgSvg(existing, brand, fillColor) {
   const svgBlockRe =
-    /<svg x="32" y="23" width="30" height="18" viewBox="[^"]+" fill="[^"]+">[\s\S]*?<\/svg>/;
+    /<svg x="32" y="23" width="\d+" height="18" viewBox="[^"]+" fill="[^"]+">[\s\S]*?<\/svg>/;
   if (!svgBlockRe.test(existing)) {
     throw new Error("Could not locate top-left wordmark <svg> block in DMG background");
   }
-  const replacementSvg = `<svg x="32" y="23" width="30" height="18" viewBox="${brand.wordmark.viewBox}" fill="${fillColor}">\n    <path d="${brand.wordmark.path}" fill-rule="evenodd"/>\n  </svg>`;
+  const replacementSvg = `<svg x="32" y="23" width="84" height="18" viewBox="${brand.headerWordmark.viewBox}" fill="${fillColor}">\n    <path d="${brand.headerWordmark.path}" fill-rule="evenodd"/>\n  </svg>`;
   let next = existing
     .replace(
       /<!-- Official mark from [^>]*-->/,
@@ -465,7 +465,7 @@ async function generateBinaryAssets(brand) {
         size: 1024,
         rounded: false,
         macInset: false,
-        markFraction: 0.56,
+        markFraction: 0.58,
       }),
       1024,
     );
@@ -485,7 +485,7 @@ async function generateBinaryAssets(brand) {
         size: 1024,
         rounded: true,
         macInset: false,
-        markFraction: 0.56,
+        markFraction: 0.58,
       }),
       1024,
     );
@@ -515,7 +515,7 @@ async function generateBinaryAssets(brand) {
         size: 192,
         rounded: true,
         macInset: false,
-        markFraction: 0.6,
+        markFraction: 0.58,
       }),
       192,
     );
@@ -525,7 +525,7 @@ async function generateBinaryAssets(brand) {
         size: 32,
         rounded: true,
         macInset: false,
-        markFraction: 0.68,
+        markFraction: 0.72,
       }),
       32,
     );
@@ -590,12 +590,12 @@ async function generateBinaryAssets(brand) {
 
   const adaptiveForeground = await renderPng(
     sharp,
-    buildForegroundMarkSvg(brand, ANDROID_ADAPTIVE_CANVAS, 0.48, "#F8FAFC", "#38BDF8"),
+    buildForegroundMarkSvg(brand, ANDROID_ADAPTIVE_CANVAS, 0.5, "#ECE8DF", "#D7B986"),
     ANDROID_ADAPTIVE_CANVAS,
   );
   const adaptiveMark = await renderPng(
     sharp,
-    buildForegroundMarkSvg(brand, ANDROID_ADAPTIVE_CANVAS, 0.48, "#FFFFFF", null),
+    buildForegroundMarkSvg(brand, ANDROID_ADAPTIVE_CANVAS, 0.5, "#FFFFFF", null),
     ANDROID_ADAPTIVE_CANVAS,
   );
   const bgDev = await renderPng(
@@ -640,7 +640,7 @@ async function generateBinaryAssets(brand) {
   );
   const notificationIcon = await renderPng(
     sharp,
-    buildForegroundMarkSvg(brand, ANDROID_NOTIFICATION_CANVAS, 0.72, "#FFFFFF", null),
+    buildForegroundMarkSvg(brand, ANDROID_NOTIFICATION_CANVAS, 0.78, "#FFFFFF", null),
     ANDROID_NOTIFICATION_CANVAS,
   );
 
@@ -713,14 +713,14 @@ async function runCheck(textTargets, sourceHash) {
   }
 
   if (drift.length > 0) {
-    console.error("z0code branding drift detected:");
+    console.error("elements branding drift detected:");
     for (const item of drift) {
       console.error(`  - ${item}`);
     }
     process.exitCode = 1;
     return;
   }
-  console.log("z0code branding check passed.");
+  console.log("elements branding check passed.");
 }
 
 async function runApply(textTargets, brand, sourceHash) {
@@ -757,7 +757,7 @@ async function runApply(textTargets, brand, sourceHash) {
   };
   await NodeFSP.writeFile(ASSETS_MANIFEST_PATH, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
   console.log(
-    `Applied z0code branding (${textTargets.length} text targets, ${binaries.length} icon binaries).`,
+    `Applied elements branding (${textTargets.length} text targets, ${binaries.length} icon binaries).`,
   );
 }
 

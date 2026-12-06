@@ -20,7 +20,7 @@ export const Z0_GALLERY_CARDS: ReadonlyArray<{ readonly id: string } & Record<st
     title: "Open lanes",
     body: {
       rows: [
-        { id: "1", label: "z0code W1.2c", detail: "device proof running", tone: "good" },
+        { id: "1", label: "elements W1.2c", detail: "device proof running", tone: "good" },
         { id: "2", label: "ripple spatial desk", detail: "awaiting review", tone: "warn" },
         { id: "3", label: "foojay resolve", detail: "transient failure", tone: "bad" },
       ],

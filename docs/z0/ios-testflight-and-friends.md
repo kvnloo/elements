@@ -1,6 +1,6 @@
-# iOS TestFlight & Friend-Testing Playbook (z0code)
+# iOS TestFlight & Friend-Testing Playbook (elements)
 
-This guide covers how to test `z0code` on iOS right now with zero Apple Developer fee, and how to turn on 1-tap public TestFlight links for friends as soon as your Apple Developer Program membership is active.
+This guide covers how to test `elements` on iOS right now with zero Apple Developer fee, and how to turn on 1-tap public TestFlight links for friends as soon as your Apple Developer Program membership is active.
 
 ## 1. Right Now ($0, Before Joining Apple Developer Program)
 
@@ -70,6 +70,6 @@ Once your Apple Developer account ($99/yr) is approved:
 Once a friend taps your TestFlight public link (or installs the Android APK):
 
 1. Open Apple's **TestFlight** app -> tap **Accept / Install**.
-2. Open **z0code** -> connect by scanning the QR code printed by `t3` on their computer (or pasting their tailnet/server pairing link).
+2. Open **elements** -> connect by scanning the QR code printed by `t3` on their computer (or pasting their tailnet/server pairing link).
 3. _(Optional)_ To use realtime `z0live` voice calls, pair via `z0live pair t3code` or tap the **Live** toggle on the bottom composer microphone button.
 4. Open **Settings -> Appearance -> Liquid Glass & Pywal** to pick a Liquid Glass preset, ElementalUI material, curated Pywal palette, or **Match Photo / Wallpaper** theme.

@@ -3,14 +3,14 @@
   <id>com.t3tools.t3code</id>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>MIT</project_license>
-  <name>z0code</name>
+  <name>elements</name>
   <summary>Unofficial fork of T3 Code for coding agents.</summary>
   <developer id="com.t3tools">
     <name>kvnloo</name>
   </developer>
   <description>
     <p>
-      z0code is an unofficial, independent fork of T3 Code (pingdotgg/t3code) for coding agents. Not affiliated with or endorsed by T3 Tools Inc.
+      elements is an unofficial, independent fork of T3 Code (pingdotgg/t3code) for coding agents. Not affiliated with or endorsed by T3 Tools Inc.
     </p>
     <p>
       Connect from desktop, web, or mobile to continue working remotely.
@@ -24,7 +24,7 @@
   <categories>
     <category>Development</category>
   </categories>
-  <url type="homepage">https://github.com/kvnloo/z0code</url>
-  <url type="bugtracker">https://github.com/kvnloo/z0code/issues</url>
-  <url type="vcs-browser">https://github.com/kvnloo/z0code</url>
+  <url type="homepage">https://github.com/kvnloo/elements</url>
+  <url type="bugtracker">https://github.com/kvnloo/elements/issues</url>
+  <url type="vcs-browser">https://github.com/kvnloo/elements</url>
 </component>

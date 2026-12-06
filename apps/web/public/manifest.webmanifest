@@ -1,12 +1,12 @@
 {
   "id": "/",
-  "name": "z0code",
-  "short_name": "z0code",
+  "name": "elements",
+  "short_name": "elements",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#0b0d12",
-  "theme_color": "#0b0d12",
+  "background_color": "#0b0c0c",
+  "theme_color": "#0b0c0c",
   "icons": [
     {
       "src": "/favicon-32x32.png",
