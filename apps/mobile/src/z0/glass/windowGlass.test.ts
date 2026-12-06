@@ -2,8 +2,10 @@ import * as NodeFS from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 
 import defaultThemeVariables from "../../../generated-uniwind-default-theme-variables.json";
-import type { MobileThemeVariables } from "../../lib/mobileTheme";
+import { MOBILE_THEME_IDS, type MobileThemeVariables } from "../../lib/mobileTheme";
+import { getMobileThemeRuntimeVariables } from "../../lib/mobileThemeVariables";
 import {
+  resolveReadableTheme,
   DEFAULT_WINDOW_GLASS_INTENSITY,
   ELEMENTAL_MATERIALS,
   WINDOW_GLASS_MODES,
@@ -134,6 +136,34 @@ describe("colorWithAlphaHex", () => {
     expect(colorWithAlphaHex("#181f23cc", 0.5)).toBe("#181f2380");
     expect(colorWithAlphaHex("rgba(10, 10, 10, 0.97)", 0.5)).toBe("#0a0a0a80");
     expect(colorWithAlphaHex("oklch(0.2 0 0)", 0.5)).toMatch(/^#[\da-f]{6}80$/);
+  });
+});
+
+describe("resolved theme variables", () => {
+  it("never contain rgba() strings, which Uniwind ScopedVariables drop", () => {
+    for (const themeId of MOBILE_THEME_IDS) {
+      for (const appearance of ["light", "dark"] as const) {
+        for (const platform of ["android", "ios"]) {
+          const base = getMobileThemeRuntimeVariables(themeId, appearance, platform);
+          for (const mode of WINDOW_GLASS_MODES) {
+            for (const blurSupported of [true, false]) {
+              const { variables, glassRootColor } = resolveReadableTheme(
+                base,
+                resolveWindowGlassPlan(mode, blurSupported),
+              );
+              const offenders = Object.entries(variables).filter(([, value]) =>
+                value.includes("rgba("),
+              );
+              expect(
+                offenders,
+                `${themeId}/${appearance}/${platform}/${mode}/blur=${blurSupported}`,
+              ).toEqual([]);
+              expect(glassRootColor ?? "").not.toContain("rgba(");
+            }
+          }
+        }
+      }
+    }
   });
 });
 
