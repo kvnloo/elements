@@ -131,6 +131,14 @@ def main():
                 "back_button": has_back,
                 "shot": settings_shot,
             })
+            sbottom = [
+                n
+                for n in snodes
+                if n.bounds[1] > height * 0.85
+                and (n.bounds[2] - n.bounds[0]) < width * 0.35
+                and n.label.strip().lower() in ("threads", "pull requests", "usage", "settings")
+            ]
+            check("settings-no-bottom-bar", not sbottom, [n.label for n in sbottom])
             focus("settings-open")
             s.back()
             time.sleep(1.2)
