@@ -133,6 +133,8 @@ interface AppearancePreferencesContextValue {
   readonly setCodeFontSize: (value: number | null) => void;
   readonly setCodeWordBreak: (value: boolean) => void;
   readonly mathRenderingEnabled: boolean;
+  readonly matchMyScreenOptIn: boolean;
+  readonly setMatchMyScreenOptIn: (value: boolean) => void;
   readonly setMathRenderingEnabled: (value: boolean) => void;
 }
 
@@ -167,15 +169,30 @@ const systemColorPalettesAtom = Atom.make((get): MaterialYouPalettes | null => {
   return initial;
 }).pipe(Atom.withLabel("mobile:system-color-palettes"));
 
+function seedsFromColorsJson(json: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(json);
+    if (typeof parsed !== "object" || parsed === null) return [];
+    const record = parsed as Record<string, unknown>;
+    return ["primary", "secondary", "tertiary"].flatMap((key) => {
+      const value = record[key];
+      return typeof value === "string" && /^#[\da-f]{6}$/iu.test(value) ? [value] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
 /** Desktop colors arrive by broadcast from the computer and persist natively across restarts. */
 const desktopColorPalettesAtom = Atom.make((get): MaterialYouPalettes | null => {
   // 5-step Pywal resolution; a black seed (Wallpaper Engine) can never win a step.
+  const prefs = storedPreferencesOf(get(mobilePreferencesAtom));
   const read = (json: string | null) =>
     resolveGlassSource({
       desktopJson: json,
       oneUiPrimary: readSystemColorPalettes()?.dark.primary ?? null,
-      matchMyScreenOptIn: false,
-      matchMyScreen: null,
+      matchMyScreenOptIn: prefs?.matchMyScreenOptIn === true,
+      matchMyScreen: prefs?.matchMyScreenColors ?? null,
     }).palettes;
   const unsubscribe = subscribeDesktopColors((json) => get.setSelf(read(json)));
   get.addFinalizer(unsubscribe);
@@ -564,8 +581,23 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       const json = await extractColorsFromImageUri(uri);
       if (!json) return false;
       void savePreferences(createMobileThemePairPatch("desktop"));
+      if (storedPreferences?.matchMyScreenOptIn === true) {
+        const seeds = seedsFromColorsJson(json);
+        if (seeds.length > 0) void savePreferences({ matchMyScreenColors: seeds });
+      }
       return true;
     },
+    [savePreferences, storedPreferences?.matchMyScreenOptIn],
+  );
+
+  const matchMyScreenOptIn = storedPreferences?.matchMyScreenOptIn === true;
+  const setMatchMyScreenOptIn = useCallback(
+    (value: boolean) =>
+      void savePreferences(
+        value
+          ? { matchMyScreenOptIn: true }
+          : { matchMyScreenOptIn: false, matchMyScreenColors: [] },
+      ),
     [savePreferences],
   );
 
@@ -619,6 +651,8 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       setCodeFontSize,
       setCodeWordBreak,
       mathRenderingEnabled,
+      matchMyScreenOptIn,
+      setMatchMyScreenOptIn,
       setMathRenderingEnabled,
     }),
     [
@@ -660,6 +694,8 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       setCodeFontSize,
       setCodeWordBreak,
       mathRenderingEnabled,
+      matchMyScreenOptIn,
+      setMatchMyScreenOptIn,
       setMathRenderingEnabled,
     ],
   );

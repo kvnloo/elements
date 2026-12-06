@@ -145,6 +145,8 @@ export function WindowGlassAppearanceSection() {
     applyDesktopColorsJson,
     extractSystemWallpaperColors,
     extractImageWallpaperColors,
+    matchMyScreenOptIn,
+    setMatchMyScreenOptIn,
   } = useAppearancePreferences();
   const reducedMotion = useReduceMotionEnabled();
   const [pywalNote, setPywalNote] = useState<string | null>(null);
@@ -342,6 +344,15 @@ export function WindowGlassAppearanceSection() {
             PYWAL WALLPAPER COLORS {themeId === "desktop" ? "(ACTIVE)" : ""}
           </Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            <PillOption
+              label={matchMyScreenOptIn ? "Match My Screen: On" : "Match My Screen: Off"}
+              selected={matchMyScreenOptIn}
+              disabled={!isReady}
+              accent={primary}
+              borderColor={border}
+              textColor={foreground}
+              onPress={() => setMatchMyScreenOptIn(!matchMyScreenOptIn)}
+            />
             <PillOption
               label="Match Photo / Wallpaper"
               selected={false}
