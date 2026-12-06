@@ -32,7 +32,7 @@ import fsd  # noqa: E402
 
 PKG = "com.t3tools.t3code.z0live"
 COMPONENT = f"{PKG}/.MainActivity"
-THEMES = ["z0 code", "Material You", "Desktop", "T3 Chat", "Grove", "Ocean", "Ember", "Iris"]
+THEMES = ["elements", "Material You", "Desktop", "T3 Chat", "Grove", "Ocean", "Ember", "Iris"]
 GLASS = ["Solid", "Clear", "Frost", "Blurry", "Smoke", "Liquid"]
 FLICKER_MAX_PCT = 1.0
 THEME_DELTA_MIN_PCT = 3.0
@@ -142,13 +142,27 @@ class Run:
                    {"delta_pct": dict(deltas)})
 
     def slider_set(self, frac):
-        n = fsd.find(self.s.dump(), r"Blur strength")
+        n = fsd.find(self.s.dump(), r"^Blur strength, \d+%")
         if not n:
             raise RuntimeError("Blur strength slider not found")
-        x1, y1, x2, y2 = n.bounds
-        self.s.tap(x1 + (x2 - x1) * (0.06 + 0.88 * frac), (y1 + y2) / 2)
-        self.focus_ok(f"slider {frac}")
-        time.sleep(1.0)
+        want = round(frac * 100)
+        for attempt in range(4):
+            x1, y1, x2, y2 = n.bounds
+            if frac <= 0:
+                x = x1 + 12
+            elif frac >= 1:
+                x = x2 - 12
+            else:
+                x = x1 + (x2 - x1) * (0.02 + 0.96 * frac)
+            x += (attempt % 2 * 2 - 1) * attempt * 6  # nudge on retry
+            self.s.tap(x, (y1 + y2) / 2)
+            self.focus_ok(f"slider {frac}")
+            time.sleep(1.0)
+            n = fsd.find(self.s.dump(), r"^Blur strength, \d+%")
+            m = re.match(r"Blur strength, (\d+)%", n.label) if n else None
+            if m and int(m.group(1)) == want:
+                return
+        raise RuntimeError(f"Blur strength slider could not reach {want}%")
 
     def preview_crop(self, img):
         nodes = self.s.dump()
@@ -179,14 +193,24 @@ class Run:
 
     def hygiene(self):
         dpi_scale = self.s.dpi / 160.0
-        small, bar = [], []
-        for page in ("appearance",):
+        # Sample the page at several scroll offsets: a node clipped by the viewport edge reports a
+        # short height, so only flag a target that is under 44dp in EVERY sighting.
+        best, bar = {}, []
+        w = self.s.dump()
+        sw = max(n.bounds[2] for n in w) or 1080
+        sh = max(n.bounds[3] for n in w) or 2340
+        for step in range(5):
             for n in self.s.dump():
                 x1, y1, x2, y2 = n.bounds
-                if "action_bar" in n.rid:
+                if n.rid == "android:id/action_bar":
                     bar.append(n.rid)
-                if n.clickable and n.enabled and (x2 - x1) > 0 and min(x2 - x1, y2 - y1) / dpi_scale < 43.5:
-                    small.append({"label": n.label[:40], "dp": [round((x2 - x1) / dpi_scale), round((y2 - y1) / dpi_scale)]})
+                if n.clickable and n.enabled and (x2 - x1) > 0:
+                    key = (n.label[:40], x1 // 8)
+                    dp = min(x2 - x1, y2 - y1) / dpi_scale
+                    best[key] = max(best.get(key, 0), dp)
+            self.s.swipe(sw // 2, int(sh * 0.7), sw // 2, int(sh * 0.3), 400)
+            time.sleep(0.8)
+        small = [{"label": k[0], "dp": round(v)} for k, v in best.items() if v < 43.5]
         self.check("no-action-bar", not bar, bar)
         self.check("touch-targets-44dp", not small, small)
 

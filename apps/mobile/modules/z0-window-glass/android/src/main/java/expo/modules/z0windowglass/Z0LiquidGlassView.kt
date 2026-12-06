@@ -97,6 +97,7 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
   fun setKind(value: String) {
     if (kind != value) {
       kind = value
+      applyPhotoBlur()
       syncRuntimeHooks()
       invalidate()
     }
@@ -169,7 +170,7 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
   private fun applyPhotoBlur() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     val px = blurRadiusDp * resources.displayMetrics.density
-    val effect = if (kind == "backdrop" && photoBitmap != null && px > 0.5f) {
+    val effect = if ((kind == "backdrop" || kind == "preview") && photoBitmap != null && px > 0.5f) {
       RenderEffect.createBlurEffect(px, px, Shader.TileMode.CLAMP)
     } else {
       null
@@ -179,7 +180,7 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
 
   private fun drawPhoto(canvas: Canvas) {
     val bitmap = photoBitmap ?: return
-    if (kind != "backdrop") return
+    if (kind != "backdrop" && kind != "preview") return
     val scale = maxOf(width.toFloat() / bitmap.width, height.toFloat() / bitmap.height)
     val w = bitmap.width * scale
     val h = bitmap.height * scale
@@ -340,7 +341,17 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
   }
 
   override fun onDraw(canvas: Canvas) {
-    if (preset == "off" || width <= 0 || height <= 0) return
+    if (width <= 0 || height <= 0) return
+    if (kind == "preview") {
+      // Settings preview strip: crisp bands + grid blurred by resolution reduction (a picked
+      // frame is RenderEffect-blurred), so Blur strength is real and measurable.
+      val save = canvas.save()
+      canvas.clipPath(clipPath)
+      if (photoBitmap != null) drawPhoto(canvas) else drawBlurredPreviewPattern(canvas)
+      canvas.restoreToCount(save)
+      return
+    }
+    if (preset == "off") return
     maybeUpdateThermalThrottle()
 
     val saveCount = canvas.save()
@@ -380,6 +391,54 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
     }
 
     canvas.restoreToCount(saveCount)
+  }
+
+  /**
+   * Settings preview: the pattern is rasterised at 1/s resolution (s grows with the blur radius)
+   * and bilinearly upscaled. That is a deterministic area-average blur that does not depend on the
+   * OEM allowing RenderEffect, so the Blur strength slider always visibly (and measurably) blurs.
+   */
+  private fun drawBlurredPreviewPattern(canvas: Canvas) {
+    val px = blurRadiusDp * resources.displayMetrics.density
+    if (px <= 0.5f) {
+      drawPreviewPattern(canvas, width.toFloat(), height.toFloat())
+      return
+    }
+    val s = maxOf(1f, px / 3f)
+    val bw = maxOf(1, Math.ceil((width / s).toDouble()).toInt())
+    val bh = maxOf(1, Math.ceil((height / s).toDouble()).toInt())
+    val small = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+    val sc = Canvas(small)
+    sc.scale(bw / width.toFloat(), bh / height.toFloat())
+    drawPreviewPattern(sc, width.toFloat(), height.toFloat())
+    canvas.drawBitmap(small, null, RectF(0f, 0f, width.toFloat(), height.toFloat()), previewPaint)
+    small.recycle()
+  }
+
+  private val previewPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+  private fun drawPreviewPattern(canvas: Canvas, w: Float, h: Float) {
+    val density = resources.displayMetrics.density
+    val bands = intArrayOf(
+      accentColor,
+      if (tintColor != Color.TRANSPARENT) tintColor else Color.rgb(24, 32, 38),
+      Color.WHITE,
+      Color.rgb(12, 14, 18),
+    )
+    val bw = w / bands.size
+    bands.forEachIndexed { i, c ->
+      paint.color = c
+      canvas.drawRect(i * bw, 0f, (i + 1) * bw, h, paint)
+    }
+    val step = 12f * density
+    paint.strokeWidth = 2f * density
+    var x = -h
+    while (x < w) {
+      paint.color = if (((x / step).toInt() and 1) == 0) Color.BLACK else Color.WHITE
+      canvas.drawLine(x, h, x + h, 0f, paint)
+      x += step
+    }
+    paint.color = Color.WHITE
   }
 
   private fun drawFallback(canvas: Canvas, radiusPx: Float) {

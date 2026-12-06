@@ -3,7 +3,7 @@ import type { StyleProp, ViewProps, ViewStyle } from "react-native";
 import type { ElementalMaterial, WindowGlassMode } from "./windowGlass";
 
 export interface Z0LiquidGlassViewProps {
-  readonly kind: "backdrop" | "lens";
+  readonly kind: "backdrop" | "lens" | "preview";
   readonly preset: WindowGlassMode;
   readonly material?: ElementalMaterial;
   readonly appearance?: "light" | "dark";

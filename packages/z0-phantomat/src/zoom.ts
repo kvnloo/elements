@@ -17,16 +17,24 @@ export interface Rect {
   readonly height: number;
 }
 
-const clampZ = (z: number): number => (Number.isFinite(z) ? Math.max(0, Math.min(MAX_Z, z)) : 0);
+// The pure helpers below run inside Reanimated worklets (useAnimatedStyle, gesture callbacks).
+// A plain function captured there is a remote function and throws on the UI runtime, which
+// tears down React and leaves Home blank, so each one is marked "worklet".
+function clampZ(z: number): number {
+  "worklet";
+  return Number.isFinite(z) ? Math.max(0, Math.min(MAX_Z, z)) : 0;
+}
 
 /** Pinch-out zooms toward the canvas. `scale` is the incremental gesture scale (1 = no change). */
 export function applyPinch(z: number, scale: number): number {
+  "worklet";
   if (!(scale > 0) || !Number.isFinite(scale)) return clampZ(z);
   return clampZ(z + Math.log2(scale) * 1.2);
 }
 
 /** A vertical drag of `dyPx` (negative = up = deeper) over `travelPx` of travel covers one level. */
 export function applyFlickDrag(z: number, dyPx: number, travelPx = 320): number {
+  "worklet";
   return clampZ(z - dyPx / Math.max(1, travelPx));
 }
 
@@ -75,6 +83,7 @@ export const DEFAULT_LENS: LensParams = {
 
 /** Prism edge lens strength in [0, maxStrength], smoothstep-gated by zoom velocity. */
 export function lensStrength(velocityPxPerSec: number, params: LensParams = DEFAULT_LENS): number {
+  "worklet";
   const v = Math.abs(velocityPxPerSec);
   if (!Number.isFinite(v) || v <= params.deadzonePxPerSec) return 0;
   const t = Math.min(

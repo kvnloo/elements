@@ -14,7 +14,12 @@ import {
   readBackdropPhotoUri,
   subscribeBackdropPhotoUri,
 } from "./native-window-glass";
-import { colorWithAlphaHex, type ElementalMaterial, type WindowGlassMode } from "./windowGlass";
+import {
+  blurStrengthToDp,
+  colorWithAlphaHex,
+  type ElementalMaterial,
+  type WindowGlassMode,
+} from "./windowGlass";
 
 const GLASS_PRESETS: ReadonlyArray<{
   readonly mode: WindowGlassMode;
@@ -93,8 +98,8 @@ function PillOption({
       disabled={disabled}
       onPress={onPress}
       style={{
-        minHeight: 44,
-        minWidth: 44,
+        minHeight: 48,
+        minWidth: 48,
         justifyContent: "center",
         borderRadius: 999,
         borderWidth: 1,
@@ -214,23 +219,21 @@ export function WindowGlassAppearanceSection() {
             backgroundColor: cardBg,
           }}
         >
-          <View
+          <Z0LiquidGlassView
+            kind="preview"
+            preset={windowGlass}
+            appearance={themeAppearance}
+            blurRadius={
+              windowGlass === "off" || windowGlass === "clear"
+                ? 0
+                : blurStrengthToDp(windowGlassBlurStrength) * 0.25
+            }
+            tintColor={activePalette?.secondaryContainer ?? "#5990d9"}
+            accentColor={primary}
+            photoUri={backdropPhotoUri ?? undefined}
             pointerEvents="none"
-            style={[
-              StyleSheet.absoluteFill,
-              {
-                flexDirection: "row",
-                opacity: 0.72,
-              },
-            ]}
-          >
-            <View style={{ flex: 1, backgroundColor: primary }} />
-            <View
-              style={{ flex: 1, backgroundColor: activePalette?.secondaryContainer ?? "#5990d9" }}
-            />
-            <View style={{ flex: 1, backgroundColor: activePalette?.surface ?? "#181f23" }} />
-            <View style={{ flex: 1, backgroundColor: activePalette?.tertiary ?? "#e75e78" }} />
-          </View>
+            style={StyleSheet.absoluteFill}
+          />
           {windowGlass !== "off" ? (
             <Z0LiquidGlassView
               kind="lens"
