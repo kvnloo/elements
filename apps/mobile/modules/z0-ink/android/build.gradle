@@ -1,0 +1,22 @@
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+group = 'com.t3tools.z0ink'
+version = '0.0.0'
+
+android {
+  namespace 'expo.modules.z0ink'
+  compileSdk rootProject.ext.compileSdkVersion
+  defaultConfig {
+    minSdkVersion rootProject.ext.minSdkVersion
+    targetSdkVersion rootProject.ext.targetSdkVersion
+  }
+}
+
+dependencies {
+  implementation project(':expo-modules-core')
+  implementation 'com.facebook.react:react-android'
+  implementation 'androidx.ink:ink-authoring:1.0.0'
+  implementation 'androidx.ink:ink-brush:1.0.0'
+  implementation 'androidx.ink:ink-strokes:1.0.0'
+}
