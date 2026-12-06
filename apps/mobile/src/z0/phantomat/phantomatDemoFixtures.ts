@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fixture payloads are agent-authored envelopes, not app copy. */
 import { RuntimeRequestId, type ScopedThreadRef } from "@t3tools/contracts";
 import type { ChildThreadApproval } from "@t3tools/client-runtime/state/thread-requests";
 
