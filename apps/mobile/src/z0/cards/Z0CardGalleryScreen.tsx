@@ -21,8 +21,8 @@ export function Z0CardGalleryScreen() {
     >
       <AppText className="font-t3-bold text-xl text-foreground">Card gallery</AppText>
       <View className="gap-3">
-        {Z0_GALLERY_CARDS.map((raw, index) => (
-          <RoutedFeedCard key={index} raw={raw} />
+        {Z0_GALLERY_CARDS.map((raw) => (
+          <RoutedFeedCard key={raw.id} raw={raw} />
         ))}
       </View>
     </ScrollView>

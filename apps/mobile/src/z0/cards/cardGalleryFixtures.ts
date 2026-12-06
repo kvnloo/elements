@@ -1,10 +1,11 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fixture payloads are agent-authored envelopes, not app copy. */
 const base = { schema: "taku.feed-card/1", createdAt: "2026-12-05T00:00:00Z" } as const;
 // 1x1 PNG; the image card stretches it, so the card shows a flat swatch without network access.
 const SWATCH =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 /** One raw envelope per native kind: the same JSON an agent would emit, routed through `routeCard`. */
-export const Z0_GALLERY_CARDS: ReadonlyArray<unknown> = [
+export const Z0_GALLERY_CARDS: ReadonlyArray<{ readonly id: string } & Record<string, unknown>> = [
   {
     ...base,
     id: "g-metric",
