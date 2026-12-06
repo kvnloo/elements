@@ -11706,6 +11706,9 @@
   "612d4933262f05d8": "Öffnet den Thread. Nach links wischen zum Erledigen.",
   "b24786c2d168ef2b": "Öffnet den Thread. Nach links wischen für Erledigen und Zurückstellen.",
   "b457763e63509c34": ["Wählen, wann ", ["title"], " zurückgestellt wird"],
+  "0d777962d3d0e779": ["Zurückgestellt ", ["when"]],
+  "8e4718c779c60cce": "Erledigt",
+  "2156b07a36c86480": "Wieder geöffnet",
   "898d04352debc06e": "Öffnet den Thread",
   "a94f4f487f873c7c": "Entwurf",
   "79e1c2414afe8ab5": "Wird bei Verbindung gesendet",
@@ -12358,6 +12361,10 @@
       "v": "v"
     }
   ],
+  "644a320cfd5d7dcc": "Füge ein Projekt hinzu, bevor du eine Aufgabe startest.",
+  "af96352737147d90": "Aufgabe konnte nicht gestartet werden",
+  "b844124d878b01e9": "Frag, was du willst. @ für Kontext, $ für Skills, /usage für Limits.",
+  "9f742188f127e183": "Hauptseiten des Arbeitsbereichs",
   "759e059abd6a7235": "z0live is on this card",
   "ba43378de66d6d16": ["Approve ", ["count"], " safe"],
   "ebca1b949acd0b6f": [

@@ -11664,6 +11664,9 @@
   "612d4933262f05d8": "Abre el hilo. Desliza a la izquierda para resolverlo.",
   "b24786c2d168ef2b": "Abre el hilo. Desliza a la izquierda para resolver o posponer.",
   "b457763e63509c34": ["Elige hasta cuándo posponer ", ["title"]],
+  "0d777962d3d0e779": ["Pospuesto ", ["when"]],
+  "8e4718c779c60cce": "Resuelto",
+  "2156b07a36c86480": "Reabierto",
   "898d04352debc06e": "Abre el hilo",
   "a94f4f487f873c7c": "Borrador",
   "79e1c2414afe8ab5": "Se envía al reconectar",
@@ -12324,6 +12327,10 @@
       "v": "v"
     }
   ],
+  "644a320cfd5d7dcc": "Añade un proyecto antes de iniciar una tarea.",
+  "af96352737147d90": "No se pudo iniciar la tarea",
+  "b844124d878b01e9": "Pregunta lo que quieras. @ para contexto, $ para skills, /usage para límites.",
+  "9f742188f127e183": "Páginas principales del espacio de trabajo",
   "759e059abd6a7235": "z0live is on this card",
   "ba43378de66d6d16": ["Approve ", ["count"], " safe"],
   "ebca1b949acd0b6f": [

@@ -74,6 +74,9 @@ import {
 import { useThreadPr } from "../../state/use-thread-pr";
 import { useSwipeRowDormant } from "../home/swipe-row-activation";
 import { ThreadSwipeable } from "../home/thread-swipe-actions";
+import { rememberSnoozePreset, pickSnoozePreset, showReceipt } from "../../z0/swipe/swipeReceipt";
+import { useRowSwipeMode } from "../../z0/swipe/swipeMode";
+import { ThreadCardSwipe, type SwipeCommit } from "../../z0/swipe/ThreadCardSwipe";
 import { buildThreadTitleRegenerationMenuItems } from "./thread-title-regeneration-menu";
 import { useCanMoveThreadWorkspace } from "./useThreadWorkspace";
 import { canTurnThreadIntoProject, turnThreadIntoProject } from "./turnThreadIntoProject";
@@ -1556,6 +1559,41 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   );
   const canSwipe =
     canOperateThread || (triageOnly && TRIAGE_MENU_ACTION_IDS.has(swipeActions.primary));
+  const swipeMode = useRowSwipeMode();
+  const canSnoozeBySwipe = swipeActions.secondary === "snooze" && snoozePresets.length > 0;
+  const handleCardSwipe = (action: SwipeCommit) => {
+    if (action === "snooze") {
+      const preset = pickSnoozePreset(snoozePresets);
+      if (preset === undefined) return;
+      const snoozeTo = (choice: (typeof snoozePresets)[number]) => {
+        rememberSnoozePreset(choice.id);
+        handleSnooze(choice.snoozedUntil);
+      };
+      snoozeTo(preset);
+      showReceipt({
+        text: gt`Snoozed ${{ when: preset.label }}`,
+        undo: handleUnsnooze,
+        retimes: snoozePresets
+          .filter((choice) => choice.id !== preset.id)
+          .slice(0, 3)
+          .map((choice) => ({
+            id: choice.id,
+            label: choice.label,
+            apply: () => snoozeTo(choice),
+          })),
+      });
+      return;
+    }
+    primaryAction.onPress();
+    // Only settle and un-settle have an exact inverse to offer.
+    if (swipeActions.primary === "settle" || swipeActions.primary === "unsettle") {
+      showReceipt({
+        text: swipeActions.primary === "settle" ? gt`Settled` : gt`Un-settled`,
+        undo: swipeActions.primary === "settle" ? handleUnsettle : handleSettle,
+        retimes: [],
+      });
+    }
+  };
   const swipeAccessibilityHint = !canSwipe
     ? gt`Opens the thread`
     : secondaryAction === null
@@ -1813,8 +1851,47 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       </RowPressable>
     );
 
+  const menuRow = (close: () => void) => (
+    <Menu
+      accessibilityLabel={rowAccessibilityLabel}
+      actions={
+        triageOnly
+          ? menuActions.filter((action) => TRIAGE_MENU_ACTION_IDS.has(action.id ?? ""))
+          : menuActions
+      }
+      onPressAction={handleMenuAction}
+      shouldOpenOnLongPress
+    >
+      {rowContent(close)}
+    </Menu>
+  );
+
   if (!canSwipe)
     return <View style={rowAppearance.swipeContainerStyle}>{rowContent(() => {})}</View>;
+
+  if (swipeMode === "menu-only") {
+    return (
+      <View collapsable={false} style={rowAppearance.swipeContainerStyle}>
+        {customSnoozeOpen && (
+          <CustomSnoozeSheet onClose={() => setCustomSnoozeOpen(false)} onSnooze={handleSnooze} />
+        )}
+        {menuRow(() => {})}
+      </View>
+    );
+  }
+
+  if (swipeMode === "detents") {
+    return (
+      <View collapsable={false} style={rowAppearance.swipeContainerStyle}>
+        {customSnoozeOpen && (
+          <CustomSnoozeSheet onClose={() => setCustomSnoozeOpen(false)} onSnooze={handleSnooze} />
+        )}
+        <ThreadCardSwipe canSnooze={canSnoozeBySwipe} onCommit={handleCardSwipe}>
+          {menuRow(() => {})}
+        </ThreadCardSwipe>
+      </View>
+    );
+  }
 
   return (
     <View collapsable={false}>
