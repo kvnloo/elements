@@ -291,6 +291,8 @@ vi.mock("./AndroidWorkspaceNavigation", () => ({
   FloatingWorkspaceTabs: () => null,
 }));
 vi.mock("./WorkspaceNoTabs", () => ({ WorkspaceNoTabs: () => null }));
+// Pulls reanimated, which node cannot resolve outside Metro; null tabs keeps the classic panes.
+vi.mock("./Z0WorkspaceShell", () => ({ Z0WorkspaceShell: () => null, z0ShellTabs: () => null }));
 vi.mock("../../../components/ui/Pane", () => ({ usePaneRole: () => "screen" }));
 vi.mock("./AndroidWorkspaceSidebar.android", () => ({ AndroidWorkspaceSidebar: () => null }));
 vi.mock("../../../components/ui/WorkspaceAppBar.android", () => ({

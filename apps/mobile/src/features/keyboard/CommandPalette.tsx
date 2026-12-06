@@ -23,6 +23,7 @@ import {
 import { searchMatchHintLabel } from "@t3tools/shared/paletteSearchCopy";
 import { T, useGT, useMessages } from "gt-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Z0_ACTION_PALETTE_ITEMS } from "../../z0/actions/z0ActionPalette";
 import { useHermesPaletteItems } from "../../z0/useHermesPaletteItems";
 import {
   KeyboardAvoidingView,
@@ -541,7 +542,13 @@ export function CommandPalette(props: {
         (right.threadSearch ? threadRecentUse(right.threadSearch) : 0) -
         (left.threadSearch ? threadRecentUse(left.threadSearch) : 0),
     );
-    return [...actions, ...hermesItems, ...projectItems, ...threadItems];
+    return [
+      ...actions,
+      ...hermesItems,
+      ...Z0_ACTION_PALETTE_ITEMS,
+      ...projectItems,
+      ...threadItems,
+    ];
   }, [
     selectTab,
     hermesItems,

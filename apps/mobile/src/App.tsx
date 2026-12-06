@@ -28,6 +28,7 @@ import { ThreadArrangementHost } from "./features/threads/ThreadArrangementSheet
 import * as Dialog from "./components/ui/Dialog";
 import Constants from "expo-constants";
 import { ResumeLockHost } from "./z0/ResumeLockHost";
+import { Z0ActionHost } from "./z0/actions/Z0ActionHost";
 import { CloudAuthProvider } from "./features/cloud/CloudAuthProvider";
 import { prepareNativeShowcaseCapture } from "./features/showcase/nativeShowcaseScene";
 import { installShowcaseCapture } from "./features/showcase/ShowcaseCaptureCoordinator";
@@ -340,6 +341,7 @@ function AppContent() {
                 <ThreadArrangementHost />
                 <ProjectChipIconRasterizer />
                 <ResumeLockHost />
+                <Z0ActionHost navigate={linkToAppPath} />
               </NativeLayoutMetricsProvider>
             </GlobalVoiceInputControl>
             <OverlayPortalHost />

@@ -2,6 +2,7 @@ import { ContinuousVoice, type VoiceState } from "./continuous-voice";
 import { createBrokerIO } from "./broker-io";
 import { bindCallService, nativeCallService, requestCallPermissions } from "./call-service";
 import type { Z0Pairing } from "./pairing";
+import { clearSpeechBrief } from "./actions/speechBrief";
 import { createStore } from "./store";
 import { voicePhase } from "./voice-phase";
 
@@ -37,6 +38,7 @@ export async function startCall(
   if (starting) return;
   if (active && active.state.phase !== "idle" && active.state.phase !== "error") return;
   starting = true;
+  clearSpeechBrief();
   const gen = ++callGeneration;
   try {
     callCaption.set(null);
@@ -90,5 +92,6 @@ export async function hangUp(): Promise<void> {
     callState.set(IDLE);
     voicePhase.set("idle");
     callCaption.set(null);
+    clearSpeechBrief();
   }
 }

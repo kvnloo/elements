@@ -1,9 +1,11 @@
+import { parseZ0ActionText, type Z0TextAction } from "../actions/z0ActionText";
 import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
 
 /** What pressing Send on the home composer does. The home surface has no thread, so a prompt starts a new task. */
 export type HomeComposerIntent =
   | { readonly kind: "empty" }
   | { readonly kind: "usage" }
+  | { readonly kind: "z0-action"; readonly action: Z0TextAction }
   | { readonly kind: "new-task"; readonly prompt: string };
 
 /** `/usage` is the home shortcut; the thread composer's `/usage-limits` keeps working too. */
@@ -13,6 +15,8 @@ export function isHomeUsageShortcut(text: string): boolean {
 
 export function resolveHomeComposerIntent(text: string): HomeComposerIntent {
   if (isHomeUsageShortcut(text)) return { kind: "usage" };
+  const action = parseZ0ActionText(text);
+  if (action) return { kind: "z0-action", action };
   if (text.trim() === "") return { kind: "empty" };
   return { kind: "new-task", prompt: text };
 }

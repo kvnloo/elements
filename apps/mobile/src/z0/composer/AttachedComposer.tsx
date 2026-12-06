@@ -21,6 +21,7 @@ import {
   useComposerDraft,
   waitForComposerDraftsLoaded,
 } from "../../state/use-composer-drafts";
+import { runZ0ActionVisibly } from "../actions/notice";
 import { KeyboardDock } from "./KeyboardDock";
 import { pickHomeComposerProject, resolveHomeComposerIntent } from "./homeComposerIntent";
 
@@ -129,6 +130,9 @@ export function AttachedComposer(props: AttachedComposerProps) {
     const intent = resolveHomeComposerIntent(draft.text);
     if (intent.kind === "usage") {
       if (openUsageLimits()) setText("");
+    } else if (intent.kind === "z0-action") {
+      // A refused command stays in the box so a typo is fixable; a done one clears it.
+      if (runZ0ActionVisibly(intent.action.id, intent.action.raw).ok) setText("");
     } else if (intent.kind === "new-task") {
       void startNewTask(intent.prompt);
     }
