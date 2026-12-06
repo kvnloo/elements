@@ -103,6 +103,54 @@ def main():
         time.sleep(1.2)
         back = shot("page0-again")
         check("swipe-back-restores", diff_pct(load(home), load(back)) < 3.0, diff_pct(load(home), load(back)))
+
+        # Verify top-bar Settings button opens Settings and offers a Back button back to Home.
+        settings_btn = next(
+            (
+                n
+                for n in s.dump()
+                if "z0-settings-button" in (getattr(n, "rid", "") or "")
+                or (n.bounds[1] < height / 3 and n.label.strip().lower() == "settings")
+            ),
+            None,
+        )
+        check("settings-button-visible", settings_btn is not None, repr(settings_btn))
+        if settings_btn:
+            s.tap(*settings_btn.center)
+            time.sleep(1.5)
+            snodes = s.dump()
+            settings_shot = shot("settings-from-button")
+            has_appearance = any("appearance" in n.label.lower() for n in snodes)
+            has_back = any(
+                "navigate up" in n.label.lower() or "back" in n.label.lower()
+                for n in snodes
+                if n.clickable
+            )
+            check("settings-button-opens-settings", has_appearance and has_back, {
+                "appearance": has_appearance,
+                "back_button": has_back,
+                "shot": settings_shot,
+            })
+            sbottom = [
+                n
+                for n in snodes
+                if n.bounds[1] > height * 0.85
+                and (n.bounds[2] - n.bounds[0]) < width * 0.35
+                and n.label.strip().lower() in ("threads", "pull requests", "usage", "settings")
+            ]
+            check("settings-no-bottom-bar", not sbottom, [n.label for n in sbottom])
+            focus("settings-open")
+            s.back()
+            time.sleep(1.2)
+            home_after = s.dump()
+            check(
+                "settings-back-restores-home",
+                any("z0-gel-nav" in (getattr(n, "rid", "") or "") or "z0-gel-nav" in n.label for n in home_after),
+            )
+        else:
+            check("settings-button-opens-settings", False, "z0-settings-button not found")
+            check("settings-back-restores-home", False, "skipped")
+
         check("focus-display-0-untouched", all(f[1:] == ["0", "0"] or tuple(f[1:]) == ("0", "0") for f in receipt["focus"]), receipt["focus"])
     finally:
         s.close()

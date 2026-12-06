@@ -11,7 +11,11 @@ const screen = vi.hoisted(() => ({
 }));
 
 vi.mock("react-native", () => ({
+  Platform: { OS: "ios" },
   View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+vi.mock("../../z0/motion/ThreadWindowMorphFrame", () => ({
+  ThreadWindowMorphFrame: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 vi.mock("../../components/ui/ScreenContent", () => ({
   ScreenContent: ({ children }: { children: ReactNode }) => children,

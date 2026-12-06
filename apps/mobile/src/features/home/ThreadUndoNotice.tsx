@@ -23,6 +23,8 @@ import {
   readThreadUndoNotice,
   useThreadUndoNotice,
 } from "./thread-undo-notice";
+import { Z0LIVE_ENABLED } from "../../z0/flag";
+import { useSwipeReceipt } from "../../z0/swipe/swipeReceipt";
 
 /** The bottom notice slot: an undo while one is offered, otherwise the machine load pill. */
 export function ThreadUndoNotice(props: {
@@ -32,6 +34,11 @@ export function ThreadUndoNotice(props: {
   const gt = useGT();
   const floatingTabsEnabled = useAndroidFloatingTabs();
   const notice = useThreadUndoNotice();
+  const swipeReceipt = useSwipeReceipt();
+  const [suppressedFor, setSuppressedFor] = useState<typeof notice>(null);
+  if (Z0LIVE_ENABLED && swipeReceipt !== null && notice !== null && suppressedFor !== notice) {
+    setSuppressedFor(notice);
+  }
   const insets = useSafeAreaInsets();
   const columnMetrics = useNativeColumnLayoutMetrics();
   const rootMetrics = useNativeLayoutMetrics();
@@ -56,7 +63,10 @@ export function ThreadUndoNotice(props: {
   // Replacing a notice must also cancel the native gesture tracking the old one.
   const [instance, setInstance] = useState({ notice, key: 0 });
   if (instance.notice !== notice) setInstance({ notice, key: instance.key + 1 });
-  if (!props.visible) return null;
+  // SwipeReceiptBar already shows undo + retime pills for Z0LIVE card swipes; never double-stack a toast.
+  if (!props.visible || (Z0LIVE_ENABLED && (swipeReceipt !== null || suppressedFor === notice))) {
+    return null;
+  }
   const foldedResting =
     rootMetrics?.hasHinge &&
     rootMetrics.horizontalSizeClass === "compact" &&

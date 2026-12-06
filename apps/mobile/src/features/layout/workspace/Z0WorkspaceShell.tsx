@@ -4,11 +4,12 @@ import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMessages } from "gt-react-native";
 
+import type { AppSymbolName } from "../../../components/ui/AppSymbol";
 import { NativeWorkspaceTabActivityContext } from "../../../native/v5-workspace-context";
 import { Z0ShellComposer } from "../../../z0/composer/Z0ShellComposer";
 import { GelNav } from "../../../z0/nav/GelNav";
 import { GesturePager, type GesturePagerRef } from "../../../z0/nav/GesturePager";
-import { WORKSPACE_TAB_LABELS } from "./navigation-tabs";
+import { NAVIGATION_TAB_ICONS, WORKSPACE_TAB_LABELS } from "./navigation-tabs";
 import type { WorkspaceTab } from "./workspace-tabs-state";
 
 /** GelNav shows exactly three pages; the shell is offered only when three tabs are enabled. */
@@ -19,14 +20,18 @@ export function z0ShellTabs(enabled: readonly WorkspaceTab[]): readonly Workspac
 }
 
 /**
- * Dash's MainScreen shape: GelNav on top, GesturePager under it, both driven by one shared
- * `progress`. Pages mount lazily and stay mounted, so a visited tab keeps its scroll and state.
+ * Dash's MainScreen shape: GelNav + projected tab bar at the top, GesturePager under it,
+ * both driven by one shared `progress`. Pages mount lazily and stay mounted, so a visited tab
+ * keeps its scroll and state.
  */
 export function Z0WorkspaceShell(props: {
   readonly tabs: readonly WorkspaceTab[];
   readonly selected: WorkspaceTab;
   readonly onSelect: (tab: WorkspaceTab) => void;
   readonly renderTab: (tab: WorkspaceTab) => ReactNode;
+  readonly headerBar?: ReactNode;
+  readonly leading?: ReactNode;
+  readonly trailing?: ReactNode;
 }) {
   const m = useMessages();
   const insets = useSafeAreaInsets();
@@ -39,16 +44,25 @@ export function Z0WorkspaceShell(props: {
     string,
     string,
   ];
+  const icons = props.tabs.map((tab) => NAVIGATION_TAB_ICONS[tab]) as unknown as [
+    AppSymbolName,
+    AppSymbolName,
+    AppSymbolName,
+  ];
 
   return (
-    <View className="flex-1" testID="z0-workspace-shell">
-      <View style={{ paddingTop: insets.top }}>
+    <View className="flex-1 bg-screen" testID="z0-workspace-shell">
+      <View className="bg-header" style={{ paddingTop: insets.top + 4 }}>
         <GelNav
           labels={labels}
+          icons={icons}
           tab={index}
           progress={progress}
+          leading={props.leading}
+          trailing={props.trailing}
           onTab={(next) => pagerRef.current?.setPage(next)}
         />
+        {props.headerBar}
       </View>
       <GesturePager
         ref={pagerRef}

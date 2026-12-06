@@ -249,7 +249,10 @@ vi.mock("../AdaptiveWorkspaceLayout", () => ({
     startNewTask: () => undefined,
   }),
 }));
-vi.mock("@react-navigation/native", () => ({ useIsFocused: () => true }));
+vi.mock("@react-navigation/native", () => ({
+  useIsFocused: () => true,
+  useNavigation: () => ({ navigate: () => undefined }),
+}));
 vi.mock("../adaptive-workspace-context", () => ({
   useAdaptiveWorkspaceLayout: () => ({ openWorkspaceTab: mocks.openWorkspaceTab }),
 }));
@@ -293,9 +296,16 @@ vi.mock("./AndroidWorkspaceNavigation", () => ({
 vi.mock("./WorkspaceNoTabs", () => ({ WorkspaceNoTabs: () => null }));
 // Pulls reanimated, which node cannot resolve outside Metro; null tabs keeps the classic panes.
 vi.mock("./Z0WorkspaceShell", () => ({ Z0WorkspaceShell: () => null, z0ShellTabs: () => null }));
+vi.mock("../../../z0/call-controller", () => ({
+  callState: { useStore: () => false },
+}));
+vi.mock("../../../z0/nav/GelNav", () => ({
+  GelNavIconButton: () => null,
+}));
 vi.mock("../../../components/ui/Pane", () => ({ usePaneRole: () => "screen" }));
 vi.mock("./AndroidWorkspaceSidebar.android", () => ({ AndroidWorkspaceSidebar: () => null }));
 vi.mock("../../../components/ui/WorkspaceAppBar.android", () => ({
+  WorkspaceAppBarHost: () => null,
   WorkspaceAppBarScope: ({ children }: { children: ReactNode }) => children,
 }));
 
