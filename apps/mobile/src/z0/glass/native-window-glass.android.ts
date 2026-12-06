@@ -12,6 +12,8 @@ interface T3WindowGlassModule {
   extractWallpaperColors(): Promise<string | null>;
   extractColorsFromImageUri(uri: string): Promise<string | null>;
   clearDesktopColors(): void;
+  thermalHeadroom?(): number;
+  setMotionRefresh?(moving: boolean): Promise<boolean>;
   addListener(
     event: "onDesktopColorsChange",
     listener: (event: { readonly colors: string }) => void,
@@ -47,6 +49,16 @@ export async function extractWallpaperColors(): Promise<string | null> {
 
 export async function extractColorsFromImageUri(uri: string): Promise<string | null> {
   return NativeWindowGlass ? NativeWindowGlass.extractColorsFromImageUri(uri) : null;
+}
+
+/** `PowerManager.getThermalHeadroom(10)`; NaN when unsupported. */
+export function readThermalHeadroom(): number {
+  return NativeWindowGlass?.thermalHeadroom?.() ?? Number.NaN;
+}
+
+/** Motion-only 120Hz vote; release at rest. */
+export function setMotionRefresh(moving: boolean): void {
+  void NativeWindowGlass?.setMotionRefresh?.(moving);
 }
 
 export function clearDesktopColors(): void {

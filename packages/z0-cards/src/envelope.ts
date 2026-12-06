@@ -199,7 +199,12 @@ function parseBody(kind: NativeCardKind, raw: Obj): FeedCard["body"] | string {
       const requestId = str(raw["requestId"], 120);
       if (!question || !requestId) return "approval needs question + requestId";
       const detail = str(raw["detail"], CARD_LIMITS.text);
-      return { question, requestId, risk: raw["risk"] === "high" ? "high" : "low", ...(detail && { detail }) };
+      return {
+        question,
+        requestId,
+        risk: raw["risk"] === "high" ? "high" : "low",
+        ...(detail && { detail }),
+      };
     }
     case "app": {
       const appId = str(raw["appId"], 60);
@@ -207,7 +212,12 @@ function parseBody(kind: NativeCardKind, raw: Obj): FeedCard["body"] | string {
       if (!appId || !state) return "app needs appId + state";
       const summary = str(raw["summary"], CARD_LIMITS.text);
       const href = str(raw["href"], 300);
-      return { appId, state, ...(summary && { summary }), ...(href && /^https?:\/\//u.test(href) && { href }) };
+      return {
+        appId,
+        state,
+        ...(summary && { summary }),
+        ...(href && /^https?:\/\//u.test(href) && { href }),
+      };
     }
     case "needs-you": {
       const reason = str(raw["reason"], CARD_LIMITS.text);
