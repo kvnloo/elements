@@ -3,46 +3,31 @@ import {
   INITIAL_RESUME_LOCK,
   isContentCovered,
   reduceResumeLock,
-  type ResumeLockEvent,
   type ResumeLockState,
 } from "@t3tools/z0-hermes/resume-lock";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useReducer } from "react";
 import { AppState, Pressable, StyleSheet, View } from "react-native";
 
 import { authenticate, canAuthenticate } from "../../modules/z0-system-surfaces";
 import { AppText as Text } from "../components/ui/AppText";
 import { hermesStore } from "./hermes-store";
 
-/**
- * Covers the app with an opaque lock after it has been backgrounded past the grace period and asks
- * for biometric / device credential. Mounted only for owners who turned the lock on; content stays
- * mounted underneath so resuming keeps scroll position and drafts.
- */
+type Action =
+  | { readonly type: "background" | "foreground"; readonly at: number }
+  | { readonly type: "prompt-started" }
+  | { readonly type: "prompt-result"; readonly result: "success" | "cancelled" | "failed" | "unavailable" };
+
+/** Covers the app after a long background, until biometric / device credential succeeds. */
 export function ResumeLockHost() {
-  const enabledPref = hermesStore.useStore((s) => s.resumeLock);
-  const [enabled, setEnabled] = useState(false);
-  const [state, setState] = useState<ResumeLockState>(INITIAL_RESUME_LOCK);
-  const stateRef = useRef(state);
-  stateRef.current = state;
-
-  // Re-checked whenever the preference flips: a device with no enrolled credential must not lock.
-  useEffect(() => {
-    setEnabled(enabledPref && canAuthenticate());
-  }, [enabledPref]);
-
-  const dispatch = useCallback(
-    (event: ResumeLockEvent) => {
-      setState((prev) => reduceResumeLock(prev, event, enabled));
-    },
-    [enabled],
+  const preference = hermesStore.useStore((s) => s.resumeLock);
+  // A device without an enrolled credential never locks, so the owner cannot be shut out.
+  const enabled = preference && canAuthenticate();
+  const [state, dispatch] = useReducer(
+    (prev: ResumeLockState, action: Action) => reduceResumeLock(prev, action, enabled),
+    INITIAL_RESUME_LOCK,
   );
 
-  const prompt = useCallback(async () => {
-    if (stateRef.current.kind !== "locked") return;
-    dispatch({ type: "prompt-started" });
-    dispatch({ type: "prompt-result", result: await authenticate("Unlock") });
-  }, [dispatch]);
-
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to the native AppState.
   useEffect(() => {
     if (!enabled) return;
     const sub = AppState.addEventListener("change", (next) => {
@@ -50,18 +35,27 @@ export function ResumeLockHost() {
       else if (next === "active") dispatch({ type: "foreground", at: Date.now() });
     });
     return () => sub.remove();
-  }, [enabled, dispatch]);
+  }, [enabled]);
+
+  const prompt = () => {
+    dispatch({ type: "prompt-started" });
+    void authenticate("Unlock").then((result) => dispatch({ type: "prompt-result", result }));
+  };
 
   const covered = enabled && isContentCovered(state);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens the native biometric sheet.
   useEffect(() => {
-    if (covered && state.kind === "locked" && AppState.currentState === "active") void prompt();
-  }, [covered, state.kind, prompt]);
+    if (covered && state.kind === "locked" && AppState.currentState === "active") {
+      dispatch({ type: "prompt-started" });
+      void authenticate("Unlock").then((result) => dispatch({ type: "prompt-result", result }));
+    }
+  }, [covered, state.kind]);
 
   if (!covered) return null;
   return (
     <View style={[StyleSheet.absoluteFill, styles.cover]} pointerEvents="auto">
-      <Pressable onPress={() => void prompt()} accessibilityRole="button">
-        <Text style={styles.label}>Locked — tap to unlock</Text>
+      <Pressable onPress={prompt} accessibilityRole="button">
+        <Text style={styles.label}>Locked. Tap to unlock.</Text>
       </Pressable>
     </View>
   );

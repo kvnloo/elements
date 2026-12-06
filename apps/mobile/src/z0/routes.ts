@@ -10,6 +10,7 @@ const hermesScreens = {
   Z0Hermes: createNativeStackScreen({
     screen: Z0HermesScreen,
     linking: "z0/hermes",
+    // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-owned screen; English-only.
     options: { title: "Hermes" },
   }),
 };

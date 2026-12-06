@@ -24,6 +24,7 @@ const POLL_MS = 20_000;
 
 function useNow(intervalMs: number): number {
   const [now, setNow] = useState(() => Date.now());
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- timer/polling synced with the gateway.
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), intervalMs);
     return () => clearInterval(id);
@@ -80,6 +81,7 @@ export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
   const [error, setError] = useState<string | null>(null);
   const lockAvailable = canAuthenticate();
 
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- timer/polling synced with the gateway.
   useEffect(() => {
     void loadHermes().then(() => refreshHermes(true));
     const id = setInterval(() => void refreshHermes(), POLL_MS);
