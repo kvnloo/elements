@@ -20,6 +20,9 @@ import {
   ThreadMediaVisibleContext,
 } from "./ThreadMarkdownVideo";
 import { useMarkdownImageSource } from "../../native/useMarkdownImageSource";
+import { RoutedFeedCard } from "../../z0/cards/FeedCardView";
+import { splitZ0CardFences } from "../../z0/cards/z0CardFence";
+import { Z0LIVE_ENABLED } from "../../z0/flag";
 import {
   enrichedContextLinkCustomization,
   enrichedThreadLinkCustomization,
@@ -1476,6 +1479,25 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   );
 });
 
+/** Artifact templates first; with Z0LIVE on, `z0_card` fences then become native cards. */
+function splitSegments(markdown: string) {
+  const segments = splitCodexArtifactTemplateMarkdown(markdown);
+  if (!Z0LIVE_ENABLED) return segments;
+  return segments.flatMap((segment) =>
+    segment.kind === "artifact-template"
+      ? [segment]
+      : splitZ0CardFences(segment.markdown).map((part) =>
+          part.kind === "z0-card"
+            ? { ...part, sourceOffset: segment.sourceOffset + part.sourceOffset }
+            : {
+                ...segment,
+                markdown: part.markdown,
+                sourceOffset: segment.sourceOffset + part.sourceOffset,
+              },
+        ),
+  );
+}
+
 // Folds split first, so an artifact card inside a fold stays inside it.
 function AssistantMarkdownBlocks(props: {
   readonly markdown: string;
@@ -1495,7 +1517,7 @@ function AssistantMarkdownBlocks(props: {
     const blocks = splitMarkdownDetails(props.markdown, m).map((block) =>
       block.kind === "details"
         ? block
-        : { ...block, segments: splitCodexArtifactTemplateMarkdown(block.markdown) },
+        : { ...block, segments: splitSegments(block.markdown) },
     );
     const [first] = blocks;
     // A reply rendered as one document resolves its own references; skip the extra parse.
@@ -1532,6 +1554,9 @@ function AssistantMarkdownBlocks(props: {
             onUse={props.onUseArtifactTemplate}
           />
         );
+      }
+      if (segment.kind === "z0-card") {
+        return <RoutedFeedCard key={`z0-card:${offset}`} raw={segment.raw} />;
       }
       if (segment.markdown.trim().length === 0) return null;
       return (
