@@ -32,7 +32,7 @@ import fsd  # noqa: E402
 
 PKG = "com.t3tools.t3code.z0live"
 COMPONENT = f"{PKG}/.MainActivity"
-THEMES = ["z0 code", "Material You", "Desktop", "T3 Chat", "Grove", "Ocean", "Ember", "Iris"]
+THEMES = ["elements", "Material You", "Desktop", "T3 Chat", "Grove", "Ocean", "Ember", "Iris"]
 GLASS = ["Solid", "Clear", "Frost", "Blurry", "Smoke", "Liquid"]
 FLICKER_MAX_PCT = 1.0
 THEME_DELTA_MIN_PCT = 3.0
@@ -183,7 +183,7 @@ class Run:
         for page in ("appearance",):
             for n in self.s.dump():
                 x1, y1, x2, y2 = n.bounds
-                if "action_bar" in n.rid:
+                if n.rid == "android:id/action_bar":
                     bar.append(n.rid)
                 if n.clickable and n.enabled and (x2 - x1) > 0 and min(x2 - x1, y2 - y1) / dpi_scale < 43.5:
                     small.append({"label": n.label[:40], "dp": [round((x2 - x1) / dpi_scale), round((y2 - y1) / dpi_scale)]})
