@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Platform, View, type LayoutChangeEvent } from "react-native";
 
 import { useAdaptiveWorkspaceLayout } from "../../features/layout/adaptive-workspace-context";
+import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 
 const SURFACE_CLASS_NAMES = {
   sheet: "bg-sheet-solid",
@@ -29,6 +30,8 @@ export function ScreenContent({
   readonly onLayout?: (event: LayoutChangeEvent) => void;
 }) {
   const { layout } = useAdaptiveWorkspaceLayout();
+  // LOOK-SPEC §13.1: in window glass the root paints the tint, so screens stay transparent.
+  const glass = useAppearancePreferences().glassRootColor !== undefined;
   if (Platform.OS !== "android") {
     return onLayout ? (
       <View className="flex-1" onLayout={onLayout}>
@@ -40,9 +43,11 @@ export function ScreenContent({
   }
 
   return (
-    <View className={fitToContents ? "shrink bg-header" : "flex-1 bg-header"}>
+    <View
+      className={[fitToContents ? "shrink" : "flex-1", glass ? "" : "bg-header"].join(" ").trim()}
+    >
       <View
-        className={`overflow-hidden rounded-t-[28px] ${SURFACE_CLASS_NAMES[surface]}`}
+        className={`overflow-hidden rounded-t-[28px] ${glass ? "" : SURFACE_CLASS_NAMES[surface]}`}
         collapsable={false}
         onLayout={onLayout}
         style={{

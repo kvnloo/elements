@@ -65,6 +65,7 @@ import { requestThreadMessageJump } from "../threads/threadMessageJump";
 import { useThreadListSearchMatches } from "../threads/useThreadListSearchMatches";
 import { useThreadListV2, useThreadListV2SnoozePresets } from "../threads/useThreadListV2";
 import { useSidebarRowThreadKey } from "../threads/useSidebarRowThreadKey";
+import { NeedsYouHeroDock } from "../../z0/needs-you/NeedsYouHeroDock";
 import { useThreadListNow } from "../threads/use-thread-list-now";
 import { useSearchScrollRestoration } from "../layout/workspace/useSearchScrollRestoration";
 import { useThreadJumpShortcuts } from "../keyboard/threadKeyboardShortcuts";
@@ -709,6 +710,16 @@ export function HomeScreen(props: HomeScreenProps) {
   const v2ListHeader = (
     <>
       {listHeader}
+      <NeedsYouHeroDock
+        onOpenThread={(environmentId, threadId) => {
+          const thread = props.threads.find(
+            (candidate) =>
+              String(candidate.environmentId) === environmentId &&
+              String(candidate.id) === threadId,
+          );
+          if (thread) selectThread(thread);
+        }}
+      />
       {Platform.OS === "ios" && workspace ? (
         <ThreadListFilters
           gutter={sidebarSurface ? 8 : 0}

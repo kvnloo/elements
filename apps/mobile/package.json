@@ -85,6 +85,7 @@
     "@t3tools/mobile-terminal-native": "file:./modules/t3-terminal",
     "@t3tools/shared": "workspace:*",
     "@t3tools/z0-brand": "workspace:*",
+    "@t3tools/z0-cards": "workspace:*",
     "@t3tools/z0-gestures": "workspace:*",
     "@t3tools/z0-hermes": "workspace:*",
     "@t3tools/z0-openui": "workspace:*",

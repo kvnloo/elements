@@ -158,6 +158,22 @@ export function AndroidWorkspaceNavigation(props: {
       }
     >
       {floatingGlassPill ? (
+        // LOOK-SPEC §13.2: window blur skips app rows, so the pill keeps a solved backing scrim
+        // (rows under it read <= 1.25:1) beneath the lens instead of relying on the 0.22 tint.
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            left: FLOATING_TABS.shadow,
+            top: FLOATING_TABS.shadow,
+            width: metrics.pill,
+            height: metrics.height,
+            borderRadius: metrics.height / 2,
+            backgroundColor: containerColor,
+          }}
+        />
+      ) : null}
+      {floatingGlassPill ? (
         <Z0LiquidGlassView
           kind="lens"
           preset={windowGlass}
