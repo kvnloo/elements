@@ -288,6 +288,21 @@ describe("resolveIdleCompaction", () => {
     expect(resolveIdleCompaction(settings, ProviderInstanceId.make("claudeAgent"))).toBe("off");
   });
 
+  it("lets an Antigravity instance override the global default", () => {
+    const settings = decodeServerSettings({
+      idleCompaction: "off",
+      providerInstances: {
+        agy_work: { driver: "antigravity", config: { idleCompaction: "beforeCacheExpires" } },
+        agy_personal: { driver: "antigravity" },
+      },
+    });
+    expect(resolveIdleCompaction(settings, ProviderInstanceId.make("agy_work"))).toBe(
+      "beforeCacheExpires",
+    );
+    expect(resolveIdleCompaction(settings, ProviderInstanceId.make("agy_personal"))).toBe("off");
+    expect(resolveIdleCompaction(settings, ProviderInstanceId.make("antigravity"))).toBe("off");
+  });
+
   it("reads the mode from the legacy switch, in either form servers saved it", () => {
     expect(globalIdleCompaction(decodeServerSettings({ compactIdleThreads: true }))).toBe(
       "beforeCacheExpires",
