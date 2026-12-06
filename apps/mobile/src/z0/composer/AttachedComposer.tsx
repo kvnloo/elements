@@ -1,0 +1,197 @@
+import { useGT } from "gt-react-native";
+import { useState } from "react";
+import { View } from "react-native";
+import type { EnvironmentId, UsageLimitsReport } from "@t3tools/contracts";
+import { collectProviderUsageLimits, hasProviderUsageLimits } from "@t3tools/shared/usageLimits";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
+
+import { ComposerActionButton } from "../../components/ComposerToolbar";
+import { ComposerEditor } from "../../components/ComposerEditor";
+import { ComposerSurface, useComposerChrome } from "../../components/ComposerSurface";
+import * as Dialog from "../../components/ui/Dialog";
+import { ComposerCommandPopover } from "../../features/threads/ComposerCommandPopover";
+import { ComposerPopoverAnchor } from "../../features/threads/ComposerPopoverAnchor";
+import { ComposerUsageLimits } from "../../features/threads/ComposerUsageLimits";
+import { useComposerCommandMenu } from "../../features/threads/use-composer-command-menu";
+import { scopedProjectKey } from "../../lib/scopedEntities";
+import { useEnvironmentServerConfig, useVisibleThreadShells } from "../../state/entities";
+import {
+  createNewTaskDraft,
+  setComposerDraftText,
+  useComposerDraft,
+  waitForComposerDraftsLoaded,
+} from "../../state/use-composer-drafts";
+import { KeyboardDock } from "./KeyboardDock";
+import { pickHomeComposerProject, resolveHomeComposerIntent } from "./homeComposerIntent";
+
+/** The home composer's own draft; a new task gets its own draft key when a prompt is sent. */
+export const HOME_COMPOSER_DRAFT_KEY = "z0-home-composer";
+
+const USAGE_PANEL_MAX_HEIGHT = 320;
+
+export interface AttachedComposerProps {
+  readonly environmentId: EnvironmentId | null;
+  readonly projects: ReadonlyArray<EnvironmentProject>;
+  readonly selectedProjectKey: string | null;
+  /** Opens the new-task draft the prompt was seeded into. */
+  readonly onOpenNewTask: (draftKey: string, title: string) => void;
+}
+
+/**
+ * Permanent composer docked under the home list (Dash AttachedComposer on KeyboardDock).
+ * `@` and `$` use the thread composer's menu; `/usage` opens the usage limits panel; any other
+ * prompt starts a new task seeded with it, since home has no thread to send into.
+ */
+export function AttachedComposer(props: AttachedComposerProps) {
+  const gt = useGT();
+  const { usesLargeControls, paddingVertical } = useComposerChrome();
+  const threadShells = useVisibleThreadShells();
+  const config = useEnvironmentServerConfig(props.environmentId);
+  const draft = useComposerDraft(HOME_COMPOSER_DRAFT_KEY);
+  const [usagePanel, setUsagePanel] = useState<UsageLimitsReport | null>(null);
+
+  const providers = config?.providers ?? [];
+  const sources = config?.usageLimitSources ?? [];
+  const selectedProviderStatus =
+    providers.find((provider) => provider.installed && provider.status === "ready") ??
+    providers[0] ??
+    null;
+  const usageLimitsOffered =
+    selectedProviderStatus !== null &&
+    hasProviderUsageLimits(selectedProviderStatus.driver, providers, sources);
+  const project = pickHomeComposerProject({
+    projects: props.projects,
+    threads: threadShells,
+    selectedEnvironmentId: props.environmentId,
+    selectedProjectKey: props.selectedProjectKey,
+    keyOf: (candidate) => scopedProjectKey(candidate.environmentId, candidate.id),
+  });
+
+  const setText = (text: string) => setComposerDraftText(HOME_COMPOSER_DRAFT_KEY, text);
+
+  const openUsageLimits = () => {
+    const report =
+      selectedProviderStatus === null
+        ? null
+        : collectProviderUsageLimits(
+            selectedProviderStatus.instanceId,
+            providers,
+            sources,
+            Date.now(),
+          );
+    setUsagePanel(report);
+    if (!report) {
+      Dialog.alert(
+        gt`Usage limits unavailable`,
+        gt`This provider does not currently report limits.`,
+      );
+    }
+    return report !== null;
+  };
+
+  const startNewTask = async (prompt: string) => {
+    if (!project) {
+      Dialog.alert(gt`No project`, gt`Add a project before starting a task.`);
+      return;
+    }
+    try {
+      await waitForComposerDraftsLoaded();
+    } catch {
+      Dialog.alert(gt`Could not start task`, gt`Drafts could not be loaded.`);
+      return;
+    }
+    const draftKey = createNewTaskDraft({ environmentId: project.environmentId, projectId: project.id });
+    setComposerDraftText(draftKey, prompt);
+    setText("");
+    props.onOpenNewTask(draftKey, project.title);
+  };
+
+  const composerMenu = useComposerCommandMenu({
+    projects: props.projects,
+    draftMessage: draft.text,
+    ownerKey: HOME_COMPOSER_DRAFT_KEY,
+    environmentId: props.environmentId,
+    threadShells,
+    projectCwd: project?.workspaceRoot ?? null,
+    selectedProviderStatus,
+    // `hasThread` gates provider commands that need a thread; `/usage-limits` is not one of them here.
+    hasThread: true,
+    hasCompactableConversation: false,
+    onChangeDraftMessage: setText,
+    offersUsageLimits: usageLimitsOffered,
+    onUsageLimits: usageLimitsOffered ? openUsageLimits : undefined,
+    // Model choice lives in the new-task flow; `/model` hands over to it.
+    onOpenModelPicker: () => void startNewTask(""),
+  });
+
+  const submit = () => {
+    const intent = resolveHomeComposerIntent(draft.text);
+    if (intent.kind === "usage") {
+      if (openUsageLimits()) setText("");
+    } else if (intent.kind === "new-task") {
+      void startNewTask(intent.prompt);
+    }
+  };
+
+  const hasMenu = composerMenu.trigger !== null && composerMenu.items.length > 0;
+
+  return (
+    <KeyboardDock style={{ paddingHorizontal: 12, paddingTop: 6 }}>
+      {usagePanel && props.environmentId ? (
+        <View style={{ paddingBottom: 8 }}>
+          <ComposerUsageLimits
+            report={usagePanel}
+            environmentId={props.environmentId}
+            maxHeight={USAGE_PANEL_MAX_HEIGHT}
+            onClose={() => setUsagePanel(null)}
+          />
+        </View>
+      ) : null}
+      <View testID="attached-composer" style={{ position: "relative", width: "100%" }}>
+        {hasMenu && composerMenu.trigger ? (
+          <ComposerPopoverAnchor>
+            <ComposerCommandPopover
+              items={composerMenu.items}
+              triggerKind={composerMenu.trigger.kind}
+              isLoading={composerMenu.isLoading}
+              error={composerMenu.error}
+              onSelect={composerMenu.onSelect}
+            />
+          </ComposerPopoverAnchor>
+        ) : null}
+        <ComposerSurface
+          animateLayout={false}
+          style={{
+            borderRadius: usesLargeControls ? 31 : 27,
+            borderCurve: "circular",
+            overflow: "hidden",
+            paddingVertical,
+          }}
+        >
+          <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <ComposerEditor
+                draftKey={HOME_COMPOSER_DRAFT_KEY}
+                environmentId={props.environmentId ?? undefined}
+                value={draft.text}
+                multiline
+                placeholder={gt`Ask anything. @ for context, $ for skills, /usage for limits.`}
+                skills={composerMenu.skills}
+                selection={composerMenu.selection}
+                onChangeText={setText}
+                onSelectionChange={composerMenu.onSelectionChange}
+              />
+            </View>
+            <ComposerActionButton
+              size={usesLargeControls ? "large" : "regular"}
+              accessibilityLabel={gt`Send`}
+              icon="arrow.up"
+              disabled={draft.text.trim() === ""}
+              onPress={submit}
+            />
+          </View>
+        </ComposerSurface>
+      </View>
+    </KeyboardDock>
+  );
+}

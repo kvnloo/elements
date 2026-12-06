@@ -225,6 +225,7 @@ export function HomeRouteScreen() {
               },
             });
           }}
+          onOpenNewTaskDraft={(draftId, title) => selectThreadRoute({ draft: { draftId, title } })}
           onStartNewTask={startNewTask}
           pendingTasks={pendingTasks}
           projectGroupingMode={listOptions.projectGroupingMode}
