@@ -9,6 +9,7 @@
     "./roster": { "types": "./src/roster.ts", "default": "./src/roster.ts" },
     "./kanban": { "types": "./src/kanban.ts", "default": "./src/kanban.ts" },
     "./routines": { "types": "./src/routines.ts", "default": "./src/routines.ts" },
+    "./resume-lock": { "types": "./src/resume-lock.ts", "default": "./src/resume-lock.ts" },
     "./snapshot": { "types": "./src/snapshot.ts", "default": "./src/snapshot.ts" },
     "./palette": { "types": "./src/palette.ts", "default": "./src/palette.ts" }
   },

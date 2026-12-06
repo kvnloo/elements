@@ -569,6 +569,7 @@ const config: ExpoConfig = {
     "./plugins/withAndroidPredictiveBackCompat.cjs",
     // MainActivity mods run in reverse order; extend the tablet-orientation override.
     "./modules/z0-window-glass/plugin/withAndroidWindowGlass.cjs",
+    "./modules/z0-system-surfaces/plugin/withZ0SystemSurfaces.cjs",
     "./plugins/withAndroidWindowDisplayMetrics.cjs",
     "./plugins/withAndroidTabletOrientation.cjs",
     ...(isIosPersonalTeamBuild ? ["./plugins/withoutIosPersonalTeamCapabilities.cjs"] : []),

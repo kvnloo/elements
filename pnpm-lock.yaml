@@ -690,6 +690,9 @@ importers:
       '@t3tools/z0-gestures':
         specifier: workspace:*
         version: link:../../packages/z0-gestures
+      '@t3tools/z0-hermes':
+        specifier: workspace:*
+        version: link:../../packages/z0-hermes
       '@t3tools/z0-openui':
         specifier: workspace:*
         version: link:../../packages/z0-openui

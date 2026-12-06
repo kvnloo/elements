@@ -1,0 +1,20 @@
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+group = 'com.t3tools.z0systemsurfaces'
+version = '0.0.0'
+
+android {
+  namespace 'expo.modules.z0systemsurfaces'
+  compileSdk rootProject.ext.compileSdkVersion
+  defaultConfig {
+    minSdkVersion rootProject.ext.minSdkVersion
+    targetSdkVersion rootProject.ext.targetSdkVersion
+  }
+}
+
+dependencies {
+  implementation project(':expo-modules-core')
+  implementation 'androidx.biometric:biometric:1.1.0'
+  implementation 'androidx.fragment:fragment:1.6.2'
+}
