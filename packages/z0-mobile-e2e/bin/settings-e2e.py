@@ -145,10 +145,24 @@ class Run:
         n = fsd.find(self.s.dump(), r"^Blur strength, \d+%")
         if not n:
             raise RuntimeError("Blur strength slider not found")
-        x1, y1, x2, y2 = n.bounds
-        self.s.tap(x1 + (x2 - x1) * (0.06 + 0.88 * frac), (y1 + y2) / 2)
-        self.focus_ok(f"slider {frac}")
-        time.sleep(1.0)
+        want = round(frac * 100)
+        for attempt in range(4):
+            x1, y1, x2, y2 = n.bounds
+            if frac <= 0:
+                x = x1 + 12
+            elif frac >= 1:
+                x = x2 - 12
+            else:
+                x = x1 + (x2 - x1) * (0.02 + 0.96 * frac)
+            x += (attempt % 2 * 2 - 1) * attempt * 6  # nudge on retry
+            self.s.tap(x, (y1 + y2) / 2)
+            self.focus_ok(f"slider {frac}")
+            time.sleep(1.0)
+            n = fsd.find(self.s.dump(), r"^Blur strength, \d+%")
+            m = re.match(r"Blur strength, (\d+)%", n.label) if n else None
+            if m and int(m.group(1)) == want:
+                return
+        raise RuntimeError(f"Blur strength slider could not reach {want}%")
 
     def preview_crop(self, img):
         nodes = self.s.dump()
