@@ -12,6 +12,12 @@ Object.assign(process.env, repoEnv);
 process.env.EXPO_NO_TYPESCRIPT_SETUP = "1";
 
 const APP_VARIANT = resolveAppVariant(repoEnv.APP_VARIANT);
+const isZ0liveSideBySideBuild = process.env.Z0LIVE_SIDE_BY_SIDE === "1";
+const rawAndroidVersionCode = process.env.Z0CODE_ANDROID_VERSION_CODE?.trim();
+const androidVersionCode =
+  rawAndroidVersionCode && /^[1-9]\d*$/.test(rawAndroidVersionCode)
+    ? Number(rawAndroidVersionCode)
+    : undefined;
 const isIosPersonalTeamBuild = repoEnv.T3CODE_IOS_PERSONAL_TEAM === "1";
 const runtimeVersionPolicy =
   process.env.MOBILE_VERSION_POLICY ??
@@ -258,10 +264,20 @@ const sharingPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
 // Match iOS PostScript names on Android so RN and the native composer share fonts before runtime loading.
 
 const config: ExpoConfig = {
-  name: process.env.T3_OPENUI_LAB_BUILD === "1" ? Z0_BRAND.mobile.openuiLab : variant.appName,
+  name:
+    process.env.T3_OPENUI_LAB_BUILD === "1"
+      ? Z0_BRAND.mobile.openuiLab
+      : isZ0liveSideBySideBuild
+        ? Z0_BRAND.name
+        : variant.appName,
   slug: "t3-code",
   platforms: ["ios", "android"],
-  scheme: process.env.T3_OPENUI_LAB_BUILD === "1" ? "t3code-openui" : variant.scheme,
+  scheme:
+    process.env.T3_OPENUI_LAB_BUILD === "1"
+      ? "t3code-openui"
+      : isZ0liveSideBySideBuild
+        ? "t3code-z0live"
+        : variant.scheme,
   version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.4.0",
   runtimeVersion: {
     // Skip costly fingerprinting on dev launches; preview and production OTAs require matching native projects.
@@ -325,7 +341,10 @@ const config: ExpoConfig = {
     package:
       process.env.T3_OPENUI_LAB_BUILD === "1"
         ? "com.t3tools.t3code.openui"
-        : variant.androidPackage,
+        : isZ0liveSideBySideBuild
+          ? "com.t3tools.t3code.z0live"
+          : variant.androidPackage,
+    ...(androidVersionCode !== undefined ? { versionCode: androidVersionCode } : {}),
     ...(repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE
       ? { googleServicesFile: repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE }
       : {}),

@@ -45,7 +45,7 @@ describe("call-context", () => {
         environmentId: "env-1",
       },
       projectTitle: "home",
-      cwd: "/Users/kvn/workspace/repos/home",
+      cwd: "/workspace/repos/home",
       branch: "main",
       feed,
     });
@@ -72,7 +72,7 @@ describe("call-context", () => {
       title: "Large thread",
       environmentId: "env-2",
       project: "t3code",
-      cwd: "/Users/kvn/workspace/repos/t3code",
+      cwd: "/workspace/repos/t3code",
       branch: "feat/z0live",
       recentMessages,
     });

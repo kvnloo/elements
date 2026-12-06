@@ -1,7 +1,13 @@
-const { withMainActivity } = require("expo/config-plugins");
+const { withAndroidManifest, withMainActivity } = require("expo/config-plugins");
 
 const IMPORT_LINE = "import expo.modules.z0windowglass.T3WindowGlassHost";
 const CONFIGURE_CALL = "T3WindowGlassHost.configureWindow(this)";
+const TOOLS_NAMESPACE = "http://schemas.android.com/tools";
+const REMOVED_PERMISSIONS = [
+  "android.permission.SYSTEM_ALERT_WINDOW",
+  "android.permission.READ_EXTERNAL_STORAGE",
+  "android.permission.WRITE_EXTERNAL_STORAGE",
+];
 
 function insertAfter(contents, anchor, insertion, description) {
   const index = contents.indexOf(anchor);
@@ -14,13 +20,40 @@ function insertAfter(contents, anchor, insertion, description) {
   return contents.slice(0, end) + insertion + contents.slice(end);
 }
 
+function applyManifestSecurityHardening(manifest) {
+  manifest.$ ??= {};
+  manifest.$["xmlns:tools"] ??= TOOLS_NAMESPACE;
+
+  const application = manifest.application?.[0];
+  if (application) {
+    application.$ ??= {};
+    application.$["android:allowBackup"] = "false";
+  }
+
+  manifest["uses-permission"] ??= [];
+  for (const name of REMOVED_PERMISSIONS) {
+    const existing = manifest["uses-permission"].find(
+      (entry) => entry?.$?.["android:name"] === name,
+    );
+    if (existing) {
+      existing.$["tools:node"] = "remove";
+    } else {
+      manifest["uses-permission"].push({
+        $: {
+          "android:name": name,
+          "tools:node": "remove",
+        },
+      });
+    }
+  }
+}
+
 /**
  * Configures MainActivity's window in onCreate (before and after super.onCreate) when window glass
- * is persisted enabled, so live wallpaper shines through without Activity.setTranslucent(true)
- * exposing the launcher underneath.
+ * is persisted enabled, and hardens AndroidManifest backup/permission defaults (A8 security).
  */
 module.exports = function withAndroidWindowGlass(config) {
-  return withMainActivity(config, (nextConfig) => {
+  config = withMainActivity(config, (nextConfig) => {
     let contents = nextConfig.modResults.contents;
     if (nextConfig.modResults.language !== "kt") {
       throw new Error("withAndroidWindowGlass: MainActivity must be Kotlin.");
@@ -49,6 +82,11 @@ module.exports = function withAndroidWindowGlass(config) {
         contents.slice(superMatch.index + superCall.length);
     }
     nextConfig.modResults.contents = contents;
+    return nextConfig;
+  });
+
+  return withAndroidManifest(config, (nextConfig) => {
+    applyManifestSecurityHardening(nextConfig.modResults.manifest);
     return nextConfig;
   });
 };

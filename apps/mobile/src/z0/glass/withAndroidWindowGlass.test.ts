@@ -60,18 +60,33 @@ async function runPlugins(contents: string) {
     projectRoot,
     platforms: ["android"],
   });
-  return NodeFS.readFileSync(activityPath, "utf8");
+  return {
+    activity: NodeFS.readFileSync(activityPath, "utf8"),
+    manifest: NodeFS.readFileSync(manifestPath, "utf8"),
+  };
 }
 
 describe("withAndroidWindowGlass", () => {
   it("configures T3WindowGlassHost before and after super.onCreate and stays idempotent", async () => {
     const once = await runPlugins(MAIN_ACTIVITY);
-    const twice = await runPlugins(once);
+    const twice = await runPlugins(once.activity);
 
-    expect(once).toContain("import expo.modules.z0windowglass.T3WindowGlassHost");
-    expect(once).toMatch(
+    expect(once.activity).toContain("import expo.modules.z0windowglass.T3WindowGlassHost");
+    expect(once.activity).toMatch(
       /applyTabletOrientation\(\)\s+[\s\S]*T3WindowGlassHost\.configureWindow\(this\)\s+super\.onCreate\(null\)\s+T3WindowGlassHost\.configureWindow\(this\)/,
     );
-    expect(twice).toBe(once);
+    expect(twice.activity).toBe(once.activity);
+
+    expect(once.manifest).toContain('android:allowBackup="false"');
+    expect(once.manifest).toContain('xmlns:tools="http://schemas.android.com/tools"');
+    expect(once.manifest).toContain(
+      '<uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove"/>',
+    );
+    expect(once.manifest).toContain(
+      '<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove"/>',
+    );
+    expect(once.manifest).toContain(
+      '<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove"/>',
+    );
   });
 });
