@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only. */
 import { hermesPaletteEntries } from "@t3tools/z0-hermes/palette";
 import { routineActions } from "@t3tools/z0-hermes/routines";
 import { useMemo } from "react";

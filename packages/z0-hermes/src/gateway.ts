@@ -1,13 +1,6 @@
 /**
- * Hermes gateway (`:9119`) connection adapter. Contract (hermes_cli/dashboard_auth/routes.py,
- * web_server_boundary.py):
- * - HTTP uses `Authorization: Bearer <token>`.
- * - A WebSocket cannot set headers, so `POST /api/auth/ws-ticket` mints a 30s single-use ticket.
- *   The socket presents it as the `hermes-gateway-ticket.<ticket>` subprotocol next to
- *   `hermes-gateway-v1` (kept out of the URL so it never lands in logs). One ticket per socket.
- *
- * Domain model: a `GatewayLink` is a validated, tailnet-only origin plus a bearer credential.
- * Everything that talks to the gateway takes a `GatewayLink`, so validation happens once, here.
+ * Hermes gateway (`:9119`) adapter. HTTP uses a bearer credential. WebSockets cannot set headers,
+ * so a 30s single-use ticket from `POST /api/auth/ws-ticket` rides in the subprotocol, never the URL.
  */
 
 export interface GatewayLink {
