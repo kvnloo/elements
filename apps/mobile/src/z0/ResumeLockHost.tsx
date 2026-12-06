@@ -15,7 +15,10 @@ import { hermesStore } from "./hermes-store";
 type Action =
   | { readonly type: "background" | "foreground"; readonly at: number }
   | { readonly type: "prompt-started" }
-  | { readonly type: "prompt-result"; readonly result: "success" | "cancelled" | "failed" | "unavailable" };
+  | {
+      readonly type: "prompt-result";
+      readonly result: "success" | "cancelled" | "failed" | "unavailable";
+    };
 
 /** Covers the app after a long background, until biometric / device credential succeeds. */
 export function ResumeLockHost() {
