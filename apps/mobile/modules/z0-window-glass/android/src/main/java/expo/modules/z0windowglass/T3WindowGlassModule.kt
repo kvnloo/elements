@@ -54,9 +54,9 @@ object T3WindowGlassHost {
     window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
     window.setFormat(PixelFormat.TRANSLUCENT)
     window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-    // configureWindow runs before and after super.onCreate(). Touching window.decorView or
-    // window.attributes before onCreate installs the decor early and locks pre-AppTheme window
-    // features, which surfaces the native ActionBar. Only act once the decor exists.
+    // configureWindow runs before and after super.onCreate(). Reading the decor view or writing
+    // the window attributes before onCreate installs the decor early and locks pre-AppTheme
+    // window features, which surfaces the native ActionBar. Only act once the decor exists.
     val decor = window.peekDecorView() ?: return
     applyBlur(activity, blurDp(activity))
     decor.post {
