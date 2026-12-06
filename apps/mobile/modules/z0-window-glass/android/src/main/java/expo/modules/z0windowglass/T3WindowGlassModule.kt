@@ -54,9 +54,12 @@ object T3WindowGlassHost {
     window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
     window.setFormat(PixelFormat.TRANSLUCENT)
     window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-    val blur = blurDp(activity)
-    applyBlur(activity, blur)
-    window.decorView.post {
+    // configureWindow runs before and after super.onCreate(). Reading the decor view or writing
+    // the window attributes before onCreate installs the decor early and locks pre-AppTheme
+    // window features, which surfaces the native ActionBar. Only act once the decor exists.
+    val decor = window.peekDecorView() ?: return
+    applyBlur(activity, blurDp(activity))
+    decor.post {
       if (isEnabled(activity)) {
         applyBlur(activity, blurDp(activity))
       }
@@ -67,6 +70,7 @@ object T3WindowGlassHost {
   fun applyBlur(activity: Activity, blurDp: Double) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     val window = activity.window
+    if (window.peekDecorView() == null) return
     val px = if (blurSupported(activity) && blurDp > 0.0) {
       (blurDp.coerceIn(0.0, 120.0) * activity.resources.displayMetrics.density).toInt()
     } else {
@@ -81,9 +85,7 @@ object T3WindowGlassHost {
       lp.blurBehindRadius = 0
     }
     window.attributes = lp
-    if (window.peekDecorView() != null) {
-      window.setBackgroundBlurRadius(px)
-    }
+    window.setBackgroundBlurRadius(px)
   }
 
   @JvmStatic
