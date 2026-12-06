@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Z0 global composer + card swipe E2E on a FocusSafe virtual display (never Display 0).
+
+Run:  uv run --with pillow --with numpy packages/z0-mobile-e2e/bin/composer-swipe-e2e.py \
+        --serial RFCTA1RZAQY --out <persistent runs dir>
+
+Checks (written to composer_swipe_receipt.json with ok + screenshots):
+  composer-home      exactly one attached-composer on Home, pinned in the bottom third
+  no-search-bar      no Search field/button in the top bar
+  menu-at/slash/dollar  typing @ / / / $ opens a floating menu (screen changes above the composer)
+  composer-in-thread opening a thread leaves exactly one composer (the thread's), never two
+  swipe-short/long/cancel  short drag arms Snooze, long drag arms Settle, tiny drag cancels
+  focus              owner focus stays on Display 0 at every step
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+from PIL import Image
+
+sys.path.insert(0, str(Path.home() / "workspace/repos/chatgpt-driver"))
+import fsd  # noqa: E402
+
+PKG = "com.t3tools.t3code.z0live"
+COMPONENT = f"{PKG}/.MainActivity"
+KEYCODE_DEL = 67
+
+
+def load(path):
+    return np.asarray(Image.open(path).convert("RGB"), dtype=np.int16)
+
+
+def diff_pct(a, b, top=0.0, bottom=1.0):
+    h = a.shape[0]
+    a, b = a[int(h * top) : int(h * bottom)], b[int(h * top) : int(h * bottom)]
+    return float((np.abs(a - b).max(axis=2) > 12).mean() * 100)
+
+
+def has(n, needle):
+    return needle in (n.rid or "") or needle in n.label
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--serial", required=True)
+    ap.add_argument("--out", required=True)
+    args = ap.parse_args()
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    receipt = {"serial": args.serial, "ok": False, "checks": {}, "failures": [], "focus": [], "screenshots": []}
+
+    def check(name, ok, detail=None):
+        receipt["checks"][name] = {"ok": bool(ok), "detail": detail}
+        if not ok:
+            receipt["failures"].append(name)
+        print(("PASS " if ok else "FAIL ") + name, detail if detail is not None else "", flush=True)
+
+    s = fsd.Session(args.serial, name_prefix="z0-composer-e2e", log=lambda *a: print("FSD", *a, flush=True))
+    try:
+        s.open()
+        s.launch(COMPONENT, PKG)
+        nodes = []
+        for _ in range(20):
+            time.sleep(3)
+            nodes = s.dump()
+            if len(nodes) > 3:
+                break
+        if not nodes:
+            raise RuntimeError("app never rendered an accessibility tree")
+
+        def focus(tag):
+            receipt["focus"].append([tag, *s.focus()])
+
+        def shot(name):
+            p = str(out / f"{name}.png")
+            s.screencap(p)
+            receipt["screenshots"].append(p)
+            return p
+
+        def dims(ns):
+            return max(n.bounds[2] for n in ns) or 1, max(n.bounds[3] for n in ns) or 1
+
+        focus("launched")
+        width, height = dims(nodes)
+        home = shot("home")
+        composers = [n for n in nodes if has(n, "attached-composer")]
+        check(
+            "composer-home",
+            len(composers) == 1 and composers[0].bounds[1] > height * 0.6,
+            [list(n.bounds) for n in composers],
+        )
+        search = [n for n in nodes if n.bounds[1] < height * 0.2 and n.label.strip().lower().startswith("search")]
+        check("no-search-bar", not search, [n.label for n in search])
+
+        editor = next((n for n in nodes if n.editable), None)
+        check("composer-editor-found", editor is not None, repr(editor))
+        if editor:
+            def clear():
+                for _ in range(24):
+                    s.key(KEYCODE_DEL)
+
+            for name, ch in (("menu-at", "@"), ("menu-slash", "/"), ("menu-dollar", "$")):
+                s.tap(*editor.center)
+                time.sleep(0.6)
+                clear()
+                before = shot(f"{name}-before")
+                s.type(ch)
+                time.sleep(1.5)
+                after = shot(name)
+                focus(name)
+                # A floating menu paints above the composer: the region over it must change.
+                pct = diff_pct(load(before), load(after), 0.3, 0.75)
+                check(name, pct > 1.0, round(pct, 2))
+            clear()
+            s.key(4)  # dismiss the IME
+            time.sleep(0.8)
+
+        # Card swipes. Edge guard is 36dp, so start at 22% of the width. S22+ is 2.625 px/dp.
+        nodes = s.dump()
+        width, height = dims(nodes)
+        cards = [
+            n
+            for n in nodes
+            if n.clickable and (n.bounds[2] - n.bounds[0]) > width * 0.8 and 120 < (n.bounds[3] - n.bounds[1]) < 520
+            and height * 0.15 < n.bounds[1] < height * 0.7
+        ]
+        check("thread-card-found", bool(cards), [list(c.bounds) for c in cards[:2]])
+        if cards:
+            card = cards[0]
+            y = (card.bounds[1] + card.bounds[3]) // 2
+            x0 = int(width * 0.22)
+            dp = width / 411.0
+            base = shot("card-rest")
+            s.swipe(x0, y, x0 + int(8 * dp), y, 250)  # well under the 64dp snooze arm
+            time.sleep(0.8)
+            cancel = shot("swipe-cancel")
+            check("swipe-cancel", diff_pct(load(base), load(cancel), 0.15, 0.7) < 3.0, round(diff_pct(load(base), load(cancel), 0.15, 0.7), 2))
+            s.swipe(x0, y, x0 + int(100 * dp), y, 500)  # 64dp <= 100dp < 176dp: Snooze
+            time.sleep(1.2)
+            short = shot("swipe-short-snooze")
+            receipt_nodes = [n for n in s.dump() if has(n, "z0-swipe-receipt")]
+            check("swipe-short", diff_pct(load(base), load(short), 0.15, 0.7) > 1.0 or bool(receipt_nodes), len(receipt_nodes))
+            focus("after-short")
+            nodes = s.dump()
+            cards = [
+                n
+                for n in nodes
+                if n.clickable and (n.bounds[2] - n.bounds[0]) > width * 0.8 and 120 < (n.bounds[3] - n.bounds[1]) < 520
+                and height * 0.15 < n.bounds[1] < height * 0.7
+            ]
+            if cards:
+                y = (cards[0].bounds[1] + cards[0].bounds[3]) // 2
+            s.swipe(x0, y, x0 + int(220 * dp), y, 700)  # >= 176dp: Settle
+            time.sleep(1.2)
+            long_ = shot("swipe-long-settle")
+            receipt_nodes = [n for n in s.dump() if has(n, "z0-swipe-receipt")]
+            check("swipe-long", bool(receipt_nodes) or diff_pct(load(short), load(long_), 0.15, 0.7) > 1.0, len(receipt_nodes))
+            check("undo-receipt", bool(receipt_nodes), [n.label for n in receipt_nodes])
+            focus("after-long")
+
+        # Thread: exactly one composer.
+        nodes = s.dump()
+        cards = [
+            n
+            for n in nodes
+            if n.clickable and (n.bounds[2] - n.bounds[0]) > width * 0.8 and 120 < (n.bounds[3] - n.bounds[1]) < 520
+            and height * 0.15 < n.bounds[1] < height * 0.7
+        ]
+        if cards:
+            s.tap(*cards[0].center)
+            time.sleep(3)
+            tnodes = s.dump()
+            thread = shot("thread")
+            shell_composers = [n for n in tnodes if has(n, "attached-composer")]
+            editors = [n for n in tnodes if n.editable]
+            check("composer-in-thread", len(shell_composers) == 0 and len(editors) == 1, {"shell": len(shell_composers), "editors": len(editors)})
+            focus("thread")
+            s.back()
+            time.sleep(1.5)
+        else:
+            check("composer-in-thread", False, "no thread card to open")
+        focus("end")
+        check("focus-display-0-untouched", all(f[1:] == ["0", "0"] or tuple(f[1:]) == ("0", "0") for f in receipt["focus"]), receipt["focus"])
+    finally:
+        s.close()
+        receipt["ok"] = not receipt["failures"]
+        (out / "composer_swipe_receipt.json").write_text(json.dumps(receipt, indent=2))
+    sys.exit(0 if receipt["ok"] else 1)
+
+
+if __name__ == "__main__":
+    main()
