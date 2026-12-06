@@ -1,19 +1,19 @@
 <!-- z0-brand:start -->
 
-> **Unofficial fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code).** z0code is an unofficial fork of T3 Code (pingdotgg/t3code). Not affiliated with or endorsed by T3 Tools Inc. What's different, branch roles, and sync: see [FORK.md](FORK.md).
+> **Unofficial fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code).** elements is an unofficial fork of T3 Code (pingdotgg/t3code). Not affiliated with or endorsed by T3 Tools Inc. What's different, branch roles, and sync: see [FORK.md](FORK.md).
 
 <p align="center">
-  <a href="https://github.com/kvnloo/z0code">
-    <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="z0code logo" />
+  <a href="https://github.com/kvnloo/elements">
+    <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="elements logo" />
   </a>
 </p>
 
-<h1 align="center">z0code</h1>
+<h1 align="center">elements</h1>
 
 <p align="center">Unofficial fork of T3 Code for coding agents.</p>
 
 <p align="center">
-  <a href="https://github.com/kvnloo/z0code"><strong>Repository</strong></a> ·
+  <a href="https://github.com/kvnloo/elements"><strong>Repository</strong></a> ·
   <a href="./FORK.md">Fork Notes</a> ·
   <a href="./docs/README.md">Docs</a> ·
   <a href="https://github.com/pingdotgg/t3code">Upstream</a>
