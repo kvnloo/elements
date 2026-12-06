@@ -67,7 +67,6 @@ import { useThreadListV2, useThreadListV2SnoozePresets } from "../threads/useThr
 import { useSidebarRowThreadKey } from "../threads/useSidebarRowThreadKey";
 import { Z0PhantomatHost } from "../../z0/phantomat/Z0PhantomatHost";
 import { NeedsYouHeroDock } from "../../z0/needs-you/NeedsYouHeroDock";
-import { AttachedComposer } from "../../z0/composer/AttachedComposer";
 import { Z0LIVE_ENABLED } from "../../z0/flag";
 import { Z0SwipePageContext } from "../../z0/swipe/swipeMode";
 import { SwipeReceiptBar } from "../../z0/swipe/SwipeReceiptBar";
@@ -715,13 +714,6 @@ export function HomeScreen(props: HomeScreenProps) {
     );
   }
 
-  // The home composer follows the list's environment filter, else the first connected one.
-  const composerEnvironmentId =
-    props.selectedEnvironmentId ??
-    props.environments.find((environment) => environment.connectionState === "connected")
-      ?.environmentId ??
-    null;
-
   const listHeader = Platform.OS === "ios" ? undefined : <HomeTopContentSpacer />;
 
   const v2ListHeader = (
@@ -894,17 +886,7 @@ export function HomeScreen(props: HomeScreenProps) {
               </SwipeableScrollGateProvider>
             </View>
           </ScreenContent>
-          {Z0LIVE_ENABLED ? (
-            <>
-              <SwipeReceiptBar />
-              <AttachedComposer
-                environmentId={composerEnvironmentId}
-                projects={props.projects}
-                selectedProjectKey={props.selectedProjectKey}
-                onOpenNewTask={props.onOpenNewTaskDraft}
-              />
-            </>
-          ) : null}
+          {Z0LIVE_ENABLED ? <SwipeReceiptBar /> : null}
         </View>
       </Z0SwipePageContext>
     </Z0PhantomatHost>

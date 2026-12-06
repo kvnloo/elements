@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useNavigation, useNavigationState } from "@react-navigation/native";
 import { BackHandler, Keyboard } from "react-native";
 
+import { Z0LIVE_ENABLED } from "../../../z0/flag";
 import { AppBar } from "../../../components/ui/AppBar";
 import { useWorkspaceConnectionState } from "../../../state/workspace";
 import { useHardwareKeyboardCommand } from "../../keyboard/hardwareKeyboardCommands";
@@ -68,15 +69,20 @@ export function WorkspaceListHeader(props: WorkspaceListHeaderProps) {
           onOpenEnvironments={props.onOpenEnvironments}
         />
       }
-      search={{
-        value: search.value,
-        onChangeText: onSearchQueryChange,
-        placeholder: search.placeholder,
-        accessibilityLabel: search.accessibilityLabel,
-        active: searching,
-        onOpen: openSearch,
-        onClose: closeSearch,
-      }}
+      // Z0LIVE folds search into the global composer (`@` chats and files): the bar has no field.
+      search={
+        Z0LIVE_ENABLED
+          ? undefined
+          : {
+              value: search.value,
+              onChangeText: onSearchQueryChange,
+              placeholder: search.placeholder,
+              accessibilityLabel: search.accessibilityLabel,
+              active: searching,
+              onOpen: openSearch,
+              onClose: closeSearch,
+            }
+      }
       menus={
         connectionState.hasConnections
           ? [

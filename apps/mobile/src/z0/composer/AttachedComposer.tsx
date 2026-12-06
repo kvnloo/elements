@@ -14,6 +14,8 @@ import { ComposerPopoverAnchor } from "../../features/threads/ComposerPopoverAnc
 import { ComposerUsageLimits } from "../../features/threads/ComposerUsageLimits";
 import { useComposerCommandMenu } from "../../features/threads/use-composer-command-menu";
 import { scopedProjectKey } from "../../lib/scopedEntities";
+import { useUniwindTheme } from "../../lib/useUniwindTheme";
+import { useComposerTextRole } from "../../features/settings/appearance/useScaledTextRole";
 import { useEnvironmentServerConfig, useVisibleThreadShells } from "../../state/entities";
 import {
   createNewTaskDraft,
@@ -23,7 +25,15 @@ import {
 } from "../../state/use-composer-drafts";
 import { runZ0ActionVisibly } from "../actions/notice";
 import { KeyboardDock } from "./KeyboardDock";
-import { pickHomeComposerProject, resolveHomeComposerIntent } from "./homeComposerIntent";
+import {
+  detectShellTrigger,
+  pickHomeComposerProject,
+  resolveHomeComposerIntent,
+  shellMenuShells,
+  shellTaskPrompt,
+  type ShellName,
+} from "./homeComposerIntent";
+import type { ComposerCommandItem } from "../../features/threads/ComposerCommandPopover";
 
 /** The home composer's own draft; a new task gets its own draft key when a prompt is sent. */
 export const HOME_COMPOSER_DRAFT_KEY = "z0-home-composer";
@@ -36,7 +46,12 @@ export interface AttachedComposerProps {
   readonly selectedProjectKey: string | null;
   /** Opens the new-task draft the prompt was seeded into. */
   readonly onOpenNewTask: (draftKey: string, title: string) => void;
+  /** The user's shell, offered first in the `$` menu. */
+  readonly preferredShell?: ShellName | null;
 }
+
+const EDITOR_MIN_HEIGHT = 40;
+const EDITOR_MAX_HEIGHT = 120;
 
 /**
  * Permanent composer docked under the home list (Dash AttachedComposer on KeyboardDock).
@@ -50,6 +65,10 @@ export function AttachedComposer(props: AttachedComposerProps) {
   const config = useEnvironmentServerConfig(props.environmentId);
   const draft = useComposerDraft(HOME_COMPOSER_DRAFT_KEY);
   const [usagePanel, setUsagePanel] = useState<UsageLimitsReport | null>(null);
+  // The native editor has no intrinsic height (minHeight 0), so the host must size it.
+  const [editorHeight, setEditorHeight] = useState(EDITOR_MIN_HEIGHT);
+  const foregroundColor = useUniwindTheme()["--color-foreground"];
+  const bodyText = useComposerTextRole();
 
   const providers = config?.providers ?? [];
   const sources = config?.usageLimitSources ?? [];
@@ -127,18 +146,32 @@ export function AttachedComposer(props: AttachedComposerProps) {
   });
 
   const submit = () => {
-    const intent = resolveHomeComposerIntent(draft.text);
+    const intent = resolveHomeComposerIntent(draft.text, props.preferredShell ?? null);
     if (intent.kind === "usage") {
       if (openUsageLimits()) setText("");
     } else if (intent.kind === "z0-action") {
       // A refused command stays in the box so a typo is fixable; a done one clears it.
       if (runZ0ActionVisibly(intent.action.id, intent.action.raw).ok) setText("");
+    } else if (intent.kind === "shell") {
+      void startNewTask(shellTaskPrompt(intent.shell, intent.command));
     } else if (intent.kind === "new-task") {
       void startNewTask(intent.prompt);
     }
   };
 
-  const hasMenu = composerMenu.trigger !== null && composerMenu.items.length > 0;
+  // A leading `$` is the shell menu; `$` after text stays the skill trigger of `composerMenu`.
+  const shellTrigger = detectShellTrigger(draft.text);
+  const shellItems: ComposerCommandItem[] = shellTrigger
+    ? shellMenuShells(shellTrigger.query, props.preferredShell ?? null).map((shell) => ({
+        id: `shell:${shell}`,
+        type: "slash-command" as const,
+        command: shell,
+        label: `$${shell}`,
+        description: gt`Run a command in ${shell}`,
+      }))
+    : [];
+  const hasShellMenu = shellItems.length > 0;
+  const hasMenu = !shellTrigger && composerMenu.trigger !== null && composerMenu.items.length > 0;
 
   return (
     <KeyboardDock style={{ paddingHorizontal: 12, paddingTop: 6 }}>
@@ -153,6 +186,19 @@ export function AttachedComposer(props: AttachedComposerProps) {
         </View>
       ) : null}
       <View testID="attached-composer" style={{ position: "relative", width: "100%" }}>
+        {hasShellMenu ? (
+          <ComposerPopoverAnchor>
+            <ComposerCommandPopover
+              items={shellItems}
+              triggerKind="slash-command"
+              isLoading={false}
+              error={null}
+              onSelect={(item) => {
+                if (item.type === "slash-command") setText(`$${item.command} `);
+              }}
+            />
+          </ComposerPopoverAnchor>
+        ) : null}
         {hasMenu && composerMenu.trigger ? (
           <ComposerPopoverAnchor>
             <ComposerCommandPopover
@@ -174,13 +220,28 @@ export function AttachedComposer(props: AttachedComposerProps) {
           }}
         >
           <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
-            <View style={{ flex: 1, minWidth: 0 }}>
+            <View
+              testID="attached-composer-editor"
+              style={{ flex: 1, minWidth: 0, paddingHorizontal: 14 }}
+            >
               <ComposerEditor
+                style={{ flex: 1, minHeight: EDITOR_MIN_HEIGHT, height: editorHeight }}
+                contentInsetVertical={6}
+                singleLineCentered={editorHeight <= EDITOR_MIN_HEIGHT}
+                onContentSizeChange={(size) =>
+                  setEditorHeight(
+                    Math.min(
+                      EDITOR_MAX_HEIGHT,
+                      Math.max(EDITOR_MIN_HEIGHT, Math.ceil(size.height) + 12),
+                    ),
+                  )
+                }
+                textStyle={{ ...bodyText, color: foregroundColor }}
                 draftKey={HOME_COMPOSER_DRAFT_KEY}
                 environmentId={props.environmentId ?? undefined}
                 value={draft.text}
                 multiline
-                placeholder={gt`Ask anything. @ for context, $ for skills, /usage for limits.`}
+                placeholder={gt`Ask anything. @ chats and files, / commands, $ shell.`}
                 skills={composerMenu.skills}
                 selection={composerMenu.selection}
                 onChangeText={setText}
