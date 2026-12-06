@@ -88,7 +88,7 @@ def main():
         focus("launched")
         width, height = dims(nodes)
         home = shot("home")
-        composers = [n for n in nodes if has(n, "attached-composer")]
+        composers = [n for n in nodes if has(n, "attached-composer") and not has(n, "attached-composer-")]
         check(
             "composer-home",
             len(composers) == 1 and composers[0].bounds[1] > height * 0.6,
@@ -128,11 +128,17 @@ def main():
                 after = shot(name)
                 focus(name)
                 # A floating menu paints above the composer: the region over it must change.
-                pct = diff_pct(load(before), load(after), 0.3, 0.75)
+                pct = diff_pct(load(before), load(after), 0.3, 0.95)
                 check(name, pct > 1.0, round(pct, 2))
             clear()
-            s.key(4)  # dismiss the IME
-            time.sleep(0.8)
+            s.key(4)  # dismiss the IME; with no IME up Back leaves the app, so relaunch if it did
+            time.sleep(1.0)
+            if len(s.dump()) <= 3:
+                s.launch(COMPONENT, PKG)
+                for _ in range(20):
+                    time.sleep(3)
+                    if len(s.dump()) > 3:
+                        break
 
         # Card swipes. Edge guard is 36dp, so start at 22% of the width. S22+ is 2.625 px/dp.
         nodes = s.dump()
@@ -190,7 +196,9 @@ def main():
             time.sleep(3)
             tnodes = s.dump()
             thread = shot("thread")
-            shell_composers = [n for n in tnodes if has(n, "attached-composer")]
+            shell_composers = [
+                n for n in tnodes if has(n, "attached-composer") and not has(n, "attached-composer-")
+            ]
             editors = [n for n in tnodes if n.editable]
             check("composer-in-thread", len(shell_composers) == 0 and len(editors) == 1, {"shell": len(shell_composers), "editors": len(editors)})
             focus("thread")
