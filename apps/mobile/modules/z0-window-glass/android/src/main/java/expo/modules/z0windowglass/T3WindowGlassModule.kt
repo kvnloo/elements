@@ -142,6 +142,23 @@ class T3WindowGlassModule : Module() {
         ?.apply()
     }
 
+    // PowerManager forecast 10s ahead; 1.0 = throttling threshold. NaN when unsupported (< API 30).
+    Function("thermalHeadroom") {
+      val context = appContext.reactContext ?: return@Function Double.NaN
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@Function Double.NaN
+      val power = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+      (power?.getThermalHeadroom(10) ?: Float.NaN).toDouble()
+    }
+
+    // Motion-only 120Hz vote: ask for 120 while content moves, release to 60 at rest.
+    AsyncFunction("setMotionRefresh") { moving: Boolean ->
+      val window = appContext.currentActivity?.window ?: return@AsyncFunction false
+      val attributes = window.attributes
+      attributes.preferredRefreshRate = if (moving) 120f else 60f
+      window.attributes = attributes
+      true
+    }.runOnQueue(Queues.MAIN)
+
     Function("saveDesktopColors") { json: String ->
       val context = appContext.reactContext ?: return@Function false
       saveAndNotifyColors(context, json)

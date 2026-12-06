@@ -36,6 +36,12 @@ export async function extractColorsFromImageUri(_uri: string): Promise<string | 
 
 export function clearDesktopColors(): void {}
 
+export function readThermalHeadroom(): number {
+  return Number.NaN;
+}
+
+export function setMotionRefresh(_moving: boolean): void {}
+
 /** Whether system OS wallpaper extraction or live behind-window wallpaper blur is supported. */
 export const isSystemWallpaperSupported = false;
 

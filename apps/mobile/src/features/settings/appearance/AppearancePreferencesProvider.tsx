@@ -37,11 +37,9 @@ import {
   type MaterialYouPalettes,
 } from "../../../lib/materialYouPalette";
 import { materialYouPaletteToMobileThemeVariables } from "../../../lib/materialYouTheme";
-import {
-  desktopColorsToPalettes,
-  paletteAppearance,
-  parseDesktopColors,
-} from "../../../z0/glass/desktopColors";
+import { paletteAppearance } from "../../../z0/glass/desktopColors";
+import { resolveGlassSource } from "../../../z0/glass/pywalSource";
+import { TIER_BLUR_SCALE, useGlassTier } from "../../../z0/glass/useGlassTier";
 import {
   DEFAULT_WINDOW_GLASS_INTENSITY,
   normalizeElementalMaterial,
@@ -171,14 +169,14 @@ const systemColorPalettesAtom = Atom.make((get): MaterialYouPalettes | null => {
 
 /** Desktop colors arrive by broadcast from the computer and persist natively across restarts. */
 const desktopColorPalettesAtom = Atom.make((get): MaterialYouPalettes | null => {
-  const read = (json: string | null) => {
-    if (!json) return null;
-    try {
-      return desktopColorsToPalettes(parseDesktopColors(JSON.parse(json)));
-    } catch {
-      return null;
-    }
-  };
+  // 5-step Pywal resolution; a black seed (Wallpaper Engine) can never win a step.
+  const read = (json: string | null) =>
+    resolveGlassSource({
+      desktopJson: json,
+      oneUiPrimary: readSystemColorPalettes()?.dark.primary ?? null,
+      matchMyScreenOptIn: false,
+      matchMyScreen: null,
+    }).palettes;
   const unsubscribe = subscribeDesktopColors((json) => get.setSelf(read(json)));
   get.addFinalizer(unsubscribe);
   return read(readDesktopColorsJson());
@@ -379,6 +377,7 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
     () => resolveWindowGlassPlan(windowGlass, windowGlassBlurSupported, windowGlassIntensity),
     [windowGlass, windowGlassBlurSupported, windowGlassIntensity],
   );
+  const glassTier = useGlassTier(isWindowGlassAvailable && windowGlass !== "off");
   const reducedMotion = useReduceMotionEnabled();
   const readableThemes = useMemo(
     () =>
@@ -678,7 +677,7 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
                 material={windowGlassMaterial}
                 appearance={themeAppearance}
                 intensity={windowGlassIntensity}
-                blurRadius={windowGlassPlan?.blurDp ?? 0}
+                blurRadius={(windowGlassPlan?.blurDp ?? 0) * TIER_BLUR_SCALE[glassTier]}
                 tintColor={glassRootColor}
                 accentColor={themeVariables["--color-primary"]}
                 reduceMotion={reducedMotion}

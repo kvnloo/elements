@@ -1,8 +1,8 @@
 import { mixHex, type DesktopColors } from "./desktopColors";
 
 /**
- * 5-step Pywal source resolution, first valid step wins: desktop `SET_COLORS`, Match My Screen,
- * One UI accent, Living Night. Step 1 rejects degenerate seeds (lum < 0.02) from every candidate.
+ * 5-step Pywal source resolution; first valid step wins and degenerate (black) seeds are
+ * rejected from every step: One UI accent, desktop SET_COLORS, Match My Screen, Living Night.
  */
 export type PywalSource = "desktop" | "match-screen" | "one-ui-accent" | "living-night";
 
