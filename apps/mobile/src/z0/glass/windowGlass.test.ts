@@ -1,3 +1,4 @@
+import * as NodeFS from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 
 import defaultThemeVariables from "../../../generated-uniwind-default-theme-variables.json";
@@ -133,5 +134,36 @@ describe("colorWithAlphaHex", () => {
     expect(colorWithAlphaHex("#181f23cc", 0.5)).toBe("#181f2380");
     expect(colorWithAlphaHex("rgba(10, 10, 10, 0.97)", 0.5)).toBe("#0a0a0a80");
     expect(colorWithAlphaHex("oklch(0.2 0 0)", 0.5)).toMatch(/^#[\da-f]{6}80$/);
+  });
+});
+
+describe("T3WindowGlassModule.kt decor guard", () => {
+  const source = NodeFS.readFileSync(
+    new URL(
+      "../../../modules/z0-window-glass/android/src/main/java/expo/modules/z0windowglass/T3WindowGlassModule.kt",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  const body = (name: string) => {
+    const start = source.indexOf(`fun ${name}(`);
+    const end = source.indexOf("\n  @JvmStatic", start + 1);
+    return source.slice(start, end === -1 ? undefined : end);
+  };
+
+  it("configureWindow never installs the decor before super.onCreate()", () => {
+    const configure = body("configureWindow");
+    expect(configure).not.toContain("window.decorView");
+    expect(configure).toContain("window.peekDecorView() ?: return");
+    expect(configure.indexOf("peekDecorView")).toBeLessThan(configure.indexOf("applyBlur("));
+  });
+
+  it("applyBlur bails before touching window.attributes when the decor is missing", () => {
+    const apply = body("applyBlur");
+    const guard = apply.indexOf("window.peekDecorView() == null) return");
+    expect(guard).toBeGreaterThan(-1);
+    expect(guard).toBeLessThan(apply.indexOf("window.attributes"));
+    expect(apply).toContain("FLAG_BLUR_BEHIND");
+    expect(apply).toContain("setBackgroundBlurRadius(px)");
   });
 });
