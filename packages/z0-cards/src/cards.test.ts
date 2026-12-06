@@ -3,7 +3,12 @@ import { describe, expect, it } from "vite-plus/test";
 import { routeCard, NATIVE_CARD_KINDS } from "./envelope.ts";
 import { buildHeroDock, resolveNeedsYou, type NeedsYouItem } from "./needsYou.ts";
 
-const base = { schema: "taku.feed-card/1", id: "c1", createdAt: "2026-12-05T00:00:00Z", title: "t" };
+const base = {
+  schema: "taku.feed-card/1",
+  id: "c1",
+  createdAt: "2026-12-05T00:00:00Z",
+  title: "t",
+};
 
 describe("routeCard", () => {
   it("routes all eight native kinds", () => {
@@ -29,18 +34,34 @@ describe("routeCard", () => {
   it("rejects bad schema, bad bodies and unsafe image uris without throwing", () => {
     expect(routeCard(null).route).toBe("reject");
     expect(routeCard({ ...base, schema: "x", kind: "metric", body: {} }).route).toBe("reject");
-    expect(routeCard({ ...base, kind: "chart", body: { points: [1, "x", NaN] } }).route).toBe("reject");
-    expect(routeCard({ ...base, kind: "media-diff", body: { mode: "image", uri: "javascript:1" } }).route).toBe("reject");
+    expect(routeCard({ ...base, kind: "chart", body: { points: [1, "x", NaN] } }).route).toBe(
+      "reject",
+    );
+    expect(
+      routeCard({ ...base, kind: "media-diff", body: { mode: "image", uri: "javascript:1" } })
+        .route,
+    ).toBe("reject");
   });
 });
 
 const item = (id: string, over: Partial<NeedsYouItem> = {}): NeedsYouItem => ({
-  id, threadId: `t-${id}`, kind: "approval", title: id, reason: "r", waitingSince: 100, risk: "low", ...over,
+  id,
+  threadId: `t-${id}`,
+  kind: "approval",
+  title: id,
+  reason: "r",
+  waitingSince: 100,
+  risk: "low",
+  ...over,
 });
 
 describe("hero dock", () => {
   it("puts high risk first, offers bulk approve only for low-risk approvals", () => {
-    const dock = buildHeroDock([item("a"), item("b", { risk: "high" }), item("c", { kind: "input" })]);
+    const dock = buildHeroDock([
+      item("a"),
+      item("b", { risk: "high" }),
+      item("c", { kind: "input" }),
+    ]);
     expect(dock.hero?.id).toBe("b");
     expect(dock.next?.id).toBe("a");
     expect(dock.bulkApprovable.map((i) => i.id)).toEqual(["a"]);
@@ -49,7 +70,10 @@ describe("hero dock", () => {
   it("pending drops to 0 after bulk approve and resolving is idempotent", () => {
     const items = [item("a"), item("b", { waitingSince: 50 })];
     const dock = buildHeroDock(items);
-    const after = resolveNeedsYou(items, dock.bulkApprovable.map((i) => i.id));
+    const after = resolveNeedsYou(
+      items,
+      dock.bulkApprovable.map((i) => i.id),
+    );
     expect(buildHeroDock(after).pending).toBe(0);
     expect(buildHeroDock(resolveNeedsYou(after, ["a"])).label).toBe("All clear");
   });

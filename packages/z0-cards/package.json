@@ -3,8 +3,14 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./envelope": { "types": "./src/envelope.ts", "default": "./src/envelope.ts" },
-    "./needs-you": { "types": "./src/needsYou.ts", "default": "./src/needsYou.ts" }
+    "./envelope": {
+      "types": "./src/envelope.ts",
+      "default": "./src/envelope.ts"
+    },
+    "./needs-you": {
+      "types": "./src/needsYou.ts",
+      "default": "./src/needsYou.ts"
+    }
   },
   "scripts": {
     "typecheck": "effect-tsgo tsrs --noEmit",

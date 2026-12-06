@@ -1,11 +1,6 @@
 /**
- * Progressive two-detent swipe for thread cards (Kevin 19:53 CST): a small swipe selects
- * Snooze, a longer swipe selects Settle, each with its own haptic tick. Replaces the
- * two-button reveal.
- *
- * Arbitration: the card only claims a horizontal drag when it starts rightward (Page 0 is the
- * first pager page, so rightward is free), is mostly horizontal, and does not start in the
- * system back-gesture edge. Leftward drags belong to the global pager.
+ * Two-detent swipe for thread cards: short swipe selects Snooze, longer selects Settle.
+ * A card claims only rightward, mostly horizontal drags outside the back-gesture edge.
  */
 export type SwipeDetent = "none" | "snooze" | "settle";
 
