@@ -54,20 +54,36 @@ object T3WindowGlassHost {
     window.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
     window.setFormat(PixelFormat.TRANSLUCENT)
     window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
-    applyBlur(activity, blurDp(activity))
+    val blur = blurDp(activity)
+    applyBlur(activity, blur)
+    window.decorView.post {
+      if (isEnabled(activity)) {
+        applyBlur(activity, blurDp(activity))
+      }
+    }
   }
 
   @JvmStatic
   fun applyBlur(activity: Activity, blurDp: Double) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     val window = activity.window
-    if (window.peekDecorView() == null) return
     val px = if (blurSupported(activity) && blurDp > 0.0) {
       (blurDp.coerceIn(0.0, 120.0) * activity.resources.displayMetrics.density).toInt()
     } else {
       0
     }
-    window.setBackgroundBlurRadius(px)
+    val lp = window.attributes
+    if (px > 0) {
+      window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+      lp.blurBehindRadius = px
+    } else {
+      window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+      lp.blurBehindRadius = 0
+    }
+    window.attributes = lp
+    if (window.peekDecorView() != null) {
+      window.setBackgroundBlurRadius(px)
+    }
   }
 
   @JvmStatic
@@ -161,6 +177,8 @@ class T3WindowGlassModule : Module() {
 
       if (enabled) {
         T3WindowGlassHost.applyBlur(activity, blurDp)
+      } else {
+        T3WindowGlassHost.applyBlur(activity, 0.0)
       }
       state(activity) + ("relaunching" to false)
     }.runOnQueue(Queues.MAIN)
@@ -177,6 +195,9 @@ class T3WindowGlassModule : Module() {
       Prop("tintColor") { view: Z0LiquidGlassView, value: String -> view.setTintColor(value) }
       Prop("accentColor") { view: Z0LiquidGlassView, value: String -> view.setAccentColor(value) }
       Prop("reduceMotion") { view: Z0LiquidGlassView, value: Boolean -> view.setReduceMotion(value) }
+      Prop("captureBackdrop") { view: Z0LiquidGlassView, value: Boolean ->
+        view.setCaptureBackdrop(value)
+      }
     }
 
     OnStartObserving {

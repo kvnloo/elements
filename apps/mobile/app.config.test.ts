@@ -13,9 +13,10 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-async function loadConfig(variant: string | undefined) {
+async function loadConfig(variant: string | undefined, sideBySide?: string | undefined) {
   vi.resetModules();
   vi.stubEnv("APP_VARIANT", variant);
+  vi.stubEnv("Z0LIVE_SIDE_BY_SIDE", sideBySide);
   return (await import("./app.config.ts")).default;
 }
 
@@ -44,4 +45,10 @@ it.each([
     { scheme: "https", host, pathPrefix: "/threads/" },
   ]);
   expect(assetLinks.map((link) => link.target.package_name)).toContain(identifier);
+});
+
+it("uses the z0live side-by-side Android package and scheme only when Z0LIVE_SIDE_BY_SIDE=1", async () => {
+  const config = await loadConfig(undefined, "1");
+  expect(config.android?.package).toBe("com.t3tools.t3code.z0live");
+  expect(config.scheme).toBe("t3code-z0live");
 });

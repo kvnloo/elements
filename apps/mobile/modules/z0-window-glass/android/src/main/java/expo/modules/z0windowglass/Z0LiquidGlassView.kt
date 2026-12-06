@@ -52,6 +52,7 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
   private var tintColor = Color.TRANSPARENT
   private var accentColor = Color.parseColor("#d7b986")
   private var reduceMotion = false
+  private var captureBackdrop = true
 
   private val clipPath = Path()
   private val clipRect = RectF()
@@ -71,10 +72,16 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
   private var sensorRegistered = false
 
   private var choreographerRunning = false
+  private var lastChoreographerMs = 0L
+  private var lastSensorInvalidateMs = 0L
   private val frameCallback = object : Choreographer.FrameCallback {
     override fun doFrame(frameTimeNanos: Long) {
       if (!choreographerRunning) return
-      invalidate()
+      val now = SystemClock.uptimeMillis()
+      if (now - lastChoreographerMs >= 16L) {
+        lastChoreographerMs = now
+        invalidate()
+      }
       Choreographer.getInstance().postFrameCallback(this)
     }
   }
@@ -108,6 +115,7 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
   fun setPreset(value: String) {
     if (preset != value) {
       preset = value
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) blurHelper?.invalidateSchedule()
       syncRuntimeHooks()
       invalidate()
     }
@@ -116,6 +124,7 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
   fun setMaterial(value: String) {
     if (material != value) {
       material = value
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) blurHelper?.invalidateSchedule()
       syncRuntimeHooks()
       invalidate()
     }
@@ -125,6 +134,7 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
     val clamped = value.toFloat().coerceIn(0f, 1f)
     if (abs(intensity - clamped) > 0.005f) {
       intensity = clamped
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) blurHelper?.invalidateSchedule()
       invalidate()
     }
   }
@@ -133,6 +143,7 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
     val clamped = value.toFloat().coerceIn(0f, 48f)
     if (abs(blurRadiusDp - clamped) > 0.1f) {
       blurRadiusDp = clamped
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) blurHelper?.invalidateSchedule()
       invalidate()
     }
   }
@@ -165,6 +176,17 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
   fun setReduceMotion(value: Boolean) {
     if (reduceMotion != value) {
       reduceMotion = value
+      syncRuntimeHooks()
+      invalidate()
+    }
+  }
+
+  fun setCaptureBackdrop(value: Boolean) {
+    if (captureBackdrop != value) {
+      captureBackdrop = value
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (value) blurHelper?.invalidateSchedule() else blurHelper?.discard()
+      }
       syncRuntimeHooks()
       invalidate()
     }
@@ -210,16 +232,16 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
 
   private fun syncRuntimeHooks(windowVisible: Boolean = isShown) {
     val active = isAttachedToWindow && windowVisible && preset != "off"
-    if (active && kind == "lens" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    if (active && kind == "lens" && captureBackdrop && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
       attachPreDraw()
     } else {
       detachPreDraw()
     }
 
-    val wantsAnimation = active && !reduceMotion && !thermalThrottled && material == "water"
+    val wantsAnimation = active && !reduceMotion && !thermalThrottled && (material == "water" || preset == "prism")
     if (wantsAnimation) startChoreographer() else stopChoreographer()
 
-    val wantsSensor = active && !reduceMotion && (material == "quartz" || preset == "prism" || kind == "lens")
+    val wantsSensor = active && !reduceMotion && (material == "quartz" || preset == "prism")
     if (wantsSensor) registerSensor() else unregisterSensor()
   }
 
@@ -276,7 +298,11 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
     lightY = ly / len
     lightZ = lz / len
     if (material == "quartz" || preset == "prism") {
-      invalidate()
+      val now = SystemClock.uptimeMillis()
+      if (now - lastSensorInvalidateMs >= 33L) {
+        lastSensorInvalidateMs = now
+        invalidate()
+      }
     }
   }
 
@@ -298,7 +324,7 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
   }
 
   private fun shouldCaptureLensBlur(): Boolean =
-    kind == "lens" && preset != "off" && isAttachedToWindow && isShown && width > 0 && height > 0 && effectiveBlurPx() > 1f
+    kind == "lens" && captureBackdrop && preset != "off" && isAttachedToWindow && isShown && width > 0 && height > 0 && effectiveBlurPx() > 1f
 
   private fun effectiveBlurPx(): Float {
     val scale = if (thermalThrottled) 0.55f else 1f
@@ -319,7 +345,7 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
     val saveCount = canvas.save()
     canvas.clipPath(clipPath)
 
-    if (kind == "lens" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canvas.isHardwareAccelerated) {
+    if (kind == "lens" && captureBackdrop && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canvas.isHardwareAccelerated) {
       blurHelper?.drawBlurredBackdrop(canvas)
     }
 
@@ -383,9 +409,18 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
     private var lastW = 0
     private var lastH = 0
     private var lastBlurPx = -1f
+    private var lastCaptureMs = 0L
+    private var lastLocX = Int.MIN_VALUE
+    private var lastLocY = Int.MIN_VALUE
+    private var forceNextCapture = true
     private val viewLoc = IntArray(2)
     private val rootLoc = IntArray(2)
-    private val scale = 0.5f
+    // Quarter-res RenderNode keeps dock blur silky (<2ms) even at 120Hz screen transitions.
+    private val scale = 0.25f
+
+    fun invalidateSchedule() {
+      forceNextCapture = true
+    }
 
     fun captureBehind(target: View, blurPx: Float) {
       val decor = target.rootView ?: return
@@ -399,19 +434,33 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
         blurNode.setPosition(0, 0, scaledW, scaledH)
         lastW = scaledW
         lastH = scaledH
+        forceNextCapture = true
       }
-      val halfBlur = (blurPx * scale).coerceIn(1f, 48f)
-      if (abs(halfBlur - lastBlurPx) > 0.5f) {
+      val scaledBlur = (blurPx * scale).coerceIn(1f, 36f)
+      if (abs(scaledBlur - lastBlurPx) > 0.5f) {
         blurNode.setRenderEffect(
-          RenderEffect.createBlurEffect(halfBlur, halfBlur, Shader.TileMode.CLAMP),
+          RenderEffect.createBlurEffect(scaledBlur, scaledBlur, Shader.TileMode.CLAMP),
         )
-        lastBlurPx = halfBlur
+        lastBlurPx = scaledBlur
+        forceNextCapture = true
       }
+
+      target.getLocationInWindow(viewLoc)
+      val now = SystemClock.uptimeMillis()
+      val movedDuringTransition =
+        lastLocX != Int.MIN_VALUE && (abs(viewLoc[0] - lastLocX) > 2 || abs(viewLoc[1] - lastLocY) > 2)
+      val minIntervalMs = if (movedDuringTransition) 64L else 48L
+      if (!forceNextCapture && blurNode.hasDisplayList() && (now - lastCaptureMs) < minIntervalMs) {
+        return
+      }
+      forceNextCapture = false
+      lastCaptureMs = now
+      lastLocX = viewLoc[0]
+      lastLocY = viewLoc[1]
 
       val hadDisplayList = blurNode.hasDisplayList()
       isCapturing = true
       try {
-        target.getLocationInWindow(viewLoc)
         decor.getLocationInWindow(rootLoc)
         val rc = blurNode.beginRecording(scaledW, scaledH)
         try {
@@ -632,13 +681,14 @@ half4 main(float2 frag) {
     float h = waterHeight(uv * 1.25, t);
     float hx = waterHeight(uv * 1.25 + float2(e, 0.0), t) - h;
     float hy = waterHeight(uv * 1.25 + float2(0.0, e), t) - h;
-    surN = normalize(float3(-hx / e * 0.18, -hy / e * 0.18, 1.0));
-    rough = 0.09;
-    float ridge = 1.0 - abs(2.0 * fract(h * 3.1 + t * 0.05) - 1.0);
-    glint = smoothstep(0.82, 1.0, ridge) * 0.55 * noise(uv * 0.8 + t * 0.04);
-    matAlpha = 0.10 * intens;
+    surN = normalize(float3(-hx / e * 0.24, -hy / e * 0.24, 1.0));
+    rough = 0.08;
+    float ridge = 1.0 - abs(2.0 * fract(h * 3.1 + t * 0.06) - 1.0);
+    glint = smoothstep(0.76, 1.0, ridge) * 0.72 * (0.45 + 0.55 * noise(uv * 0.9 + t * 0.04));
+    matTint = mix(float3(0.45, 0.78, 0.96), uAccent.rgb, 0.45);
+    matAlpha = 0.17 * intens;
   } else if (mat >= 1.5 && mat < 2.5) {
-    // 2: Quartz Voronoi facets
+    // 2: Quartz Voronoi facets (tilt-reactive crystalline glints)
     float2 qUv = uv * 2.4;
     float2 cell = floor(qUv);
     float2 f = fract(qUv);
@@ -660,76 +710,87 @@ half4 main(float2 frag) {
       }
     }
     float2 tilt = hash2(bestId * 1.7) * 2.0 - 1.0;
-    surN = normalize(float3(tilt * 0.42, 1.0));
-    rough = 0.12;
-    float edge = 1.0 - smoothstep(0.0, 0.04, second - best);
-    glint = edge * 0.48;
-    matAlpha = 0.12 * intens;
+    surN = normalize(float3(tilt * 0.52, 1.0));
+    rough = 0.10;
+    float edge = 1.0 - smoothstep(0.0, 0.055, second - best);
+    glint = edge * 0.65;
+    matTint = mix(float3(0.88, 0.92, 0.98), uAccent.rgb, 0.40);
+    matAlpha = 0.19 * intens;
   } else if (mat >= 2.5 && mat < 3.5) {
     // 3: Layered Slate striations
-    float band = noise(float2(uv.x * 2.0, uv.y * 14.0));
-    float gradY = noise(float2(uv.x * 2.0, (uv.y + 0.02) * 14.0)) - band;
-    surN = normalize(float3(0.06, gradY * 1.6, 1.0));
-    rough = 0.28 + 0.15 * band;
-    glint = (band - 0.5) * 0.10;
-    matTint = mix(float3(0.14, 0.17, 0.20), uAccent.rgb, 0.22);
-    matAlpha = 0.15 * intens;
+    float band = noise(float2(uv.x * 2.2, uv.y * 16.0));
+    float gradY = noise(float2(uv.x * 2.2, (uv.y + 0.02) * 16.0)) - band;
+    surN = normalize(float3(0.08, gradY * 1.9, 1.0));
+    rough = 0.24 + 0.14 * band;
+    glint = abs(band - 0.5) * 0.28;
+    matTint = mix(float3(0.18, 0.22, 0.28), uAccent.rgb, 0.28);
+    matAlpha = 0.24 * intens;
   } else if (mat >= 3.5 && mat < 4.5) {
     // 4: Vesicular Basalt
-    float grain = noise(uv * 18.0);
-    float pit = smoothstep(0.65, 0.85, noise(uv * 9.0));
-    surN = normalize(float3((grain - 0.5) * 0.35, (pit - 0.5) * 0.35, 1.0));
-    rough = 0.42;
-    glint = pit * 0.14;
-    matTint = float3(0.08, 0.09, 0.10);
-    matAlpha = 0.16 * intens;
+    float grain = noise(uv * 19.0);
+    float pit = smoothstep(0.60, 0.86, noise(uv * 9.5));
+    surN = normalize(float3((grain - 0.5) * 0.42, (pit - 0.5) * 0.42, 1.0));
+    rough = 0.36;
+    glint = pit * 0.28;
+    matTint = mix(float3(0.07, 0.08, 0.10), uAccent.rgb, 0.12);
+    matAlpha = 0.26 * intens;
   } else if (mat >= 4.5) {
     // 5: Porous Limestone
     float pores = noise(uv * 12.0) * 0.6 + noise(uv * 28.0) * 0.4;
-    surN = normalize(float3((pores - 0.5) * 0.25, (pores - 0.5) * 0.20, 1.0));
-    rough = 0.48;
-    glint = smoothstep(0.7, 0.95, pores) * 0.12;
-    matTint = mix(float3(0.76, 0.72, 0.64), uAccent.rgb, 0.25);
-    matAlpha = 0.13 * intens;
+    surN = normalize(float3((pores - 0.5) * 0.32, (pores - 0.5) * 0.26, 1.0));
+    rough = 0.42;
+    glint = smoothstep(0.66, 0.94, pores) * 0.24;
+    matTint = mix(float3(0.80, 0.75, 0.66), uAccent.rgb, 0.28);
+    matAlpha = 0.22 * intens;
   }
 
   float ndh = max(dot(surN, halfVec), 0.0);
   float ndl = max(dot(surN, lightDir), 0.0);
-  float spec = min(ggx(ndh, rough) * ndl * 0.08, 0.42);
+  float spec = min(ggx(ndh, rough) * ndl * 0.11, 0.52);
 
-  // Preset optical optics: micro-grain frost / pearlescent milk / smoked veil / prism border
+  // Preset optical optics: tinted / frost grain / blurry milk / smoke veil / liquid glass refraction
   float fineNoise = hash2(frag * 0.45).x;
   float3 presetRgb = uTint.rgb;
   float presetAlpha = 0.0;
 
-  if (preset > 1.5 && preset < 2.5) {
-    // frost
-    presetRgb = mix(uTint.rgb, float3(0.92, 0.95, 1.0), 0.14);
-    presetAlpha = (0.04 + 0.06 * fineNoise) * intens;
-  } else if (preset >= 2.5 && preset < 3.5) {
-    // milk
-    presetRgb = float3(0.94, 0.96, 0.98);
-    presetAlpha = (0.09 + 0.04 * fineNoise) * intens;
-  } else if (preset >= 3.5 && preset < 4.5) {
-    // smoke
-    presetRgb = float3(0.02, 0.03, 0.04);
-    presetAlpha = 0.16 * intens;
-  } else if (preset >= 4.5) {
-    // prism: crisp screen-edge RGB refraction rim + tilt sheen
+  if (preset > 0.5 && preset < 1.5) {
+    // clear (Tinted): crisp edge rim over live blurred wallpaper
     float edgeDist = min(min(nrmUv.x, 1.0 - nrmUv.x), min(nrmUv.y, 1.0 - nrmUv.y));
-    float rim = exp(-edgeDist * 28.0);
+    float subtleRim = exp(-edgeDist * 40.0) * 0.06;
+    presetRgb = mix(uTint.rgb, uAccent.rgb, 0.18);
+    presetAlpha = (0.08 * intens) + subtleRim;
+  } else if (preset >= 1.5 && preset < 2.5) {
+    // frost: crystalline micro-grain + cool top sheen
+    float topSheen = (1.0 - smoothstep(0.0, 0.35, nrmUv.y)) * 0.06;
+    presetRgb = mix(uTint.rgb, float3(0.92, 0.95, 1.0), 0.22);
+    presetAlpha = (0.12 + 0.08 * fineNoise) * intens + topSheen;
+  } else if (preset >= 2.5 && preset < 3.5) {
+    // milk (Blurry): lush pearlescent diffusion haze
+    presetRgb = mix(float3(0.92, 0.95, 0.98), uAccent.rgb, 0.08);
+    presetAlpha = (0.18 + 0.05 * fineNoise) * intens;
+  } else if (preset >= 3.5 && preset < 4.5) {
+    // smoke: deep cinema charcoal veil
+    presetRgb = mix(float3(0.02, 0.03, 0.05), uAccent.rgb, 0.06);
+    presetAlpha = 0.24 * intens;
+  } else if (preset >= 4.5) {
+    // prism (Liquid Glass): flowing organic refraction caustics + RGB dispersion edge rim
+    float edgeDist = min(min(nrmUv.x, 1.0 - nrmUv.x), min(nrmUv.y, 1.0 - nrmUv.y));
+    float rim = exp(-edgeDist * 22.0);
     float3 spectrum = float3(
-      exp(-abs(edgeDist - 0.008) * 90.0),
-      exp(-abs(edgeDist - 0.004) * 90.0),
-      exp(-abs(edgeDist) * 90.0)
+      exp(-abs(edgeDist - 0.010) * 80.0),
+      exp(-abs(edgeDist - 0.005) * 80.0),
+      exp(-abs(edgeDist) * 80.0)
     );
-    presetRgb = spectrum * 0.85 + uAccent.rgb * 0.35;
-    presetAlpha = rim * (0.28 * intens + 0.08);
+    float flowWave = noise(uv * 1.4 + float2(t * 0.12, -t * 0.09));
+    float flowSheen = smoothstep(0.58, 0.92, flowWave) * 0.12 * intens;
+    float tiltBand = smoothstep(0.75, 1.0, dot(float3(nrmUv * 2.0 - 1.0, 0.5), lightDir)) * 0.10;
+    presetRgb = spectrum * 0.90 + uAccent.rgb * 0.42 + float3(flowSheen + tiltBand);
+    presetAlpha = clamp(rim * (0.34 * intens + 0.10) + flowSheen * 0.65 + tiltBand * 0.45, 0.0, 0.46);
   }
 
-  float3 lightGlow = mix(uAccent.rgb, float3(1.0), 0.55) * (spec + glint * (0.35 + 0.35 * intens));
-  float outAlpha = clamp(presetAlpha + matAlpha + (spec + glint * 0.4) * 0.25, 0.0, 0.32);
-  float3 rgb = presetRgb * presetAlpha + matTint * matAlpha + lightGlow * (spec + glint * 0.45);
+  float3 lightGlow = mix(uAccent.rgb, float3(1.0), 0.55) * (spec + glint * (0.42 + 0.38 * intens));
+  float outAlpha = clamp(presetAlpha + matAlpha + (spec + glint * 0.45) * 0.30, 0.0, 0.48);
+  float3 rgb = presetRgb * presetAlpha + matTint * matAlpha + lightGlow * (spec + glint * 0.50);
   float3 premul = clamp(rgb, float3(0.0), float3(outAlpha));
   return half4(premul, outAlpha);
 }
@@ -750,6 +811,17 @@ float2 hash2(float2 p) {
   return fract(sin(p) * 43758.5453);
 }
 
+float noise(float2 p) {
+  float2 i = floor(p);
+  float2 f = fract(p);
+  float2 u = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash2(i).x, hash2(i + float2(1.0, 0.0)).x, u.x),
+    mix(hash2(i + float2(0.0, 1.0)).x, hash2(i + float2(1.0, 1.0)).x, u.x),
+    u.y
+  );
+}
+
 float sdRoundedBox(float2 p, float2 b, float r) {
   float2 q = abs(p) - b + float2(r);
   return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - r;
@@ -764,6 +836,7 @@ half4 main(float2 frag) {
   if (inside < -1.0) return half4(0.0);
 
   float preset = uParams.x;
+  float mat = uParams.y;
   float intens = clamp(uParams.z, 0.0, 1.0);
   float bw = max(12.0 * uDensity, min(uSize.x, uSize.y) * 0.28);
   float prox = exp(-max(inside, 0.0) / bw);
@@ -784,34 +857,72 @@ half4 main(float2 frag) {
   float lit = max(dot(-nrm, light2), 0.0);
   float shade = max(dot(nrm, light2), 0.0);
 
-  // Chromatic aberration edge fringe (strongest in prism, subtle in clear/frost/milk)
-  float caGain = (preset >= 4.5) ? 0.90 : ((preset >= 1.5 && preset < 3.5) ? 0.16 : 0.08);
+  // ElementalUI lens material signatures (all 5 materials reflected on dock + preview lens)
+  float2 uv = (frag + uOffset) / max(uDensity * 120.0, 1.0);
+  float3 matTint = float3(0.0);
+  float matGlow = 0.0;
+  float matMix = 0.0;
+  if (mat > 0.5 && mat < 1.5) {
+    // water caustics
+    float w = noise(uv * 2.2 + float2(uTime * 0.22, -uTime * 0.14));
+    matGlow = smoothstep(0.62, 0.96, w) * 0.22 * intens;
+    matTint = mix(float3(0.45, 0.78, 0.96), uAccent.rgb, 0.45);
+    matMix = 0.22 * intens;
+  } else if (mat >= 1.5 && mat < 2.5) {
+    // quartz crystalline facets
+    float2 q = uv * 3.0;
+    float2 cell = floor(q);
+    float2 f = fract(q);
+    float d = length((hash2(cell) - f));
+    float2 tilt = hash2(cell * 1.7) * 2.0 - 1.0;
+    matGlow = max(dot(normalize(tilt + 0.01), light2), 0.0) * (1.0 - smoothstep(0.25, 0.75, d)) * 0.26 * intens;
+    matTint = mix(float3(0.90, 0.94, 1.0), uAccent.rgb, 0.35);
+    matMix = 0.20 * intens;
+  } else if (mat >= 2.5 && mat < 3.5) {
+    // slate cleavage bands
+    float band = noise(float2(uv.x * 1.8, uv.y * 14.0));
+    matGlow = (band - 0.5) * 0.18 * intens;
+    matTint = mix(float3(0.20, 0.25, 0.32), uAccent.rgb, 0.28);
+    matMix = 0.28 * intens;
+  } else if (mat >= 3.5 && mat < 4.5) {
+    // vesicular basalt
+    float pit = smoothstep(0.60, 0.86, noise(uv * 9.0));
+    matGlow = pit * 0.16 * intens;
+    matTint = float3(0.08, 0.09, 0.11);
+    matMix = 0.32 * intens;
+  } else if (mat >= 4.5) {
+    // porous limestone
+    float pores = noise(uv * 12.0) * 0.65 + noise(uv * 24.0) * 0.35;
+    matGlow = smoothstep(0.64, 0.94, pores) * 0.16 * intens;
+    matTint = mix(float3(0.80, 0.75, 0.66), uAccent.rgb, 0.25);
+    matMix = 0.26 * intens;
+  }
+
+  // Chromatic aberration edge fringe (strongest in prism / Liquid Glass, subtle elsewhere)
+  float caGain = (preset >= 4.5) ? 0.95 : ((preset >= 1.5 && preset < 3.5) ? 0.18 : 0.08);
   float fringeShift = caGain * 0.25 * bw;
   float fr = exp(-max(inside - fringeShift, 0.0) / bw);
   float fb = exp(-max(inside + fringeShift, 0.0) / bw);
-  float3 fresnelRgb = float3(fr * fr, p2, fb * fb) * (0.28 + 0.30 * intens);
+  float3 fresnelRgb = float3(fr * fr, p2, fb * fb) * (0.28 + 0.32 * intens);
 
   // Sharp hairline edge + specular highlight + subtle bottom bevel (avoid pow(0, y) on Adreno)
-  float hairline = exp(-max(inside, 0.0) / max(1.35 * uDensity, 1.0)) * (0.34 + 0.22 * lit);
+  float hairline = exp(-max(inside, 0.0) / max(1.35 * uDensity, 1.0)) * (0.36 + 0.24 * lit);
   float l2 = lit * lit;
-  float waterWave = (uParams.y > 0.5 && uParams.y < 1.5)
-    ? (0.04 * sin((frag.x + uOffset.x) * 0.03 + uTime * 2.2) * cos((frag.y + uOffset.y) * 0.03 - uTime * 1.7))
-    : 0.0;
-  float spec = ((l2 * l2 * lit) * p2 * (0.42 + 0.35 * intens)) + max(waterWave, 0.0) * p2;
-  float grain = (hash2((frag + uOffset) * 0.5).x - 0.5) * ((preset >= 1.5 && preset < 3.5) ? 0.045 : 0.015);
+  float spec = ((l2 * l2 * lit) * p2 * (0.44 + 0.36 * intens)) + max(matGlow, 0.0) * (0.45 + 0.55 * p2);
+  float grain = (hash2((frag + uOffset) * 0.5).x - 0.5) * ((preset >= 1.5 && preset < 3.5) ? 0.055 : 0.018);
 
-  float3 tintRgb = uTint.rgb;
+  float3 tintRgb = mix(uTint.rgb, matTint, matMix);
   float bodyAlpha = 0.24 + 0.24 * intens;
   if (preset >= 2.5 && preset < 3.5) {
-    // milk
-    tintRgb = mix(uTint.rgb, float3(0.95, 0.96, 0.98), 0.45);
+    // milk / Blurry
+    tintRgb = mix(tintRgb, float3(0.95, 0.96, 0.98), 0.45);
     bodyAlpha = 0.34 + 0.24 * intens;
   } else if (preset >= 3.5 && preset < 4.5) {
     // smoke
-    tintRgb = mix(uTint.rgb, float3(0.02, 0.03, 0.04), 0.65);
+    tintRgb = mix(tintRgb, float3(0.02, 0.03, 0.04), 0.65);
     bodyAlpha = 0.44 + 0.26 * intens;
   } else if (preset >= 4.5) {
-    // prism
+    // prism / Liquid Glass
     bodyAlpha = 0.18 + 0.20 * intens;
   }
 

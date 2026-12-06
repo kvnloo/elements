@@ -1990,6 +1990,7 @@ function ThreadDetailBody(
                         isDraft={Boolean(props.draftMode)}
                         canOperateThread={props.canOperateThread}
                         reportedModelSelection={reportedModelSelection}
+                        threadFeed={props.selectedThreadFeed}
                         editorRef={composerEditorRef}
                         placeholder={
                           props.activePendingApproval
