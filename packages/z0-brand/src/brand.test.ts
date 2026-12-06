@@ -1,16 +1,24 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { rebrandCatalog, rebrandText, resolveBrandConfig, Z0_BRAND, Z0_WORDMARK } from "./index.ts";
+import {
+  rebrandCatalog,
+  rebrandText,
+  resolveBrandConfig,
+  Z0_BRAND,
+  Z0_HEADER_WORDMARK,
+  Z0_WORDMARK,
+} from "./index.ts";
 
 describe("@t3tools/z0-brand", () => {
-  it("exports z0code defaults and wordmark geometry", () => {
-    expect(Z0_BRAND.name).toBe("z0code");
-    expect(Z0_BRAND.shortName).toBe("z0");
-    expect(Z0_BRAND.wordmarkPrefix).toBe("z0");
-    expect(Z0_BRAND.wordmarkSuffix).toBe("code");
+  it("exports elements defaults and wordmark geometry", () => {
+    expect(Z0_BRAND.name).toBe("elements");
+    expect(Z0_BRAND.shortName).toBe("elements");
+    expect(Z0_BRAND.wordmarkPrefix).toBe("elements");
+    expect(Z0_BRAND.wordmarkSuffix).toBe("");
     expect(Z0_BRAND.unofficialNotice).toContain("pingdotgg/t3code");
-    expect(Z0_WORDMARK.viewBox).toBe("15.5309 37 94.3941 56.96");
+    expect(Z0_WORDMARK.viewBox).toBe("10 10 100 100");
     expect(Z0_WORDMARK.path.length).toBeGreaterThan(20);
+    expect(Z0_HEADER_WORDMARK.dots).toHaveLength(3);
   });
 
   it("supports env overrides without editing source code", () => {
@@ -27,10 +35,10 @@ describe("@t3tools/z0-brand", () => {
 
   it("rebrands standalone T3 Code copy while preserving T3 Connect and identifiers", () => {
     expect(rebrandText("Welcome to T3 Code with T3 Connect by T3 Tools.")).toBe(
-      "Welcome to z0code with T3 Connect by T3 Tools.",
+      "Welcome to elements with T3 Connect by T3 Tools.",
     );
     expect(rebrandText("Ein anderer T3-Code-Server nutzt T3CODE_HOME.")).toBe(
-      "Ein anderer z0code-Server nutzt T3CODE_HOME.",
+      "Ein anderer elements-Server nutzt T3CODE_HOME.",
     );
     expect(rebrandText("https://github.com/pingdotgg/t3code")).toBe(
       "https://github.com/pingdotgg/t3code",
@@ -44,8 +52,8 @@ describe("@t3tools/z0-brand", () => {
     };
     const result = rebrandCatalog(source);
     expect(result).toEqual({
-      a: "Open z0code",
-      b: ["Use ", "z0code", " with ", "T3 Connect"],
+      a: "Open elements",
+      b: ["Use ", "elements", " with ", "T3 Connect"],
     });
     expect(source.a).toBe("Open T3 Code");
   });

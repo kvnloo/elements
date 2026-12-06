@@ -1,6 +1,7 @@
 import { BRAND_CONFIG } from "./brandData.generated.ts";
 
 export type BrandWordmark = typeof BRAND_CONFIG.wordmark;
+export type BrandHeaderWordmark = typeof BRAND_CONFIG.headerWordmark;
 
 export interface BrandConfig {
   readonly name: string;
@@ -29,6 +30,7 @@ export interface BrandConfig {
   readonly themeColor: string;
   readonly backgroundColor: string;
   readonly wordmark: BrandWordmark;
+  readonly headerWordmark: BrandHeaderWordmark;
 }
 
 const T3_CODE_TEXT_PATTERN = /(?<![A-Za-z0-9_])T3(?:[ \u00a0]+Code|-Code(?=-))(?![A-Za-z0-9_])/g;
@@ -84,6 +86,9 @@ export function resolveBrandConfig(
 export const Z0_BRAND: BrandConfig = resolveBrandConfig();
 
 export const Z0_WORDMARK: BrandWordmark = Z0_BRAND.wordmark;
+
+/** Full `elements` text lockup (letters only in `textPath`, orbit dots in `dots`). */
+export const Z0_HEADER_WORDMARK: BrandHeaderWordmark = Z0_BRAND.headerWordmark;
 
 /**
  * Replaces standalone `T3 Code` display copy while preserving `T3 Connect`, `T3 Tools`, and URLs.
