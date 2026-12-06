@@ -1,9 +1,9 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 
-const source = readFileSync(
-  resolve(
+const source = NodeFS.readFileSync(
+  NodePath.resolve(
     __dirname,
     "../../../modules/z0-ink/android/src/main/java/expo/modules/z0ink/Z0InkView.kt",
   ),
