@@ -1,10 +1,6 @@
 /**
- * S-Pen ink -> intent. `androidx.ink` supplies strokes (points plus the brush that drew them);
- * this module is the pure boundary that decides what a stroke means and which card it targets.
- *
- * Gestures (design decision, no prior spec): `circle` and `highlight` are annotations that open a
- * typed inline prompt chip, `declare` is a straight horizontal pen underline (declare this card's
- * statement as a decision), `gate` is a checkmark that approves, and only on approval cards.
+ * S-Pen ink to intent: circle/highlight open a typed prompt chip, a flat pen underline is
+ * `declare`, a checkmark is `gate` and approves only approval cards. The gesture set is a design call.
  */
 import type { Rect } from "./zoom.ts";
 
