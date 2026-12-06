@@ -1,6 +1,7 @@
 import { createNativeStackScreen } from "@react-navigation/native-stack";
 
 import { modalRoute } from "../features/layout/route-options";
+import { Z0CardGalleryScreen } from "./cards/Z0CardGalleryScreen";
 import { Z0CallScreen } from "./Z0CallScreen";
 import { Z0HermesScreen } from "./Z0HermesScreen";
 import { Z0LIVE_ENABLED } from "./flag";
@@ -20,6 +21,12 @@ const screens = {
     screen: Z0CallScreen,
     linking: "z0/call",
     options: modalRoute(),
+  }),
+  Z0CardGallery: createNativeStackScreen({
+    screen: Z0CardGalleryScreen,
+    linking: "z0/cards",
+    // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-owned screen; English-only.
+    options: { title: "Cards" },
   }),
 };
 
