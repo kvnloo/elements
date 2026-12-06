@@ -37,6 +37,11 @@ import { useSettingsEnvironmentFilter } from "./settings-environment-filter";
 import { filterSettingsSections } from "./settings-search";
 import { usePaneRole } from "../../components/ui/Pane";
 import { useGT, useMessages } from "gt-react-native";
+import { useAtomValue } from "@effect/atom-react";
+import { MOBILE_THEME_OPTIONS } from "../../lib/mobileTheme";
+import { localVoiceTranscriberAtom } from "../voice-input/VoiceInputProvider";
+import { voiceGrantAtom } from "../voice-input/voiceDestination";
+import { useAppearancePreferences } from "./appearance/AppearancePreferencesProvider";
 
 export function SettingsRouteScreen() {
   const list = useSettingsListPlacement();
@@ -184,7 +189,12 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
   const overflowRows = useOverflowRows();
   const indexSections = useSettingsIndexSections();
   const sections = filterSettingsSections(
-    [{ rows: overflowRows }, { title: gt`Connections`, rows: props.connections }, ...indexSections],
+    [
+      { rows: overflowRows },
+      ...indexSections.slice(0, 1),
+      { title: gt`Connections`, rows: props.connections },
+      ...indexSections.slice(1),
+    ],
     query,
     m,
   );
@@ -245,34 +255,55 @@ function useSettingsIndexSections(): SettingsListSection[] {
           members: scopedProjectMembers,
         })
       : (selectedProject?.label ?? gt`Unavailable project`);
+  const { themeId, windowGlass, windowGlassBlurStrength } = useAppearancePreferences();
+  const transcriber = useAtomValue(localVoiceTranscriberAtom);
+  const grant = useAtomValue(voiceGrantAtom);
+  const themeLabel = MOBILE_THEME_OPTIONS.find((theme) => theme.id === themeId)?.label ?? themeId;
+  const appearanceSummary = [
+    themeLabel,
+    windowGlass === "off" ? null : `${windowGlass} ${Math.round(windowGlassBlurStrength * 100)}%`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const voiceSummary = grant
+    ? gt`Cloud`
+    : transcriber === "checking"
+      ? undefined
+      : transcriber
+        ? gt`On device`
+        : gt`Not set up`;
   const page = (
     target: SettingsPageTarget,
     icon: SettingsListRow["icon"],
     label: string,
     extra?: Pick<SettingsListRow, "disabled" | "value">,
   ): SettingsListRow => ({ id: target, icon, label, target, ...extra });
+  // With no server connected these pages have nothing to show, so they leave the list.
+  const serverPages = (...rows: SettingsListRow[]) => (noServerTargets ? [] : rows);
   const serverPage = (target: SettingsPageTarget, icon: SettingsListRow["icon"], label: string) =>
-    page(target, icon, label, { disabled: noServerTargets });
+    page(target, icon, label);
   // The same pages and groups as Settings on web, minus what mobile has no setting for.
   return [
     {
       rows: [
+        page("SettingsAppearance", "paintbrush", gt`Appearance`, { value: appearanceSummary }),
+        page("SettingsVoice", "mic", gt`Voice`, { value: voiceSummary }),
         page("SettingsOrganization", "gearshape", gt`General`),
-        page("SettingsAppearance", "paintbrush", gt`Appearance`),
         page("SettingsThreadRows", "text.alignleft", gt`Thread rows`),
         page("SettingsFollowUp", "bubble.left.and.bubble.right", gt`Chat`),
         ...(navigationCustomizationAvailable()
           ? [page("SettingsNavigation", "line.3.horizontal", gt`Navigation tabs`)]
           : []),
         page("SettingsKeyboard", "keyboard", gt`Keyboard`),
-        page("SettingsVoice", "mic", gt`Voice`),
       ],
     },
     {
       title: gt`Agents`,
       rows: [
-        serverPage("SettingsProviderAccounts", "person.crop.circle", gt`Providers`),
-        serverPage("SettingsThreads", "text.bubble", gt`Threads`),
+        ...serverPages(
+          serverPage("SettingsProviderAccounts", "person.crop.circle", gt`Providers`),
+          serverPage("SettingsThreads", "text.bubble", gt`Threads`),
+        ),
         page("SettingsScheduledTasks", "clock", gt`Scheduled tasks`),
       ],
     },
@@ -285,17 +316,21 @@ function useSettingsIndexSections(): SettingsListSection[] {
           gt`Projects`,
           selectedProjectKey !== null ? { value: projectLabel } : undefined,
         ),
-        serverPage(
-          "SettingsEnvironmentSourceControl",
-          "arrow.triangle.branch",
-          gt`Source control & issues`,
+        ...serverPages(
+          serverPage(
+            "SettingsEnvironmentSourceControl",
+            "arrow.triangle.branch",
+            gt`Source control & issues`,
+          ),
+          serverPage("SettingsWorktrees", "square.on.square", gt`Worktrees`),
         ),
-        serverPage("SettingsWorktrees", "square.on.square", gt`Worktrees`),
       ],
     },
     {
       rows: [
-        serverPage("SettingsEnvironmentMaintenance", "arrow.clockwise", gt`Maintenance`),
+        ...serverPages(
+          serverPage("SettingsEnvironmentMaintenance", "arrow.clockwise", gt`Maintenance`),
+        ),
         page("SettingsLabs", "flask", gt`Labs`),
         page("SettingsAbout", "info.circle", gt`About`),
         page("SettingsArchive", "archivebox", gt`Archive`),
