@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMessages } from "gt-react-native";
 
 import { NativeWorkspaceTabActivityContext } from "../../../native/v5-workspace-context";
+import { Z0ShellComposer } from "../../../z0/composer/Z0ShellComposer";
 import { GelNav } from "../../../z0/nav/GelNav";
 import { GesturePager, type GesturePagerRef } from "../../../z0/nav/GesturePager";
 import { WORKSPACE_TAB_LABELS } from "./navigation-tabs";
@@ -66,6 +67,7 @@ export function Z0WorkspaceShell(props: {
           </ShellPage>
         ))}
       </GesturePager>
+      <Z0ShellComposer />
     </View>
   );
 }

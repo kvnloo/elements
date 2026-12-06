@@ -1,6 +1,46 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { pickHomeComposerProject, resolveHomeComposerIntent } from "./homeComposerIntent";
+import {
+  detectShellTrigger,
+  parseShellDraft,
+  pickHomeComposerProject,
+  resolveHomeComposerIntent,
+  shellMenuShells,
+  shellTaskPrompt,
+} from "./homeComposerIntent";
+
+describe("shell drafts", () => {
+  it("opens the shell menu only for a leading $", () => {
+    expect(detectShellTrigger("$")).toEqual({ query: "" });
+    expect(detectShellTrigger("$Zs")).toEqual({ query: "zs" });
+    expect(detectShellTrigger("use $skill")).toBeNull();
+    expect(detectShellTrigger("$zsh ls")).toBeNull();
+  });
+
+  it("lists matching shells with the preferred one first", () => {
+    expect(shellMenuShells("", null)).toEqual(["bash", "zsh", "fish"]);
+    expect(shellMenuShells("", "fish")).toEqual(["fish", "bash", "zsh"]);
+    expect(shellMenuShells("z", "fish")).toEqual(["zsh"]);
+    expect(shellMenuShells("x", null)).toEqual([]);
+  });
+
+  it("parses $shell command and falls back to the preferred shell", () => {
+    expect(parseShellDraft("$zsh ls -la", null)).toEqual({ shell: "zsh", command: "ls -la" });
+    expect(parseShellDraft("$ pwd", "fish")).toEqual({ shell: "fish", command: "pwd" });
+    expect(parseShellDraft("$ pwd", null)).toEqual({ shell: "bash", command: "pwd" });
+    expect(parseShellDraft("$zsh", null)).toBeNull();
+    expect(parseShellDraft("echo $HOME", null)).toBeNull();
+  });
+
+  it("resolves a shell draft to a shell intent that seeds a fenced prompt", () => {
+    expect(resolveHomeComposerIntent("$bash uname -a")).toEqual({
+      kind: "shell",
+      shell: "bash",
+      command: "uname -a",
+    });
+    expect(shellTaskPrompt("bash", "uname -a")).toContain("```bash\nuname -a\n```");
+  });
+});
 
 const keyOf = (project: { environmentId: string; id: string }) =>
   `${project.environmentId}:${project.id}`;

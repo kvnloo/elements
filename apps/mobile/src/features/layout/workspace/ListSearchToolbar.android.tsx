@@ -3,6 +3,7 @@ import { useGT } from "gt-react-native";
 import { Z0_BRAND } from "@t3tools/z0-brand";
 import { useEffect } from "react";
 import { BackHandler, Keyboard } from "react-native";
+import { Z0LIVE_ENABLED } from "../../../z0/flag";
 import { AppBar } from "../../../components/ui/AppBar";
 import { appBarMenuItemsFromActions } from "../../../components/ui/menuActionItems";
 import { useHardwareKeyboardCommand } from "../../keyboard/hardwareKeyboardCommands";
@@ -68,14 +69,19 @@ export function ListSearchToolbar(props: {
           brand={<SharedSlotTitle tab={section} />}
         />
       }
-      search={{
-        value: tab.query,
-        onChangeText: (query) => dispatch({ type: "query", tab: section, query }),
-        placeholder: section === "issues" ? gt`Search issues` : gt`Search pull requests`,
-        active: searching,
-        onOpen: openSearch,
-        onClose: closeSearch,
-      }}
+      // Z0LIVE folds search into the global composer, so the bar has no field.
+      search={
+        Z0LIVE_ENABLED
+          ? undefined
+          : {
+              value: tab.query,
+              onChangeText: (query) => dispatch({ type: "query", tab: section, query }),
+              placeholder: section === "issues" ? gt`Search issues` : gt`Search pull requests`,
+              active: searching,
+              onOpen: openSearch,
+              onClose: closeSearch,
+            }
+      }
       menus={
         filters
           ? [
