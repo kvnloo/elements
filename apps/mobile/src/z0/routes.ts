@@ -5,6 +5,7 @@ import { Z0CardGalleryScreen } from "./cards/Z0CardGalleryScreen";
 import { Z0CallScreen } from "./Z0CallScreen";
 import { Z0HermesScreen } from "./Z0HermesScreen";
 import { Z0LIVE_ENABLED } from "./flag";
+import { Z0PhantomatDemoScreen } from "./phantomat/Z0PhantomatDemoScreen";
 
 /** Hermes board, routines, bots and resume lock. Needs no voice stack, so it is not flag-gated. */
 const hermesScreens = {
@@ -27,6 +28,12 @@ const screens = {
     linking: "z0/cards",
     // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-owned screen; English-only.
     options: { title: "Cards" },
+  }),
+  Z0PhantomatDemo: createNativeStackScreen({
+    screen: Z0PhantomatDemoScreen,
+    linking: "z0/phantomat-demo",
+    // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-owned screen; English-only.
+    options: { title: "Phantomat demo" },
   }),
 };
 

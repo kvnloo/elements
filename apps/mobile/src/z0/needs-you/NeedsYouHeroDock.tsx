@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { ChildThreadApproval } from "@t3tools/client-runtime/state/thread-requests";
 import { buildHeroDock } from "@t3tools/z0-cards/needs-you";
 import { T, useGT, Var } from "gt-react-native";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
@@ -17,10 +18,16 @@ import { needsYouItemId, selectInlineLines, toNeedsYouItems } from "./needsYouIt
 /** The thread asking for you. Opens it; the approval itself is answered in the thread or in bulk. */
 export function NeedsYouHeroDock({
   onOpenThread,
+  entries: fixtureEntries,
+  onAccept,
 }: {
   readonly onOpenThread: (environmentId: string, threadId: string) => void;
+  /** Fixture seam (`z0/phantomat-demo`): replaces the live approvals and the accept call. */
+  readonly entries?: ReadonlyArray<ChildThreadApproval>;
+  readonly onAccept?: (entry: ChildThreadApproval) => void;
 }) {
-  const entries = useAtomValue(needsYouEntriesAtom);
+  const liveEntries = useAtomValue(needsYouEntriesAtom);
+  const entries = fixtureEntries ?? liveEntries;
   const respond = useAtomCommand(threadEnvironment.respondToApproval, { reportFailure: false });
   const gt = useGT();
   const [busy, setBusy] = useState(false);
@@ -63,6 +70,7 @@ export function NeedsYouHeroDock({
     await Promise.all(
       dock.bulkApprovable.flatMap((item) => {
         const entry = byId.get(item.id);
+        if (entry && onAccept) return [Promise.resolve(onAccept(entry))];
         return entry
           ? [
               respond({
