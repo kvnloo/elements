@@ -39,7 +39,8 @@ describe("thermal glass tier", () => {
     expect(s.tier).toBe("smoke");
     let calm = 0;
     let tier = s.tier;
-    for (let i = 0; i < 4; i += 1) ({ tier, calm } = nextTier(tier, { headroom: 0.2, frameP99Ms: 5 }, calm));
+    for (let i = 0; i < 4; i += 1)
+      ({ tier, calm } = nextTier(tier, { headroom: 0.2, frameP99Ms: 5 }, calm));
     expect(tier).toBe("smoke");
     ({ tier, calm } = nextTier(tier, { headroom: 0.2, frameP99Ms: 5 }, calm));
     expect(tier).toBe("frost");
