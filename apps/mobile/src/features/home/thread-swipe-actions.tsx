@@ -140,7 +140,7 @@ function resolveSecondaryAction(input: {
 }
 
 /** Keep the scroll gate in context so scroll start cannot re-render every row and its subscriptions. */
-const SwipeableScrollGateContext = createContext(true);
+export const SwipeableScrollGateContext = createContext(true);
 // Swipeable rebuilds its native pan gesture whenever its config changes identity, so the props
 // that feed it stay stable across row re-renders such as selection.
 const FAIL_OFFSET_Y: [number, number] = [-10, 10];

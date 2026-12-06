@@ -204,6 +204,16 @@ def main():
             focus("thread")
             s.back()
             time.sleep(1.5)
+            hnodes = s.dump()
+            attached_bar = [n for n in hnodes if has(n, "attached-composer-target-bar")]
+            shot("home-attached")
+            check("attached-bar-after-thread", bool(attached_bar), [n.label for n in attached_bar])
+            detach_btn = next((n for n in hnodes if n.clickable and "detach from thread" in n.label.lower()), None)
+            if detach_btn:
+                s.tap(*detach_btn.center)
+                time.sleep(0.8)
+                hnodes2 = s.dump()
+                check("detach-clears-attached-bar", not any(has(n, "attached-composer-target-bar") for n in hnodes2))
         else:
             check("composer-in-thread", False, "no thread card to open")
         focus("end")

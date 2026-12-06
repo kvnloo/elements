@@ -87,21 +87,32 @@ export function WorkspaceAppBarScope(props: {
   readonly children: ReactNode;
   /** Off, panes draw their own bars; the children keep their place so toggling keeps their state. */
   readonly enabled?: boolean;
+  /** Set false when an enclosing shell (e.g. Z0WorkspaceShell) mounts `WorkspaceAppBarHost` inline. */
+  readonly renderHost?: boolean;
 }) {
   const [store] = useState(createWorkspaceAppBarStore);
   const enabled = props.enabled ?? true;
   return (
     <WorkspaceAppBarStoreContext value={enabled ? store : null}>
-      {enabled ? <WorkspaceAppBarHost /> : null}
+      {enabled && props.renderHost !== false ? <WorkspaceAppBarHost /> : null}
       {props.children}
     </WorkspaceAppBarStoreContext>
   );
 }
 
-function WorkspaceAppBarHost() {
+export function WorkspaceAppBarHost(props?: {
+  readonly insetTop?: boolean;
+  readonly compact?: boolean;
+}) {
   const store = use(WorkspaceAppBarStoreContext)!;
   const content = useSyncExternalStore(store.subscribe, store.get, store.get);
-  return <WorkspaceAppBarView {...(content ?? { title: "" })} />;
+  return (
+    <WorkspaceAppBarView
+      {...(content ?? { title: "" })}
+      insetTop={props?.insetTop}
+      compact={props?.compact}
+    />
+  );
 }
 
 export function useHasWorkspaceAppBar() {
@@ -131,13 +142,20 @@ export function WorkspaceAppBar(props: WorkspaceAppBarProps) {
  * and the title host keeps one height: React Native content hosted in Compose lags Compose's layout
  * by a frame whenever its size changes, which showed as the filter jumping between tabs.
  */
-function WorkspaceAppBarView(props: WorkspaceAppBarProps) {
+function WorkspaceAppBarView(
+  props: WorkspaceAppBarProps & {
+    readonly insetTop?: boolean;
+    readonly compact?: boolean;
+  },
+) {
   const gt = useGT();
   const { search, filter } = props;
   const searching = search?.active === true;
   const { colors } = useControlTheme();
   const tint = colors["--color-header-foreground"];
   const { height, paddingTop, paddingBottom } = useToolbarLayout();
+  const resolvedPaddingTop = props.insetTop === false ? 0 : paddingTop;
+  const resolvedPaddingBottom = props.compact === true ? 0 : paddingBottom;
   const filterMenu = filter ? (
     <AndroidAnchoredMenu
       actions={filter.actions}
@@ -168,7 +186,10 @@ function WorkspaceAppBarView(props: WorkspaceAppBarProps) {
     </AndroidAnchoredMenu>
   ) : null;
   return (
-    <View className="bg-header" style={{ paddingTop, paddingBottom }}>
+    <View
+      className="bg-header"
+      style={{ paddingTop: resolvedPaddingTop, paddingBottom: resolvedPaddingBottom }}
+    >
       {searching ? (
         <View
           className="flex-row items-center gap-1"

@@ -7,11 +7,10 @@ import {
   type DetentHaptic,
   type SwipeDetent,
 } from "@t3tools/z0-gestures/swipe-detents";
-import { useEffect, useState, type ReactNode } from "react";
+import { use, useEffect, useState, type ReactNode } from "react";
 import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
-  Easing,
   Extrapolation,
   interpolate,
   interpolateColor,
@@ -22,18 +21,19 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
+import { SwipeableScrollGateContext } from "../../features/home/thread-swipe-actions";
+import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
+import { flattenThemeColor, themeColorWithAlpha } from "../../lib/mobileTheme";
 import { z0Haptics } from "../gestures/z0Haptics";
+import { criticalProgress } from "../nav/pagerMotion";
 
-const CYAN = "rgb(76, 201, 224)";
-const CYAN_WASH = "rgba(76, 201, 224, 0.2)";
-const GOLD = "rgb(230, 210, 178)";
-const GOLD_WASH = "rgba(215, 185, 134, 0.26)";
 /** Cross-fade between the snooze clock and the settle check. */
 const MORPH_MS = 120;
-const RETURN_MS = 180;
+const RETURN_MS = 160;
 const ICON_SIZE = 22;
 const ICON_INSET = 20;
-const FAIL_OFFSET_Y: [number, number] = [-10, 10];
+const FAIL_OFFSET_X: [number, number] = [-10, 1e5];
+const FAIL_OFFSET_Y: [number, number] = [-12, 12];
 
 export type SwipeCommit = "snooze" | "settle";
 
@@ -63,8 +63,9 @@ function fireHaptic(kind: DetentHaptic) {
 
 /**
  * Two-detent card swipe: a short drag arms Snooze, a long one arms Settle, and release commits the
- * armed detent. One underlay morphs from a cyan clock to a gold check. `canSnooze` false skips the
- * short detent so the card never offers an action the row cannot take.
+ * armed detent. Underlay colors adapt cleanly to the active theme, leftward/vertical drags fail
+ * promptly to `GesturePager` and the scrolling list, and momentum vertical scrolling locks swipes
+ * out via `SwipeableScrollGateContext`.
  */
 export function ThreadCardSwipe({
   children,
@@ -75,6 +76,18 @@ export function ThreadCardSwipe({
   readonly canSnooze: boolean;
   readonly onCommit: (action: SwipeCommit) => void;
 }) {
+  const scrollGateEnabled = use(SwipeableScrollGateContext);
+  const { themeVariables: theme, themeAppearance } = useAppearancePreferences();
+  const dark = themeAppearance === "dark";
+  const fallbackSurface = dark ? "#151611" : "#ffffff";
+  const snoozeAccent = flattenThemeColor(theme["--color-primary"], fallbackSurface);
+  const settleAccent = flattenThemeColor(
+    theme["--color-update-foreground"] || snoozeAccent,
+    fallbackSurface,
+  );
+  const snoozeWash = themeColorWithAlpha(snoozeAccent, 0.22);
+  const settleWash = themeColorWithAlpha(settleAccent, 0.24);
+
   const x = useSharedValue(0);
   const detent = useSharedValue<SwipeDetent>("none");
   const blocked = useSharedValue(false);
@@ -82,8 +95,10 @@ export function ThreadCardSwipe({
   const mix = useSharedValue(0);
 
   const pan = usePanGesture({
-    // Rightward only; leftward and vertical drags stay with the pager and the list.
-    activeOffsetX: [-1e5, 10],
+    enabled: scrollGateEnabled,
+    // Rightward only past 14dp; leftward drags immediately yield to GesturePager and vertical drags to scroll.
+    activeOffsetX: [-1e5, 14],
+    failOffsetX: FAIL_OFFSET_X,
     failOffsetY: FAIL_OFFSET_Y,
     onBegin: (event) => {
       blocked.set(arbitrateCardSwipe({ x: event.absoluteX }, { dx: 0, dy: 0 }) === "yield");
@@ -107,7 +122,7 @@ export function ThreadCardSwipe({
         : commitAction(detent.get(), event.velocityX, event.translationX);
       if (event.canceled || (action === "snooze" && !canSnooze)) action = "cancel";
       detent.set("none");
-      x.set(withTiming(0, { duration: RETURN_MS, easing: Easing.out(Easing.cubic) }));
+      x.set(withTiming(0, { duration: RETURN_MS, easing: criticalProgress }));
       mix.set(withTiming(0, { duration: MORPH_MS }));
       if (action !== "cancel") runOnJS(onCommit)(action);
     },
@@ -115,7 +130,7 @@ export function ThreadCardSwipe({
 
   const card = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
   const underlay = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(mix.get(), [0, 1], [CYAN_WASH, GOLD_WASH]),
+    backgroundColor: interpolateColor(mix.get(), [0, 1], [snoozeWash, settleWash]),
     opacity: interpolate(x.get(), [0, 12], [0, 1], Extrapolation.CLAMP),
     width: x.get(),
   }));
@@ -126,10 +141,15 @@ export function ThreadCardSwipe({
     <View>
       <Animated.View pointerEvents="none" style={[styles.underlay, underlay]}>
         <Animated.View style={[styles.icon, clock]}>
-          <SymbolView name="clock" size={ICON_SIZE} tintColor={CYAN} type="monochrome" />
+          <SymbolView name="clock" size={ICON_SIZE} tintColor={snoozeAccent} type="monochrome" />
         </Animated.View>
         <Animated.View style={[styles.icon, check]}>
-          <SymbolView name="checkmark" size={ICON_SIZE} tintColor={GOLD} type="monochrome" />
+          <SymbolView
+            name="checkmark"
+            size={ICON_SIZE}
+            tintColor={settleAccent}
+            type="monochrome"
+          />
         </Animated.View>
       </Animated.View>
       <GestureDetector gesture={pan}>

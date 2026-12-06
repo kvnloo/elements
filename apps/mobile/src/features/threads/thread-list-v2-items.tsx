@@ -77,6 +77,8 @@ import { ThreadSwipeable } from "../home/thread-swipe-actions";
 import { rememberSnoozePreset, pickSnoozePreset, showReceipt } from "../../z0/swipe/swipeReceipt";
 import { useRowSwipeMode } from "../../z0/swipe/swipeMode";
 import { ThreadCardSwipe, type SwipeCommit } from "../../z0/swipe/ThreadCardSwipe";
+import { Z0LIVE_ENABLED } from "../../z0/flag";
+import { recordThreadMorphOrigin, rowPressOrigin } from "../../z0/motion/threadWindowMorph";
 import { buildThreadTitleRegenerationMenuItems } from "./thread-title-regeneration-menu";
 import { useCanMoveThreadWorkspace } from "./useThreadWorkspace";
 import { canTurnThreadIntoProject, turnThreadIntoProject } from "./turnThreadIntoProject";
@@ -1744,8 +1746,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             showThreadHostPressureNote(hostPressure);
           }
         }}
-        onPress={() => {
+        onPress={(event) => {
           close();
+          if (Z0LIVE_ENABLED) recordThreadMorphOrigin(rowPressOrigin(event.nativeEvent));
           selectThread();
         }}
         style={rowAppearance.cardStyle}
@@ -1771,8 +1774,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         accessibilityRole="button"
         accessibilityState={{ selected }}
         className={rowAppearance.className}
-        onPress={() => {
+        onPress={(event) => {
           close();
+          if (Z0LIVE_ENABLED) recordThreadMorphOrigin(rowPressOrigin(event.nativeEvent, 56));
           selectThread();
         }}
         style={rowAppearance.style}
