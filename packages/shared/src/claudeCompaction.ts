@@ -43,4 +43,38 @@ export function claudeResumeCompactionAge(questionAnswer: {
  * the stale-thread Compact chip and idle compaction. Matches Claude Code's
  * idleCompaction default of 200K.
  */
-export const COMPACTION_SUGGESTION_MIN_TOKENS = 200_000;
+const COMPACTION_SUGGESTION_MIN_TOKENS = 200_000;
+
+/**
+ * Antigravity / Gemini sessions see steep uncached input-token costs once their
+ * 5-minute prompt cache expires, so suggest/run idle compaction above 50K tokens.
+ */
+const ANTIGRAVITY_IDLE_COMPACTION_MIN_TOKENS = 50_000;
+
+/** Default Antigravity / Gemini prompt cache TTL (5 minutes). */
+export const ANTIGRAVITY_PROMPT_CACHE_TTL_MS = 5 * 60_000;
+
+/**
+ * Lead time before Antigravity's 5-minute prompt cache expires so compaction
+ * runs around 4 minutes of idle time while cache is still warm.
+ */
+export const ANTIGRAVITY_IDLE_COMPACTION_LEAD_MS = 60_000;
+
+const IDLE_COMPACTION_SUPPORTED_DRIVERS = ["claudeAgent", "antigravity"] as const;
+export type IdleCompactionDriver = (typeof IDLE_COMPACTION_SUPPORTED_DRIVERS)[number];
+
+export function supportsIdleCompactionDriver(
+  driver: string | null | undefined,
+): driver is IdleCompactionDriver {
+  return driver === "claudeAgent" || driver === "antigravity";
+}
+
+export function idleCompactionMinTokens(driver: IdleCompactionDriver): number {
+  return driver === "antigravity"
+    ? ANTIGRAVITY_IDLE_COMPACTION_MIN_TOKENS
+    : COMPACTION_SUGGESTION_MIN_TOKENS;
+}
+
+export function idleCompactionFallbackTtlMs(driver: IdleCompactionDriver): number {
+  return driver === "antigravity" ? ANTIGRAVITY_PROMPT_CACHE_TTL_MS : 70 * 60_000;
+}
