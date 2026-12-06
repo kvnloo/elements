@@ -1,5 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-owned, flag-gated dogfood surface; English-only until it graduates. */
 import { useAtomValue } from "@effect/atom-react";
+import type { ChildThreadApproval } from "@t3tools/client-runtime/state/thread-requests";
 import { resolveInk, submitChip } from "@t3tools/z0-phantomat/ink";
 import { applyFlickDrag, applyPinch, DEFAULT_LENS, lensStrength } from "@t3tools/z0-phantomat/zoom";
 import { useEffect, useState, type ReactNode } from "react";
@@ -49,12 +50,19 @@ const ORB = 56;
  * Pinch and two-finger flick drive the zoom axis (single-finger drags stay with the feed and the
  * Swype pager). Lens is 0 at rest. The orb drops onto cards; stylus ink resolves to chips or a gate.
  */
-export function Z0PhantomatHost({ children }: { readonly children: ReactNode }) {
+export function Z0PhantomatHost({ children, ...fixture }: HostProps) {
   if (!Z0LIVE_ENABLED) return children;
-  return <Host>{children}</Host>;
+  return <Host {...fixture}>{children}</Host>;
 }
 
-function Host({ children }: { readonly children: ReactNode }) {
+interface HostProps {
+  readonly children: ReactNode;
+  /** Fixture seam (`z0/phantomat-demo`): replaces the live approvals and the accept call. */
+  readonly entries?: ReadonlyArray<ChildThreadApproval>;
+  readonly onAccept?: (entry: ChildThreadApproval) => void;
+}
+
+function Host({ children, entries: fixtureEntries, onAccept }: HostProps) {
   const z = useSharedValue(REST_Z);
   const velocity = useSharedValue(0);
   const orbX = useSharedValue(24);
@@ -62,7 +70,8 @@ function Host({ children }: { readonly children: ReactNode }) {
   const orbStart = useSharedValue({ x: 0, y: 0 });
   const state = phantomat.useStore((s) => s);
   const call = callState.useStore((s) => s);
-  const entries = useAtomValue(needsYouEntriesAtom);
+  const liveEntries = useAtomValue(needsYouEntriesAtom);
+  const entries = fixtureEntries ?? liveEntries;
   const respond = useAtomCommand(threadEnvironment.respondToApproval, { reportFailure: false });
   const [typed, setTyped] = useState("");
 
@@ -133,7 +142,8 @@ function Host({ children }: { readonly children: ReactNode }) {
     if (action.type === "prompt-chip") setChip(action);
     if (action.type === "gate") {
       const entry = entries.find((e) => needsYouItemId(e) === action.cardId);
-      if (entry)
+      if (entry && onAccept) onAccept(entry);
+      else if (entry)
         void respond({
           environmentId: entry.thread.environmentId,
           input: {
