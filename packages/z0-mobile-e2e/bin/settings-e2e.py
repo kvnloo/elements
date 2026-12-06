@@ -193,14 +193,24 @@ class Run:
 
     def hygiene(self):
         dpi_scale = self.s.dpi / 160.0
-        small, bar = [], []
-        for page in ("appearance",):
+        # Sample the page at several scroll offsets: a node clipped by the viewport edge reports a
+        # short height, so only flag a target that is under 44dp in EVERY sighting.
+        best, bar = {}, []
+        w = self.s.dump()
+        sw = max(n.bounds[2] for n in w) or 1080
+        sh = max(n.bounds[3] for n in w) or 2340
+        for step in range(5):
             for n in self.s.dump():
                 x1, y1, x2, y2 = n.bounds
                 if n.rid == "android:id/action_bar":
                     bar.append(n.rid)
-                if n.clickable and n.enabled and (x2 - x1) > 0 and min(x2 - x1, y2 - y1) / dpi_scale < 43.5:
-                    small.append({"label": n.label[:40], "dp": [round((x2 - x1) / dpi_scale), round((y2 - y1) / dpi_scale)]})
+                if n.clickable and n.enabled and (x2 - x1) > 0:
+                    key = (n.label[:40], x1 // 8)
+                    dp = min(x2 - x1, y2 - y1) / dpi_scale
+                    best[key] = max(best.get(key, 0), dp)
+            self.s.swipe(sw // 2, int(sh * 0.7), sw // 2, int(sh * 0.3), 400)
+            time.sleep(0.8)
+        small = [{"label": k[0], "dp": round(v)} for k, v in best.items() if v < 43.5]
         self.check("no-action-bar", not bar, bar)
         self.check("touch-targets-44dp", not small, small)
 

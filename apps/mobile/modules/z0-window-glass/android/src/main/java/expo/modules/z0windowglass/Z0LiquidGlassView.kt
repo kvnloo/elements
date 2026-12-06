@@ -170,7 +170,7 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
   private fun applyPhotoBlur() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     val px = blurRadiusDp * resources.displayMetrics.density
-    val effect = if (((kind == "backdrop" && photoBitmap != null) || kind == "preview") && px > 0.5f) {
+    val effect = if ((kind == "backdrop" || kind == "preview") && photoBitmap != null && px > 0.5f) {
       RenderEffect.createBlurEffect(px, px, Shader.TileMode.CLAMP)
     } else {
       null
@@ -343,11 +343,11 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
   override fun onDraw(canvas: Canvas) {
     if (width <= 0 || height <= 0) return
     if (kind == "preview") {
-      // Settings preview strip: crisp bands + grid (or the picked frame), blurred as a whole by
-      // the RenderEffect so Blur strength is a real, measurable GPU blur.
+      // Settings preview strip: crisp bands + grid blurred by resolution reduction (a picked
+      // frame is RenderEffect-blurred), so Blur strength is real and measurable.
       val save = canvas.save()
       canvas.clipPath(clipPath)
-      if (photoBitmap != null) drawPhoto(canvas) else drawPreviewPattern(canvas)
+      if (photoBitmap != null) drawPhoto(canvas) else drawBlurredPreviewPattern(canvas)
       canvas.restoreToCount(save)
       return
     }
@@ -393,9 +393,31 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
     canvas.restoreToCount(saveCount)
   }
 
-  private fun drawPreviewPattern(canvas: Canvas) {
-    val w = width.toFloat()
-    val h = height.toFloat()
+  /**
+   * Settings preview: the pattern is rasterised at 1/s resolution (s grows with the blur radius)
+   * and bilinearly upscaled. That is a deterministic area-average blur that does not depend on the
+   * OEM allowing RenderEffect, so the Blur strength slider always visibly (and measurably) blurs.
+   */
+  private fun drawBlurredPreviewPattern(canvas: Canvas) {
+    val px = blurRadiusDp * resources.displayMetrics.density
+    if (px <= 0.5f) {
+      drawPreviewPattern(canvas, width.toFloat(), height.toFloat())
+      return
+    }
+    val s = maxOf(1f, px / 3f)
+    val bw = maxOf(1, Math.ceil((width / s).toDouble()).toInt())
+    val bh = maxOf(1, Math.ceil((height / s).toDouble()).toInt())
+    val small = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+    val sc = Canvas(small)
+    sc.scale(bw / width.toFloat(), bh / height.toFloat())
+    drawPreviewPattern(sc, width.toFloat(), height.toFloat())
+    canvas.drawBitmap(small, null, RectF(0f, 0f, width.toFloat(), height.toFloat()), previewPaint)
+    small.recycle()
+  }
+
+  private val previewPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+  private fun drawPreviewPattern(canvas: Canvas, w: Float, h: Float) {
     val density = resources.displayMetrics.density
     val bands = intArrayOf(
       accentColor,
