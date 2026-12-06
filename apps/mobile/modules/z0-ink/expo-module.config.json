@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["Z0InkModule"] },
+  "android": { "modules": ["expo.modules.z0ink.Z0InkModule"] }
+}
