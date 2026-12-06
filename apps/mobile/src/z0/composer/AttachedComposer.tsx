@@ -52,13 +52,11 @@ export function AttachedComposer(props: AttachedComposerProps) {
 
   const providers = config?.providers ?? [];
   const sources = config?.usageLimitSources ?? [];
+  // Home has no thread, so no model selection: use the first provider that reports limits.
   const selectedProviderStatus =
-    providers.find((provider) => provider.installed && provider.status === "ready") ??
-    providers[0] ??
+    providers.find((provider) => hasProviderUsageLimits(provider.driver, providers, sources)) ??
     null;
-  const usageLimitsOffered =
-    selectedProviderStatus !== null &&
-    hasProviderUsageLimits(selectedProviderStatus.driver, providers, sources);
+  const usageLimitsOffered = selectedProviderStatus !== null;
   const project = pickHomeComposerProject({
     projects: props.projects,
     threads: threadShells,
@@ -79,7 +77,7 @@ export function AttachedComposer(props: AttachedComposerProps) {
             sources,
             Date.now(),
           );
-    setUsagePanel(report);
+    setUsagePanel(report ?? null);
     if (!report) {
       Dialog.alert(
         gt`Usage limits unavailable`,
@@ -100,7 +98,10 @@ export function AttachedComposer(props: AttachedComposerProps) {
       Dialog.alert(gt`Could not start task`, gt`Drafts could not be loaded.`);
       return;
     }
-    const draftKey = createNewTaskDraft({ environmentId: project.environmentId, projectId: project.id });
+    const draftKey = createNewTaskDraft({
+      environmentId: project.environmentId,
+      projectId: project.id,
+    });
     setComposerDraftText(draftKey, prompt);
     setText("");
     props.onOpenNewTask(draftKey, project.title);
