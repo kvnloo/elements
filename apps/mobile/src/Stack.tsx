@@ -152,6 +152,7 @@ import { WorkflowStepSheet } from "./features/workflows/WorkflowStepSheet";
 import { SettingsAboutRouteScreen } from "./features/settings/SettingsAboutRouteScreen";
 import { SettingsNotificationsRouteScreen } from "./features/settings/SettingsNotificationsRouteScreen";
 import { SettingsRouteScreen } from "./features/settings/SettingsRouteScreen";
+import { useAppearancePreferences } from "./features/settings/appearance/AppearancePreferencesProvider";
 import { SettingsLabsRouteScreen } from "./features/settings/ThreadSettingsSections";
 import { SettingsEnvironmentFilterProvider } from "./features/settings/settings-environment-filter";
 import { openSettings, settingsOpenIn } from "./features/settings/settings-navigation";
@@ -249,7 +250,7 @@ const SETTINGS_SCREENS = {
     linking: "settings",
     options: {
       ...pageRoute({ itemStyle: "standard", root: true }),
-      ...(Platform.OS === "android" ? { animation: "none" as const } : {}),
+      ...(Platform.OS === "android" ? { animation: "fade" as const } : {}),
     },
   }),
   SettingsEnvironments: createNativeStackScreen({
@@ -955,6 +956,7 @@ export const RootStack = RootStackConfig.with(function AdaptiveRootStack({ Navig
   const { width, height } = useWindowDimensions();
   const nativeMetrics = useNativeLayoutMetrics();
   const usesSplitView = deriveLayout({ width, height, nativeMetrics }).usesSplitView;
+  const { windowGlass } = useAppearancePreferences();
   const resolve = useMessages();
 
   /* oxlint-disable react/no-unstable-nested-components -- React Navigation invokes screenLayout as a render callback. */
@@ -968,19 +970,32 @@ export const RootStack = RootStackConfig.with(function AdaptiveRootStack({ Navig
             : ROUTE_TITLES[route.name] === undefined
               ? undefined
               : resolve(ROUTE_TITLES[route.name]);
+        const splitAnimation =
+          Platform.OS === "android"
+            ? androidWorkspaceDestinationAnimation(
+                route,
+                navigation.getState().routes,
+                usesSplitView,
+              )
+            : undefined;
+        // On Android Glass mode, crossfade translucent routes instead of sliding transparent screens over each other.
+        const glassFadeAnimation =
+          Platform.OS === "android" &&
+          splitAnimation === undefined &&
+          windowGlass !== "off" &&
+          (route.name === "Thread" ||
+            route.name.startsWith("NewTask") ||
+            route.name.startsWith("Settings") ||
+            route.name === "Z0Call")
+            ? ("fade" as const)
+            : undefined;
         return {
           ...(title === undefined ? {} : { title }),
           // In release builds react-native-screens decides the iOS status bar style, and its
           // "auto" style can follow the phone's appearance instead of the app's theme.
           ...(Platform.OS === "ios" ? { statusBarStyle: theme.dark ? "light" : "dark" } : {}),
           ...(Platform.OS === "android"
-            ? {
-                animation: androidWorkspaceDestinationAnimation(
-                  route,
-                  navigation.getState().routes,
-                  usesSplitView,
-                ),
-              }
+            ? { animation: splitAnimation ?? glassFadeAnimation }
             : {}),
         };
       }}

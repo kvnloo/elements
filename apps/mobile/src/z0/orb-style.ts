@@ -8,12 +8,23 @@ export type VoiceOrbOption = "classic" | KitOrb;
 export interface VoiceOrbStyle {
   readonly orb: VoiceOrbOption;
   readonly theme: KitTheme;
+  readonly followAppTheme?: boolean;
 }
 
 export const DEFAULT_ORB_STYLE: VoiceOrbStyle = {
   orb: "jarvis-orb",
-  theme: "jarvis",
+  theme: "dash",
+  followAppTheme: true,
 };
+
+/** Maps the active app theme appearance & glass state onto a cohesive lanes-kit palette. */
+export function resolveVoiceKitThemeForApp(
+  appearance: "light" | "dark",
+  windowGlass: string,
+): KitTheme {
+  if (appearance === "light") return "paper";
+  return windowGlass !== "off" ? "glass" : "dash";
+}
 
 export const VOICE_ORB_OPTIONS: readonly VoiceOrbOption[] = [
   "jarvis-orb",
@@ -40,7 +51,11 @@ function normalizeOrbStyle(raw: unknown): VoiceOrbStyle {
     typeof candidate.theme === "string" && KIT_THEMES.has(candidate.theme)
       ? (candidate.theme as KitTheme)
       : DEFAULT_ORB_STYLE.theme;
-  return { orb, theme };
+  const followAppTheme =
+    typeof (candidate as { followAppTheme?: unknown }).followAppTheme === "boolean"
+      ? (candidate as { followAppTheme: boolean }).followAppTheme
+      : true;
+  return { orb, theme, followAppTheme };
 }
 
 export async function loadOrbStyle(): Promise<VoiceOrbStyle> {

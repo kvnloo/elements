@@ -1,0 +1,35 @@
+{
+  "name": "@t3tools/z0-gestures",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./handedness": {
+      "types": "./src/handedness.ts",
+      "default": "./src/handedness.ts"
+    },
+    "./radial-wheel": {
+      "types": "./src/radialWheel.ts",
+      "default": "./src/radialWheel.ts"
+    },
+    "./velocity-scrub": {
+      "types": "./src/velocityScrub.ts",
+      "default": "./src/velocityScrub.ts"
+    },
+    "./mic-chord": {
+      "types": "./src/micChord.ts",
+      "default": "./src/micChord.ts"
+    },
+    "./thumb-zone-audit": {
+      "types": "./src/thumbZoneAudit.ts",
+      "default": "./src/thumbZoneAudit.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit",
+    "test": "vp test run"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

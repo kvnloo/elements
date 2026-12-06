@@ -1,0 +1,139 @@
+{
+  "schemaVersion": "z0code.mobile-e2e-journeys.v1",
+  "targetFps": 120,
+  "frameBudgetMs": 8.33,
+  "fallbackFrameBudgetMs": 16.67,
+  "minTouchTargetDp": 44,
+  "minBodyContrastRatio": 4.5,
+  "minBottomThumbRatio": 0.75,
+  "journeys": [
+    {
+      "id": "M1_cold_launch_home",
+      "title": "Cold launch to Home workspace list over live blurred wallpaper",
+      "route": "Home",
+      "hillClimbWave": "W0.2b",
+      "maxP95Ms": 8.33,
+      "maxJankPct": 1.0,
+      "checks": [
+        "window_blur_behind",
+        "no_launcher_bleed",
+        "single_root_backdrop"
+      ]
+    },
+    {
+      "id": "M2_home_to_new_chat",
+      "title": "Navigate Home to New Chat draft without transparent slide ghosting or dropped frames",
+      "route": "Thread(draft)",
+      "hillClimbWave": "W0.2b",
+      "maxP95Ms": 8.33,
+      "maxJankPct": 1.0,
+      "checks": [
+        "glass_crossfade_transition",
+        "zero_slide_overlap_ghosting",
+        "lens_capture_throttled"
+      ]
+    },
+    {
+      "id": "M3_home_to_settings_root",
+      "title": "Navigate Home to Settings without abrupt snap or pre-draw stall",
+      "route": "Settings",
+      "hillClimbWave": "W0.2b",
+      "maxP95Ms": 8.33,
+      "maxJankPct": 1.0,
+      "checks": [
+        "settings_fade_transition",
+        "stable_appearance_provider_context",
+        "no_predraw_frame_spike"
+      ]
+    },
+    {
+      "id": "M4_settings_to_appearance",
+      "title": "Navigate Settings to Appearance Liquid Glass and Pywal controls smoothly",
+      "route": "SettingsAppearance",
+      "hillClimbWave": "W1.1",
+      "maxP95Ms": 8.33,
+      "maxJankPct": 1.0,
+      "checks": [
+        "preview_lens_no_decor_recapture",
+        "all_pills_min_44dp"
+      ]
+    },
+    {
+      "id": "M5_glass_and_elemental_switch",
+      "title": "Cycle all 6 glass modes and all 5 ElementalUI textures across backdrop and lens",
+      "route": "SettingsAppearance",
+      "hillClimbWave": "W1.1",
+      "maxP95Ms": 8.33,
+      "maxJankPct": 1.0,
+      "checks": [
+        "flag_blur_behind_applied",
+        "backdrop_agsl_all_materials",
+        "lens_agsl_all_materials"
+      ]
+    },
+    {
+      "id": "M6_thread_open_and_scroll",
+      "title": "Open existing thread and fling scroll at 120Hz",
+      "route": "Thread",
+      "hillClimbWave": "W0.2b",
+      "maxP95Ms": 8.33,
+      "maxJankPct": 1.0,
+      "checks": [
+        "smooth_legend_list_fling",
+        "header_no_duplicate_mic"
+      ]
+    },
+    {
+      "id": "M7_bottom_mic_stt_live_toggle",
+      "title": "Tap and long-press bottom composer mic to switch between STT Dictate and z0live",
+      "route": "Thread",
+      "hillClimbWave": "W1.2",
+      "maxP95Ms": 8.33,
+      "maxJankPct": 1.0,
+      "checks": [
+        "dash_mic_mode_toggle",
+        "bottom_thumb_zone_placement",
+        "haptic_detent_on_switch"
+      ]
+    },
+    {
+      "id": "M8_z0live_attached_call_theme",
+      "title": "Launch z0live attached to active thread and verify theme tokens + glass backdrop",
+      "route": "Z0Call",
+      "hillClimbWave": "W1.2",
+      "maxP95Ms": 8.33,
+      "maxJankPct": 1.0,
+      "checks": [
+        "t3_target_thread_id_attached",
+        "draft_guarded_from_invalid_target",
+        "theme_variables_and_backdrop_matched"
+      ]
+    },
+    {
+      "id": "M9_swype_thumb_gestures_handedness",
+      "title": "Exercise Swype velocity scrub and L/R thumb-handedness mirror on voice dock",
+      "route": "Z0Call",
+      "hillClimbWave": "W2.1",
+      "maxP95Ms": 8.33,
+      "maxJankPct": 1.0,
+      "checks": [
+        "velocity_scrub_detents",
+        "handedness_mirror_layout",
+        "bottom_zone_reach_over_75pct"
+      ]
+    },
+    {
+      "id": "M10_design_system_token_cohesion",
+      "title": "Audit design-system cohesion, WCAG AA contrast, and APK variant build guards",
+      "route": "*",
+      "hillClimbWave": "W1.1",
+      "maxP95Ms": 8.33,
+      "maxJankPct": 1.0,
+      "checks": [
+        "zero_hardcoded_theme_escape_hatches",
+        "wcag_aa_contrast_6_presets",
+        "z0live_side_by_side_test_clean"
+      ]
+    }
+  ]
+}

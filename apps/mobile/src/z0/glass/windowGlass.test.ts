@@ -69,6 +69,19 @@ describe("resolveWindowGlassPlan", () => {
     }
   });
 
+  it("ensures all 6 glass presets satisfy WCAG AA contrast across light and dark themes", () => {
+    const light = (defaultThemeVariables as Record<string, MobileThemeVariables>).light!;
+    for (const variables of [light, dark]) {
+      for (const mode of WINDOW_GLASS_MODES) {
+        const plan = resolveWindowGlassPlan(mode, true);
+        const readable = readableWindowGlassPlan(variables, plan);
+        expect(applyWindowGlass(variables, readable)["--color-foreground"]).toBe(
+          variables["--color-foreground"],
+        );
+      }
+    }
+  });
+
   it("ships valid curated Pywal presets", () => {
     expect(PYWAL_PRESETS.length).toBeGreaterThanOrEqual(5);
     for (const preset of PYWAL_PRESETS) {

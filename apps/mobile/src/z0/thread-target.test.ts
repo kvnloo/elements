@@ -33,6 +33,8 @@ describe("thread-target", () => {
       { threadId: "../evil" },
       { threadId: "has spaces" },
       { environmentId: "env-only" },
+      { threadId: THREAD_ID, draft: true },
+      { threadId: "draft:new-thread-1", environmentId: "env-local" },
     ]) {
       expect(readThreadTargetParams(bad)).toBeUndefined();
       expect(buildT3CallContext(bad)).toBeUndefined();

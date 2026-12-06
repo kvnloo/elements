@@ -1,4 +1,11 @@
-import { createContext, startTransition, use, useMemo, type ReactNode } from "react";
+import {
+  createContext,
+  startTransition,
+  use,
+  useCallback,
+  useMemo,
+  type ReactNode,
+} from "react";
 import { AppState, Appearance, Platform, StyleSheet, View, useColorScheme } from "react-native";
 import { useReduceMotionEnabled } from "../../../lib/appState";
 
@@ -375,21 +382,32 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
     ? normalizeWindowGlassIntensity(storedPreferences?.windowGlassIntensity)
     : DEFAULT_WINDOW_GLASS_INTENSITY;
   const windowGlassBlurSupported = useAtomValue(windowGlassBlurSupportedAtom);
-  const windowGlassPlan = resolveWindowGlassPlan(
-    windowGlass,
-    windowGlassBlurSupported,
-    windowGlassIntensity,
+  const windowGlassPlan = useMemo(
+    () =>
+      resolveWindowGlassPlan(
+        windowGlass,
+        windowGlassBlurSupported,
+        windowGlassIntensity,
+      ),
+    [windowGlass, windowGlassBlurSupported, windowGlassIntensity],
   );
   const reducedMotion = useReduceMotionEnabled();
-  const readableThemes = resolveThemeVariablesByAppearance(
-    themeIds,
-    { "material-you": systemColorPalettes, desktop: desktopColorPalettes },
-    windowGlassPlan,
+  const readableThemes = useMemo(
+    () =>
+      resolveThemeVariablesByAppearance(
+        themeIds,
+        { "material-you": systemColorPalettes, desktop: desktopColorPalettes },
+        windowGlassPlan,
+      ),
+    [themeIds, systemColorPalettes, desktopColorPalettes, windowGlassPlan],
   );
-  const themeVariablesByAppearance = {
-    light: readableThemes.light.variables,
-    dark: readableThemes.dark.variables,
-  };
+  const themeVariablesByAppearance = useMemo(
+    () => ({
+      light: readableThemes.light.variables,
+      dark: readableThemes.dark.variables,
+    }),
+    [readableThemes],
+  );
   const themeVariables = themeVariablesByAppearance[themeAppearance];
   const glassRootColor = readableThemes[themeAppearance].glassRootColor;
   const windowGlassPane = windowGlassPlan?.pane ?? null;
@@ -400,123 +418,175 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
     [baseFontSize, codeFontSize, codeWordBreak, terminalFontSize],
   );
   const isReady = AsyncResult.isSuccess(preferencesResult);
-  const updatePreferences = (patch: Partial<Preferences>) => {
-    startTransition(() => {
+  const updatePreferences = useCallback(
+    (patch: Partial<Preferences>) => {
+      startTransition(() => {
+        void savePreferences(patch);
+      });
+    },
+    [savePreferences],
+  );
+
+  const updateThemePreferences = useCallback(
+    (patch: Partial<Preferences>) => {
       void savePreferences(patch);
-    });
-  };
+    },
+    [savePreferences],
+  );
 
-  const updateThemePreferences = (patch: Partial<Preferences>) => {
-    void savePreferences(patch);
-  };
+  const setThemeIdForAppearance = useCallback(
+    (appearance: MobileThemeAppearance, value: MobileThemeId) => {
+      // Read at call time: a second pick before the next render must build on
+      // the first one's optimistic write.
+      const selected = resolveMobileThemeIds(
+        storedPreferencesOf(appAtomRegistry.get(mobilePreferencesAtom)) ?? {},
+      );
+      updateThemePreferences(
+        createMobileThemeSelectionPatch(selected, themeAppearance, appearance, value),
+      );
+    },
+    [themeAppearance, updateThemePreferences],
+  );
 
-  const setThemeIdForAppearance = (appearance: MobileThemeAppearance, value: MobileThemeId) => {
-    // Read at call time: a second pick before the next render must build on
-    // the first one's optimistic write.
-    const selected = resolveMobileThemeIds(
-      storedPreferencesOf(appAtomRegistry.get(mobilePreferencesAtom)) ?? {},
-    );
-    updateThemePreferences(
-      createMobileThemeSelectionPatch(selected, themeAppearance, appearance, value),
-    );
-  };
+  const setThemeIdForBothAppearances = useCallback(
+    (value: MobileThemeId) => {
+      updateThemePreferences(createMobileThemePairPatch(value));
+    },
+    [updateThemePreferences],
+  );
 
-  const setThemeIdForBothAppearances = (value: MobileThemeId) => {
-    updateThemePreferences(createMobileThemePairPatch(value));
-  };
+  const setThemeMode = useCallback(
+    (value: MobileThemeMode) => {
+      const current = currentRuntimeState();
 
-  const setThemeMode = (value: MobileThemeMode) => {
-    const current = currentRuntimeState();
+      // Clear forced appearance before publishing System so useColorScheme batches the system palette into the preference commit.
+      if (value === "system") {
+        Appearance.setColorScheme("unspecified");
+      }
+      const nextAppearance =
+        value === "system" ? (Appearance.getColorScheme() === "dark" ? "dark" : "light") : value;
+      const next = {
+        ...current,
+        themeAppearance: nextAppearance,
+        themeMode: value,
+      };
 
-    // Clear forced appearance before publishing System so useColorScheme batches the system palette into the preference commit.
-    if (value === "system") {
-      Appearance.setColorScheme("unspecified");
-    }
-    const nextAppearance =
-      value === "system" ? (Appearance.getColorScheme() === "dark" ? "dark" : "light") : value;
-    const next = {
-      ...current,
-      themeAppearance: nextAppearance,
-      themeMode: value,
-    };
+      if (value === "system") {
+        appliedRuntimeState = next;
+      } else {
+        applyThemeRuntime(next);
+      }
+      updateThemePreferences({ themeMode: value });
+    },
+    [updateThemePreferences],
+  );
 
-    if (value === "system") {
-      appliedRuntimeState = next;
-    } else {
-      applyThemeRuntime(next);
-    }
-    updateThemePreferences({ themeMode: value });
-  };
+  const setAndroidNavigationStyle = useCallback(
+    (value: AndroidNavigationStyle) => updatePreferences({ androidNavigationStyle: value }),
+    [updatePreferences],
+  );
 
-  const setAndroidNavigationStyle = (value: AndroidNavigationStyle) =>
-    updatePreferences({ androidNavigationStyle: value });
-
-  const setBaseFontSize = (value: number) => {
-    applyThemeRuntime({ ...currentRuntimeState(), baseFontSize: value });
-    updatePreferences({ baseFontSize: value });
-  };
+  const setBaseFontSize = useCallback(
+    (value: number) => {
+      applyThemeRuntime({ ...currentRuntimeState(), baseFontSize: value });
+      updatePreferences({ baseFontSize: value });
+    },
+    [updatePreferences],
+  );
 
   const fontId = resolveMobileFontId(storedPreferences?.fontId);
-  const setFontId = (value: MobileFontId) => {
-    applyThemeRuntime({ ...currentRuntimeState(), fontId: value });
-    updatePreferences({ fontId: value });
-  };
+  const setFontId = useCallback(
+    (value: MobileFontId) => {
+      applyThemeRuntime({ ...currentRuntimeState(), fontId: value });
+      updatePreferences({ fontId: value });
+    },
+    [updatePreferences],
+  );
 
   const monoFontId = resolveMobileMonoFontId(storedPreferences?.monoFontId);
-  const setMonoFontId = (value: MobileMonoFontId) => {
-    applyThemeRuntime({ ...currentRuntimeState(), monoFontId: value });
-    updatePreferences({ monoFontId: value });
-  };
+  const setMonoFontId = useCallback(
+    (value: MobileMonoFontId) => {
+      applyThemeRuntime({ ...currentRuntimeState(), monoFontId: value });
+      updatePreferences({ monoFontId: value });
+    },
+    [updatePreferences],
+  );
 
-  const setTerminalFontSize = (value: number | null) => {
-    updatePreferences({ terminalFontSize: value });
-  };
+  const setTerminalFontSize = useCallback(
+    (value: number | null) => {
+      updatePreferences({ terminalFontSize: value });
+    },
+    [updatePreferences],
+  );
 
-  const setCodeFontSize = (value: number | null) => {
-    updatePreferences({ codeFontSize: value });
-  };
+  const setCodeFontSize = useCallback(
+    (value: number | null) => {
+      updatePreferences({ codeFontSize: value });
+    },
+    [updatePreferences],
+  );
 
-  const setCodeWordBreak = (value: boolean) => {
-    updatePreferences({ codeWordBreak: value });
-  };
+  const setCodeWordBreak = useCallback(
+    (value: boolean) => {
+      updatePreferences({ codeWordBreak: value });
+    },
+    [updatePreferences],
+  );
 
-  const setWindowGlass = (value: WindowGlassMode) => {
-    queueWindowGlassPersist(savePreferences({ windowGlass: value }));
-  };
+  const setWindowGlass = useCallback(
+    (value: WindowGlassMode) => {
+      queueWindowGlassPersist(savePreferences({ windowGlass: value }));
+    },
+    [savePreferences],
+  );
 
-  const setWindowGlassMaterial = (value: ElementalMaterial) => {
-    updateThemePreferences({ windowGlassMaterial: value });
-  };
+  const setWindowGlassMaterial = useCallback(
+    (value: ElementalMaterial) => {
+      updateThemePreferences({ windowGlassMaterial: value });
+    },
+    [updateThemePreferences],
+  );
 
-  const setWindowGlassIntensity = (value: number) => {
-    queueWindowGlassPersist(
-      savePreferences({ windowGlassIntensity: normalizeWindowGlassIntensity(value) }),
-    );
-  };
+  const setWindowGlassIntensity = useCallback(
+    (value: number) => {
+      queueWindowGlassPersist(
+        savePreferences({ windowGlassIntensity: normalizeWindowGlassIntensity(value) }),
+      );
+    },
+    [savePreferences],
+  );
 
-  const applyDesktopColorsJson = (json: string): boolean => {
-    const saved = saveDesktopColors(json);
-    if (saved) void savePreferences(createMobileThemePairPatch("desktop"));
-    return saved;
-  };
+  const applyDesktopColorsJson = useCallback(
+    (json: string): boolean => {
+      const saved = saveDesktopColors(json);
+      if (saved) void savePreferences(createMobileThemePairPatch("desktop"));
+      return saved;
+    },
+    [savePreferences],
+  );
 
-  const extractSystemWallpaperColors = async (): Promise<boolean> => {
+  const extractSystemWallpaperColors = useCallback(async (): Promise<boolean> => {
     const json = await extractWallpaperColors();
     if (!json) return false;
     void savePreferences(createMobileThemePairPatch("desktop"));
     return true;
-  };
+  }, [savePreferences]);
 
-  const extractImageWallpaperColors = async (uri: string): Promise<boolean> => {
-    const json = await extractColorsFromImageUri(uri);
-    if (!json) return false;
-    void savePreferences(createMobileThemePairPatch("desktop"));
-    return true;
-  };
+  const extractImageWallpaperColors = useCallback(
+    async (uri: string): Promise<boolean> => {
+      const json = await extractColorsFromImageUri(uri);
+      if (!json) return false;
+      void savePreferences(createMobileThemePairPatch("desktop"));
+      return true;
+    },
+    [savePreferences],
+  );
 
   const mathRenderingEnabled = storedPreferences?.mathRenderingEnabled === true;
-  const setMathRenderingEnabled = (value: boolean) =>
-    updatePreferences({ mathRenderingEnabled: value });
+  const setMathRenderingEnabled = useCallback(
+    (value: boolean) => updatePreferences({ mathRenderingEnabled: value }),
+    [updatePreferences],
+  );
 
   const value = useMemo(
     (): AppearancePreferencesContextValue => ({
@@ -619,6 +689,7 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
                 preset={windowGlass}
                 material={windowGlassMaterial}
                 intensity={windowGlassIntensity}
+                blurRadius={windowGlassPlan?.blurDp ?? 0}
                 tintColor={glassRootColor}
                 accentColor={themeVariables["--color-primary"]}
                 reduceMotion={reducedMotion}

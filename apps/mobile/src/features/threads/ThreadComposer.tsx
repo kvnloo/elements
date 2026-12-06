@@ -126,6 +126,11 @@ import {
 } from "../voice-input/ComposerDictationControl";
 import { useVoiceInputController } from "../voice-input/useVoiceInputController";
 import { resolveVoiceComposerPresentation } from "../voice-input/voiceInputPresentation";
+import type { ThreadFeedEntry } from "../../lib/threadActivity";
+import { extractCallContext } from "../../z0/call-context";
+import { Z0LIVE_ENABLED } from "../../z0/flag";
+import { Z0ComposerMicButton } from "../../z0/gestures/Z0ComposerMicButton";
+import { readThreadTargetParams } from "../../z0/thread-target";
 import type { ExistingThreadSettingsRouteParams } from "./ThreadSettingsSheet";
 import { perfProbe } from "../development/perf-probe-hooks";
 import {
@@ -148,6 +153,8 @@ export interface ThreadComposerProps {
   readonly connectionState: RemoteClientConnectionState;
   readonly environmentLabel: string | null;
   readonly selectedThread: EnvironmentThreadShell;
+  readonly projectTitle?: string | null;
+  readonly threadFeed?: ReadonlyArray<ThreadFeedEntry>;
   readonly reportedModelSelection?: ModelSelection | null;
   readonly hasCompactableConversation: boolean;
   /** Set while the next send compacts the thread first. */
@@ -756,6 +763,38 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       />
     ) : null;
 
+  const launchLiveVoice = () => {
+    const callContext = extractCallContext({
+      thread: {
+        id: props.selectedThread.id,
+        title: props.selectedThread.title,
+        environmentId: String(props.environmentId),
+        branch: props.selectedThread.branch,
+      },
+      projectTitle: project?.title ?? props.projectTitle,
+      cwd: props.projectCwd,
+      branch: props.selectedThread.branch,
+      feed: props.threadFeed,
+      draft: props.isDraft,
+    });
+    const target = props.isDraft
+      ? undefined
+      : readThreadTargetParams({
+          threadId: props.selectedThread.id,
+          environmentId: String(props.environmentId),
+        });
+    navigation.navigate(
+      "Z0Call",
+      target || callContext
+        ? {
+            ...target,
+            ...(props.isDraft ? { draft: true } : undefined),
+            ...(callContext ? { callContext } : undefined),
+          }
+        : undefined,
+    );
+  };
+
   return (
     <Animated.View
       onLayout={(event) => props.onHeightChange?.(event.nativeEvent.layout.height)}
@@ -1071,15 +1110,29 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
                   {compactControl}
                   {modelControl}
                 </Animated.View>
-                <ComposerDictationStartAction
-                  ref={dictationStartRef}
-                  size={usesLargeControls ? "large" : "regular"}
-                  state={voiceInput.state}
-                  isAvailable={voiceInput.isAvailable}
-                  disabled={isSubmissionLocked}
-                  onStart={voiceInput.start}
-                  onCancel={voiceInput.cancel}
-                />
+                {Z0LIVE_ENABLED ? (
+                  <Z0ComposerMicButton
+                    buttonRef={dictationStartRef}
+                    size={usesLargeControls ? "large" : "regular"}
+                    state={voiceInput.state}
+                    isDictationAvailable={voiceInput.isAvailable}
+                    liveVoiceEnabled={Z0LIVE_ENABLED}
+                    disabled={isSubmissionLocked}
+                    onStartDictation={voiceInput.start}
+                    onCancelDictation={voiceInput.cancel}
+                    onStartLiveVoice={launchLiveVoice}
+                  />
+                ) : (
+                  <ComposerDictationStartAction
+                    ref={dictationStartRef}
+                    size={usesLargeControls ? "large" : "regular"}
+                    state={voiceInput.state}
+                    isAvailable={voiceInput.isAvailable}
+                    disabled={isSubmissionLocked}
+                    onStart={voiceInput.start}
+                    onCancel={voiceInput.cancel}
+                  />
+                )}
                 {showStopAction ? (
                   <ComposerActionButton
                     size={usesLargeControls ? "large" : "regular"}

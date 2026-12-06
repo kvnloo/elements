@@ -15,11 +15,11 @@ const GLASS_PRESETS: ReadonlyArray<{
   readonly blur: string;
 }> = [
   { mode: "off", label: "Solid", blur: "Theme surface" },
-  { mode: "clear", label: "Clear", blur: "Live wallpaper window" },
+  { mode: "clear", label: "Tinted", blur: "Live wallpaper window" },
   { mode: "frosted", label: "Frost", blur: "GPU frosted blur" },
-  { mode: "milk", label: "Milk", blur: "Diffused milky haze" },
+  { mode: "milk", label: "Blurry", blur: "Deep wallpaper blur" },
   { mode: "smoke", label: "Smoke", blur: "Cinema dark veil" },
-  { mode: "prism", label: "Prism", blur: "Specular RGB rim" },
+  { mode: "prism", label: "Liquid Glass", blur: "Animated refraction + blur" },
 ];
 
 const MATERIAL_OPTIONS: ReadonlyArray<{
@@ -95,12 +95,15 @@ function PillOption({
       disabled={disabled}
       onPress={onPress}
       style={{
+        minHeight: 44,
+        minWidth: 44,
+        justifyContent: "center",
         borderRadius: 999,
         borderWidth: 1,
         borderColor: selected ? accent : borderColor,
         backgroundColor: selected ? colorWithAlphaHex(accent, 0.2) : "transparent",
-        paddingHorizontal: 12,
-        paddingVertical: 7,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
         opacity: disabled ? 0.5 : 1,
       }}
     >
@@ -221,6 +224,7 @@ export function WindowGlassAppearanceSection() {
               tintColor={colorWithAlphaHex(cardBg, 0.45)}
               accentColor={primary}
               reduceMotion={reducedMotion}
+              captureBackdrop={false}
               pointerEvents="none"
               style={{ width: "86%", height: 54 }}
             />
@@ -362,6 +366,9 @@ export function WindowGlassAppearanceSection() {
                     );
                   }}
                   style={{
+                    minHeight: 44,
+                    minWidth: 44,
+                    justifyContent: "center",
                     flexDirection: "row",
                     alignItems: "center",
                     gap: 6,
@@ -369,8 +376,8 @@ export function WindowGlassAppearanceSection() {
                     borderWidth: 1,
                     borderColor: active ? primary : border,
                     backgroundColor: active ? colorWithAlphaHex(primary, 0.18) : "transparent",
-                    paddingHorizontal: 10,
-                    paddingVertical: 6,
+                    paddingHorizontal: 12,
+                    paddingVertical: 10,
                   }}
                 >
                   <View

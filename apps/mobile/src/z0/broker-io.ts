@@ -50,7 +50,20 @@ export function createBrokerIO(
     });
     if (response.status === 401 || response.status === 403)
       throw VoiceAccessDenied.of("z0live rejected this device. Pair again.");
-    if (!response.ok) throw new Error(`Voice broker request refused (${response.status})`);
+    if (!response.ok) {
+      const detail = await response
+        .json()
+        .then((data) =>
+          object(data) && typeof data.error === "string" && data.error.trim().length > 0
+            ? data.error.trim()
+            : null,
+        )
+        .catch(() => null);
+      if (detail && (response.status === 400 || response.status === 404 || response.status === 422)) {
+        throw VoiceAccessDenied.of(detail);
+      }
+      throw new Error(detail ? `${detail} (${response.status})` : `Voice broker request refused (${response.status})`);
+    }
     return response.json();
   };
   return {
