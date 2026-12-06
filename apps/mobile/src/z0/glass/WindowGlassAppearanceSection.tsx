@@ -179,7 +179,7 @@ export function WindowGlassAppearanceSection() {
       ? "Window blur active."
       : backdropPhotoUri
         ? "GPU blur active on your wallpaper frame."
-        : "OneUI blocks live-wallpaper blur — pick a wallpaper frame for true GPU blur, or adjust Frosted Diffusion.";
+        : "OneUI blocks live-wallpaper blur. Pick a wallpaper frame for true GPU blur, or adjust Frosted Diffusion.";
 
   const handleMatchPhoto = () => {
     if (busy) return;
