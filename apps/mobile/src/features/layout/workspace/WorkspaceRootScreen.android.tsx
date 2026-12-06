@@ -31,6 +31,8 @@ import { usePaneRole } from "../../../components/ui/Pane";
 import { AndroidWorkspaceSidebar } from "./AndroidWorkspaceSidebar.android";
 import { workspaceUsesColumns, type WorkspaceTab } from "./workspace-tabs-state";
 import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
+import { Z0LIVE_ENABLED } from "../../../z0/flag";
+import { Z0WorkspaceShell, z0ShellTabs } from "./Z0WorkspaceShell";
 import { useHardwareBack } from "../../../lib/backHandler";
 
 const TABS: readonly WorkspaceTab[] = NAVIGATION_TAB_ORDER;
@@ -129,6 +131,16 @@ function WorkspaceRoot() {
       />
     );
 
+  const renderShellTab = (paneTab: WorkspaceTab) => (
+    <WorkspaceTabsContext value={panes[paneTab].context}>
+      <SafeAreaInsetsContext value={panes[paneTab].insets}>
+        {renderPane(paneTab)}
+      </SafeAreaInsetsContext>
+    </WorkspaceTabsContext>
+  );
+  // Z0LIVE: GelNav + GesturePager replace the bottom bar; split view keeps its own chrome.
+  const shellTabs = Z0LIVE_ENABLED && !layout.usesSplitView ? z0ShellTabs(enabled) : null;
+
   return (
     <WorkspaceTabsContext value={panes[tab].context}>
       <View className={layout.usesSplitView ? "flex-1 bg-screen" : "flex-1 bg-header"}>
@@ -141,20 +153,19 @@ function WorkspaceRoot() {
           </SafeAreaInsetsContext>
         ) : (
           <WorkspaceAppBarScope enabled={!layout.usesSplitView}>
-            <WorkspaceTabPanes
-              tabs={TABS}
-              selected={tab}
-              renderTab={(tab) => (
-                <WorkspaceTabsContext value={panes[tab].context}>
-                  <SafeAreaInsetsContext value={panes[tab].insets}>
-                    {renderPane(tab)}
-                  </SafeAreaInsetsContext>
-                </WorkspaceTabsContext>
-              )}
-            />
+            {shellTabs ? (
+              <Z0WorkspaceShell
+                tabs={shellTabs}
+                selected={shellTabs.includes(tab) ? tab : shellTabs[0]!}
+                onSelect={selectTab}
+                renderTab={renderShellTab}
+              />
+            ) : (
+              <WorkspaceTabPanes tabs={TABS} selected={tab} renderTab={renderShellTab} />
+            )}
           </WorkspaceAppBarScope>
         )}
-        {layout.usesSplitView ? null : floatingTabsEnabled ? (
+        {layout.usesSplitView || shellTabs ? null : floatingTabsEnabled ? (
           <FloatingWorkspaceTabs fillWidth onNewThread={startNewTask} />
         ) : (
           <AndroidWorkspaceNavigation onNewThread={startNewTask} />

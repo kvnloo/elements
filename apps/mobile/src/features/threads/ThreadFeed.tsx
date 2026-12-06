@@ -20,6 +20,9 @@ import {
   ThreadMediaVisibleContext,
 } from "./ThreadMarkdownVideo";
 import { useMarkdownImageSource } from "../../native/useMarkdownImageSource";
+import { RoutedFeedCard } from "../../z0/cards/FeedCardView";
+import { splitZ0CardFences, type Z0CardSegment } from "../../z0/cards/z0CardFence";
+import { Z0LIVE_ENABLED } from "../../z0/flag";
 import {
   enrichedContextLinkCustomization,
   enrichedThreadLinkCustomization,
@@ -122,6 +125,7 @@ import {
 import {
   renderCodexInlineDirectivesAsMarkdown,
   splitCodexArtifactTemplateMarkdown,
+  type CodexArtifactTemplateMarkdownSegment,
 } from "@t3tools/shared/codexMarkdownDirectives";
 import { CHAT_LIST_ANCHOR_OFFSET, resolveChatListAnchoredEndSpace } from "@t3tools/shared/chatList";
 import { imageMimeType } from "@t3tools/shared/image";
@@ -1476,6 +1480,23 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   );
 });
 
+/** Artifact templates first; with Z0LIVE on, `z0_card` fences then become native cards. */
+function splitSegments(
+  markdown: string,
+): ReadonlyArray<CodexArtifactTemplateMarkdownSegment | Z0CardSegment> {
+  const segments = splitCodexArtifactTemplateMarkdown(markdown);
+  if (!Z0LIVE_ENABLED) return segments;
+  return segments.flatMap(
+    (segment): ReadonlyArray<CodexArtifactTemplateMarkdownSegment | Z0CardSegment> =>
+      segment.kind === "artifact-template"
+        ? [segment]
+        : splitZ0CardFences(segment.markdown).map((part) => ({
+            ...part,
+            sourceOffset: segment.sourceOffset + part.sourceOffset,
+          })),
+  );
+}
+
 // Folds split first, so an artifact card inside a fold stays inside it.
 function AssistantMarkdownBlocks(props: {
   readonly markdown: string;
@@ -1493,9 +1514,7 @@ function AssistantMarkdownBlocks(props: {
   const m = useMessages();
   const { blocks, definitions } = useMemo(() => {
     const blocks = splitMarkdownDetails(props.markdown, m).map((block) =>
-      block.kind === "details"
-        ? block
-        : { ...block, segments: splitCodexArtifactTemplateMarkdown(block.markdown) },
+      block.kind === "details" ? block : { ...block, segments: splitSegments(block.markdown) },
     );
     const [first] = blocks;
     // A reply rendered as one document resolves its own references; skip the extra parse.
@@ -1532,6 +1551,9 @@ function AssistantMarkdownBlocks(props: {
             onUse={props.onUseArtifactTemplate}
           />
         );
+      }
+      if (segment.kind === "z0-card") {
+        return <RoutedFeedCard key={`z0-card:${offset}`} raw={segment.raw} />;
       }
       if (segment.markdown.trim().length === 0) return null;
       return (
