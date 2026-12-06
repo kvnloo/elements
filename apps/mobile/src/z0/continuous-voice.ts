@@ -6,6 +6,9 @@
 
 import * as Schema from "effect/Schema";
 
+import { drivingMode } from "./actions/drivingMode";
+import { isZ0VoiceTool, runZ0VoiceTool, z0ActionVoiceTools } from "./actions/z0ActionVoice";
+
 export interface VoicePeer {
   offer(): Promise<string>;
   answer(sdp: string): Promise<void>;
@@ -166,8 +169,8 @@ export class ContinuousVoice {
           transports: ["realtime"],
           model: REALTIME_VOICE_MODEL.preferred,
           fallback_model: REALTIME_VOICE_MODEL.fallback,
-          context: { app: BROKER_APP, ...context },
-          tools: [],
+          context: { app: BROKER_APP, ...context, ...(drivingMode.get() ? { driving: true } : {}) },
+          tools: [...z0ActionVoiceTools()],
         });
         if (
           !object(mint) ||
@@ -471,11 +474,14 @@ export class ContinuousVoice {
           typeof event.arguments === "string" ? event.arguments : "{}",
         );
         if (!object(args) || !/^[a-z_][a-z_0-9]{0,63}$/.test(event.name)) throw new Error();
-        const result = await this.io.request(`/v1/tools/${event.name}`, {
-          session_id: this.sid,
-          call_id: event.call_id,
-          arguments: args,
-        });
+        // App controls run on the phone itself; everything else goes to the broker.
+        const result = isZ0VoiceTool(event.name)
+          ? runZ0VoiceTool(event.name, args)
+          : await this.io.request(`/v1/tools/${event.name}`, {
+              session_id: this.sid,
+              call_id: event.call_id,
+              arguments: args,
+            });
         if (!this.live(generation)) return;
         this.send({
           type: "conversation.item.create",
