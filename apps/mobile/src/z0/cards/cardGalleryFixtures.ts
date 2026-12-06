@@ -30,14 +30,24 @@ export const Z0_GALLERY_CARDS: ReadonlyArray<unknown> = [
     id: "g-chart",
     kind: "chart",
     title: "Tokens per hour",
-    body: { style: "bar", points: [4, 9, 6, 12, 8, 15], labels: ["a", "b", "c", "d", "e", "f"], unit: "k" },
+    body: {
+      style: "bar",
+      points: [4, 9, 6, 12, 8, 15],
+      labels: ["a", "b", "c", "d", "e", "f"],
+      unit: "k",
+    },
   },
   {
     ...base,
     id: "g-approval",
     kind: "approval",
     title: "Read config",
-    body: { question: "Allow reading ~/.config/app.json?", requestId: "gallery-r1", risk: "low", detail: "file-read" },
+    body: {
+      question: "Allow reading ~/.config/app.json?",
+      requestId: "gallery-r1",
+      risk: "low",
+      detail: "file-read",
+    },
   },
   {
     ...base,
@@ -61,12 +71,23 @@ export const Z0_GALLERY_CARDS: ReadonlyArray<unknown> = [
     title: "Merged",
     body: { verb: "merged", summary: "PR #111 to staging", refs: ["#111"], verified: true },
   },
-  { ...base, id: "g-media", kind: "media-diff", title: "Hero Dock before/after", body: { mode: "image", uri: SWATCH } },
+  {
+    ...base,
+    id: "g-media",
+    kind: "media-diff",
+    title: "Hero Dock before/after",
+    body: { mode: "image", uri: SWATCH },
+  },
   {
     ...base,
     id: "g-diff",
     kind: "media-diff",
     title: "Diff stat",
-    body: { mode: "diff", path: "apps/mobile/src/z0/cards/FeedCardView.tsx", additions: 12, deletions: 3 },
+    body: {
+      mode: "diff",
+      path: "apps/mobile/src/z0/cards/FeedCardView.tsx",
+      additions: 12,
+      deletions: 3,
+    },
   },
 ];
