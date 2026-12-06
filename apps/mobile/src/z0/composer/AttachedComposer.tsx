@@ -23,7 +23,15 @@ import {
 } from "../../state/use-composer-drafts";
 import { runZ0ActionVisibly } from "../actions/notice";
 import { KeyboardDock } from "./KeyboardDock";
-import { pickHomeComposerProject, resolveHomeComposerIntent } from "./homeComposerIntent";
+import {
+  detectShellTrigger,
+  pickHomeComposerProject,
+  resolveHomeComposerIntent,
+  shellMenuShells,
+  shellTaskPrompt,
+  type ShellName,
+} from "./homeComposerIntent";
+import type { ComposerCommandItem } from "../../features/threads/ComposerCommandPopover";
 
 /** The home composer's own draft; a new task gets its own draft key when a prompt is sent. */
 export const HOME_COMPOSER_DRAFT_KEY = "z0-home-composer";
@@ -36,6 +44,8 @@ export interface AttachedComposerProps {
   readonly selectedProjectKey: string | null;
   /** Opens the new-task draft the prompt was seeded into. */
   readonly onOpenNewTask: (draftKey: string, title: string) => void;
+  /** The user's shell, offered first in the `$` menu. */
+  readonly preferredShell?: ShellName | null;
 }
 
 /**
@@ -127,18 +137,32 @@ export function AttachedComposer(props: AttachedComposerProps) {
   });
 
   const submit = () => {
-    const intent = resolveHomeComposerIntent(draft.text);
+    const intent = resolveHomeComposerIntent(draft.text, props.preferredShell ?? null);
     if (intent.kind === "usage") {
       if (openUsageLimits()) setText("");
     } else if (intent.kind === "z0-action") {
       // A refused command stays in the box so a typo is fixable; a done one clears it.
       if (runZ0ActionVisibly(intent.action.id, intent.action.raw).ok) setText("");
+    } else if (intent.kind === "shell") {
+      void startNewTask(shellTaskPrompt(intent.shell, intent.command));
     } else if (intent.kind === "new-task") {
       void startNewTask(intent.prompt);
     }
   };
 
-  const hasMenu = composerMenu.trigger !== null && composerMenu.items.length > 0;
+  // A leading `$` is the shell menu; `$` after text stays the skill trigger of `composerMenu`.
+  const shellTrigger = detectShellTrigger(draft.text);
+  const shellItems: ComposerCommandItem[] = shellTrigger
+    ? shellMenuShells(shellTrigger.query, props.preferredShell ?? null).map((shell) => ({
+        id: `shell:${shell}`,
+        type: "slash-command" as const,
+        command: shell,
+        label: `$${shell}`,
+        description: gt`Run a command in ${shell}`,
+      }))
+    : [];
+  const hasShellMenu = shellItems.length > 0;
+  const hasMenu = !shellTrigger && composerMenu.trigger !== null && composerMenu.items.length > 0;
 
   return (
     <KeyboardDock style={{ paddingHorizontal: 12, paddingTop: 6 }}>
@@ -153,6 +177,19 @@ export function AttachedComposer(props: AttachedComposerProps) {
         </View>
       ) : null}
       <View testID="attached-composer" style={{ position: "relative", width: "100%" }}>
+        {hasShellMenu ? (
+          <ComposerPopoverAnchor>
+            <ComposerCommandPopover
+              items={shellItems}
+              triggerKind="slash-command"
+              isLoading={false}
+              error={null}
+              onSelect={(item) => {
+                if (item.type === "slash-command") setText(`$${item.command} `);
+              }}
+            />
+          </ComposerPopoverAnchor>
+        ) : null}
         {hasMenu && composerMenu.trigger ? (
           <ComposerPopoverAnchor>
             <ComposerCommandPopover
@@ -180,7 +217,7 @@ export function AttachedComposer(props: AttachedComposerProps) {
                 environmentId={props.environmentId ?? undefined}
                 value={draft.text}
                 multiline
-                placeholder={gt`Ask anything. @ for context, $ for skills, /usage for limits.`}
+                placeholder={gt`Ask anything. @ chats and files, / commands, $ shell.`}
                 skills={composerMenu.skills}
                 selection={composerMenu.selection}
                 onChangeText={setText}
