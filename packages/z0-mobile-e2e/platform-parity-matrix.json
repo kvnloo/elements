@@ -1,0 +1,93 @@
+{
+  "schemaVersion": "z0code.platform-parity.v1",
+  "features": [
+    {
+      "id": "window_glass_modes",
+      "label": "Full-app Liquid Glass & 6 presets (off/clear/frosted/milk/smoke/prism)",
+      "status": "adapted",
+      "androidImpl": "apps/mobile/modules/z0-window-glass/android/src/main/java/expo/modules/z0windowglass/T3WindowGlassModule.kt",
+      "iosImpl": "apps/mobile/src/z0/glass/Z0LiquidGlassView.ios.tsx",
+      "notes": "Android uses WindowManager FLAG_SHOW_WALLPAPER + FLAG_BLUR_BEHIND + AGSL over live wallpaper; iOS uses native BlurView/GlassView over photo or theme-derived aurora backdrop due to iOS SpringBoard sandboxing."
+    },
+    {
+      "id": "elemental_ui_materials",
+      "label": "ElementalUI 5 materials (water/quartz/slate/basalt/limestone)",
+      "status": "full",
+      "androidImpl": "apps/mobile/modules/z0-window-glass/android/src/main/java/expo/modules/z0windowglass/Z0LiquidGlassView.kt",
+      "iosImpl": "apps/mobile/src/z0/glass/Z0LiquidGlassView.ios.tsx",
+      "notes": "All 5 material shaders/overlays render on both Plane-A backdrop and Plane-B lens."
+    },
+    {
+      "id": "glass_depth_control",
+      "label": "Glass Depth intensity scaling (Light / Balanced / Deep)",
+      "status": "full",
+      "androidImpl": "apps/mobile/src/z0/glass/windowGlass.ts",
+      "iosImpl": "apps/mobile/src/z0/glass/native-window-glass.ios.ts",
+      "notes": "Shared windowGlass plan + platform native blur/tint strength."
+    },
+    {
+      "id": "pywal_curated_presets",
+      "label": "Curated Pywal palettes & Desktop theme persistence",
+      "status": "full",
+      "androidImpl": "apps/mobile/src/z0/glass/native-window-glass.android.ts",
+      "iosImpl": "apps/mobile/src/z0/glass/native-window-glass.ios.ts",
+      "notes": "Persisted via SharedPreferences on Android and UserDefaults/SecureStore on iOS."
+    },
+    {
+      "id": "photo_color_match",
+      "label": "Match Photo / Wallpaper quantization into Pywal theme",
+      "status": "adapted",
+      "androidImpl": "apps/mobile/modules/z0-window-glass/android/src/main/java/expo/modules/z0windowglass/PywalExtractor.kt",
+      "iosImpl": "apps/mobile/modules/z0-window-glass/ios/T3WindowGlassModule.swift",
+      "notes": "Both platforms run identical 15-bit RGB bucketing + HSL accent selection from picked photos; iOS also saves a persistent compressed backdrop photo."
+    },
+    {
+      "id": "z0live_voice_call",
+      "label": "z0live realtime WebRTC call, mic permissions & background audio",
+      "status": "full",
+      "androidImpl": "apps/mobile/src/z0/voice-peer.ts",
+      "iosImpl": "apps/mobile/src/z0/call-service.ts",
+      "notes": "iOS requests expo-audio mic permission and configures background WebRTC audio + keep-awake; Android uses RECORD_AUDIO + foreground Z0CallService."
+    },
+    {
+      "id": "bottom_composer_mic_toggle",
+      "label": "Bottom composer STT Dictate <-> Live Voice toggle",
+      "status": "full",
+      "androidImpl": "apps/mobile/src/z0/gestures/Z0ComposerMicButton.tsx",
+      "iosImpl": "apps/mobile/src/z0/gestures/Z0ComposerMicButton.tsx",
+      "notes": "Cross-platform composer mic button + frosted/glass mode switcher."
+    },
+    {
+      "id": "theme_matched_voice_screen",
+      "label": "Theme-matched z0live call UI over Liquid Glass backdrop",
+      "status": "full",
+      "androidImpl": "apps/mobile/src/z0/Z0CallScreen.tsx",
+      "iosImpl": "apps/mobile/src/z0/Z0CallScreen.tsx",
+      "notes": "Consumes semantic themeVariables, Z0LiquidGlassView backdrop, and Auto theme."
+    },
+    {
+      "id": "swype_gestures_handedness",
+      "label": "Thumb-zone Swype velocity scrub, haptics & L/R handedness dock",
+      "status": "full",
+      "androidImpl": "apps/mobile/src/z0/gestures/Z0BottomThumbDock.tsx",
+      "iosImpl": "apps/mobile/src/z0/gestures/useZ0Handedness.ts",
+      "notes": "Shared @t3tools/z0-gestures logic and expo-haptics feedback."
+    },
+    {
+      "id": "openui_cards_and_pinned_dock",
+      "label": "OpenUI generative reports, app cards & Pinned OpenUI dock",
+      "status": "full",
+      "androidImpl": "apps/mobile/src/z0/openui/PinnedOpenUiDock.tsx",
+      "iosImpl": "apps/mobile/src/z0/openui/OpenUiReport.tsx",
+      "notes": "Pure cross-platform React Native + SVG components."
+    },
+    {
+      "id": "side_by_side_packaging",
+      "label": "Side-by-side z0live identity & fork TestFlight/EAS configuration",
+      "status": "full",
+      "androidImpl": "apps/mobile/app.config.ts",
+      "iosImpl": "apps/mobile/eas.json",
+      "notes": "Supports Z0LIVE_SIDE_BY_SIDE=1 across Android + iOS plus Z0CODE_* Apple Team / EAS overrides."
+    }
+  ]
+}

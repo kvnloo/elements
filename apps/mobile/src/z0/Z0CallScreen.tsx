@@ -147,6 +147,7 @@ export function Z0CallScreen({ route }: Z0CallScreenProps) {
           kind="backdrop"
           preset={windowGlass}
           material={windowGlassMaterial}
+          appearance={themeAppearance}
           intensity={windowGlassIntensity}
           blurRadius={24}
           tintColor={screenBg}

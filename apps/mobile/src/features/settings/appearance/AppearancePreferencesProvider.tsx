@@ -676,6 +676,7 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
                 kind="backdrop"
                 preset={windowGlass}
                 material={windowGlassMaterial}
+                appearance={themeAppearance}
                 intensity={windowGlassIntensity}
                 blurRadius={windowGlassPlan?.blurDp ?? 0}
                 tintColor={glassRootColor}

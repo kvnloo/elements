@@ -1,4 +1,9 @@
 {
-  "platforms": ["android"],
-  "android": { "modules": ["expo.modules.z0windowglass.T3WindowGlassModule"] }
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["T3WindowGlassModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.z0windowglass.T3WindowGlassModule"]
+  }
 }

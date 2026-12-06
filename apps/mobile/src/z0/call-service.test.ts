@@ -1,19 +1,39 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
-const { requestPermissionMock, setHighRefreshRateMock, requireNativeModuleMock } = vi.hoisted(
-  () => ({
-    requestPermissionMock: vi.fn(),
-    setHighRefreshRateMock: vi.fn(),
-    requireNativeModuleMock: vi.fn(() => ({
-      setHighRefreshRate: setHighRefreshRateMock,
-    })),
-  }),
-);
+const {
+  requestPermissionMock,
+  setHighRefreshRateMock,
+  requireNativeModuleMock,
+  requestAudioPermMock,
+  setAudioModeAsyncMock,
+  activateKeepAwakeMock,
+  deactivateKeepAwakeMock,
+} = vi.hoisted(() => ({
+  requestPermissionMock: vi.fn(),
+  setHighRefreshRateMock: vi.fn(),
+  requireNativeModuleMock: vi.fn(() => ({
+    setHighRefreshRate: setHighRefreshRateMock,
+  })),
+  requestAudioPermMock: vi.fn(),
+  setAudioModeAsyncMock: vi.fn().mockResolvedValue(undefined),
+  activateKeepAwakeMock: vi.fn().mockResolvedValue(undefined),
+  deactivateKeepAwakeMock: vi.fn().mockResolvedValue(undefined),
+}));
 
 const platformState = vi.hoisted(() => ({ OS: "android", Version: 35 }));
 
 vi.mock("expo", () => ({
   requireNativeModule: requireNativeModuleMock,
+}));
+
+vi.mock("expo-audio", () => ({
+  requestRecordingPermissionsAsync: requestAudioPermMock,
+  setAudioModeAsync: setAudioModeAsyncMock,
+}));
+
+vi.mock("expo-keep-awake", () => ({
+  activateKeepAwakeAsync: activateKeepAwakeMock,
+  deactivateKeepAwake: deactivateKeepAwakeMock,
 }));
 
 vi.mock("react-native", () => ({
@@ -27,6 +47,7 @@ vi.mock("react-native", () => ({
 
 import {
   bindCallService,
+  nativeCallService,
   requestCallPermissions,
   setVoiceHighRefreshRate,
   type CallServicePort,
@@ -111,6 +132,51 @@ describe("requestCallPermissions", () => {
       ["android.permission.RECORD_AUDIO"],
       ["android.permission.POST_NOTIFICATIONS"],
     ]);
+  });
+
+  it("requests iOS microphone permission via expo-audio", async () => {
+    platformState.OS = "ios";
+    requestAudioPermMock.mockReset();
+    requestAudioPermMock.mockResolvedValueOnce({ granted: true }).mockResolvedValueOnce({
+      granted: false,
+    });
+    await expect(requestCallPermissions()).resolves.toBe(true);
+    await expect(requestCallPermissions()).resolves.toBe(false);
+    platformState.OS = "android";
+  });
+});
+
+describe("ios nativeCallService audio session", () => {
+  it("configures background call audio and keep-awake on iOS", async () => {
+    platformState.OS = "ios";
+    setAudioModeAsyncMock.mockClear();
+    activateKeepAwakeMock.mockClear();
+    deactivateKeepAwakeMock.mockClear();
+
+    const service = nativeCallService();
+    expect(service).not.toBeNull();
+    service?.start("z0live call", "Listening", false);
+    await vi.waitFor(() => {
+      expect(setAudioModeAsyncMock).toHaveBeenCalledWith({
+        allowsRecording: true,
+        playsInSilentMode: true,
+        shouldPlayInBackground: true,
+        interruptionMode: "doNotMix",
+      });
+      expect(activateKeepAwakeMock).toHaveBeenCalledWith("z0live-call");
+    });
+
+    service?.stop();
+    await vi.waitFor(() => {
+      expect(setAudioModeAsyncMock).toHaveBeenLastCalledWith({
+        allowsRecording: false,
+        playsInSilentMode: true,
+        shouldPlayInBackground: false,
+        interruptionMode: "doNotMix",
+      });
+      expect(deactivateKeepAwakeMock).toHaveBeenCalledWith("z0live-call");
+    });
+    platformState.OS = "android";
   });
 });
 
