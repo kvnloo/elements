@@ -19,6 +19,14 @@
       "types": "./src/micChord.ts",
       "default": "./src/micChord.ts"
     },
+    "./swipe-detents": {
+      "types": "./src/swipeDetents.ts",
+      "default": "./src/swipeDetents.ts"
+    },
+    "./thermal-glass": {
+      "types": "./src/thermalGlass.ts",
+      "default": "./src/thermalGlass.ts"
+    },
     "./thumb-zone-audit": {
       "types": "./src/thumbZoneAudit.ts",
       "default": "./src/thumbZoneAudit.ts"
