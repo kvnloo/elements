@@ -1,0 +1,127 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+
+const {
+  requestPermissionMock,
+  requestAudioPermMock,
+  mockTrack,
+  mockStream,
+  mockChannel,
+  mockPeer,
+  getUserMediaMock,
+} = vi.hoisted(() => {
+  const mockTrack = { enabled: true, stop: vi.fn() };
+  const mockStream = {
+    getAudioTracks: () => [mockTrack],
+    getTracks: () => [mockTrack],
+    release: vi.fn(),
+  };
+  const mockChannel = {
+    readyState: "open",
+    bufferedAmount: 0,
+    addEventListener: vi.fn(),
+    send: vi.fn(),
+    close: vi.fn(),
+  };
+  const mockPeer = {
+    connectionState: "connected",
+    localDescription: { sdp: "v=0\r\n" },
+    addTrack: vi.fn(),
+    createDataChannel: vi.fn(() => mockChannel),
+    addEventListener: vi.fn(),
+    createOffer: vi.fn(async () => ({ sdp: "v=0\r\noffer" })),
+    setLocalDescription: vi.fn(async () => undefined),
+    setRemoteDescription: vi.fn(async () => undefined),
+    close: vi.fn(),
+  };
+  return {
+    requestPermissionMock: vi.fn(),
+    requestAudioPermMock: vi.fn(),
+    mockTrack,
+    mockStream,
+    mockChannel,
+    mockPeer,
+    getUserMediaMock: vi.fn(async () => mockStream),
+  };
+});
+
+const platformState = vi.hoisted(() => ({ OS: "ios" }));
+
+vi.mock("react-native", () => ({
+  Platform: platformState,
+  PermissionsAndroid: {
+    PERMISSIONS: { RECORD_AUDIO: "android.permission.RECORD_AUDIO" },
+    RESULTS: { GRANTED: "granted", DENIED: "denied" },
+    request: requestPermissionMock,
+  },
+}));
+
+vi.mock("expo-audio", () => ({
+  requestRecordingPermissionsAsync: requestAudioPermMock,
+}));
+
+vi.mock("react-native-webrtc", () => ({
+  RTCPeerConnection: function MockRTCPeerConnection() {
+    return mockPeer;
+  },
+  mediaDevices: {
+    getUserMedia: getUserMediaMock,
+  },
+}));
+
+import { createVoicePeer } from "./voice-peer";
+
+describe("createVoicePeer cross-platform", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockTrack.enabled = true;
+    mockPeer.connectionState = "connected";
+    mockChannel.readyState = "open";
+  });
+
+  afterEach(() => {
+    platformState.OS = "ios";
+  });
+
+  it("supports iOS microphone permission and WebRTC session lifecycle", async () => {
+    platformState.OS = "ios";
+    requestAudioPermMock.mockResolvedValueOnce({ granted: true });
+
+    const peer = await createVoicePeer(vi.fn(), vi.fn(), vi.fn());
+    expect(requestAudioPermMock).toHaveBeenCalledTimes(1);
+    expect(requestPermissionMock).not.toHaveBeenCalled();
+
+    const sdp = await peer.offer();
+    expect(sdp).toContain("v=0");
+    await peer.answer("v=0\r\nanswer");
+    peer.mute(false);
+    expect(mockTrack.enabled).toBe(true);
+    peer.mute(true);
+    expect(mockTrack.enabled).toBe(false);
+    peer.send({ type: "ping" });
+    expect(mockChannel.send).toHaveBeenCalledWith('{"type":"ping"}');
+    peer.close();
+    expect(mockPeer.close).toHaveBeenCalledTimes(1);
+    expect(mockStream.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects iOS call when microphone permission is denied", async () => {
+    platformState.OS = "ios";
+    requestAudioPermMock.mockResolvedValueOnce({ granted: false });
+    await expect(createVoicePeer(vi.fn(), vi.fn(), vi.fn())).rejects.toThrow(
+      "Microphone permission denied.",
+    );
+  });
+
+  it("supports Android RECORD_AUDIO permission and rejects unsupported web platform", async () => {
+    platformState.OS = "android";
+    requestPermissionMock.mockResolvedValueOnce("granted");
+    const peer = await createVoicePeer(vi.fn(), vi.fn(), vi.fn());
+    expect(requestPermissionMock).toHaveBeenCalledWith("android.permission.RECORD_AUDIO");
+    peer.close();
+
+    platformState.OS = "web";
+    await expect(createVoicePeer(vi.fn(), vi.fn(), vi.fn())).rejects.toThrow(
+      "z0live calls require iOS or Android.",
+    );
+  });
+});

@@ -1,5 +1,5 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-owned, flag-gated dogfood surface; English-only until it graduates. */
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useReduceMotionEnabled } from "../../lib/appState";
@@ -7,6 +7,12 @@ import { useAppearancePreferences } from "../../features/settings/appearance/App
 import { SettingsSection } from "../../features/settings/components/SettingsSection";
 import { Z0LiquidGlassView } from "./Z0LiquidGlassView";
 import { PYWAL_PRESETS, desktopColorsToJson } from "./desktopColors";
+import {
+  clearBackdropPhotoUri,
+  isSystemWallpaperSupported,
+  readBackdropPhotoUri,
+  subscribeBackdropPhotoUri,
+} from "./native-window-glass";
 import { colorWithAlphaHex, type ElementalMaterial, type WindowGlassMode } from "./windowGlass";
 
 const GLASS_PRESETS: ReadonlyArray<{
@@ -120,7 +126,7 @@ function PillOption({
   );
 }
 
-/** Android: two-plane AGSL + RenderEffect Liquid Glass and Pywal wallpaper matching. */
+/** Cross-platform Liquid Glass, ElementalUI textures, and Pywal wallpaper color matching. */
 export function WindowGlassAppearanceSection() {
   const {
     isReady,
@@ -143,6 +149,11 @@ export function WindowGlassAppearanceSection() {
   const reducedMotion = useReduceMotionEnabled();
   const [pywalNote, setPywalNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const backdropPhotoUri = useSyncExternalStore(
+    subscribeBackdropPhotoUri,
+    readBackdropPhotoUri,
+    readBackdropPhotoUri,
+  );
 
   if (!windowGlassAvailable) return null;
 
@@ -218,6 +229,7 @@ export function WindowGlassAppearanceSection() {
               kind="lens"
               preset={windowGlass}
               material={windowGlassMaterial}
+              appearance={themeAppearance}
               intensity={windowGlassIntensity}
               blurRadius={24}
               cornerRadius={22}
@@ -269,10 +281,14 @@ export function WindowGlassAppearanceSection() {
           </View>
           <Text style={{ color: muted, fontSize: 12 }}>
             {windowGlass === "off"
-              ? "Opaque theme surface (launcher hidden)."
-              : windowGlassBlurSupported
-                ? "Window blur + GPU RenderEffect lens blur + AGSL shader active."
-                : "Plane-B GPU lens blur active; AGSL translucent window over live wallpaper."}
+              ? isSystemWallpaperSupported
+                ? "Opaque theme surface (launcher hidden)."
+                : "Opaque theme surface."
+              : isSystemWallpaperSupported
+                ? windowGlassBlurSupported
+                  ? "Window blur + GPU RenderEffect lens blur + AGSL shader active."
+                  : "Plane-B GPU lens blur active; AGSL translucent window over live wallpaper."
+                : "Native iOS Liquid Glass, UIKit blur, and ElementalUI surfaces active."}
           </Text>
         </View>
 
@@ -335,15 +351,30 @@ export function WindowGlassAppearanceSection() {
               textColor={foreground}
               onPress={handleMatchPhoto}
             />
-            <PillOption
-              label="Read System Wallpaper"
-              selected={false}
-              disabled={!isReady || busy}
-              accent={primary}
-              borderColor={border}
-              textColor={foreground}
-              onPress={handleReadSystemWallpaper}
-            />
+            {isSystemWallpaperSupported ? (
+              <PillOption
+                label="Read System Wallpaper"
+                selected={false}
+                disabled={!isReady || busy}
+                accent={primary}
+                borderColor={border}
+                textColor={foreground}
+                onPress={handleReadSystemWallpaper}
+              />
+            ) : backdropPhotoUri ? (
+              <PillOption
+                label="Clear Backdrop Photo"
+                selected={false}
+                disabled={!isReady || busy}
+                accent={primary}
+                borderColor={border}
+                textColor={foreground}
+                onPress={() => {
+                  clearBackdropPhotoUri();
+                  setPywalNote("Cleared backdrop photo.");
+                }}
+              />
+            ) : null}
           </View>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {PYWAL_PRESETS.map((preset) => {

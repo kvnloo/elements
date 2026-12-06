@@ -23,6 +23,7 @@ const UNAVAILABLE: WindowGlassState = { blurSupported: false, showsWallpaper: fa
 
 // Older dev clients lack the module; everything degrades to the opaque window.
 export const isWindowGlassAvailable = NativeWindowGlass !== null;
+export const isSystemWallpaperSupported = NativeWindowGlass !== null;
 
 export async function setWindowGlass(enabled: boolean, blurDp: number): Promise<WindowGlassState> {
   return NativeWindowGlass ? NativeWindowGlass.setGlass(enabled, blurDp) : UNAVAILABLE;
@@ -50,6 +51,16 @@ export async function extractColorsFromImageUri(uri: string): Promise<string | n
 
 export function clearDesktopColors(): void {
   NativeWindowGlass?.clearDesktopColors();
+}
+
+export function readBackdropPhotoUri(): string | null {
+  return null;
+}
+
+export function clearBackdropPhotoUri(): void {}
+
+export function subscribeBackdropPhotoUri(_listener: (uri: string | null) => void): () => void {
+  return () => {};
 }
 
 export function subscribeDesktopColors(listener: (json: string) => void): () => void {

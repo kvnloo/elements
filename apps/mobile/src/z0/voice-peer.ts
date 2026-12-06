@@ -8,12 +8,24 @@ export async function createVoicePeer(
   ready: () => void,
   lost: () => void,
 ): Promise<VoicePeer> {
-  if (Platform.OS !== "android") throw new Error("z0live calls are Android-only for now.");
-  const permission = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
-  if (permission !== PermissionsAndroid.RESULTS.GRANTED)
-    throw new Error("Microphone permission denied.");
-  const { RTCPeerConnection, mediaDevices } =
-    require("react-native-webrtc") as typeof import("react-native-webrtc");
+  if (Platform.OS !== "android" && Platform.OS !== "ios") {
+    throw new Error("z0live calls require iOS or Android.");
+  }
+  if (Platform.OS === "android") {
+    const permission = await PermissionsAndroid.request(
+      PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+    );
+    if (permission !== PermissionsAndroid.RESULTS.GRANTED) {
+      throw new Error("Microphone permission denied.");
+    }
+  } else {
+    const { requestRecordingPermissionsAsync } = await import("expo-audio");
+    const permission = await requestRecordingPermissionsAsync();
+    if (!permission.granted) {
+      throw new Error("Microphone permission denied.");
+    }
+  }
+  const { RTCPeerConnection, mediaDevices } = await import("react-native-webrtc");
   const peer = new RTCPeerConnection({ iceServers: [] });
   let closed = false;
   let notified = false;

@@ -6,6 +6,7 @@ export interface Z0LiquidGlassViewProps {
   readonly kind: "backdrop" | "lens";
   readonly preset: WindowGlassMode;
   readonly material?: ElementalMaterial;
+  readonly appearance?: "light" | "dark";
   readonly intensity?: number;
   readonly blurRadius?: number;
   readonly cornerRadius?: number;
