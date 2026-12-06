@@ -39,6 +39,7 @@ import {
 import { materialYouPaletteToMobileThemeVariables } from "../../../lib/materialYouTheme";
 import { paletteAppearance } from "../../../z0/glass/desktopColors";
 import { resolveGlassSource } from "../../../z0/glass/pywalSource";
+import { TIER_BLUR_SCALE, useGlassTier } from "../../../z0/glass/useGlassTier";
 import {
   DEFAULT_WINDOW_GLASS_INTENSITY,
   normalizeElementalMaterial,
@@ -376,6 +377,7 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
     () => resolveWindowGlassPlan(windowGlass, windowGlassBlurSupported, windowGlassIntensity),
     [windowGlass, windowGlassBlurSupported, windowGlassIntensity],
   );
+  const glassTier = useGlassTier(isWindowGlassAvailable && windowGlass !== "off");
   const reducedMotion = useReduceMotionEnabled();
   const readableThemes = useMemo(
     () =>
@@ -675,7 +677,7 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
                 material={windowGlassMaterial}
                 appearance={themeAppearance}
                 intensity={windowGlassIntensity}
-                blurRadius={windowGlassPlan?.blurDp ?? 0}
+                blurRadius={(windowGlassPlan?.blurDp ?? 0) * TIER_BLUR_SCALE[glassTier]}
                 tintColor={glassRootColor}
                 accentColor={themeVariables["--color-primary"]}
                 reduceMotion={reducedMotion}

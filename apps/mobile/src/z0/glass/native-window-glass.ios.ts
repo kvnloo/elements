@@ -90,6 +90,12 @@ export function readDesktopColorsJson(): string | null {
   return cachedColorsJson;
 }
 
+export function readThermalHeadroom(): number {
+  return Number.NaN;
+}
+
+export function setMotionRefresh(_moving: boolean): void {}
+
 export function saveDesktopColors(json: string): boolean {
   cachedColorsJson = json;
   writeSecureItemSafe(COLORS_FALLBACK_KEY, json);
