@@ -10,7 +10,7 @@ export function T3Wordmark(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-/** Full `elements` lockup: letters follow `currentColor`, the three orbit dots keep the accent. */
+/** Full `elements` lockup: letters follow `currentColor`, the three orbit dots are a dimmed tint of it. */
 export function T3HeaderWordmark(props: SVGProps<SVGSVGElement>) {
   return (
     <svg
@@ -26,7 +26,14 @@ export function T3HeaderWordmark(props: SVGProps<SVGSVGElement>) {
         fillRule={Z0_HEADER_WORDMARK.fillRule}
       />
       {Z0_HEADER_WORDMARK.dots.map((dot) => (
-        <circle key={dot.cx} cx={dot.cx} cy={dot.cy} r={dot.r} fill="#D7B986" />
+        <circle
+          key={dot.cx}
+          cx={dot.cx}
+          cy={dot.cy}
+          r={dot.r}
+          fill="currentColor"
+          fillOpacity={0.6}
+        />
       ))}
     </svg>
   );
