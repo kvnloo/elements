@@ -1,6 +1,14 @@
 import type { ChildThreadApproval } from "@t3tools/client-runtime/state/thread-requests";
 import type { NeedsYouItem } from "@t3tools/z0-cards/needs-you";
 
+const NO_LINES: ReadonlyArray<string> = [];
+
+/** Stable snapshot: `useSyncExternalStore` loops forever if a selector returns a fresh `[]`. */
+export const selectInlineLines = (
+  inline: Readonly<Record<string, ReadonlyArray<string>>>,
+  cardId: string | undefined,
+): ReadonlyArray<string> => (cardId ? (inline[cardId] ?? NO_LINES) : NO_LINES);
+
 /** Only a plain file read is low risk. Everything else, and any override, needs its own tap. */
 export function approvalRisk(approval: ChildThreadApproval["approval"]): "low" | "high" {
   return approval.requestKind === "file-read" &&
