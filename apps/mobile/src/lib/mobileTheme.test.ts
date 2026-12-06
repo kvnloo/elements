@@ -80,7 +80,10 @@ describe("mobile themes", () => {
       expect(variables["--color-card"]).toBe(themeColorToNativeColor(colors.surface));
       expect(variables["--color-composer-surface"]).toBe(
         colorToHexAlpha(
-          themeColorWithAlpha(variables["--color-grouped-card"], appearance === "dark" ? 0.9 : 0.94),
+          themeColorWithAlpha(
+            variables["--color-grouped-card"],
+            appearance === "dark" ? 0.9 : 0.94,
+          ),
         ),
       );
       expect(variables["--color-thread-selected"]).toBe(

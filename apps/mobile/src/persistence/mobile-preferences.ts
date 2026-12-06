@@ -28,6 +28,7 @@ import {
   ELEMENTAL_MATERIALS,
   WINDOW_GLASS_MODES,
   normalizeWindowGlassIntensity,
+  normalizeWindowGlassBlurStrength,
   type ElementalMaterial,
   type WindowGlassMode,
 } from "../z0/glass/windowGlass";
@@ -168,6 +169,8 @@ export interface Preferences {
   readonly windowGlassMaterial?: ElementalMaterial;
   /** Android only: glass optical intensity (0.15..1). */
   readonly windowGlassIntensity?: number;
+  /** Android only: backdrop blur strength (0..1, 5% steps), independent of glass depth. */
+  readonly windowGlassBlurStrength?: number;
   /** Explicit opt-in: let a user-picked screen capture seed the Pywal palette. */
   readonly matchMyScreenOptIn?: boolean;
   /** Seed hexes quantized from the last opted-in capture. */
@@ -280,6 +283,7 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     windowGlass?: WindowGlassMode;
     windowGlassMaterial?: ElementalMaterial;
     windowGlassIntensity?: number;
+    windowGlassBlurStrength?: number;
     matchMyScreenOptIn?: boolean;
     matchMyScreenColors?: string[];
     baseFontSize?: number;
@@ -400,6 +404,14 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     Number.isFinite(parsed.windowGlassIntensity)
   ) {
     preferences.windowGlassIntensity = normalizeWindowGlassIntensity(parsed.windowGlassIntensity);
+  }
+  if (
+    typeof parsed.windowGlassBlurStrength === "number" &&
+    Number.isFinite(parsed.windowGlassBlurStrength)
+  ) {
+    preferences.windowGlassBlurStrength = normalizeWindowGlassBlurStrength(
+      parsed.windowGlassBlurStrength,
+    );
   }
   if (typeof parsed.matchMyScreenOptIn === "boolean") {
     preferences.matchMyScreenOptIn = parsed.matchMyScreenOptIn;

@@ -1,6 +1,8 @@
 package expo.modules.z0windowglass
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -8,7 +10,6 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.RenderEffect
-import android.graphics.RenderNode
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.hardware.Sensor
@@ -20,8 +21,6 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.view.Choreographer
 import android.view.View
-import android.view.ViewGroup
-import android.view.ViewTreeObserver
 import androidx.annotation.RequiresApi
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.views.ExpoView
@@ -35,9 +34,9 @@ import kotlin.math.sqrt
  * - `backdrop` (Plane A): Full-screen AGSL shader over Wallpaper Engine combining Hyprglass presets
  *   (`clear`, `frost`, `milk`, `smoke`, `prism`) with ElementalUI procedural materials
  *   (`water`, `quartz`, `slate`, `basalt`, `limestone`) and tilt-driven specular highlights.
- * - `lens` (Plane B): Real GPU blur (`RenderEffect.createBlurEffect` on a half-resolution `RenderNode`
- *   capturing underlying app content safely without self-recursion) overlaid with an AGSL
- *   rounded-rect liquid glass rim, Fresnel specular highlight, bevel shadow, and chromatic fringe.
+ * - `lens` (Plane B): scrim + AGSL rounded-rect liquid glass rim, Fresnel specular highlight,
+ *   bevel shadow, and chromatic fringe. Blur comes from the window or backdrop RenderEffect;
+ *   the lens never re-draws the view tree behind it.
  */
 class Z0LiquidGlassView(context: Context, appContext: AppContext) :
   ExpoView(context, appContext),
@@ -53,6 +52,9 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
   private var accentColor = Color.parseColor("#d7b986")
   private var reduceMotion = false
   private var captureBackdrop = true
+  private var photoUri: String? = null
+  private var photoBitmap: Bitmap? = null
+  private val photoRect = RectF()
 
   private val clipPath = Path()
   private val clipRect = RectF()
@@ -78,7 +80,7 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
     override fun doFrame(frameTimeNanos: Long) {
       if (!choreographerRunning) return
       val now = SystemClock.uptimeMillis()
-      if (now - lastChoreographerMs >= 16L) {
+      if (now - lastChoreographerMs >= 42L) {
         lastChoreographerMs = now
         invalidate()
       }
@@ -86,19 +88,7 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
     }
   }
 
-  private val blurHelper = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) LensBlurHelper() else null
   private val agslHelper = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) AgslHelper() else null
-
-  private var preDrawAttached = false
-  private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && shouldCaptureLensBlur()) {
-      blurHelper?.captureBehind(
-        target = this,
-        blurPx = effectiveBlurPx(),
-      )
-    }
-    true
-  }
 
   init {
     setWillNotDraw(false)
@@ -115,7 +105,6 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
   fun setPreset(value: String) {
     if (preset != value) {
       preset = value
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) blurHelper?.invalidateSchedule()
       syncRuntimeHooks()
       invalidate()
     }
@@ -124,7 +113,6 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
   fun setMaterial(value: String) {
     if (material != value) {
       material = value
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) blurHelper?.invalidateSchedule()
       syncRuntimeHooks()
       invalidate()
     }
@@ -134,18 +122,69 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
     val clamped = value.toFloat().coerceIn(0f, 1f)
     if (abs(intensity - clamped) > 0.005f) {
       intensity = clamped
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) blurHelper?.invalidateSchedule()
       invalidate()
     }
   }
 
   fun setBlurRadius(value: Double) {
-    val clamped = value.toFloat().coerceIn(0f, 48f)
+    val clamped = value.toFloat().coerceIn(0f, 64f)
     if (abs(blurRadiusDp - clamped) > 0.1f) {
       blurRadiusDp = clamped
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) blurHelper?.invalidateSchedule()
+      applyPhotoBlur()
       invalidate()
     }
+  }
+
+  /**
+   * User-picked wallpaper frame. Live wallpapers can't be blurred when the OS reports
+   * `isCrossWindowBlurEnabled == false`, so the frame is drawn under the tint and blurred with a
+   * hardware RenderEffect. The blur radius is `blurRadius`, driven by Blur strength.
+   */
+  fun setPhotoUri(value: String?) {
+    if (photoUri == value) return
+    photoUri = value
+    photoBitmap = null
+    applyPhotoBlur()
+    invalidate()
+    val path = value?.removePrefix("file://") ?: return
+    Thread {
+      val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+      BitmapFactory.decodeFile(path, bounds)
+      var sample = 1
+      while (bounds.outWidth / (sample * 2) >= 1080) sample *= 2
+      val bitmap = BitmapFactory.decodeFile(
+        path,
+        BitmapFactory.Options().apply { inSampleSize = sample },
+      )
+      post {
+        if (photoUri == value) {
+          photoBitmap = bitmap
+          applyPhotoBlur()
+          invalidate()
+        }
+      }
+    }.start()
+  }
+
+  private fun applyPhotoBlur() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    val px = blurRadiusDp * resources.displayMetrics.density
+    val effect = if (kind == "backdrop" && photoBitmap != null && px > 0.5f) {
+      RenderEffect.createBlurEffect(px, px, Shader.TileMode.CLAMP)
+    } else {
+      null
+    }
+    setRenderEffect(effect)
+  }
+
+  private fun drawPhoto(canvas: Canvas) {
+    val bitmap = photoBitmap ?: return
+    if (kind != "backdrop") return
+    val scale = maxOf(width.toFloat() / bitmap.width, height.toFloat() / bitmap.height)
+    val w = bitmap.width * scale
+    val h = bitmap.height * scale
+    photoRect.set((width - w) / 2f, (height - h) / 2f, (width + w) / 2f, (height + h) / 2f)
+    canvas.drawBitmap(bitmap, null, photoRect, null)
   }
 
   fun setCornerRadius(value: Double) {
@@ -181,13 +220,12 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
     }
   }
 
+  // Lens surfaces no longer snapshot the view tree behind them (that re-entered
+  // View.draw() from onPreDraw across Fabric/Compose/ScreenStack and caused redraw thrash).
+  // The prop stays for JS callers; blur comes from the window / backdrop RenderEffect.
   fun setCaptureBackdrop(value: Boolean) {
     if (captureBackdrop != value) {
       captureBackdrop = value
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        if (value) blurHelper?.invalidateSchedule() else blurHelper?.discard()
-      }
-      syncRuntimeHooks()
       invalidate()
     }
   }
@@ -200,10 +238,6 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
   override fun onDetachedFromWindow() {
     stopChoreographer()
     unregisterSensor()
-    detachPreDraw()
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      blurHelper?.discard()
-    }
     super.onDetachedFromWindow()
   }
 
@@ -232,31 +266,13 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
 
   private fun syncRuntimeHooks(windowVisible: Boolean = isShown) {
     val active = isAttachedToWindow && windowVisible && preset != "off"
-    if (active && kind == "lens" && captureBackdrop && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      attachPreDraw()
-    } else {
-      detachPreDraw()
-    }
 
+    // Static by default; only water / prism animate, and only at <= 24fps.
     val wantsAnimation = active && !reduceMotion && !thermalThrottled && (material == "water" || preset == "prism")
     if (wantsAnimation) startChoreographer() else stopChoreographer()
 
     val wantsSensor = active && !reduceMotion && (material == "quartz" || preset == "prism")
     if (wantsSensor) registerSensor() else unregisterSensor()
-  }
-
-  private fun attachPreDraw() {
-    if (preDrawAttached) return
-    viewTreeObserver.addOnPreDrawListener(preDrawListener)
-    preDrawAttached = true
-  }
-
-  private fun detachPreDraw() {
-    if (!preDrawAttached) return
-    if (viewTreeObserver.isAlive) {
-      viewTreeObserver.removeOnPreDrawListener(preDrawListener)
-    }
-    preDrawAttached = false
   }
 
   private fun startChoreographer() {
@@ -299,7 +315,7 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
     lightZ = lz / len
     if (material == "quartz" || preset == "prism") {
       val now = SystemClock.uptimeMillis()
-      if (now - lastSensorInvalidateMs >= 33L) {
+      if (now - lastSensorInvalidateMs >= 42L) {
         lastSensorInvalidateMs = now
         invalidate()
       }
@@ -323,31 +339,13 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
     }
   }
 
-  private fun shouldCaptureLensBlur(): Boolean =
-    kind == "lens" && captureBackdrop && preset != "off" && isAttachedToWindow && isShown && width > 0 && height > 0 && effectiveBlurPx() > 1f
-
-  private fun effectiveBlurPx(): Float {
-    val scale = if (thermalThrottled) 0.55f else 1f
-    val presetBoost = when (preset) {
-      "milk" -> 1.15f
-      "frost", "frosted" -> 1.0f
-      "smoke" -> 0.85f
-      "prism" -> 0.72f
-      else -> 0.55f
-    }
-    return (blurRadiusDp * resources.displayMetrics.density * intensity * presetBoost * scale).coerceIn(0f, 96f)
-  }
-
   override fun onDraw(canvas: Canvas) {
-    if (isCapturing || preset == "off" || width <= 0 || height <= 0) return
+    if (preset == "off" || width <= 0 || height <= 0) return
     maybeUpdateThermalThrottle()
 
     val saveCount = canvas.save()
     canvas.clipPath(clipPath)
-
-    if (kind == "lens" && captureBackdrop && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && canvas.isHardwareAccelerated) {
-      blurHelper?.drawBlurredBackdrop(canvas)
-    }
+    drawPhoto(canvas)
 
     val radiusPx = min(cornerRadiusDp * resources.displayMetrics.density, min(width, height) * 0.5f)
     getLocationInWindow(drawLoc)
@@ -400,132 +398,6 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
       borderPaint.color = Color.argb(if (preset == "prism") 160 else 95, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
       val inset = borderPaint.strokeWidth * 0.5f
       canvas.drawRoundRect(inset, inset, w - inset, h - inset, radiusPx, radiusPx, borderPaint)
-    }
-  }
-
-  @RequiresApi(Build.VERSION_CODES.S)
-  private inner class LensBlurHelper {
-    private val blurNode = RenderNode("z0GlassLensBlur")
-    private var lastW = 0
-    private var lastH = 0
-    private var lastBlurPx = -1f
-    private var lastCaptureMs = 0L
-    private var lastLocX = Int.MIN_VALUE
-    private var lastLocY = Int.MIN_VALUE
-    private var forceNextCapture = true
-    private val viewLoc = IntArray(2)
-    private val rootLoc = IntArray(2)
-    // Quarter-res RenderNode keeps dock blur silky (<2ms) even at 120Hz screen transitions.
-    private val scale = 0.25f
-
-    fun invalidateSchedule() {
-      forceNextCapture = true
-    }
-
-    fun captureBehind(target: View, blurPx: Float) {
-      val decor = target.rootView ?: return
-      val w = target.width
-      val h = target.height
-      if (w <= 0 || h <= 0 || blurPx <= 1f) return
-      val scaledW = (w * scale).toInt().coerceAtLeast(1)
-      val scaledH = (h * scale).toInt().coerceAtLeast(1)
-
-      if (scaledW != lastW || scaledH != lastH) {
-        blurNode.setPosition(0, 0, scaledW, scaledH)
-        lastW = scaledW
-        lastH = scaledH
-        forceNextCapture = true
-      }
-      val scaledBlur = (blurPx * scale).coerceIn(1f, 36f)
-      if (abs(scaledBlur - lastBlurPx) > 0.5f) {
-        blurNode.setRenderEffect(
-          RenderEffect.createBlurEffect(scaledBlur, scaledBlur, Shader.TileMode.CLAMP),
-        )
-        lastBlurPx = scaledBlur
-        forceNextCapture = true
-      }
-
-      target.getLocationInWindow(viewLoc)
-      val now = SystemClock.uptimeMillis()
-      val movedDuringTransition =
-        lastLocX != Int.MIN_VALUE && (abs(viewLoc[0] - lastLocX) > 2 || abs(viewLoc[1] - lastLocY) > 2)
-      val minIntervalMs = if (movedDuringTransition) 64L else 48L
-      if (!forceNextCapture && blurNode.hasDisplayList() && (now - lastCaptureMs) < minIntervalMs) {
-        return
-      }
-      forceNextCapture = false
-      lastCaptureMs = now
-      lastLocX = viewLoc[0]
-      lastLocY = viewLoc[1]
-
-      val hadDisplayList = blurNode.hasDisplayList()
-      isCapturing = true
-      try {
-        decor.getLocationInWindow(rootLoc)
-        val rc = blurNode.beginRecording(scaledW, scaledH)
-        try {
-          rc.save()
-          rc.scale(scale, scale)
-          rc.translate(-(viewLoc[0] - rootLoc[0]).toFloat(), -(viewLoc[1] - rootLoc[1]).toFloat())
-          drawBehindTarget(decor, target, rc)
-          rc.restore()
-        } finally {
-          blurNode.endRecording()
-        }
-      } catch (_: Throwable) {
-        // Ignore transient invalid state while View hierarchy tears down.
-      } finally {
-        isCapturing = false
-      }
-      if (!hadDisplayList && blurNode.hasDisplayList()) {
-        target.invalidate()
-      }
-    }
-
-    fun drawBlurredBackdrop(canvas: Canvas) {
-      if (!blurNode.hasDisplayList() || lastW <= 0 || lastH <= 0) return
-      val sc = canvas.save()
-      canvas.scale(width.toFloat() / lastW.toFloat(), height.toFloat() / lastH.toFloat())
-      canvas.drawRenderNode(blurNode)
-      canvas.restoreToCount(sc)
-    }
-
-    fun discard() {
-      blurNode.discardDisplayList()
-    }
-
-    private fun isAncestor(potentialAncestor: View, target: View): Boolean {
-      if (potentialAncestor !is ViewGroup) return false
-      var p = target.parent
-      while (p is View) {
-        if (p === potentialAncestor) return true
-        p = p.parent
-      }
-      return false
-    }
-
-    private fun drawBehindTarget(node: View, target: View, canvas: Canvas) {
-      if (node === target || node is Z0LiquidGlassView) return
-      if (!isAncestor(node, target)) {
-        runCatching { node.draw(canvas) }
-        return
-      }
-      node.background?.draw(canvas)
-      val group = node as ViewGroup
-      for (i in 0 until group.childCount) {
-        val child = group.getChildAt(i)
-        if (child === target) break
-        if (child.visibility != VISIBLE || child is Z0LiquidGlassView) continue
-        val sc = canvas.save()
-        canvas.translate((child.left - group.scrollX).toFloat(), (child.top - group.scrollY).toFloat())
-        if (!child.matrix.isIdentity) {
-          canvas.concat(child.matrix)
-        }
-        val childIsAncestor = isAncestor(child, target)
-        drawBehindTarget(child, target, canvas)
-        canvas.restoreToCount(sc)
-        if (childIsAncestor) break
-      }
     }
   }
 
@@ -777,14 +649,14 @@ half4 main(float2 frag) {
     float edgeDist = min(min(nrmUv.x, 1.0 - nrmUv.x), min(nrmUv.y, 1.0 - nrmUv.y));
     float rim = exp(-edgeDist * 22.0);
     float3 spectrum = float3(
-      exp(-abs(edgeDist - 0.010) * 80.0),
+      exp(-abs(edgeDist - 0.010) * 80.0) * 0.6,
       exp(-abs(edgeDist - 0.005) * 80.0),
       exp(-abs(edgeDist) * 80.0)
     );
     float flowWave = noise(uv * 1.4 + float2(t * 0.12, -t * 0.09));
     float flowSheen = smoothstep(0.58, 0.92, flowWave) * 0.12 * intens;
     float tiltBand = smoothstep(0.75, 1.0, dot(float3(nrmUv * 2.0 - 1.0, 0.5), lightDir)) * 0.10;
-    presetRgb = spectrum * 0.90 + uAccent.rgb * 0.42 + float3(flowSheen + tiltBand);
+    presetRgb = spectrum * 0.30 + uAccent.rgb * 0.34 + float3(flowSheen + tiltBand);
     presetAlpha = clamp(rim * (0.34 * intens + 0.10) + flowSheen * 0.65 + tiltBand * 0.45, 0.0, 0.46);
   }
 
@@ -909,7 +781,7 @@ half4 main(float2 frag) {
   float hairline = exp(-max(inside, 0.0) / max(1.35 * uDensity, 1.0)) * (0.36 + 0.24 * lit);
   float l2 = lit * lit;
   float spec = ((l2 * l2 * lit) * p2 * (0.44 + 0.36 * intens)) + max(matGlow, 0.0) * (0.45 + 0.55 * p2);
-  float grain = (hash2((frag + uOffset) * 0.5).x - 0.5) * ((preset >= 1.5 && preset < 3.5) ? 0.055 : 0.018);
+  float grain = (hash2(frag * 0.5).x - 0.5) * ((preset >= 1.5 && preset < 3.5) ? 0.055 : 0.018);
 
   float3 tintRgb = mix(uTint.rgb, matTint, matMix);
   float bodyAlpha = 0.24 + 0.24 * intens;

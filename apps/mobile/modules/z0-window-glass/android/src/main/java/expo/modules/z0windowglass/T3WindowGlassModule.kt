@@ -27,6 +27,7 @@ private const val DESKTOP_COLORS_KEY = "colors"
 object T3WindowGlassHost {
   private const val GLASS_PREFS = "t3_window_glass"
   private const val KEY_ENABLED = "enabled"
+  private const val KEY_RESTORE_PATH = "restore_path"
   private const val KEY_BLUR_DP = "blur_dp"
 
   @JvmStatic
@@ -93,6 +94,21 @@ object T3WindowGlassHost {
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && activity.windowManager.isCrossWindowBlurEnabled
 
   @JvmStatic
+  fun saveRestorePath(context: Context, path: String?) {
+    context.getSharedPreferences(GLASS_PREFS, Context.MODE_PRIVATE)
+      .edit().putString(KEY_RESTORE_PATH, path).commit()
+  }
+
+  /** One-shot: the route to reopen after a window-flag relaunch. */
+  @JvmStatic
+  fun consumeRestorePath(context: Context): String? {
+    val prefs = context.getSharedPreferences(GLASS_PREFS, Context.MODE_PRIVATE)
+    val path = prefs.getString(KEY_RESTORE_PATH, null)
+    if (path != null) prefs.edit().remove(KEY_RESTORE_PATH).commit()
+    return path
+  }
+
+  @JvmStatic
   fun relaunch(activity: Activity) {
     val intent = Intent(activity, activity.javaClass)
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
@@ -120,6 +136,32 @@ object T3WindowGlassHost {
   }
 }
 
+object T3BackdropPhoto {
+  private const val PREFS = "t3_backdrop_photo"
+  private const val KEY_PATH = "path"
+  private const val FILE_NAME = "backdrop-photo.img"
+
+  fun read(context: Context): String? {
+    val path = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_PATH, null)
+    return path?.takeIf { java.io.File(it).isFile }?.let { "file://$it" }
+  }
+
+  fun save(context: Context, uriString: String): String? = runCatching {
+    val target = java.io.File(context.filesDir, FILE_NAME)
+    val input = context.contentResolver.openInputStream(android.net.Uri.parse(uriString))
+      ?: return@runCatching null
+    input.use { source -> target.outputStream().use { source.copyTo(it) } }
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+      .edit().putString(KEY_PATH, target.absolutePath).commit()
+    "file://${target.absolutePath}"
+  }.getOrNull()
+
+  fun clear(context: Context) {
+    java.io.File(context.filesDir, FILE_NAME).delete()
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_PATH).commit()
+  }
+}
+
 /**
  * See-through window, AGSL Liquid Glass surfaces, and Pywal/desktop colors for Android.
  */
@@ -140,6 +182,25 @@ class T3WindowGlassModule : Module() {
         ?.edit()
         ?.remove(DESKTOP_COLORS_KEY)
         ?.apply()
+    }
+
+    // User-picked wallpaper frame: copied into app storage so the picker's cache entry can expire.
+    Function("readBackdropPhotoUri") {
+      val context = appContext.reactContext ?: return@Function null
+      T3BackdropPhoto.read(context)
+    }
+
+    AsyncFunction("saveBackdropPhoto") { uriString: String ->
+      val context = appContext.reactContext ?: return@AsyncFunction null
+      T3BackdropPhoto.save(context, uriString)
+    }
+
+    Function("consumeRestorePath") {
+      appContext.reactContext?.let { T3WindowGlassHost.consumeRestorePath(it) }
+    }
+
+    Function("clearBackdropPhotoUri") {
+      appContext.reactContext?.let { T3BackdropPhoto.clear(it) }
     }
 
     // PowerManager forecast 10s ahead; 1.0 = throttling threshold. NaN when unsupported (< API 30).
@@ -179,7 +240,7 @@ class T3WindowGlassModule : Module() {
       json
     }
 
-    AsyncFunction("setGlass") { enabled: Boolean, blurDp: Double ->
+    AsyncFunction("setGlass") { enabled: Boolean, blurDp: Double, restorePath: String? ->
       val activity = appContext.currentActivity ?: return@AsyncFunction state(null)
       val wasEnabled = T3WindowGlassHost.isEnabled(activity)
       val hasWallpaperFlag =
@@ -190,6 +251,8 @@ class T3WindowGlassModule : Module() {
       if (needsRelaunch) {
         // Relaunch so MainActivity configures FLAG_SHOW_WALLPAPER cleanly without setTranslucent(true),
         // preventing Launcher/Recents tasks underneath from bleeding through clear glass.
+        // The relaunch clears the task, so remember the route the user toggled from.
+        T3WindowGlassHost.saveRestorePath(activity, restorePath)
         activity.window.decorView.post { T3WindowGlassHost.relaunch(activity) }
         return@AsyncFunction state(activity) + ("relaunching" to true)
       }
@@ -214,6 +277,7 @@ class T3WindowGlassModule : Module() {
       Prop("tintColor") { view: Z0LiquidGlassView, value: String -> view.setTintColor(value) }
       Prop("accentColor") { view: Z0LiquidGlassView, value: String -> view.setAccentColor(value) }
       Prop("reduceMotion") { view: Z0LiquidGlassView, value: Boolean -> view.setReduceMotion(value) }
+      Prop("photoUri") { view: Z0LiquidGlassView, value: String? -> view.setPhotoUri(value) }
       Prop("captureBackdrop") { view: Z0LiquidGlassView, value: Boolean ->
         view.setCaptureBackdrop(value)
       }

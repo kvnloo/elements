@@ -74,39 +74,64 @@ export function normalizeWindowGlassIntensity(value: unknown): number {
   return round2(Math.min(MAX_INTENSITY, Math.max(MIN_INTENSITY, value)));
 }
 
+export const DEFAULT_WINDOW_GLASS_BLUR_STRENGTH = 0.6;
+export const MAX_WINDOW_GLASS_BLUR_DP = 64;
+
+/** Blur strength is independent of glass depth: 0..1 in 5% steps. */
+export function normalizeWindowGlassBlurStrength(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return DEFAULT_WINDOW_GLASS_BLUR_STRENGTH;
+  }
+  return Math.round(Math.min(1, Math.max(0, value)) * 20) / 20;
+}
+
+export function blurStrengthToDp(strength: number): number {
+  return Math.round(normalizeWindowGlassBlurStrength(strength) * MAX_WINDOW_GLASS_BLUR_DP);
+}
+
+// Base scrim per mode when the OS cannot blur: [tint base, tint per depth, pane, extra tint at
+// full blur strength]. The extra tint is the optical diffusion that makes the slider visible
+// even when `blurDp` is 0.
+const FALLBACK_SCRIM = {
+  frosted: [0.4, 0.26, 0.28, 0.22],
+  milk: [0.4, 0.26, 0.34, 0.26],
+  smoke: [0.46, 0.28, 0.36, 0.2],
+  prism: [0.26, 0.24, 0.24, 0.18],
+} as const;
+const BLURRED_SCRIM = {
+  frosted: [0.28, 0.24, 0.28],
+  milk: [0.3, 0.24, 0.34],
+  smoke: [0.4, 0.28, 0.36],
+  prism: [0.18, 0.22, 0.24],
+} as const;
+
 export function resolveWindowGlassPlan(
   mode: WindowGlassMode,
   blurSupported: boolean,
   intensity = DEFAULT_WINDOW_GLASS_INTENSITY,
+  blurStrength = DEFAULT_WINDOW_GLASS_BLUR_STRENGTH,
 ): WindowGlassPlan | null {
   if (mode === "off") return null;
   const level = normalizeWindowGlassIntensity(intensity);
-  const scale = level / DEFAULT_WINDOW_GLASS_INTENSITY;
+  const strength = normalizeWindowGlassBlurStrength(blurStrength);
 
-  switch (mode) {
-    case "clear":
-      return {
-        tint: round2(0.24 + 0.28 * level),
-        pane: 0.24,
-        blurDp: 0,
-      };
-    case "frosted":
-      return blurSupported
-        ? { tint: round2(0.28 + 0.24 * level), pane: 0.28, blurDp: Math.round(32 * scale) }
-        : { tint: round2(0.46 + 0.26 * level), pane: 0.28, blurDp: 0 };
-    case "milk":
-      return blurSupported
-        ? { tint: round2(0.3 + 0.24 * level), pane: 0.34, blurDp: Math.round(52 * scale) }
-        : { tint: round2(0.46 + 0.26 * level), pane: 0.34, blurDp: 0 };
-    case "smoke":
-      return blurSupported
-        ? { tint: round2(0.4 + 0.28 * level), pane: 0.36, blurDp: Math.round(26 * scale) }
-        : { tint: round2(0.52 + 0.28 * level), pane: 0.36, blurDp: 0 };
-    case "prism":
-      return blurSupported
-        ? { tint: round2(0.18 + 0.22 * level), pane: 0.24, blurDp: Math.round(22 * scale) }
-        : { tint: round2(0.3 + 0.24 * level), pane: 0.24, blurDp: 0 };
+  if (mode === "clear") {
+    return { tint: round2(0.24 + 0.28 * level), pane: 0.24, blurDp: 0 };
   }
+  if (blurSupported) {
+    const [base, perDepth, pane] = BLURRED_SCRIM[mode];
+    return {
+      tint: round2(base + perDepth * level),
+      pane,
+      blurDp: blurStrengthToDp(strength),
+    };
+  }
+  const [base, perDepth, pane, diffusion] = FALLBACK_SCRIM[mode];
+  return {
+    tint: round2(Math.min(0.92, base + perDepth * level + diffusion * strength)),
+    pane,
+    blurDp: 0,
+  };
 }
 
 // Full-screen backgrounds. Several of them stack on every screen (workspace frame, navigator

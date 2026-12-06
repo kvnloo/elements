@@ -1,6 +1,6 @@
 import { useRoute } from "@react-navigation/native";
 import type { ReactNode } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 
 import type { AppBarProps } from "../../../components/ui/AppBar.types";
 import { AppBar } from "../../../components/ui/AppBar";
@@ -9,6 +9,9 @@ import { useWorkspaceTabControls } from "../../layout/workspace/WorkspaceTabsCon
 import { useDeviceType } from "../../../native/native-layout-metrics";
 import { useCompactWorkspaceTabs } from "../../layout/workspace/useSystemWorkspaceTabBar";
 import { useSettingsPageBack } from "../useSettingsPageBack";
+import { getMobileThemeRuntimeVariables } from "../../../lib/mobileThemeVariables";
+import { colorWithAlphaHex } from "../../../z0/glass/windowGlass";
+import { useAppearancePreferences } from "../appearance/AppearancePreferencesProvider";
 import {
   ScreenScrollViewBottomInset,
   ScreenScrollViewSurface,
@@ -34,10 +37,25 @@ export function SettingsScreen(
   // Opened as a workspace tab, the Settings list has nothing to go back to.
   const workspaceRoot = props.workspaceRoot || (workspace !== null && route.name === "Settings");
 
+  // Glass clears the page surface, so a pushed Settings route would show the screen beneath it
+  // through its text. Back pushed pages with the theme screen color at near-full opacity.
+  const { windowGlass, themeId, themeAppearance } = useAppearancePreferences();
+  const pushedGlassBacking =
+    windowGlass !== "off" && !workspaceRoot && !cover
+      ? colorWithAlphaHex(
+          getMobileThemeRuntimeVariables(themeId, themeAppearance, Platform.OS)["--color-screen"],
+          0.96,
+        )
+      : undefined;
+
   const surfaceClassName = workspaceRoot || cover ? "bg-screen" : "bg-sheet";
 
   return (
-    <View collapsable={false} className={`flex-1 ${surfaceClassName}`}>
+    <View
+      collapsable={false}
+      className={`flex-1 ${surfaceClassName}`}
+      style={pushedGlassBacking === undefined ? undefined : { backgroundColor: pushedGlassBacking }}
+    >
       <AppBar
         title={props.title}
         actions={props.actions}

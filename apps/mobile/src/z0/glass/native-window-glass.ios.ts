@@ -183,3 +183,7 @@ export function subscribeBackdropPhotoUri(listener: (uri: string | null) => void
     subscription?.remove();
   };
 }
+
+export function consumeWindowGlassRestorePath(): string | null {
+  return null;
+}

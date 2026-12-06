@@ -29,6 +29,7 @@ interface NativeLiquidGlassViewProps {
   readonly accentColor: string;
   readonly reduceMotion: boolean;
   readonly captureBackdrop: boolean;
+  readonly photoUri?: string;
   readonly style?: Z0LiquidGlassViewProps["style"];
 }
 
@@ -54,6 +55,7 @@ export function Z0LiquidGlassView(props: Z0LiquidGlassViewProps) {
         accentColor={accentColor}
         reduceMotion={props.reduceMotion ?? false}
         captureBackdrop={props.captureBackdrop ?? true}
+        photoUri={props.photoUri}
         style={StyleSheet.absoluteFill}
       />
     </View>

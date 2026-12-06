@@ -5,6 +5,7 @@ import defaultThemeVariables from "../../../generated-uniwind-default-theme-vari
 import { MOBILE_THEME_IDS, type MobileThemeVariables } from "../../lib/mobileTheme";
 import { getMobileThemeRuntimeVariables } from "../../lib/mobileThemeVariables";
 import {
+  normalizeWindowGlassBlurStrength,
   resolveReadableTheme,
   DEFAULT_WINDOW_GLASS_INTENSITY,
   ELEMENTAL_MATERIALS,
@@ -195,5 +196,26 @@ describe("T3WindowGlassModule.kt decor guard", () => {
     expect(guard).toBeLessThan(apply.indexOf("window.attributes"));
     expect(apply).toContain("FLAG_BLUR_BEHIND");
     expect(apply).toContain("setBackgroundBlurRadius(px)");
+  });
+});
+
+describe("blur strength", () => {
+  it("normalizes to 5% steps and defaults to 0.6", () => {
+    expect(normalizeWindowGlassBlurStrength(undefined)).toBe(0.6);
+    expect(normalizeWindowGlassBlurStrength(0.62)).toBe(0.6);
+    expect(normalizeWindowGlassBlurStrength(7)).toBe(1);
+  });
+
+  it("drives blurDp when the OS can blur, independent of depth", () => {
+    expect(resolveWindowGlassPlan("frosted", true, 0.35, 1)?.blurDp).toBe(64);
+    expect(resolveWindowGlassPlan("frosted", true, 0.9, 1)?.blurDp).toBe(64);
+    expect(resolveWindowGlassPlan("frosted", true, 0.65, 0)?.blurDp).toBe(0);
+  });
+
+  it("thickens the scrim with strength when the OS blocks blur", () => {
+    const low = resolveWindowGlassPlan("frosted", false, 0.65, 0)!;
+    const high = resolveWindowGlassPlan("frosted", false, 0.65, 1)!;
+    expect(low.blurDp).toBe(0);
+    expect(high.tint).toBeGreaterThan(low.tint + 0.1);
   });
 });

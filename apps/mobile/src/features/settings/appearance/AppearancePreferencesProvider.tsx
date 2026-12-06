@@ -1,6 +1,15 @@
-import { createContext, startTransition, use, useCallback, useMemo, type ReactNode } from "react";
+import {
+  createContext,
+  startTransition,
+  use,
+  useCallback,
+  useMemo,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { AppState, Appearance, Platform, StyleSheet, View, useColorScheme } from "react-native";
 import { useReduceMotionEnabled } from "../../../lib/appState";
+import { rootNavigationRef } from "../../../lib/rootNavigation";
 
 import { manufacturer } from "expo-device";
 import {
@@ -42,8 +51,11 @@ import { resolveGlassSource } from "../../../z0/glass/pywalSource";
 import { TIER_BLUR_SCALE, useGlassTier } from "../../../z0/glass/useGlassTier";
 import {
   DEFAULT_WINDOW_GLASS_INTENSITY,
+  DEFAULT_WINDOW_GLASS_BLUR_STRENGTH,
   normalizeElementalMaterial,
   normalizeWindowGlassIntensity,
+  blurStrengthToDp,
+  normalizeWindowGlassBlurStrength,
   normalizeWindowGlassMode,
   resolveReadableTheme,
   resolveWindowGlassPlan,
@@ -59,6 +71,8 @@ import {
   readDesktopColorsJson,
   saveDesktopColors,
   setWindowGlass as applyNativeWindowGlass,
+  readBackdropPhotoUri,
+  subscribeBackdropPhotoUri,
   subscribeDesktopColors,
 } from "../../../z0/glass/native-window-glass";
 import { Z0LiquidGlassView } from "../../../z0/glass/Z0LiquidGlassView";
@@ -104,6 +118,7 @@ interface AppearancePreferencesContextValue {
   readonly windowGlass: WindowGlassMode;
   readonly windowGlassMaterial: ElementalMaterial;
   readonly windowGlassIntensity: number;
+  readonly windowGlassBlurStrength: number;
   readonly windowGlassBlurSupported: boolean;
   /** Pane opacity of the active glass plan; null for a solid window. */
   readonly windowGlassPane: number | null;
@@ -112,6 +127,7 @@ interface AppearancePreferencesContextValue {
   readonly setWindowGlass: (value: WindowGlassMode) => void;
   readonly setWindowGlassMaterial: (value: ElementalMaterial) => void;
   readonly setWindowGlassIntensity: (value: number) => void;
+  readonly setWindowGlassBlurStrength: (value: number) => void;
   readonly applyDesktopColorsJson: (json: string) => boolean;
   readonly extractSystemWallpaperColors: () => Promise<boolean>;
   readonly extractImageWallpaperColors: (uri: string) => Promise<boolean>;
@@ -222,7 +238,12 @@ const windowGlassResolvedTargetAtom = Atom.make((get): WindowGlassNativeTarget |
   if (!AsyncResult.isSuccess(result)) return null;
   const mode = isWindowGlassAvailable ? normalizeWindowGlassMode(result.value.windowGlass) : "off";
   const intensity = normalizeWindowGlassIntensity(result.value.windowGlassIntensity);
-  const plan = resolveWindowGlassPlan(mode, true, intensity);
+  const plan = resolveWindowGlassPlan(
+    mode,
+    true,
+    intensity,
+    normalizeWindowGlassBlurStrength(result.value.windowGlassBlurStrength),
+  );
   return { mode, blurDp: plan?.blurDp ?? 0 };
 }).pipe(
   Atom.withEquality(
@@ -316,16 +337,24 @@ function queueWindowGlassPersist(work: Promise<unknown>) {
 
 // Blur support is only known after the first native apply, so query with blur requested first.
 // Wait for any in-flight SQLite save to flush before calling native setGlass, which may relaunch.
+// Toggling Solid/Glass relaunches the activity; reopen Appearance instead of dropping to Home.
+function windowGlassRestorePath(): string | undefined {
+  const route = rootNavigationRef.isReady() ? rootNavigationRef.getCurrentRoute() : undefined;
+  return route?.name === "SettingsAppearance" ? "/settings/appearance" : undefined;
+}
+
 function applyWindowGlassTarget(target: WindowGlassNativeTarget | null) {
   if (target === null) return;
   const request = ++windowGlassRequest;
   const enabled = target.mode !== "off";
   void pendingWindowGlassPersist.then(() => {
     if (request !== windowGlassRequest) return;
-    return applyNativeWindowGlass(enabled, target.blurDp).then((state) => {
-      if (request !== windowGlassRequest) return;
-      appAtomRegistry.set(windowGlassBlurSupportedAtom, state.blurSupported);
-    });
+    return applyNativeWindowGlass(enabled, target.blurDp, windowGlassRestorePath()).then(
+      (state) => {
+        if (request !== windowGlassRequest) return;
+        appAtomRegistry.set(windowGlassBlurSupportedAtom, state.blurSupported);
+      },
+    );
   });
 }
 
@@ -389,10 +418,24 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
   const windowGlassIntensity = isWindowGlassAvailable
     ? normalizeWindowGlassIntensity(storedPreferences?.windowGlassIntensity)
     : DEFAULT_WINDOW_GLASS_INTENSITY;
+  const windowGlassBlurStrength = isWindowGlassAvailable
+    ? normalizeWindowGlassBlurStrength(storedPreferences?.windowGlassBlurStrength)
+    : DEFAULT_WINDOW_GLASS_BLUR_STRENGTH;
   const windowGlassBlurSupported = useAtomValue(windowGlassBlurSupportedAtom);
+  const backdropPhotoUri = useSyncExternalStore(
+    subscribeBackdropPhotoUri,
+    readBackdropPhotoUri,
+    readBackdropPhotoUri,
+  );
   const windowGlassPlan = useMemo(
-    () => resolveWindowGlassPlan(windowGlass, windowGlassBlurSupported, windowGlassIntensity),
-    [windowGlass, windowGlassBlurSupported, windowGlassIntensity],
+    () =>
+      resolveWindowGlassPlan(
+        windowGlass,
+        windowGlassBlurSupported,
+        windowGlassIntensity,
+        windowGlassBlurStrength,
+      ),
+    [windowGlass, windowGlassBlurSupported, windowGlassIntensity, windowGlassBlurStrength],
   );
   const glassTier = useGlassTier(isWindowGlassAvailable && windowGlass !== "off");
   const reducedMotion = useReduceMotionEnabled();
@@ -551,6 +594,15 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
     [updateThemePreferences],
   );
 
+  const setWindowGlassBlurStrength = useCallback(
+    (value: number) => {
+      queueWindowGlassPersist(
+        savePreferences({ windowGlassBlurStrength: normalizeWindowGlassBlurStrength(value) }),
+      );
+    },
+    [savePreferences],
+  );
+
   const setWindowGlassIntensity = useCallback(
     (value: number) => {
       queueWindowGlassPersist(
@@ -627,12 +679,14 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       windowGlass,
       windowGlassMaterial,
       windowGlassIntensity,
+      windowGlassBlurStrength,
       windowGlassBlurSupported,
       windowGlassPane,
       glassRootColor,
       setWindowGlass,
       setWindowGlassMaterial,
       setWindowGlassIntensity,
+      setWindowGlassBlurStrength,
       applyDesktopColorsJson,
       extractSystemWallpaperColors,
       extractImageWallpaperColors,
@@ -672,12 +726,14 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       windowGlass,
       windowGlassMaterial,
       windowGlassIntensity,
+      windowGlassBlurStrength,
       windowGlassBlurSupported,
       windowGlassPane,
       glassRootColor,
       setWindowGlass,
       setWindowGlassMaterial,
       setWindowGlassIntensity,
+      setWindowGlassBlurStrength,
       applyDesktopColorsJson,
       extractSystemWallpaperColors,
       extractImageWallpaperColors,
@@ -713,7 +769,12 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
                 material={windowGlassMaterial}
                 appearance={themeAppearance}
                 intensity={windowGlassIntensity}
-                blurRadius={(windowGlassPlan?.blurDp ?? 0) * TIER_BLUR_SCALE[glassTier]}
+                photoUri={backdropPhotoUri ?? undefined}
+                blurRadius={
+                  (backdropPhotoUri && !windowGlassBlurSupported
+                    ? blurStrengthToDp(windowGlassBlurStrength)
+                    : (windowGlassPlan?.blurDp ?? 0)) * TIER_BLUR_SCALE[glassTier]
+                }
                 tintColor={glassRootColor}
                 accentColor={themeVariables["--color-primary"]}
                 reduceMotion={reducedMotion}
