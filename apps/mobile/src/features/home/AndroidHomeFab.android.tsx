@@ -12,6 +12,7 @@ import {
   type AndroidHomeFabLayout as SharedAndroidHomeFabLayout,
 } from "./AndroidHomeFab.shared";
 import { useWorkspaceState } from "../../state/workspace";
+import { Z0LIVE_ENABLED } from "../../z0/flag";
 import { FabScrollContext, FabTopContext } from "./FabScrollContext";
 import { updateFabScroll } from "./fab-scroll";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
@@ -58,7 +59,9 @@ export function AndroidHomeFabLayout(props: ComponentProps<typeof SharedAndroidH
     scrollState.current = next;
   };
 
+  // Z0LIVE pins the global composer at the bottom; its Send button sits where the FAB would.
   const showFab =
+    !Z0LIVE_ENABLED &&
     !props.disabled &&
     (!props.sidebar || floatingTabsEnabled) &&
     state.hasConnections &&

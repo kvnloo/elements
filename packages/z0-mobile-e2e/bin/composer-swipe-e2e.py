@@ -97,8 +97,22 @@ def main():
         search = [n for n in nodes if n.bounds[1] < height * 0.2 and n.label.strip().lower().startswith("search")]
         check("no-search-bar", not search, [n.label for n in search])
 
+        fab = [n for n in nodes if "new thread" in n.label.strip().lower()]
+        overlap = [
+            n for n in fab for c in composers
+            if n.bounds[0] < c.bounds[2] and n.bounds[2] > c.bounds[0]
+            and n.bounds[1] < c.bounds[3] and n.bounds[3] > c.bounds[1]
+        ]
+        check("no-fab-over-composer", not overlap, [list(n.bounds) for n in overlap])
+
         editor = next((n for n in nodes if n.editable), None)
         check("composer-editor-found", editor is not None, repr(editor))
+        if editor:
+            check(
+                "composer-editor-visible",
+                editor.bounds[3] - editor.bounds[1] >= 24 and editor.bounds[2] - editor.bounds[0] >= 100,
+                list(editor.bounds),
+            )
         if editor:
             def clear():
                 for _ in range(24):

@@ -14,6 +14,8 @@ import { ComposerPopoverAnchor } from "../../features/threads/ComposerPopoverAnc
 import { ComposerUsageLimits } from "../../features/threads/ComposerUsageLimits";
 import { useComposerCommandMenu } from "../../features/threads/use-composer-command-menu";
 import { scopedProjectKey } from "../../lib/scopedEntities";
+import { useUniwindTheme } from "../../lib/useUniwindTheme";
+import { useComposerTextRole } from "../../features/settings/appearance/useScaledTextRole";
 import { useEnvironmentServerConfig, useVisibleThreadShells } from "../../state/entities";
 import {
   createNewTaskDraft,
@@ -48,6 +50,9 @@ export interface AttachedComposerProps {
   readonly preferredShell?: ShellName | null;
 }
 
+const EDITOR_MIN_HEIGHT = 40;
+const EDITOR_MAX_HEIGHT = 120;
+
 /**
  * Permanent composer docked under the home list (Dash AttachedComposer on KeyboardDock).
  * `@` and `$` use the thread composer's menu; `/usage` opens the usage limits panel; any other
@@ -60,6 +65,10 @@ export function AttachedComposer(props: AttachedComposerProps) {
   const config = useEnvironmentServerConfig(props.environmentId);
   const draft = useComposerDraft(HOME_COMPOSER_DRAFT_KEY);
   const [usagePanel, setUsagePanel] = useState<UsageLimitsReport | null>(null);
+  // The native editor has no intrinsic height (minHeight 0), so the host must size it.
+  const [editorHeight, setEditorHeight] = useState(EDITOR_MIN_HEIGHT);
+  const foregroundColor = useUniwindTheme()["--color-foreground"];
+  const bodyText = useComposerTextRole();
 
   const providers = config?.providers ?? [];
   const sources = config?.usageLimitSources ?? [];
@@ -211,8 +220,23 @@ export function AttachedComposer(props: AttachedComposerProps) {
           }}
         >
           <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
-            <View style={{ flex: 1, minWidth: 0 }}>
+            <View
+              testID="attached-composer-editor"
+              style={{ flex: 1, minWidth: 0, paddingHorizontal: 14 }}
+            >
               <ComposerEditor
+                style={{ flex: 1, minHeight: EDITOR_MIN_HEIGHT, height: editorHeight }}
+                contentInsetVertical={6}
+                singleLineCentered={editorHeight <= EDITOR_MIN_HEIGHT}
+                onContentSizeChange={(size) =>
+                  setEditorHeight(
+                    Math.min(
+                      EDITOR_MAX_HEIGHT,
+                      Math.max(EDITOR_MIN_HEIGHT, Math.ceil(size.height) + 12),
+                    ),
+                  )
+                }
+                textStyle={{ ...bodyText, color: foregroundColor }}
                 draftKey={HOME_COMPOSER_DRAFT_KEY}
                 environmentId={props.environmentId ?? undefined}
                 value={draft.text}
