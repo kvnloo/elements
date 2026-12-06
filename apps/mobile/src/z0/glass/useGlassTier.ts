@@ -18,6 +18,7 @@ export const TIER_BLUR_SCALE: Readonly<Record<GlassTier, number>> = {
  */
 export function useGlassTier(enabled: boolean): GlassTier {
   const [tier, setTier] = useState<GlassTier>("prism");
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls native PowerManager thermal headroom on a timer
   useEffect(() => {
     if (!enabled) return undefined;
     let calm = 0;

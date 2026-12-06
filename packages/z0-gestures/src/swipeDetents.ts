@@ -1,13 +1,7 @@
 /**
- * Progressive two-detent swipe for thread cards (Kevin 19:53 CST, Fable 5.2 reviewed spec):
- * a short swipe arms Snooze, a longer swipe arms Settle. Replaces the two-button reveal.
- *
- * Arbitration: the card only claims a horizontal drag when it starts rightward (Page 0 is the
- * first pager page, so rightward is free), is mostly horizontal, and does not start in the
- * 36dp system back-gesture edge. Leftward drags belong to the global pager.
- *
- * Hysteresis: each detent arms at one offset and disarms at a smaller one, so a finger
- * wobbling on the boundary never flaps haptics or the underlay.
+ * Two-detent thread-card swipe: short arms Snooze, long arms Settle. Claims only rightward,
+ * mostly-horizontal drags outside the 36dp back-gesture edge. Each detent disarms below its
+ * arm offset (hysteresis) so a wobbling finger never flaps haptics.
  */
 export type SwipeDetent = "none" | "snooze" | "settle";
 

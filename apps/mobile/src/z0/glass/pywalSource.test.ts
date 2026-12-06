@@ -19,7 +19,11 @@ describe("resolveGlassSource", () => {
     expect(r.palettes.dark.primary).toBe("#3366ff");
   });
   it("falls to Living Night when nothing usable exists, and ignores Match My Screen until opted in", () => {
-    const off = resolveGlassSource({ ...base, desktopJson: blackDesktop, matchMyScreen: ["#00ff88"] });
+    const off = resolveGlassSource({
+      ...base,
+      desktopJson: blackDesktop,
+      matchMyScreen: ["#00ff88"],
+    });
     expect(off.result.source).toBe("living-night");
     expect(off.palettes.dark.primary).toBe(LIVING_NIGHT.primary);
     const on = resolveGlassSource({
@@ -31,6 +35,8 @@ describe("resolveGlassSource", () => {
     expect(on.result.source).toBe("match-screen");
   });
   it("treats malformed JSON as no desktop palette", () => {
-    expect(resolveGlassSource({ ...base, desktopJson: "{nope" }).result.source).toBe("living-night");
+    expect(resolveGlassSource({ ...base, desktopJson: "{nope" }).result.source).toBe(
+      "living-night",
+    );
   });
 });

@@ -23,7 +23,9 @@ describe("5-step pywal", () => {
     expect(r.skipped[0]).toMatch(/degenerate/u);
   });
   it("prefers One UI accent over desktop, desktop over match-screen", () => {
-    expect(resolvePywal({ oneUiAccent1: ACCENT, desktop: LIVING_NIGHT }).source).toBe("one-ui-accent");
+    expect(resolvePywal({ oneUiAccent1: ACCENT, desktop: LIVING_NIGHT }).source).toBe(
+      "one-ui-accent",
+    );
     expect(
       resolvePywal({ desktop: LIVING_NIGHT, matchMyScreen: ["#3366ff"], matchMyScreenOptIn: true })
         .source,

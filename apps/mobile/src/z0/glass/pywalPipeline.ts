@@ -1,13 +1,8 @@
 import { mixHex, type DesktopColors } from "./desktopColors";
 
 /**
- * 5-step Pywal source resolution, first valid step wins:
- *  1 reject degenerate seeds (Wallpaper Engine renders black: lum < 0.02 or [-16777216])
- *  2 One UI `system_accent1_*`
- *  3 desktop WebSocket / `SET_COLORS` receiver
- *  4 opt-in "Match My Screen" QuantizerCelebi capture
- *  5 Living Night harmonized fallback (gold + cyan)
- * Step 1 is a filter on every candidate, so a black seed can never win a later step.
+ * 5-step Pywal source resolution; first valid step wins and degenerate (black) seeds are
+ * rejected from every step: One UI accent, desktop SET_COLORS, Match My Screen, Living Night.
  */
 export type PywalSource = "desktop" | "match-screen" | "one-ui-accent" | "living-night";
 
