@@ -70,19 +70,21 @@ export function NeedsYouHeroDock({
     await Promise.all(
       dock.bulkApprovable.flatMap((item) => {
         const entry = byId.get(item.id);
-        if (entry && onAccept) return [Promise.resolve(onAccept(entry))];
-        return entry
-          ? [
-              respond({
-                environmentId: entry.thread.environmentId,
-                input: {
-                  threadId: entry.thread.threadId,
-                  requestId: entry.approval.requestId,
-                  decision: "accept",
-                },
-              }),
-            ]
-          : [];
+        if (!entry) return [];
+        if (onAccept) {
+          onAccept(entry);
+          return [];
+        }
+        return [
+          respond({
+            environmentId: entry.thread.environmentId,
+            input: {
+              threadId: entry.thread.threadId,
+              requestId: entry.approval.requestId,
+              decision: "accept",
+            },
+          }),
+        ];
       }),
     );
     setBusy(false);

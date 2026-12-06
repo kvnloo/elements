@@ -8,7 +8,10 @@ import { RoutedFeedCard } from "../cards/FeedCardView";
 import { splitZ0CardFences } from "../cards/z0CardFence";
 import { NeedsYouHeroDock } from "../needs-you/NeedsYouHeroDock";
 import { needsYouItemId } from "../needs-you/needsYouItems";
-import { PHANTOMAT_DEMO_APPROVALS, PHANTOMAT_DEMO_ASSISTANT_MARKDOWN } from "./phantomatDemoFixtures";
+import {
+  PHANTOMAT_DEMO_APPROVALS,
+  PHANTOMAT_DEMO_ASSISTANT_MARKDOWN,
+} from "./phantomatDemoFixtures";
 import { Z0PhantomatHost } from "./Z0PhantomatHost";
 
 const SEGMENTS = splitZ0CardFences(PHANTOMAT_DEMO_ASSISTANT_MARKDOWN);
