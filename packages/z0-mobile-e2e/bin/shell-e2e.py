@@ -84,6 +84,14 @@ def main():
         bottom = [n for n in nodes if n.bounds[1] > height * 0.85 and ("tab" in n.label.lower() or "Threads" in n.label)]
         check("no-bottom-bar", not bottom, [n.label for n in bottom])
 
+        gx0, gy0, gx1, gy1 = gel[0].bounds
+        slot_y = (gy0 + gy1) / 2 - 0.1 * (gy1 - gy0)
+        s.tap(width * 0.5, slot_y)  # middle GelNav slot
+        time.sleep(1.5)
+        tap1 = shot("tap-slot1")
+        check("gelnav-tap-changes", diff_pct(load(home), load(tap1)) > 3.0, diff_pct(load(home), load(tap1)))
+        s.tap(width * 0.39, slot_y)  # back to first slot
+        time.sleep(1.5)
         y = height * 0.55
         s.swipe(width * 0.85, y, width * 0.15, y, 300)
         focus("swipe-left")
