@@ -9,6 +9,8 @@ import androidx.ink.authoring.InProgressStrokesView
 import androidx.ink.brush.Brush
 import androidx.ink.brush.StockBrushes
 import androidx.ink.strokes.Stroke
+import com.facebook.react.uimanager.PointerEvents
+import com.facebook.react.uimanager.ReactPointerEventsView
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
@@ -17,7 +19,12 @@ import expo.modules.kotlin.views.ExpoView
  * Stylus-only ink layer. Pen and highlighter strokes render through androidx.ink and are reported
  * as raw points for the shared classifier. Finger touches fall through to the RN gesture handlers.
  */
-class Z0InkView(context: Context, appContext: AppContext) : ExpoView(context, appContext) {
+class Z0InkView(context: Context, appContext: AppContext) :
+  ExpoView(context, appContext), ReactPointerEventsView {
+  // RN ignores JSX pointerEvents for ExpoView; NONE keeps this overlay out of RN JS touch targeting
+  // so finger taps reach Pressables beneath it. Native dispatch still delivers stylus events here.
+  override val pointerEvents: PointerEvents = PointerEvents.NONE
+
   private val onStroke by EventDispatcher()
   private val strokesView = InProgressStrokesView(context)
   private val points = ArrayList<Map<String, Double>>()
@@ -45,6 +52,9 @@ class Z0InkView(context: Context, appContext: AppContext) : ExpoView(context, ap
   override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
     strokesView.layout(0, 0, r - l, b - t)
   }
+
+  override fun onInterceptTouchEvent(event: MotionEvent): Boolean =
+    event.getToolType(event.actionIndex) == MotionEvent.TOOL_TYPE_STYLUS || active != null
 
   override fun onTouchEvent(event: MotionEvent): Boolean {
     val i = event.actionIndex
