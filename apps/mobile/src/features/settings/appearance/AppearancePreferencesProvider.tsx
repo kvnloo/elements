@@ -37,11 +37,8 @@ import {
   type MaterialYouPalettes,
 } from "../../../lib/materialYouPalette";
 import { materialYouPaletteToMobileThemeVariables } from "../../../lib/materialYouTheme";
-import {
-  desktopColorsToPalettes,
-  paletteAppearance,
-  parseDesktopColors,
-} from "../../../z0/glass/desktopColors";
+import { paletteAppearance } from "../../../z0/glass/desktopColors";
+import { resolveGlassSource } from "../../../z0/glass/pywalSource";
 import {
   DEFAULT_WINDOW_GLASS_INTENSITY,
   normalizeElementalMaterial,
@@ -171,14 +168,14 @@ const systemColorPalettesAtom = Atom.make((get): MaterialYouPalettes | null => {
 
 /** Desktop colors arrive by broadcast from the computer and persist natively across restarts. */
 const desktopColorPalettesAtom = Atom.make((get): MaterialYouPalettes | null => {
-  const read = (json: string | null) => {
-    if (!json) return null;
-    try {
-      return desktopColorsToPalettes(parseDesktopColors(JSON.parse(json)));
-    } catch {
-      return null;
-    }
-  };
+  // 5-step Pywal resolution; a black seed (Wallpaper Engine) can never win a step.
+  const read = (json: string | null) =>
+    resolveGlassSource({
+      desktopJson: json,
+      oneUiPrimary: readSystemColorPalettes()?.dark.primary ?? null,
+      matchMyScreenOptIn: false,
+      matchMyScreen: null,
+    }).palettes;
   const unsubscribe = subscribeDesktopColors((json) => get.setSelf(read(json)));
   get.addFinalizer(unsubscribe);
   return read(readDesktopColorsJson());
