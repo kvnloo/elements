@@ -4,15 +4,56 @@ import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
 export type HomeComposerIntent =
   | { readonly kind: "empty" }
   | { readonly kind: "usage" }
+  | { readonly kind: "shell"; readonly shell: ShellName; readonly command: string }
   | { readonly kind: "new-task"; readonly prompt: string };
+
+export const SHELLS = ["bash", "zsh", "fish"] as const;
+export type ShellName = (typeof SHELLS)[number];
+
+/**
+ * `$` opens the shell menu only as the first character of the draft: a mid-sentence `$` stays the
+ * skill trigger. `query` is what follows `$` while the user is still choosing the shell.
+ */
+export function detectShellTrigger(text: string): { readonly query: string } | null {
+  const match = /^\$([a-z]*)$/i.exec(text);
+  return match ? { query: (match[1] ?? "").toLowerCase() } : null;
+}
+
+/** Shells matching the query, the user's own first. */
+export function shellMenuShells(query: string, preferred: ShellName | null): ShellName[] {
+  const ordered = preferred ? [preferred, ...SHELLS.filter((s) => s !== preferred)] : [...SHELLS];
+  return ordered.filter((shell) => shell.startsWith(query));
+}
+
+/** `$zsh ls -la` runs `ls -la` in zsh; a bare `$ ls` uses the preferred shell. */
+export function parseShellDraft(
+  text: string,
+  preferred: ShellName | null,
+): { readonly shell: ShellName; readonly command: string } | null {
+  const match = /^\$(bash|zsh|fish)?\s+(\S[\s\S]*)$/i.exec(text.trim());
+  if (!match) return null;
+  const shell = (match[1]?.toLowerCase() as ShellName | undefined) ?? preferred ?? "bash";
+  return { shell, command: (match[2] ?? "").trim() };
+}
+
+/** The prompt a shell draft seeds a new task with. */
+export function shellTaskPrompt(shell: ShellName, command: string): string {
+  // oxlint-disable-next-line t3code/no-untranslated-copy -- model prompt, not UI copy
+  return `Run this ${shell} command and show me the output:\n\n\`\`\`${shell}\n${command}\n\`\`\``;
+}
 
 /** `/usage` is the home shortcut; the thread composer's `/usage-limits` keeps working too. */
 export function isHomeUsageShortcut(text: string): boolean {
   return text.trim().toLowerCase() === "/usage" || isUsageLimitsCommand(text);
 }
 
-export function resolveHomeComposerIntent(text: string): HomeComposerIntent {
+export function resolveHomeComposerIntent(
+  text: string,
+  preferredShell: ShellName | null = null,
+): HomeComposerIntent {
   if (isHomeUsageShortcut(text)) return { kind: "usage" };
+  const shell = parseShellDraft(text, preferredShell);
+  if (shell) return { kind: "shell", ...shell };
   if (text.trim() === "") return { kind: "empty" };
   return { kind: "new-task", prompt: text };
 }
