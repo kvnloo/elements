@@ -168,6 +168,10 @@ export interface Preferences {
   readonly windowGlassMaterial?: ElementalMaterial;
   /** Android only: glass optical intensity (0.15..1). */
   readonly windowGlassIntensity?: number;
+  /** Explicit opt-in: let a user-picked screen capture seed the Pywal palette. */
+  readonly matchMyScreenOptIn?: boolean;
+  /** Seed hexes quantized from the last opted-in capture. */
+  readonly matchMyScreenColors?: readonly string[];
   readonly baseFontSize?: number;
   readonly fontId?: MobileFontId;
   readonly monoFontId?: MobileMonoFontId;
@@ -276,6 +280,8 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     windowGlass?: WindowGlassMode;
     windowGlassMaterial?: ElementalMaterial;
     windowGlassIntensity?: number;
+    matchMyScreenOptIn?: boolean;
+    matchMyScreenColors?: string[];
     baseFontSize?: number;
     fontId?: MobileFontId;
     monoFontId?: MobileMonoFontId;
@@ -394,6 +400,14 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     Number.isFinite(parsed.windowGlassIntensity)
   ) {
     preferences.windowGlassIntensity = normalizeWindowGlassIntensity(parsed.windowGlassIntensity);
+  }
+  if (typeof parsed.matchMyScreenOptIn === "boolean") {
+    preferences.matchMyScreenOptIn = parsed.matchMyScreenOptIn;
+  }
+  if (Array.isArray(parsed.matchMyScreenColors)) {
+    preferences.matchMyScreenColors = parsed.matchMyScreenColors.filter(
+      (c): c is string => typeof c === "string" && /^#[\da-f]{6}$/iu.test(c),
+    );
   }
   if (typeof parsed.baseFontSize === "number") preferences.baseFontSize = parsed.baseFontSize;
   if (parsed.fontId === "system" || parsed.fontId === "dm-sans") preferences.fontId = parsed.fontId;
