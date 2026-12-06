@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useGT } from "gt-react-native";
+import { useMessages } from "gt-react-native";
 
 import { NativeWorkspaceTabActivityContext } from "../../../native/v5-workspace-context";
 import { GelNav } from "../../../z0/nav/GelNav";
@@ -27,16 +27,17 @@ export function Z0WorkspaceShell(props: {
   readonly onSelect: (tab: WorkspaceTab) => void;
   readonly renderTab: (tab: WorkspaceTab) => ReactNode;
 }) {
-  const gt = useGT();
+  const m = useMessages();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const pagerRef = useRef<GesturePagerRef>(null);
   const index = Math.max(0, props.tabs.indexOf(props.selected));
   const progress = useSharedValue(index);
-  const labels = props.tabs.map((tab) => {
-    const label = WORKSPACE_TAB_LABELS[tab];
-    return typeof label === "string" ? label : gt(label);
-  }) as unknown as [string, string, string];
+  const labels = props.tabs.map((tab) => m(WORKSPACE_TAB_LABELS[tab])) as unknown as [
+    string,
+    string,
+    string,
+  ];
 
   return (
     <View className="flex-1" testID="z0-workspace-shell">
