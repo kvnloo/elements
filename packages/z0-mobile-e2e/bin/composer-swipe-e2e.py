@@ -156,7 +156,7 @@ def main():
             x0 = int(width * 0.22)
             dp = width / 411.0
             base = shot("card-rest")
-            s.swipe(x0, y, x0 + int(8 * dp), y, 250)  # well under the 64dp snooze arm
+            s.swipe(x0, y, x0 + int(28 * dp), y, 400)  # past touch slop (a smaller drag is a tap now that taps work), under the 64dp arm
             time.sleep(0.8)
             cancel = shot("swipe-cancel")
             check("swipe-cancel", diff_pct(load(base), load(cancel), 0.15, 0.7) < 3.0, round(diff_pct(load(base), load(cancel), 0.15, 0.7), 2))
