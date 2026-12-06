@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fork-owned launcher labels; English-only. */
 import type { Action } from "expo-quick-actions";
 
 import { Z0LIVE_ENABLED } from "./flag";

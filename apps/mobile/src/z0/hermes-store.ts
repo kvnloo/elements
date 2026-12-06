@@ -1,4 +1,8 @@
-import { parseGatewayLink, createGatewayClient, type GatewayLink } from "@t3tools/z0-hermes/gateway";
+import {
+  parseGatewayLink,
+  createGatewayClient,
+  type GatewayLink,
+} from "@t3tools/z0-hermes/gateway";
 import { EMPTY_SNAPSHOT, refreshSnapshot, type GatewaySnapshot } from "@t3tools/z0-hermes/snapshot";
 import { needsRefetch } from "@t3tools/z0-hermes/freshness";
 import * as SecureStore from "expo-secure-store";

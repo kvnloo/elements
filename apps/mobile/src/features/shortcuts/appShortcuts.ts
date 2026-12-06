@@ -107,13 +107,15 @@ export function buildShortcutActions(recents: ReadonlyArray<RecentThreadShortcut
       params: { href: NEW_TASK_SHORTCUT_HREF },
     },
     // Launchers show 4 shortcuts: New task + z0 destinations first, recents fill the rest.
-    ...recents.slice(0, Math.max(0, MAX_LAUNCHER_SHORTCUTS - 1 - z0ShortcutActions().length)).map((thread): Action => ({
-      // URI-encoded hrefs avoid env/thread id collisions that plain hyphen joins allow.
-      id: `thread:${threadShortcutHref(thread)}`,
-      title: threadShortcutLabel(thread),
-      icon: SHORTCUT_ICON,
-      params: { href: threadShortcutHref(thread) },
-    })),
+    ...recents
+      .slice(0, Math.max(0, MAX_LAUNCHER_SHORTCUTS - 1 - z0ShortcutActions().length))
+      .map((thread): Action => ({
+        // URI-encoded hrefs avoid env/thread id collisions that plain hyphen joins allow.
+        id: `thread:${threadShortcutHref(thread)}`,
+        title: threadShortcutLabel(thread),
+        icon: SHORTCUT_ICON,
+        params: { href: threadShortcutHref(thread) },
+      })),
     ...z0ShortcutActions(),
   ];
 }

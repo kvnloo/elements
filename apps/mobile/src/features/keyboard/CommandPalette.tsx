@@ -310,9 +310,8 @@ export function CommandPalette(props: {
       .filter((match) => match.source === "user" || match.source === "assistant")
       .map((match) => [scopedThreadKey(match.environmentId, match.threadId), match]),
   );
-  const hermesItems = useHermesPaletteItems(
-    useCallback(() => navigation.navigate("Z0Hermes"), [navigation]),
-  );
+  const openHermes = useCallback(() => navigation.navigate("Z0Hermes"), [navigation]);
+  const hermesItems = useHermesPaletteItems(openHermes);
   const items = useMemo(() => {
     const actions: CommandPaletteItem[] = [
       {

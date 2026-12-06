@@ -60,6 +60,5 @@ export const routineActions = {
   pause: (c: GatewayClient, r: Routine) => c.postJson(path(r, "pause")),
   resume: (c: GatewayClient, r: Routine) => c.postJson(path(r, "resume")),
   runNow: (c: GatewayClient, r: Routine) => c.postJson(path(r, "trigger")),
-  toggle: (c: GatewayClient, r: Routine) =>
-    c.postJson(path(r, r.paused ? "resume" : "pause")),
+  toggle: (c: GatewayClient, r: Routine) => c.postJson(path(r, r.paused ? "resume" : "pause")),
 };

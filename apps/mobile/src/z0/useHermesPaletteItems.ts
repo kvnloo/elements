@@ -23,25 +23,22 @@ export function useHermesPaletteItems(open: () => void): ReadonlyArray<CommandPa
     };
     return [
       base,
-      ...hermesPaletteEntries(snapshot).map(
-        (entry): CommandPaletteItem => ({
-          key: entry.key,
-          kind: "action",
-          title: entry.title,
-          detail: entry.detail,
-          searchTerms: [...entry.searchTerms],
-          run: () => {
-            const { intent } = entry;
-            if (intent.type !== "routine") return open();
-            const client = hermesClient();
-            const routine = snapshot.routines?.value.find((r) => r.id === intent.routineId);
-            if (!client || !routine) return open();
-            const act =
-              intent.verb === "run-now" ? routineActions.runNow : routineActions.toggle;
-            void act(client, routine).then(() => refreshHermes(true));
-          },
-        }),
-      ),
+      ...hermesPaletteEntries(snapshot).map((entry): CommandPaletteItem => ({
+        key: entry.key,
+        kind: "action",
+        title: entry.title,
+        detail: entry.detail,
+        searchTerms: [...entry.searchTerms],
+        run: () => {
+          const { intent } = entry;
+          if (intent.type !== "routine") return open();
+          const client = hermesClient();
+          const routine = snapshot.routines?.value.find((r) => r.id === intent.routineId);
+          if (!client || !routine) return open();
+          const act = intent.verb === "run-now" ? routineActions.runNow : routineActions.toggle;
+          void act(client, routine).then(() => refreshHermes(true));
+        },
+      })),
     ];
   }, [snapshot, linked, open]);
 }

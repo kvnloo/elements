@@ -14,7 +14,10 @@ export type ResumeLockEvent =
   | { readonly type: "background"; readonly at: number }
   | { readonly type: "foreground"; readonly at: number }
   | { readonly type: "prompt-started" }
-  | { readonly type: "prompt-result"; readonly result: "success" | "cancelled" | "failed" | "unavailable" };
+  | {
+      readonly type: "prompt-result";
+      readonly result: "success" | "cancelled" | "failed" | "unavailable";
+    };
 
 export const INITIAL_RESUME_LOCK: ResumeLockState = { kind: "unlocked", backgroundedAt: null };
 

@@ -83,9 +83,16 @@ describe("freshness", () => {
       "GET /api/analytics/usage?days=1": { totals: { total_input: 5, total_output: 7 } },
     };
     const link = { origin: "http://127.0.0.1:9119", token: TOKEN };
-    const first = await refreshSnapshot(createGatewayClient(link, fakeFetch(okRoutes).fn), EMPTY_SNAPSHOT, 1_000);
+    const first = await refreshSnapshot(
+      createGatewayClient(link, fakeFetch(okRoutes).fn),
+      EMPTY_SNAPSHOT,
+      1_000,
+    );
     expect(first.usage?.value).toMatchObject({ inputTokens: 5, outputTokens: 7 });
-    const broken = createGatewayClient(link, fakeFetch({ ...okRoutes, "GET /api/analytics/usage?days=1": 500 }).fn);
+    const broken = createGatewayClient(
+      link,
+      fakeFetch({ ...okRoutes, "GET /api/analytics/usage?days=1": 500 }).fn,
+    );
     const second = await refreshSnapshot(broken, first, 100_000);
     expect(second.roster?.fetchedAt).toBe(100_000);
     expect(second.usage?.fetchedAt).toBe(1_000);
@@ -102,7 +109,12 @@ describe("avatar + roster", () => {
   });
   it("lists default first and keeps names equal to profile names", () => {
     const bots = parseRoster({
-      profiles: [{ name: "tek" }, { name: "default", is_default: true, model: "m" }, { nope: 1 }, { name: "neon", display_name: "Neon" }],
+      profiles: [
+        { name: "tek" },
+        { name: "default", is_default: true, model: "m" },
+        { nope: 1 },
+        { name: "neon", display_name: "Neon" },
+      ],
     });
     expect(bots.map((b) => b.name)).toEqual(["default", "neon", "tek"]);
     expect(bots[1]?.label).toBe("Neon");
@@ -112,7 +124,10 @@ describe("avatar + roster", () => {
 describe("kanban", () => {
   const board = parseBoard({
     columns: [
-      { name: "todo", tasks: [{ id: "t_1", title: "A", status: "todo", assignee: "tek", priority: 1 }] },
+      {
+        name: "todo",
+        tasks: [{ id: "t_1", title: "A", status: "todo", assignee: "tek", priority: 1 }],
+      },
       { name: "blocked", tasks: [{ id: "t_2", title: "B", assignee: null }] },
       { name: "done", tasks: [{ id: "t_3", title: "C" }] },
     ],
@@ -160,14 +175,25 @@ describe("routines + palette", () => {
     });
     const c = createGatewayClient({ origin: "http://127.0.0.1:9119", token: TOKEN }, fn);
     for (const routine of routines) await routineActions.toggle(c, routine);
-    expect(calls).toEqual(["POST /api/cron/jobs/j1/pause?profile=tek", "POST /api/cron/jobs/j2/resume"]);
+    expect(calls).toEqual([
+      "POST /api/cron/jobs/j1/pause?profile=tek",
+      "POST /api/cron/jobs/j2/resume",
+    ]);
   });
   it("lists nothing for empty surfaces", () => {
     expect(hermesPaletteEntries(EMPTY_SNAPSHOT)).toEqual([]);
     const entries = hermesPaletteEntries({
       ...EMPTY_SNAPSHOT,
       routines: stamp(routines, 0),
-      board: stamp([{ name: "blocked", tasks: [{ id: "t_9", title: "X", status: "blocked", assignee: null, priority: 0 }] }], 0),
+      board: stamp(
+        [
+          {
+            name: "blocked",
+            tasks: [{ id: "t_9", title: "X", status: "blocked", assignee: null, priority: 0 }],
+          },
+        ],
+        0,
+      ),
     });
     expect(entries.map((e) => e.key)).toEqual([
       "hermes:board",

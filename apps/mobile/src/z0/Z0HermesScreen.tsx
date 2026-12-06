@@ -34,14 +34,36 @@ function useNow(intervalMs: number): number {
 function Age({ stamped, now }: { stamped: Stamped<unknown> | null; now: number }) {
   const f = freshnessOf(stamped, now);
   const label =
-    f === "never" || !stamped ? "not loaded" : `${f === "stale" ? "stale · " : ""}${ageSeconds(stamped, now)}s ago`;
-  return <Text style={{ opacity: f === "fresh" ? 0.5 : 1, color: f === "stale" ? "#e5a50a" : undefined, fontSize: 12 }}>{label}</Text>;
+    f === "never" || !stamped
+      ? "not loaded"
+      : `${f === "stale" ? "stale · " : ""}${ageSeconds(stamped, now)}s ago`;
+  return (
+    <Text
+      style={{
+        opacity: f === "fresh" ? 0.5 : 1,
+        color: f === "stale" ? "#e5a50a" : undefined,
+        fontSize: 12,
+      }}
+    >
+      {label}
+    </Text>
+  );
 }
 
-function Section({ title, right, children }: { title: string; right?: React.ReactNode; children: React.ReactNode }) {
+function Section({
+  title,
+  right,
+  children,
+}: {
+  title: string;
+  right?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <View style={{ marginTop: 20, gap: 8 }}>
-      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" }}>
+      <View
+        style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline" }}
+      >
         <Text style={{ fontSize: 15, fontWeight: "600" }}>{title}</Text>
         {right}
       </View>
@@ -79,9 +101,16 @@ export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
       <View style={{ flex: 1, padding: 20, paddingTop: insets.top + 20, gap: 12 }}>
         <Text style={{ fontSize: 20, fontWeight: "600" }}>Connect Hermes</Text>
         <Text style={{ opacity: 0.6 }}>
-          Paste a link like z0hermes://connect?url=https://studio.&lt;tailnet&gt;.ts.net:9119&amp;token=…
+          Paste a link like
+          z0hermes://connect?url=https://studio.&lt;tailnet&gt;.ts.net:9119&amp;token=…
         </Text>
-        <AppTextInput value={input} onChangeText={setInput} autoCapitalize="none" autoCorrect={false} placeholder="z0hermes://connect?…" />
+        <AppTextInput
+          value={input}
+          onChangeText={setInput}
+          autoCapitalize="none"
+          autoCorrect={false}
+          placeholder="z0hermes://connect?…"
+        />
         <Pressable
           onPress={() =>
             void connectHermes(input).then((ok) => {
@@ -103,13 +132,20 @@ export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
   const usage = snapshot.usage?.value;
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 20, paddingTop: insets.top + 20, paddingBottom: insets.bottom + 40 }}>
+    <ScrollView
+      contentContainerStyle={{
+        padding: 20,
+        paddingTop: insets.top + 20,
+        paddingBottom: insets.bottom + 40,
+      }}
+    >
       <Text style={{ fontSize: 20, fontWeight: "600" }}>Hermes</Text>
       <Text style={{ opacity: 0.5, fontSize: 12 }}>{link.origin}</Text>
       {usage ? (
         <Section title="Usage today" right={<Age stamped={snapshot.usage} now={now} />}>
           <Text>
-            {usage.sessions} sessions · {usage.inputTokens.toLocaleString()} in · {usage.outputTokens.toLocaleString()} out
+            {usage.sessions} sessions · {usage.inputTokens.toLocaleString()} in ·{" "}
+            {usage.outputTokens.toLocaleString()} out
           </Text>
         </Section>
       ) : null}
@@ -124,7 +160,12 @@ export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
                   style={{
                     width: 44,
                     height: 44,
-                    borderRadius: a.shape === "circle" || a.shape === "ring" ? 22 : a.shape === "squircle" ? 14 : 6,
+                    borderRadius:
+                      a.shape === "circle" || a.shape === "ring"
+                        ? 22
+                        : a.shape === "squircle"
+                          ? 14
+                          : 6,
                     transform: [{ rotate: `${a.shape === "diamond" ? 45 : 0}deg` }],
                     backgroundColor: `hsl(${a.hue} 60% 42%)`,
                     borderWidth: a.shape === "ring" ? 3 : 0,
@@ -133,9 +174,19 @@ export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
                     justifyContent: "center",
                   }}
                 >
-                  <Text style={{ color: "#fff", fontWeight: "700", transform: [{ rotate: `${a.shape === "diamond" ? -45 : 0}deg` }] }}>{a.initials}</Text>
+                  <Text
+                    style={{
+                      color: "#fff",
+                      fontWeight: "700",
+                      transform: [{ rotate: `${a.shape === "diamond" ? -45 : 0}deg` }],
+                    }}
+                  >
+                    {a.initials}
+                  </Text>
                 </View>
-                <Text numberOfLines={1} style={{ fontSize: 11, marginTop: 4 }}>{bot.label}</Text>
+                <Text numberOfLines={1} style={{ fontSize: 11, marginTop: 4 }}>
+                  {bot.label}
+                </Text>
               </View>
             );
           })}
@@ -148,7 +199,9 @@ export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
           <View key={row.id} style={{ gap: 2 }}>
             <Text numberOfLines={2}>{row.label}</Text>
             <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-              <Text style={{ opacity: 0.5, fontSize: 12 }}>{row.id} · {row.detail}</Text>
+              <Text style={{ opacity: 0.5, fontSize: 12 }}>
+                {row.id} · {row.detail}
+              </Text>
               {row.detail?.startsWith("blocked") ? (
                 <Pressable
                   onPress={() => {
@@ -166,10 +219,16 @@ export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
 
       <Section title="Routines" right={<Age stamped={snapshot.routines} now={now} />}>
         {(snapshot.routines?.value ?? []).map((r: Routine) => (
-          <View key={`${r.profile ?? ""}:${r.id}`} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+          <View
+            key={`${r.profile ?? ""}:${r.id}`}
+            style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}
+          >
             <View style={{ flex: 1 }}>
               <Text numberOfLines={1}>{r.name}</Text>
-              <Text style={{ opacity: 0.5, fontSize: 12 }}>{r.schedule}{r.paused ? " · paused" : ""}</Text>
+              <Text style={{ opacity: 0.5, fontSize: 12 }}>
+                {r.schedule}
+                {r.paused ? " · paused" : ""}
+              </Text>
             </View>
             <Pressable
               onPress={() => {
@@ -192,11 +251,17 @@ export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
       </Section>
 
       <Section title="Security">
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+        <View
+          style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}
+        >
           <Text style={{ opacity: lockAvailable ? 1 : 0.5 }}>
             Require unlock on resume{lockAvailable ? "" : " (no screen lock set up)"}
           </Text>
-          <Switch disabled={!lockAvailable} value={resumeLock} onValueChange={(v) => void setResumeLock(v)} />
+          <Switch
+            disabled={!lockAvailable}
+            value={resumeLock}
+            onValueChange={(v) => void setResumeLock(v)}
+          />
         </View>
         <Pressable onPress={() => void disconnectHermes()}>
           <Text style={{ color: "#e5484d" }}>Disconnect</Text>

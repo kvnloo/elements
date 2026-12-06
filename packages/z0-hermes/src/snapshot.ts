@@ -58,7 +58,6 @@ export async function refreshSnapshot(
     roster: roster.status === "fulfilled" ? stamp(roster.value, now) : previous.roster,
     board: board.status === "fulfilled" ? stamp(board.value, now) : previous.board,
     routines: routines.status === "fulfilled" ? stamp(routines.value, now) : previous.routines,
-    usage:
-      usage.status === "fulfilled" && usage.value ? stamp(usage.value, now) : previous.usage,
+    usage: usage.status === "fulfilled" && usage.value ? stamp(usage.value, now) : previous.usage,
   };
 }
