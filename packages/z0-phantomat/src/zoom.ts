@@ -53,7 +53,12 @@ export function interpolateAnchor(rects: Readonly<Record<ZoomLevel, Rect>>, z: n
   const a = rects[ZOOM_LEVELS[lo]!];
   const b = rects[ZOOM_LEVELS[lo + 1]!];
   const mix = (p: number, q: number): number => p + (q - p) * t;
-  return { x: mix(a.x, b.x), y: mix(a.y, b.y), width: mix(a.width, b.width), height: mix(a.height, b.height) };
+  return {
+    x: mix(a.x, b.x),
+    y: mix(a.y, b.y),
+    width: mix(a.width, b.width),
+    height: mix(a.height, b.height),
+  };
 }
 
 export interface LensParams {
@@ -62,12 +67,19 @@ export interface LensParams {
   readonly fullPxPerSec: number;
   readonly maxStrength: number;
 }
-export const DEFAULT_LENS: LensParams = { deadzonePxPerSec: 40, fullPxPerSec: 2400, maxStrength: 1 };
+export const DEFAULT_LENS: LensParams = {
+  deadzonePxPerSec: 40,
+  fullPxPerSec: 2400,
+  maxStrength: 1,
+};
 
 /** Prism edge lens strength in [0, maxStrength], smoothstep-gated by zoom velocity. */
 export function lensStrength(velocityPxPerSec: number, params: LensParams = DEFAULT_LENS): number {
   const v = Math.abs(velocityPxPerSec);
   if (!Number.isFinite(v) || v <= params.deadzonePxPerSec) return 0;
-  const t = Math.min(1, (v - params.deadzonePxPerSec) / (params.fullPxPerSec - params.deadzonePxPerSec));
+  const t = Math.min(
+    1,
+    (v - params.deadzonePxPerSec) / (params.fullPxPerSec - params.deadzonePxPerSec),
+  );
   return params.maxStrength * t * t * (3 - 2 * t);
 }

@@ -45,7 +45,9 @@ export function resolveDrop(
 /** Dropping on empty space keeps the current state; re-docking the same card is a no-op. */
 export function dock(state: OrbDockState, card: DockableCard | null): OrbDockState {
   if (!card) return state;
-  return state.kind === "docked" && state.cardId === card.id ? state : { kind: "docked", cardId: card.id };
+  return state.kind === "docked" && state.cardId === card.id
+    ? state
+    : { kind: "docked", cardId: card.id };
 }
 
 /** Context the voice turn is scoped to. Null when free, or when the docked card is gone. */
@@ -55,17 +57,26 @@ export interface SpeechTarget {
   readonly kind: string;
   readonly title: string;
 }
-export function speechTarget(state: OrbDockState, cards: ReadonlyArray<DockableCard>): SpeechTarget | null {
+export function speechTarget(
+  state: OrbDockState,
+  cards: ReadonlyArray<DockableCard>,
+): SpeechTarget | null {
   if (state.kind !== "docked") return null;
   const card = cards.find((c) => c.id === state.cardId);
-  return card ? { cardId: card.id, threadId: card.threadId, kind: card.kind, title: card.title } : null;
+  return card
+    ? { cardId: card.id, threadId: card.threadId, kind: card.kind, title: card.title }
+    : null;
 }
 
 /** Inline streamed updates per card, bounded so a long call cannot grow the store. */
 export const MAX_INLINE_UPDATES = 20;
 export type InlineUpdates = Readonly<Record<string, ReadonlyArray<string>>>;
 
-export function streamInline(updates: InlineUpdates, state: OrbDockState, text: string): InlineUpdates {
+export function streamInline(
+  updates: InlineUpdates,
+  state: OrbDockState,
+  text: string,
+): InlineUpdates {
   if (state.kind !== "docked" || text.trim() === "") return updates;
   const prev = updates[state.cardId] ?? [];
   return { ...updates, [state.cardId]: [...prev, text].slice(-MAX_INLINE_UPDATES) };
@@ -79,5 +90,8 @@ export function reconcile(
 ): { state: OrbDockState; updates: InlineUpdates } {
   const live = new Set(cards.map((c) => c.id));
   const kept = Object.fromEntries(Object.entries(updates).filter(([id]) => live.has(id)));
-  return { state: state.kind === "docked" && !live.has(state.cardId) ? FREE : state, updates: kept };
+  return {
+    state: state.kind === "docked" && !live.has(state.cardId) ? FREE : state,
+    updates: kept,
+  };
 }

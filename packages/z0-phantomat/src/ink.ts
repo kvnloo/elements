@@ -71,7 +71,8 @@ export function classifyStroke(stroke: InkStroke): InkGesture {
 
   const flat = b.width >= MIN_SIZE_PX * 2 && b.height <= b.width * 0.15 && len <= b.width * 1.25;
   if (flat) return stroke.brush === "highlighter" ? "highlight" : "declare";
-  if (stroke.brush === "highlighter" && b.width >= MIN_SIZE_PX * 2 && b.height <= b.width * 0.35) return "highlight";
+  if (stroke.brush === "highlighter" && b.width >= MIN_SIZE_PX * 2 && b.height <= b.width * 0.35)
+    return "highlight";
 
   if (b.width < MIN_SIZE_PX || b.height < MIN_SIZE_PX) return "unknown";
   if (isCheckmark(pts, b)) return "gate";
@@ -82,7 +83,11 @@ export function classifyStroke(stroke: InkStroke): InkGesture {
 }
 
 /** Cards the stroke refers to: circle by enclosed centers, everything else by box overlap. */
-function targetCards(stroke: InkStroke, gesture: InkGesture, cards: ReadonlyArray<InkCard>): ReadonlyArray<InkCard> {
+function targetCards(
+  stroke: InkStroke,
+  gesture: InkGesture,
+  cards: ReadonlyArray<InkCard>,
+): ReadonlyArray<InkCard> {
   const b = bounds(stroke.points);
   return cards.filter((c) => {
     if (gesture === "circle") {
@@ -130,7 +135,14 @@ export function resolveInk(stroke: InkStroke, cards: ReadonlyArray<InkCard>): In
       : { type: "none", reason: "gate only approves approval cards" };
   }
   const label = { circle: "About this", highlight: "Highlighted", declare: "Declare" }[gesture];
-  return { type: "prompt-chip", gesture, cardId: card.id, label: `${label}: ${card.title}`, text: "", status: "awaiting-text" };
+  return {
+    type: "prompt-chip",
+    gesture,
+    cardId: card.id,
+    label: `${label}: ${card.title}`,
+    text: "",
+    status: "awaiting-text",
+  };
 }
 
 /** The chip stays a draft until the user types; empty text never becomes a prompt. */

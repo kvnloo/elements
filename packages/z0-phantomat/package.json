@@ -3,9 +3,18 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./zoom": { "types": "./src/zoom.ts", "default": "./src/zoom.ts" },
-    "./orb-dock": { "types": "./src/orbDock.ts", "default": "./src/orbDock.ts" },
-    "./ink": { "types": "./src/ink.ts", "default": "./src/ink.ts" }
+    "./zoom": {
+      "types": "./src/zoom.ts",
+      "default": "./src/zoom.ts"
+    },
+    "./orb-dock": {
+      "types": "./src/orbDock.ts",
+      "default": "./src/orbDock.ts"
+    },
+    "./ink": {
+      "types": "./src/ink.ts",
+      "default": "./src/ink.ts"
+    }
   },
   "scripts": {
     "typecheck": "effect-tsgo tsrs --noEmit",

@@ -1,8 +1,31 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { dock, FREE, MAX_INLINE_UPDATES, reconcile, resolveDrop, speechTarget, streamInline, type DockableCard } from "./orbDock.ts";
-import { classifyStroke, resolveInk, submitChip, type InkCard, type InkPoint, type InkStroke } from "./ink.ts";
-import { applyFlickDrag, applyPinch, interpolateAnchor, lensStrength, settleLevel, type Rect } from "./zoom.ts";
+import {
+  dock,
+  FREE,
+  MAX_INLINE_UPDATES,
+  reconcile,
+  resolveDrop,
+  speechTarget,
+  streamInline,
+  type DockableCard,
+} from "./orbDock.ts";
+import {
+  classifyStroke,
+  resolveInk,
+  submitChip,
+  type InkCard,
+  type InkPoint,
+  type InkStroke,
+} from "./ink.ts";
+import {
+  applyFlickDrag,
+  applyPinch,
+  interpolateAnchor,
+  lensStrength,
+  settleLevel,
+  type Rect,
+} from "./zoom.ts";
 
 describe("zoom axis", () => {
   it("clamps pinch and drag to the axis", () => {
@@ -60,7 +83,12 @@ describe("orb docking", () => {
     const target = resolveDrop({ x: 150, y: 40 }, cards);
     expect(target?.id).toBe("b");
     const s = dock(FREE, target);
-    expect(speechTarget(s, cards)).toEqual({ cardId: "b", threadId: "t-b", kind: "metric", title: "b" });
+    expect(speechTarget(s, cards)).toEqual({
+      cardId: "b",
+      threadId: "t-b",
+      kind: "metric",
+      title: "b",
+    });
   });
   it("drop on empty space leaves state unchanged; magnet picks nearest center", () => {
     expect(resolveDrop({ x: 500, y: 500 }, cards)).toBeNull();
@@ -81,14 +109,37 @@ describe("orb docking", () => {
   });
 });
 
-const sample = (n: number, f: (t: number) => InkPoint): InkPoint[] => Array.from({ length: n }, (_, i) => f(i / (n - 1)));
+const sample = (n: number, f: (t: number) => InkPoint): InkPoint[] =>
+  Array.from({ length: n }, (_, i) => f(i / (n - 1)));
 const pen = (points: InkPoint[]): InkStroke => ({ brush: "pen", points });
-const approval: InkCard = { id: "ap", kind: "approval", title: "Deploy?", requestId: "r1", rect: { x: 0, y: 0, width: 300, height: 200 } };
-const metric: InkCard = { id: "m", kind: "metric", title: "CPU", rect: { x: 0, y: 300, width: 300, height: 200 } };
+const approval: InkCard = {
+  id: "ap",
+  kind: "approval",
+  title: "Deploy?",
+  requestId: "r1",
+  rect: { x: 0, y: 0, width: 300, height: 200 },
+};
+const metric: InkCard = {
+  id: "m",
+  kind: "metric",
+  title: "CPU",
+  rect: { x: 0, y: 300, width: 300, height: 200 },
+};
 
 describe("S-Pen ink", () => {
-  const circle = pen(sample(40, (t) => ({ x: 150 + 80 * Math.cos(t * 2 * Math.PI), y: 100 + 60 * Math.sin(t * 2 * Math.PI) })));
-  const check = pen(sample(20, (t) => (t < 0.3 ? { x: 100 + t * 100, y: 80 + t * 130 } : { x: 130 + (t - 0.3) * 250, y: 119 - (t - 0.3) * 160 })));
+  const circle = pen(
+    sample(40, (t) => ({
+      x: 150 + 80 * Math.cos(t * 2 * Math.PI),
+      y: 100 + 60 * Math.sin(t * 2 * Math.PI),
+    })),
+  );
+  const check = pen(
+    sample(20, (t) =>
+      t < 0.3
+        ? { x: 100 + t * 100, y: 80 + t * 130 }
+        : { x: 130 + (t - 0.3) * 250, y: 119 - (t - 0.3) * 160 },
+    ),
+  );
   const line = sample(20, (t) => ({ x: 20 + t * 200, y: 100 + Math.sin(t * 9) * 2 }));
 
   it("classifies circle, checkmark, highlight and declare", () => {
@@ -101,7 +152,12 @@ describe("S-Pen ink", () => {
   });
   it("circle on a card makes a typed prompt chip that needs text", () => {
     const action = resolveInk(circle, [approval, metric]);
-    expect(action).toMatchObject({ type: "prompt-chip", gesture: "circle", cardId: "ap", status: "awaiting-text" });
+    expect(action).toMatchObject({
+      type: "prompt-chip",
+      gesture: "circle",
+      cardId: "ap",
+      status: "awaiting-text",
+    });
     if (action.type !== "prompt-chip") throw new Error("expected chip");
     expect(submitChip(action, "   ")).toBeNull();
     expect(submitChip(action, " why is this slow ")).toBe("[circle on ap] why is this slow");
