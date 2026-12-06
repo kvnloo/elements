@@ -12305,6 +12305,33 @@
   "ae256243ff39801c": "Un flujo de trabajo une agentes, código, programaciones y preguntas para ti en una sola ejecución que sobrevive a los reinicios. Escribe uno en tu ordenador, en Flujos de trabajo y luego Definiciones.",
   "4a5656545d7afcc7": "Todos los tipos",
   "4ac409f8bf70ce6e": "Otras",
+  "d55c974ea0752283": "Review & allow",
+  "b3b64259d6648e1d": "Decline",
+  "7b0aa21dde485b57": "Open",
+  "0c74d1bfbb308dbd": "Answer",
+  "80eea8bf570080ab": "Review",
+  "098b9e2f07fce0ea": "Verified",
+  "3960c60b8c00b206": "Unverified",
+  "fee8811d56fdbd4a": [
+    "+",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " −",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "ba43378de66d6d16": ["Approve ", ["count"], " safe"],
+  "ebca1b949acd0b6f": [
+    "Next: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "1cddd78588e82fc5": "Chats",
   "e680f3baa388d993": "Buscar issues",
   "f86e230035fbc5eb": "Filtrar issues",

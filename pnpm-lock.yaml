@@ -687,6 +687,9 @@ importers:
       '@t3tools/z0-brand':
         specifier: workspace:*
         version: link:../../packages/z0-brand
+      '@t3tools/z0-cards':
+        specifier: workspace:*
+        version: link:../../packages/z0-cards
       '@t3tools/z0-gestures':
         specifier: workspace:*
         version: link:../../packages/z0-gestures

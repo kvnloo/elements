@@ -11225,6 +11225,33 @@
   "ae256243ff39801c": "工作流将智能体、代码、定时计划和向你提出的问题串联成一次重启后仍会继续的运行。请在电脑上进入“工作流”>“定义”编写。",
   "4a5656545d7afcc7": "所有类型",
   "4ac409f8bf70ce6e": "其他",
+  "d55c974ea0752283": "Review & allow",
+  "b3b64259d6648e1d": "Decline",
+  "7b0aa21dde485b57": "Open",
+  "0c74d1bfbb308dbd": "Answer",
+  "80eea8bf570080ab": "Review",
+  "098b9e2f07fce0ea": "Verified",
+  "3960c60b8c00b206": "Unverified",
+  "fee8811d56fdbd4a": [
+    "+",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " −",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "ba43378de66d6d16": ["Approve ", ["count"], " safe"],
+  "ebca1b949acd0b6f": [
+    "Next: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "1cddd78588e82fc5": "聊天",
   "e680f3baa388d993": "搜索 issue",
   "f86e230035fbc5eb": "筛选 issue",
