@@ -226,6 +226,8 @@ import { ThreadFeed, type ThreadFeedHistoryControls } from "./ThreadFeed";
 import { WorkspaceMutationIdProvider } from "./WorkspaceMutationIdProvider";
 import { PinnedOpenUiProvider } from "../../z0/openui/PinnedOpenUiContext";
 import { PinnedOpenUiDock } from "../../z0/openui/PinnedOpenUiDock";
+import { Z0ThreadAttention } from "../../z0/attention/Z0ThreadAttention";
+import { Z0LIVE_ENABLED } from "../../z0/flag";
 import { useThreadTurnSubagents } from "./ThreadAgentsSheet";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
@@ -1878,6 +1880,16 @@ function ThreadDetailBody(
                           onEditTask={props.creationState.onEditTask}
                         />
                       </Animated.View>
+                    ) : null}
+                    {Z0LIVE_ENABLED && !props.draftMode ? (
+                      <View className="shrink-0 px-4 pb-2">
+                        <Z0ThreadAttention
+                          thread={props.selectedThread}
+                          approvals={props.activePendingApprovals}
+                          canOperate={props.canOperateThread}
+                          onRespond={props.onRespondToApproval}
+                        />
+                      </View>
                     ) : null}
                     {props.activePendingApproval || props.activePendingUserInput ? (
                       <Animated.View
