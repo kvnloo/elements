@@ -2,7 +2,7 @@
 """Z0 J7 on a FocusSafe virtual display (never Display 0): t3code-z0live://z0/surfaces.
 
 Run:  uv run --with pillow --with numpy packages/z0-mobile-e2e/bin/surfaces-e2e.py \
-        --serial RFCTA1RZAQY --out <persistent runs dir> [--widget YtSearch]
+        --serial <adb serial> --out <persistent runs dir> [--widget YtSearch]
 
 Checks (written to surfaces_receipt.json with ok + screenshots):
   surfaces-rendered  the screen lists the installed widget providers

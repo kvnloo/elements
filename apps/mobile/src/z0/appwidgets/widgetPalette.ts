@@ -6,9 +6,7 @@ const TONES = [0, 10, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000] as 
 function ramp(prefix: string, seed: string): Array<[string, string]> {
   return TONES.map((tone) => [
     `${prefix}_${tone}`,
-    tone <= 500
-      ? mixHex("#ffffff", seed, tone / 500)
-      : mixHex(seed, "#000000", (tone - 500) / 500),
+    tone <= 500 ? mixHex("#ffffff", seed, tone / 500) : mixHex(seed, "#000000", (tone - 500) / 500),
   ]);
 }
 
