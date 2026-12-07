@@ -46,6 +46,11 @@ export function getThreadListV2RowAppearance(
     className: undefined,
     interactionClassName: sidebarPane ? "bg-thread-hover" : "bg-row-hover",
     interactionOpacity: selected ? 0 : 1,
+    // Drawn natively on touch-down, so a row answers a tap before the JS thread renders the
+    // screen it opens.
+    pressFeedback: {
+      android_ripple: { color: theme[sidebarPane ? "--color-thread-hover" : "--color-row-hover"] },
+    },
     foregroundClassName: sidebarPane ? "text-drawer-foreground" : "text-foreground",
     mutedForegroundClassName: sidebarPane
       ? "text-drawer-foreground-muted"

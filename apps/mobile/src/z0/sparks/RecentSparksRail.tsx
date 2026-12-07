@@ -139,8 +139,8 @@ export function RecentSparksRail(props: {
               setOnboardingDismissed(true);
             }}
             style={({ pressed }) => ({
-              width: 44,
-              height: 44,
+              width: 46,
+              height: 46,
               alignItems: "center",
               justifyContent: "center",
               opacity: pressed ? 0.65 : 1,

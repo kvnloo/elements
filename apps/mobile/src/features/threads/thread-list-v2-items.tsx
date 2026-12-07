@@ -428,7 +428,13 @@ function ThreadListV2Section(props: {
         disabled: props.disclosure.disabled,
         expanded: props.disclosure.expanded,
       }}
-      className={className}
+      // Margins become padding so the whole 46dp band is the touch target, and the ripple
+      // answers the tap before the shelf re-renders.
+      className={cn(
+        "min-h-[46px] flex-row items-center gap-2.5 pb-1.5 pt-4",
+        sidebarPane ? "px-3" : "px-5",
+      )}
+      android_ripple={{ color: "rgba(127,127,127,0.18)" }}
       disabled={props.disclosure.disabled}
       onPress={props.disclosure.onToggle}
       style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
@@ -871,6 +877,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
               className={rowAppearance.className}
               interactionClassName={rowAppearance.interactionClassName}
               interactionOpacity={rowAppearance.interactionOpacity}
+              {...rowAppearance.pressFeedback}
               onPress={() => onSelectPendingTask(pendingTask)}
               style={rowAppearance.cardStyle}
             >
@@ -1768,6 +1775,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         key={`${thread.environmentId}:${thread.id}`}
         interactionClassName={rowAppearance.interactionClassName}
         interactionOpacity={rowAppearance.interactionOpacity}
+        {...rowAppearance.pressFeedback}
         className={rowAppearance.className}
         accessibilityHint={swipeAccessibilityHint}
         accessibilityLabel={rowAccessibilityLabel}
@@ -1804,6 +1812,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         key={`${thread.environmentId}:${thread.id}`}
         interactionClassName={rowAppearance.interactionClassName}
         interactionOpacity={rowAppearance.interactionOpacity}
+        {...rowAppearance.pressFeedback}
         accessibilityHint={swipeAccessibilityHint}
         accessibilityLabel={rowAccessibilityLabel}
         accessibilityRole="button"
@@ -2162,8 +2171,9 @@ export function threadRowItemNode(
       return content.pullRequestAction ? (
         <Pressable
           // Padding cancelled by negative margin grows the touch target into
-          // the row padding without moving the badge.
-          className="-m-2.5 flex-row items-center gap-1 p-2.5"
+          // the row padding without moving the badge. The row clips it at the bottom, so the
+          // extra height goes on top to reach 44dp.
+          className="-mx-3.5 -mb-2.5 -mt-9 flex-row items-center gap-1 px-3.5 pb-2.5 pt-9"
           accessibilityRole="button"
           accessibilityLabel={content.pullRequestAction.label}
           onPress={content.pullRequestAction.onPress}

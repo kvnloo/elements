@@ -55,6 +55,7 @@ export function Z0ComposerMicButton({ ref, ...props }: Z0ComposerMicButtonProps)
   const [preferredMode, setPreferredMode] = useZ0ComposerMicMode();
   const [chooserVisible, setChooserVisible] = useState(false);
   const [hoveredMode, setHoveredMode] = useState<Z0ComposerMicMode | null>(null);
+  const [pressed, setPressed] = useState(false);
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chooserOpenRef = useRef(false);
   const slideLockedRef = useRef(false);
@@ -136,6 +137,7 @@ export function Z0ComposerMicButton({ ref, ...props }: Z0ComposerMicButtonProps)
 
   const onGestureStart = () => {
     if (props.disabled) return;
+    setPressed(true);
     slideLockedRef.current = false;
     hoveredRef.current = null;
     setHoveredMode(null);
@@ -181,6 +183,7 @@ export function Z0ComposerMicButton({ ref, ...props }: Z0ComposerMicButtonProps)
 
   const onGestureFinish = (canceled: boolean, dx: number, dy: number) => {
     clearHoldTimer();
+    setPressed(false);
     if (props.disabled || canceled || !activeMode) {
       slideLockedRef.current = false;
       return;
@@ -255,12 +258,12 @@ export function Z0ComposerMicButton({ ref, ...props }: Z0ComposerMicButtonProps)
           accessibilityHint="Tap to start, slide up for Live Voice, or hold to switch modes"
           testID="z0-composer-mic-button"
           style={{
-            minWidth: 44,
-            minHeight: 44,
+            minWidth: 46,
+            minHeight: 46,
             paddingHorizontal: activeMode === "live" ? 4 : 0,
             alignItems: "center",
             justifyContent: "center",
-            opacity: props.disabled ? 0.4 : 1,
+            opacity: props.disabled ? 0.4 : pressed ? 0.55 : 1,
           }}
         >
           <View
