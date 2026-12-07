@@ -255,6 +255,25 @@ def main():
                 s.back()
                 time.sleep(1.2)
                 hnodes = s.dump()
+            check(
+                "no-silent-attach-after-thread",
+                not any(has(n, "attached-composer-target-bar") for n in hnodes),
+            )
+            home_cards = [
+                n
+                for n in hnodes
+                if n.clickable and (n.bounds[2] - n.bounds[0]) > width * 0.8 and 120 < (n.bounds[3] - n.bounds[1]) < 520
+                and height * 0.15 < n.bounds[1] < height * 0.7
+            ]
+            if home_cards:
+                cx, cy = home_cards[0].center
+                s.swipe(cx, cy, cx, cy, 900)
+                time.sleep(1.0)
+                attach_item = fsd.find(s.dump(), r"^Message here$")
+                if attach_item:
+                    s.tap(*attach_item.center)
+                    time.sleep(0.9)
+                    hnodes = s.dump()
             attached_bar = [n for n in hnodes if has(n, "attached-composer-target-bar")]
             composers_attached = [n for n in hnodes if has(n, "attached-composer") and not has(n, "attached-composer-")]
             shot("home-attached")
