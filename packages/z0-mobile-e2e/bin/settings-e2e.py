@@ -30,7 +30,7 @@ from PIL import Image
 sys.path.insert(0, str(Path.home() / "workspace/repos/chatgpt-driver"))
 import fsd  # noqa: E402
 
-PKG = "com.t3tools.t3code.z0live"
+PKG = "com.z0.elements.z0live"
 COMPONENT = f"{PKG}/.MainActivity"
 THEMES = ["elements", "Material You", "Desktop", "T3 Chat", "Grove", "Ocean", "Ember", "Iris"]
 GLASS = ["Solid", "Clear", "Frost", "Blurry", "Smoke", "Liquid"]

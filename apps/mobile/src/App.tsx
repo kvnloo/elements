@@ -149,8 +149,11 @@ const appLinking = {
     "t3code://",
     "t3code-dev://",
     "t3code-preview://",
+    "elements://",
+    "elements-dev://",
+    "elements-preview://",
     // Quick Settings tiles open the variant's own scheme (e.g. t3code-z0live://z0/call).
-    ...(Constants.expoConfig?.scheme ? [`${String(Constants.expoConfig.scheme)}://`] : []),
+    ...[Constants.expoConfig?.scheme ?? []].flat().map((scheme) => `${scheme}://`),
     DEFAULT_HOSTED_APP_URL,
   ],
   config: { initialRouteName: "Home" },

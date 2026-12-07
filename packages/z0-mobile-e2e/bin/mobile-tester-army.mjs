@@ -58,7 +58,7 @@ function main() {
   const mode = args.get("mode") === "device" ? "device" : "ci";
   const outPath = args.get("out");
   const serial = args.get("serial");
-  const pkgName = args.get("package") ?? "com.t3tools.t3code.z0live";
+  const pkgName = args.get("package") ?? "com.z0.elements.z0live";
   const displayId = args.get("display");
   const allowDisplayZero = args.get("allow-display-zero-unsafe") === "true";
 

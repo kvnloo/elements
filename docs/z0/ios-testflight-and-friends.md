@@ -24,7 +24,7 @@ Apple requires an active Apple Developer Program membership ($99/yr) to upload b
   ```
 
 - **Friends on Android (available immediately, no store account required):**
-  Send the release APK directly (`com.t3tools.t3code.z0live`) for 1-tap install and testing on Android phones.
+  Send the release APK directly (`com.z0.elements.z0live`) for 1-tap install and testing on Android phones.
 
 - **Optional technical stopgap for friends on iOS without TestFlight:**
   An unsigned or ad-hoc simulator/IPA artifact can be sideloaded on up to 3 devices via **AltStore** or **SideStore** with the friend's own free Apple ID, though every tester must refresh the 7-day certificate.

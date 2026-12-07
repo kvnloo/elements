@@ -9,7 +9,7 @@ import withAndroidTabletOrientation from "../../../plugins/withAndroidTabletOrie
 import withAndroidWindowDisplayMetrics from "../../../plugins/withAndroidWindowDisplayMetrics.cjs";
 import withAndroidWindowGlass from "../../../modules/z0-window-glass/plugin/withAndroidWindowGlass.cjs";
 
-const MAIN_ACTIVITY = `package com.t3tools.t3code
+const MAIN_ACTIVITY = `package com.z0.elements
 
 import android.os.Build
 import android.os.Bundle

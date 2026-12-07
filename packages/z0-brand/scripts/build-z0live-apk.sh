@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs inside fleet-runner from the root of a kvnloo/z0code checkout.
-# Builds the side-by-side elements Android APK (`com.t3tools.t3code.z0live`) with z0live + glass + A8 hardening.
+# Builds the side-by-side elements Android APK (`com.z0.elements.z0live`) with z0live + glass + A8 hardening.
 set -euo pipefail
 
 T3_CHANNEL="${T3_CHANNEL:-preview}"
