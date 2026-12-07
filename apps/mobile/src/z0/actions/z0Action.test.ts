@@ -120,6 +120,19 @@ describe("actions", () => {
     expect(calls).toEqual([]);
   });
 
+  it("holds voice calls to the declared tool schema", () => {
+    // Recorded live: a delegator sent `enabled` for `on`, and the bare-slash default turned driving mode on.
+    const wrongName = runZ0VoiceTool("z0_set_driving_mode", { enabled: false });
+    expect(wrongName).toEqual({
+      ok: false,
+      error: { expected: ["on"], required: ["on"], got: ["enabled"] },
+    });
+    expect(runZ0VoiceTool("z0_set_driving_mode", {}).ok).toBe(false);
+    expect(runZ0VoiceTool("z0_set_theme", { mode: "dark", extra: 1 }).ok).toBe(false);
+    expect(calls).toEqual([]);
+    expect(runZ0VoiceTool("z0_set_driving_mode", { on: false })).toMatchObject({ ok: true });
+  });
+
   it("refuses everything until a host registers", () => {
     unregister();
     expect(runZ0Action("set_theme", { mode: "dark" }).ok).toBe(false);

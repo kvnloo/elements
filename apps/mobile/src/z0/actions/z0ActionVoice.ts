@@ -28,6 +28,19 @@ export function runZ0VoiceTool(
 ): Record<string, unknown> {
   const id = name.slice(PREFIX.length);
   if (!isZ0ActionId(id)) return { ok: false, say: "I don't have that control." };
+  // The parsers forgive missing args for Click and Text (`/driving` means on), so voice must
+  // match the declared schema first: a misnamed `enabled: false` would otherwise turn it on.
+  const { properties, required } = Z0_ACTIONS[id];
+  const keys = Object.keys(args);
+  if (
+    keys.some((key) => !Object.hasOwn(properties, key)) ||
+    required.some((key) => !(key in args))
+  ) {
+    return {
+      ok: false,
+      error: { expected: Object.keys(properties), required, got: keys },
+    };
+  }
   const result = runZ0Action(id, args);
   // Driving mode also retunes the model: tell it how to talk from now on.
   return id === "set_driving_mode" && result.ok
