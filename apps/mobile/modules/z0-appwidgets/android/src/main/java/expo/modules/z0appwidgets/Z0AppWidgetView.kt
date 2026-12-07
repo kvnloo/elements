@@ -85,6 +85,8 @@ class Z0AppWidgetView(context: Context, appContext: AppContext) : ExpoView(conte
   override fun requestLayout() {
     super.requestLayout()
     // A widget update asks for layout, but RN never runs a pass for native-only children.
-    post { if (isAttachedToWindow) onLayout(false, left, top, right, bottom) }
+    // layout() rather than onLayout(): it also clears this view's layout-requested flag, and
+    // while that flag is set the host view's next request stops before it reaches here.
+    post { if (isAttachedToWindow) layout(left, top, right, bottom) }
   }
 }
