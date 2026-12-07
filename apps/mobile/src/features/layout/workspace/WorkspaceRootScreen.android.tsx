@@ -1,3 +1,5 @@
+import { useAtomValue } from "@effect/atom-react";
+import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import { useGT } from "gt-react-native";
 import { useNavigation } from "@react-navigation/native";
 import { useAndroidFloatingTabs } from "../../settings/appearance/AppearancePreferencesProvider";
@@ -35,9 +37,11 @@ import { usePaneRole } from "../../../components/ui/Pane";
 import { AndroidWorkspaceSidebar } from "./AndroidWorkspaceSidebar.android";
 import { workspaceUsesColumns, type WorkspaceTab } from "./workspace-tabs-state";
 import { useSelectWorkspaceTab } from "./useSelectWorkspaceTab";
+import { useVisibleThreadShells } from "../../../state/entities";
 import { callState } from "../../../z0/call-controller";
+import { ThumbZoneDock } from "../../../z0/dock/ThumbZoneDock";
 import { Z0LIVE_ENABLED } from "../../../z0/flag";
-import { GelNavIconButton } from "../../../z0/nav/GelNav";
+import { needsYouEntriesAtom } from "../../../z0/needs-you/needsYouAtom";
 import { Z0WorkspaceShell, z0ShellTabs } from "./Z0WorkspaceShell";
 import { useHardwareBack } from "../../../lib/backHandler";
 
@@ -51,6 +55,14 @@ function WorkspaceRoot() {
   const gt = useGT();
   const navigation = useNavigation();
   const callActive = callState.useStore((state) => state.phase !== "idle");
+  const needsYouEntries = useAtomValue(needsYouEntriesAtom);
+  const visibleThreads = useVisibleThreadShells();
+  const activeAgents = useMemo(
+    () =>
+      visibleThreads.filter((thread) => thread.archivedAt === null && isThreadWorking(thread))
+        .length,
+    [visibleThreads],
+  );
   const floatingTabsEnabled = useAndroidFloatingTabs();
   const { layout, startNewTask, workspacePageWidth } = useAdaptiveWorkspaceLayout();
   const controls = useWorkspaceTabControls()!;
@@ -168,21 +180,19 @@ function WorkspaceRoot() {
                 onSelect={selectTab}
                 renderTab={renderShellTab}
                 headerBar={<WorkspaceAppBarHost insetTop={false} compact />}
-                leading={
-                  <GelNavIconButton
-                    testID="z0-voice-button"
-                    icon="headphones"
-                    accessibilityLabel={gt`Live voice`}
-                    active={callActive}
-                    onPress={() => navigation.navigate("Z0Call")}
-                  />
-                }
-                trailing={
-                  <GelNavIconButton
-                    testID="z0-settings-button"
-                    icon="gearshape"
-                    accessibilityLabel={gt`Settings`}
-                    onPress={() => selectTab("settings")}
+                islandStatus={{
+                  callActive,
+                  activeAgents,
+                  pendingApprovals: needsYouEntries.length,
+                  onOpenVoice: () => navigation.navigate("Z0Call"),
+                  onOpenApprovals: () => selectTab("threads"),
+                }}
+                bottomOverlay={
+                  <ThumbZoneDock
+                    selectedTab={shellTabs.includes(tab) ? tab : shellTabs[0]!}
+                    callActive={callActive}
+                    onOpenVoice={() => navigation.navigate("Z0Call")}
+                    onOpenSettings={() => selectTab("settings")}
                   />
                 }
               />

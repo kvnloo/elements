@@ -1,7 +1,10 @@
 package expo.modules.z0systemsurfaces
 
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.view.View
+import android.view.WindowInsets
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
@@ -30,6 +33,11 @@ class Z0SystemSurfacesModule : Module() {
       val context = appContext.reactContext ?: return@Function false
       BiometricManager.from(context).canAuthenticate(AUTHENTICATORS) ==
         BiometricManager.BIOMETRIC_SUCCESS
+    }
+
+    Function("readDisplayCutout") {
+      val decor = appContext.currentActivity?.window?.peekDecorView() ?: return@Function null
+      readCutout(decor)
     }
 
     AsyncFunction("authenticate") { title: String, promise: Promise ->
@@ -61,5 +69,33 @@ class Z0SystemSurfacesModule : Module() {
         BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), callback).authenticate(info)
       }
     }
+  }
+
+  private fun readCutout(view: View): Map<String, Any?>? {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return CutoutProjection.unsupported()
+    val insets = view.rootWindowInsets ?: return null
+    val cutout = insets.displayCutout
+    val rects =
+      cutout?.boundingRects.orEmpty().map { intArrayOf(it.left, it.top, it.right, it.bottom) }
+    val statusBarTopPx =
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        insets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top
+      } else {
+        @Suppress("DEPRECATION")
+        insets.stableInsetTop
+      }
+    @Suppress("DEPRECATION")
+    val rotation =
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) view.display?.rotation ?: 0
+      else appContext.currentActivity?.windowManager?.defaultDisplay?.rotation ?: 0
+    return CutoutProjection.project(
+      rects = rects,
+      density = view.resources.displayMetrics.density,
+      windowWidthPx = view.width,
+      windowHeightPx = view.height,
+      safeInsetTopPx = cutout?.safeInsetTop ?: 0,
+      statusBarTopPx = statusBarTopPx,
+      rotation = rotation,
+    )
   }
 }

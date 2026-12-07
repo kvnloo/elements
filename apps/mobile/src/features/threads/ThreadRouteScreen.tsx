@@ -1326,6 +1326,16 @@ function ThreadRouteContent(
         onOpenPullRequest={openPullRequest}
       />
       <ThreadScreenBinding
+        quickActions={
+          props.inspectorPresentation
+            ? undefined
+            : {
+                hasThreadCwd: selectedThreadCwd !== null,
+                inspectorMode,
+                gitControls: threadGitControlProps,
+                onOpenFilesInspector: handleOpenFilesInspector,
+              }
+        }
         header={
           props.inspectorPresentation ? null : (
             <ThreadHeader

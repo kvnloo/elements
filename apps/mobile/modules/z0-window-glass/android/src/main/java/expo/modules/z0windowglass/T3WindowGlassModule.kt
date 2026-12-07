@@ -9,15 +9,111 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
+import android.provider.Settings
 import android.view.Display
+import android.view.View
 import android.view.WindowManager
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import org.json.JSONObject
+import java.lang.reflect.Constructor
+import java.lang.reflect.Method
+import java.util.WeakHashMap
 
 private const val DESKTOP_COLORS_PREFS = "t3_desktop_colors"
 private const val DESKTOP_COLORS_KEY = "colors"
+
+/**
+ * Samsung One UI omits `ro.surface_flinger.supports_background_blur` (leaving AOSP
+ * `isCrossWindowBlurEnabled` false) while exposing public `android.view.SemBlurInfo` +
+ * `View.semSetBlurInfo` (SDK/TEST-API) backed by SurfaceFlinger `BackgroundBlurDrawable`.
+ */
+private object SamsungWindowBlur {
+  private const val BLUR_MODE_WINDOW = 0
+  private const val MAX_SEM_BLUR_PX = 400
+
+  private data class ReflectionHandles(
+    val builderCtor: Constructor<*>,
+    val setRadius: Method,
+    val setBackgroundColor: Method,
+    val build: Method,
+    val semSetBlurInfo: Method,
+  )
+
+  private val pendingAttachListeners = WeakHashMap<View, View.OnAttachStateChangeListener>()
+  private val pendingRadiusPx = WeakHashMap<View, Int>()
+
+  private val handles: ReflectionHandles? by lazy {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+      !Build.MANUFACTURER.equals("samsung", ignoreCase = true)
+    ) {
+      return@lazy null
+    }
+    runCatching {
+      val blurInfoClass = Class.forName("android.view.SemBlurInfo")
+      val builderClass = Class.forName("android.view.SemBlurInfo\$Builder")
+      ReflectionHandles(
+        builderCtor = builderClass.getConstructor(Int::class.javaPrimitiveType),
+        setRadius = builderClass.getMethod("setRadius", Int::class.javaPrimitiveType),
+        setBackgroundColor = builderClass.getMethod("setBackgroundColor", Int::class.javaPrimitiveType),
+        build = builderClass.getMethod("build"),
+        semSetBlurInfo = View::class.java.getMethod("semSetBlurInfo", blurInfoClass),
+      )
+    }.getOrNull()
+  }
+
+  fun isAvailable(): Boolean = handles != null
+
+  fun isSupported(context: Context): Boolean {
+    if (!isAvailable()) return false
+    val reduceTransparency = runCatching {
+      Settings.System.getInt(context.contentResolver, "accessibility_reduce_transparency", 0)
+    }.getOrDefault(0)
+    return reduceTransparency == 0
+  }
+
+  fun apply(decorView: View, radiusPx: Int): Boolean {
+    val api = handles ?: return false
+    pendingRadiusPx[decorView] = radiusPx
+    if (decorView.isAttachedToWindow) {
+      pendingAttachListeners.remove(decorView)?.let { decorView.removeOnAttachStateChangeListener(it) }
+      return applyNow(api, decorView, radiusPx)
+    }
+    if (!pendingAttachListeners.containsKey(decorView)) {
+      val listener = object : View.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(view: View) {
+          view.removeOnAttachStateChangeListener(this)
+          pendingAttachListeners.remove(view)
+          val latestPx = pendingRadiusPx.remove(view) ?: return
+          applyNow(api, view, latestPx)
+        }
+
+        override fun onViewDetachedFromWindow(view: View) = Unit
+      }
+      pendingAttachListeners[decorView] = listener
+      decorView.addOnAttachStateChangeListener(listener)
+    }
+    return true
+  }
+
+  private fun applyNow(api: ReflectionHandles, view: View, radiusPx: Int): Boolean =
+    runCatching {
+      pendingRadiusPx.remove(view)
+      if (radiusPx <= 0) {
+        api.semSetBlurInfo.invoke(view, null)
+        view.background = ColorDrawable(Color.TRANSPARENT)
+      } else {
+        val builder = api.builderCtor.newInstance(BLUR_MODE_WINDOW)
+        api.setRadius.invoke(builder, radiusPx.coerceIn(1, MAX_SEM_BLUR_PX))
+        api.setBackgroundColor.invoke(builder, Color.TRANSPARENT)
+        val info = api.build.invoke(builder)
+        api.semSetBlurInfo.invoke(view, info)
+      }
+      view.invalidate()
+      true
+    }.getOrDefault(false)
+}
 
 /**
  * Configures MainActivity's window in onCreate (before and after super.onCreate) when window glass
@@ -72,26 +168,33 @@ object T3WindowGlassHost {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     val window = activity.window
     if (window.peekDecorView() == null) return
+    val decor = window.peekDecorView() ?: return
     val px = if (blurSupported(activity) && blurDp > 0.0) {
       (blurDp.coerceIn(0.0, 120.0) * activity.resources.displayMetrics.density).toInt()
     } else {
       0
     }
-    val lp = window.attributes
-    if (px > 0) {
-      window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-      lp.blurBehindRadius = px
-    } else {
-      window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-      lp.blurBehindRadius = 0
+    if (activity.windowManager.isCrossWindowBlurEnabled) {
+      val lp = window.attributes
+      if (px > 0) {
+        window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        lp.blurBehindRadius = px
+      } else {
+        window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+        lp.blurBehindRadius = 0
+      }
+      window.attributes = lp
+      window.setBackgroundBlurRadius(px)
     }
-    window.attributes = lp
-    window.setBackgroundBlurRadius(px)
+    if (SamsungWindowBlur.isAvailable()) {
+      SamsungWindowBlur.apply(decor, if (SamsungWindowBlur.isSupported(activity)) px else 0)
+    }
   }
 
   @JvmStatic
   fun blurSupported(activity: Activity): Boolean =
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && activity.windowManager.isCrossWindowBlurEnabled
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+      (activity.windowManager.isCrossWindowBlurEnabled || SamsungWindowBlur.isSupported(activity))
 
   @JvmStatic
   fun saveRestorePath(context: Context, path: String?) {

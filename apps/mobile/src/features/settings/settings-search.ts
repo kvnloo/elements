@@ -187,6 +187,11 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`terms`,
     msg({ context: "settings search keyword" })`open source licenses`,
   ],
+  SettingsUxFeedback: [
+    msg({ context: "settings search keyword" })`ux feedback`,
+    msg({ context: "settings search keyword" })`analytics`,
+    msg({ context: "settings search keyword" })`anonymized feedback`,
+  ],
 } satisfies Partial<Record<SettingsPageTarget | "account", readonly (string | Msg)[]>>;
 const termsById: ReadonlyMap<string, readonly (string | Msg)[]> = new Map(
   Object.entries(SETTINGS_SEARCH_TERMS),

@@ -1,18 +1,17 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMessages } from "gt-react-native";
 
 import type { AppSymbolName } from "../../../components/ui/AppSymbol";
 import { NativeWorkspaceTabActivityContext } from "../../../native/v5-workspace-context";
 import { Z0ShellComposer } from "../../../z0/composer/Z0ShellComposer";
-import { GelNav } from "../../../z0/nav/GelNav";
+import { ElementsIsland, type IslandStatusSummary } from "../../../z0/island/ElementsIsland";
 import { GesturePager, type GesturePagerRef } from "../../../z0/nav/GesturePager";
 import { NAVIGATION_TAB_ICONS, WORKSPACE_TAB_LABELS } from "./navigation-tabs";
 import type { WorkspaceTab } from "./workspace-tabs-state";
 
-/** GelNav shows exactly three pages; the shell is offered only when three tabs are enabled. */
+/** ElementsIsland shows exactly three pages; the shell is offered only when three tabs are enabled. */
 export const Z0_SHELL_PAGES = 3;
 
 export function z0ShellTabs(enabled: readonly WorkspaceTab[]): readonly WorkspaceTab[] | null {
@@ -20,9 +19,8 @@ export function z0ShellTabs(enabled: readonly WorkspaceTab[]): readonly Workspac
 }
 
 /**
- * Dash's MainScreen shape: GelNav + projected tab bar at the top, GesturePager under it,
- * both driven by one shared `progress`. Pages mount lazily and stay mounted, so a visited tab
- * keeps its scroll and state.
+ * Dash's MainScreen shape: cutout-aware ElementsIsland at the top, GesturePager under it,
+ * bottom thumb-zone dock + permanent composer, all driven smoothly at native 120fps.
  */
 export function Z0WorkspaceShell(props: {
   readonly tabs: readonly WorkspaceTab[];
@@ -30,11 +28,12 @@ export function Z0WorkspaceShell(props: {
   readonly onSelect: (tab: WorkspaceTab) => void;
   readonly renderTab: (tab: WorkspaceTab) => ReactNode;
   readonly headerBar?: ReactNode;
+  readonly islandStatus?: IslandStatusSummary;
+  readonly bottomOverlay?: ReactNode;
   readonly leading?: ReactNode;
   readonly trailing?: ReactNode;
 }) {
   const m = useMessages();
-  const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const pagerRef = useRef<GesturePagerRef>(null);
   const index = Math.max(0, props.tabs.indexOf(props.selected));
@@ -52,14 +51,13 @@ export function Z0WorkspaceShell(props: {
 
   return (
     <View className="flex-1 bg-screen" testID="z0-workspace-shell">
-      <View className="bg-header" style={{ paddingTop: insets.top + 4 }}>
-        <GelNav
+      <View className="bg-header">
+        <ElementsIsland
           labels={labels}
           icons={icons}
           tab={index}
           progress={progress}
-          leading={props.leading}
-          trailing={props.trailing}
+          status={props.islandStatus}
           onTab={(next) => pagerRef.current?.setPage(next)}
         />
         {props.headerBar}
@@ -81,6 +79,7 @@ export function Z0WorkspaceShell(props: {
           </ShellPage>
         ))}
       </GesturePager>
+      {props.bottomOverlay}
       <Z0ShellComposer />
     </View>
   );
