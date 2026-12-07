@@ -185,6 +185,92 @@ it.effect("publishes validated HTTP quotas as display-only accounts", () => {
   );
 });
 
+it.effect("preserves partitioned HTTP quota metadata (weight, accentColor, partitions)", () => {
+  const accounts = [
+    {
+      id: "openrouter",
+      label: "OpenRouter",
+      weight: 2,
+      subtitle: "1/2 ready · 1 cooling",
+      accentColor: "#6366f1",
+      windows: [
+        {
+          id: "sr-free-pool",
+          kind: "other" as const,
+          label: "Free pool",
+          usedPercent: 50,
+          resetsAt: "2026-10-20T18:00:00.000Z",
+          partitions: [
+            {
+              id: "openrouter:m1",
+              label: "m1",
+              usedPercent: 0,
+              status: "ready",
+              detail: "ready · mbp · 1.2s",
+            },
+            {
+              id: "openrouter:m2",
+              label: "m2",
+              usedPercent: 100,
+              status: "cooling",
+              detail: "429 cooling · boat",
+              resetsAt: "2026-10-20T18:00:00.000Z",
+            },
+          ],
+        },
+      ],
+    },
+  ];
+  const client = HttpClient.make((request) =>
+    Effect.succeed(
+      HttpClientResponse.fromWeb(
+        request,
+        new Response(JSON.stringify({ version: 1, accounts }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    ),
+  );
+  return Effect.gen(function* () {
+    const sources = yield* UsageLimitSources.make;
+    yield* sources.refresh;
+    const snapshots = yield* sources.current;
+    expect(snapshots[0]).toMatchObject({ kind: "http", accounts: [], quotaAccounts: accounts });
+    expect(() =>
+      encodeConfigEvent({
+        version: 1,
+        type: "usageLimitSourcesUpdated",
+        payload: { sources: snapshots },
+      }),
+    ).not.toThrow();
+  }).pipe(
+    Effect.provide([
+      Layer.succeed(SecretResolver.SecretResolver, {
+        label: (provider) => Effect.succeed(provider),
+        read: (references) => Effect.succeed(references.map(() => undefined)),
+        invalidate: () => Effect.void,
+      }),
+      ServerSettings.layerTest({
+        usageLimitSources: {
+          [UsageLimitSourceId.make("sr-free")]: {
+            kind: "http",
+            label: "sr:free",
+            url: "http://127.0.0.1:8749/v1/quota",
+            managementKey: "",
+            enabled: true,
+          },
+        },
+      }),
+      Layer.mock(BackgroundPolicy.BackgroundPolicy)({
+        shouldRunScopeWork: () => Effect.succeed(false),
+      }),
+      Layer.succeed(HttpClient.HttpClient, client),
+      NodeCrypto.layer,
+    ]),
+  );
+});
+
 it.effect("reads a management key from its secret provider", () => {
   const authorizations: Array<string | undefined> = [];
   const keySource = (reference: string) => ({

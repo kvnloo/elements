@@ -24,6 +24,9 @@ import {
   exhaustedUsageWindow,
   paceOf,
   paceRemainingPercent,
+  poolHttpQuotaProviders,
+  poolHttpQuotaWindows,
+  resolveHttpQuotaAccentColor,
   usesChatGptSharing,
   resolveNewThreadModelSelection,
 } from "./usageLimits.ts";
@@ -2079,5 +2082,122 @@ describe("ChatGPT sharing presentation", () => {
         auth: { status: "unauthenticated", subscriptionSharing: true },
       }),
     ).toBe(false);
+  });
+});
+
+describe("HTTP quota source pooling", () => {
+  const srFreeAccounts = [
+    {
+      id: "kilo",
+      label: "Kilo",
+      weight: 3,
+      subtitle: "3/3 ready",
+      accentColor: "#22c55e",
+      windows: [
+        {
+          id: "sr-free-pool",
+          kind: "other" as const,
+          label: "Free pool",
+          usedPercent: 0,
+          partitions: [
+            { id: "kilo:m1", label: "m1", usedPercent: 0, status: "ready" },
+            { id: "kilo:m2", label: "m2", usedPercent: 0, status: "ready" },
+            { id: "kilo:m3", label: "m3", usedPercent: 0, status: "ready" },
+          ],
+        },
+      ],
+    },
+    {
+      id: "openrouter",
+      label: "OpenRouter",
+      weight: 2,
+      subtitle: "1/2 ready · 1 cooling",
+      accentColor: "#6366f1",
+      windows: [
+        {
+          id: "sr-free-pool",
+          kind: "other" as const,
+          label: "Free pool",
+          usedPercent: 50,
+          resetsAt: "2026-09-03T12:30:00.000Z",
+          partitions: [
+            { id: "or:m1", label: "or-m1", usedPercent: 0, status: "ready" },
+            {
+              id: "or:m2",
+              label: "or-m2",
+              usedPercent: 100,
+              status: "cooling",
+              resetsAt: "2026-09-03T12:30:00.000Z",
+            },
+          ],
+        },
+      ],
+    },
+  ];
+
+  it("pools providers proportionally by weight into one horizontal bar with exact weighted availability", () => {
+    const [pool] = poolHttpQuotaWindows(srFreeAccounts, now);
+    expect(pool).toBeDefined();
+    // Weighted used: (0*3 + 50*2) / 5 = 20% used => 80% left
+    expect(pool?.usedPercent).toBe(20);
+    expect(pool?.remainingPercent).toBe(80);
+    expect(pool?.totalWeight).toBe(5);
+    expect(pool?.readyCount).toBe(4);
+    expect(pool?.totalCount).toBe(5);
+    expect(pool?.hasPartitions).toBe(true);
+    expect(pool?.segments.map((segment) => ({ id: segment.id, weight: segment.weight }))).toEqual([
+      { id: "kilo", weight: 3 },
+      { id: "openrouter", weight: 2 },
+    ]);
+    // OpenRouter's 50% used at weight 2/5 restores 20% of the combined pool
+    expect(pool?.nextRefill).toEqual({
+      at: Date.parse("2026-09-03T12:30:00.000Z"),
+      restoresPercent: 20,
+      segmentLabel: "OpenRouter",
+    });
+  });
+
+  it("expands each provider into a bar partitioned by its free models", () => {
+    const providers = poolHttpQuotaProviders(srFreeAccounts, now);
+    expect(providers).toHaveLength(2);
+    expect(providers[0]?.label).toBe("Kilo");
+    expect(providers[0]?.segments).toHaveLength(3);
+    expect(providers[0]?.remainingPercent).toBe(100);
+    expect(providers[1]?.label).toBe("OpenRouter");
+    expect(providers[1]?.segments).toHaveLength(2);
+    expect(providers[1]?.remainingPercent).toBe(50);
+    expect(providers[1]?.readyCount).toBe(1);
+    expect(providers[1]?.totalCount).toBe(2);
+    expect(providers[1]?.nextRefill?.restoresPercent).toBe(50);
+  });
+
+  it("handles minimal stock v1 HTTP quota responses without weights or partitions", () => {
+    const minimal = [
+      {
+        id: "alpha",
+        label: "Alpha",
+        windows: [{ id: "daily", kind: "other" as const, label: "Daily", usedPercent: 25 }],
+      },
+      {
+        id: "beta",
+        label: "Beta",
+        windows: [{ id: "daily", kind: "other" as const, label: "Daily", usedPercent: 75 }],
+      },
+    ];
+    const [pool] = poolHttpQuotaWindows(minimal, now);
+    expect(pool?.totalWeight).toBe(2);
+    expect(pool?.remainingPercent).toBe(50);
+    expect(pool?.hasPartitions).toBe(false);
+    expect(pool?.readyCount).toBeNull();
+    expect(pool?.totalCount).toBeNull();
+  });
+
+  it("validates accent colors and falls back safely for unsafe values", () => {
+    expect(resolveHttpQuotaAccentColor("#22c55e", "kilo")).toBe("#22c55e");
+    expect(resolveHttpQuotaAccentColor("oklch(0.7 0.15 150)", "kilo")).toBe("oklch(0.7 0.15 150)");
+    expect(resolveHttpQuotaAccentColor("red; background:url(x)", "kilo")).toMatch(/^#[0-9a-f]{6}$/);
+    expect(resolveHttpQuotaAccentColor(undefined, "openrouter")).toBe(
+      resolveHttpQuotaAccentColor(undefined, "openrouter"),
+    );
   });
 });

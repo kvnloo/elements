@@ -86,20 +86,45 @@ export const UsageLimitSourceAccount = Schema.Struct({
 });
 export type UsageLimitSourceAccount = typeof UsageLimitSourceAccount.Type;
 
+export const HttpQuotaPartition = Schema.Struct({
+  id: TrimmedNonEmptyString,
+  label: TrimmedNonEmptyString,
+  usedPercent: ServerProviderUsageWindow.fields.usedPercent,
+  /** Proportional width / pool weight for this partition (defaults to 1). */
+  weight: Schema.optional(Schema.Number.check(Schema.isGreaterThan(0))),
+  /** Optional status tag (e.g. "ready", "degraded", "cooling", "blocked"). */
+  status: Schema.optional(TrimmedNonEmptyString),
+  /** Optional short telemetry summary (e.g. "boat + mbp · 1.6s · 2.5 rpm"). */
+  detail: Schema.optional(TrimmedNonEmptyString),
+  resetsAt: ServerProviderUsageWindow.fields.resetsAt,
+});
+export type HttpQuotaPartition = typeof HttpQuotaPartition.Type;
+
+export const HttpQuotaWindow = Schema.Struct({
+  id: ServerProviderUsageWindow.fields.id,
+  kind: ServerProviderUsageWindow.fields.kind,
+  label: ServerProviderUsageWindow.fields.label,
+  usedPercent: ServerProviderUsageWindow.fields.usedPercent,
+  resetsAt: ServerProviderUsageWindow.fields.resetsAt,
+  windowDurationMins: ServerProviderUsageWindow.fields.windowDurationMins,
+  /** Finer partitions inside this account's window (e.g. one partition per free model). */
+  partitions: Schema.optional(ForwardCompatibleArray(HttpQuotaPartition)),
+});
+export type HttpQuotaWindow = typeof HttpQuotaWindow.Type;
+
 export const HttpQuotaAccount = Schema.Struct({
   id: TrimmedNonEmptyString,
   label: TrimmedNonEmptyString,
   providerInstanceId: Schema.optional(ProviderInstanceId),
-  windows: Schema.Array(
-    Schema.Struct({
-      id: ServerProviderUsageWindow.fields.id,
-      kind: ServerProviderUsageWindow.fields.kind,
-      label: ServerProviderUsageWindow.fields.label,
-      usedPercent: ServerProviderUsageWindow.fields.usedPercent,
-      resetsAt: ServerProviderUsageWindow.fields.resetsAt,
-    }),
-  ),
+  /** Proportional weight when pooled into a combined horizontal bar (defaults to partition count or 1). */
+  weight: Schema.optional(Schema.Number.check(Schema.isGreaterThan(0))),
+  /** Optional short summary (e.g. "11/11 ready" or "4/8 ready · 4 degraded"). */
+  subtitle: Schema.optional(TrimmedNonEmptyString),
+  /** Optional CSS accent color (hex/oklch/hsl) for this provider's partition segment. */
+  accentColor: Schema.optional(TrimmedNonEmptyString),
+  windows: Schema.Array(HttpQuotaWindow),
 });
+export type HttpQuotaAccount = typeof HttpQuotaAccount.Type;
 
 export const HttpQuotaResponse = Schema.Struct({
   version: Schema.Literal(1),
