@@ -37,6 +37,7 @@ import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-con
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";
 import { refillLabel, ResetCredits, resetLabels } from "./UsageLimitsSection";
 import { usageProviderKind, useProviderColors } from "./usageProviders";
+import { resolvePoolSegmentBadgeLayout } from "../../z0/usage/usagePaceLayout";
 
 const PACE_LABEL = {
   ahead: msg("Ahead of pace"),
@@ -321,17 +322,34 @@ function PoolWindowCard({
                 ) : null}
               </View>
             ) : (
-              <View
-                pointerEvents="none"
-                className="absolute inset-0 items-center justify-center overflow-hidden rounded-md"
-              >
-                <Text
-                  numberOfLines={1}
-                  className="max-w-full shrink text-xs font-t3-medium tabular-nums text-foreground"
-                >
-                  {index + 1}
-                </Text>
-              </View>
+              (() => {
+                const badgeLayout = resolvePoolSegmentBadgeLayout(timeLeft, segmentWidth);
+                return (
+                  <View
+                    pointerEvents="none"
+                    className={
+                      badgeLayout.align === "left"
+                        ? "absolute inset-0 items-start justify-center overflow-hidden rounded-md"
+                        : badgeLayout.align === "right"
+                          ? "absolute inset-0 items-end justify-center overflow-hidden rounded-md"
+                          : "absolute inset-0 items-center justify-center overflow-hidden rounded-md"
+                    }
+                    style={{
+                      paddingLeft: badgeLayout.align === "left" ? badgeLayout.offsetPx : 0,
+                      paddingRight: badgeLayout.align === "right" ? badgeLayout.offsetPx : 0,
+                    }}
+                  >
+                    <View className="rounded-full bg-screen/90 px-1.5 py-0.5">
+                      <Text
+                        numberOfLines={1}
+                        className="max-w-full shrink text-xs font-t3-medium tabular-nums text-foreground"
+                      >
+                        {index + 1}
+                      </Text>
+                    </View>
+                  </View>
+                );
+              })()
             )}
           </Pressable>
         );

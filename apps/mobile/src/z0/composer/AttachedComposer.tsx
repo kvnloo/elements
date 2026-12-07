@@ -2,7 +2,12 @@ import { useGT } from "gt-react-native";
 import { useRef, useState } from "react";
 import { Pressable, View, type ViewInstance } from "react-native";
 import Animated, { FadeInDown, FadeOutDown, ReduceMotion } from "react-native-reanimated";
-import { EnvironmentId, ThreadId, type UsageLimitsReport } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ThreadId,
+  type ModelSelection,
+  type UsageLimitsReport,
+} from "@t3tools/contracts";
 import { collectProviderUsageLimits, hasProviderUsageLimits } from "@t3tools/shared/usageLimits";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 
@@ -18,6 +23,7 @@ import { ComposerUsageLimits } from "../../features/threads/ComposerUsageLimits"
 import { useComposerCommandMenu } from "../../features/threads/use-composer-command-menu";
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import { useComposerTextRole } from "../../features/settings/appearance/useScaledTextRole";
+import { buildModelOptions, resolveSelectableModelSelection } from "../../lib/modelOptions";
 import {
   flattenThemeColor,
   themeColorWithAlpha,
@@ -29,9 +35,15 @@ import {
   createNewTaskDraft,
   getComposerDraftSnapshot,
   setComposerDraftText,
+  setStickyComposerModelSelection,
+  updateComposerDraftSettings,
   useComposerDraft,
   waitForComposerDraftsLoaded,
 } from "../../state/use-composer-drafts";
+import { Z0LIVE_ENABLED } from "../flag";
+import { ComposerModelChip } from "./ComposerModelChip";
+import { ComposerModelPickerSheet } from "./ComposerModelPickerSheet";
+import { setZ0DefaultModelSelection, useZ0DefaultModelSelection } from "./z0DefaultModelStore";
 import { runZ0ActionVisibly } from "../actions/notice";
 import { rowPressOrigin, type WindowOrigin } from "../motion/threadWindowMorph";
 import type { AttachedThreadTarget } from "./attachedThreadStore";
@@ -84,6 +96,8 @@ export function AttachedComposer(props: AttachedComposerProps) {
   const config = useEnvironmentServerConfig(props.environmentId);
   const draft = useComposerDraft(HOME_COMPOSER_DRAFT_KEY);
   const [usagePanel, setUsagePanel] = useState<UsageLimitsReport | null>(null);
+  const [modelPickerOpen, setModelPickerOpen] = useState(false);
+  const z0DefaultModel = useZ0DefaultModelSelection();
   // The native editor has no intrinsic height (minHeight 0), so the host must size it.
   const [editorHeight, setEditorHeight] = useState(EDITOR_MIN_HEIGHT);
   const { themeVariables: theme, themeAppearance } = useAppearancePreferences();
@@ -107,6 +121,18 @@ export function AttachedComposer(props: AttachedComposerProps) {
     providers.find((provider) => hasProviderUsageLimits(provider.driver, providers, sources)) ??
     null;
   const usageLimitsOffered = selectedProviderStatus !== null;
+  const attached = props.attachedThread ?? null;
+  const attachedDraftKey = attached
+    ? scopedThreadKey(EnvironmentId.make(attached.environmentId), ThreadId.make(attached.threadId))
+    : null;
+  const attachedDraft = useComposerDraft(attachedDraftKey ?? HOME_COMPOSER_DRAFT_KEY);
+  const attachedThreadShell = attached
+    ? (threadShells.find(
+        (candidate) =>
+          String(candidate.environmentId) === attached.environmentId &&
+          String(candidate.id) === attached.threadId,
+      ) ?? null)
+    : null;
   const project = pickHomeComposerProject({
     projects: props.projects,
     threads: threadShells,
@@ -114,6 +140,30 @@ export function AttachedComposer(props: AttachedComposerProps) {
     selectedProjectKey: props.selectedProjectKey,
     keyOf: (candidate) => scopedProjectKey(candidate.environmentId, candidate.id),
   });
+  const selectableDefault = resolveSelectableModelSelection(
+    config,
+    z0DefaultModel,
+    project?.id ?? null,
+  );
+  const modelOptions = buildModelOptions(
+    config,
+    attachedThreadShell?.modelSelection ?? selectableDefault,
+    undefined,
+    project?.id ?? null,
+  );
+  const effectiveModelSelection: ModelSelection | null = attached
+    ? (attachedDraft.modelSelection ?? attachedThreadShell?.modelSelection ?? selectableDefault)
+    : (selectableDefault ??
+      modelOptions.find((option) => option.isDefault && !option.isUnavailable)?.selection ??
+      modelOptions.find((option) => !option.isUnavailable)?.selection ??
+      null);
+  const selectedModelOption =
+    modelOptions.find(
+      (option) =>
+        effectiveModelSelection !== null &&
+        option.selection.instanceId === effectiveModelSelection.instanceId &&
+        option.selection.model === effectiveModelSelection.model,
+    ) ?? null;
 
   const setText = (text: string) => setComposerDraftText(HOME_COMPOSER_DRAFT_KEY, text);
 
@@ -180,6 +230,9 @@ export function AttachedComposer(props: AttachedComposerProps) {
       environmentId: project.environmentId,
       projectId: project.id,
     });
+    if (effectiveModelSelection) {
+      updateComposerDraftSettings(draftKey, { modelSelection: effectiveModelSelection });
+    }
     setComposerDraftText(draftKey, prompt);
     setText("");
     props.onOpenNewTask(draftKey, project.title, origin ?? dockOriginRef.current);
@@ -239,7 +292,6 @@ export function AttachedComposer(props: AttachedComposerProps) {
     : [];
   const hasShellMenu = shellItems.length > 0;
   const hasMenu = !shellTrigger && composerMenu.trigger !== null && composerMenu.items.length > 0;
-  const attached = props.attachedThread ?? null;
 
   return (
     <KeyboardDock style={{ paddingHorizontal: 12, paddingTop: 6 }}>
@@ -454,8 +506,47 @@ export function AttachedComposer(props: AttachedComposerProps) {
               onPress={submit}
             />
           </View>
+          {Z0LIVE_ENABLED ? (
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                paddingHorizontal: 10,
+                paddingTop: 2,
+                paddingBottom: 2,
+              }}
+            >
+              <ComposerModelChip
+                option={selectedModelOption}
+                fallbackLabel={effectiveModelSelection?.model ?? null}
+                onPress={() => setModelPickerOpen(true)}
+              />
+            </View>
+          ) : null}
         </ComposerSurface>
       </View>
+      <ComposerModelPickerSheet
+        visible={modelPickerOpen}
+        options={modelOptions}
+        selected={effectiveModelSelection}
+        targetLabel={
+          attached
+            ? gt`Updating: ${{ title: attached.title }}`
+            : project
+              ? gt`Default for new chats in ${{ project: project.title }}`
+              : gt`Default harness & model`
+        }
+        onSelect={(option) => {
+          if (attachedDraftKey) {
+            updateComposerDraftSettings(attachedDraftKey, { modelSelection: option.selection });
+          } else {
+            setZ0DefaultModelSelection(option.selection);
+            setStickyComposerModelSelection(option.selection);
+          }
+        }}
+        onClose={() => setModelPickerOpen(false)}
+      />
     </KeyboardDock>
   );
 }

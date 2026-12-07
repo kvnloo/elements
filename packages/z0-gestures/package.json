@@ -30,6 +30,18 @@
     "./thumb-zone-audit": {
       "types": "./src/thumbZoneAudit.ts",
       "default": "./src/thumbZoneAudit.ts"
+    },
+    "./one-ui-pull-header": {
+      "types": "./src/oneUiPullHeader.ts",
+      "default": "./src/oneUiPullHeader.ts"
+    },
+    "./timeline-rail": {
+      "types": "./src/timelineRail.ts",
+      "default": "./src/timelineRail.ts"
+    },
+    "./ux-feedback": {
+      "types": "./src/uxFeedback.ts",
+      "default": "./src/uxFeedback.ts"
     }
   },
   "scripts": {

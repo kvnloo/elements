@@ -11,6 +11,7 @@ import { useAdaptiveWorkspaceLayout } from "../../layout/adaptive-workspace-cont
 import { useCompactWorkspaceTabs } from "../../layout/workspace/useSystemWorkspaceTabBar";
 import { useSettingsPageBack } from "../useSettingsPageBack";
 import { getMobileThemeRuntimeVariables } from "../../../lib/mobileThemeVariables";
+import { flattenThemeColor } from "../../../lib/mobileTheme";
 import { Z0LIVE_ENABLED } from "../../../z0/flag";
 import { colorWithAlphaHex } from "../../../z0/glass/windowGlass";
 import { useAppearancePreferences } from "../appearance/AppearancePreferencesProvider";
@@ -45,17 +46,20 @@ export function SettingsScreen(
     (!z0ShellCompact && workspace !== null && route.name === "Settings");
 
   // Glass clears the page surface, so a pushed Settings route would show the screen beneath it
-  // through its text. Back pushed pages with the theme screen color at near-full opacity.
-  const { windowGlass, themeId, themeAppearance } = useAppearancePreferences();
+  // through its text. Back pushed pages with the flattened glass/theme surface so Settings matches
+  // the Home wallpaper tone instead of dropping to pure black.
+  const { windowGlass, glassRootColor, themeId, themeAppearance } = useAppearancePreferences();
+  const baseScreen = getMobileThemeRuntimeVariables(themeId, themeAppearance, Platform.OS)[
+    "--color-screen"
+  ];
+  const fallbackGround = themeAppearance === "dark" ? "#1a1c19" : "#eceae3";
+  const resolvedBacking = flattenThemeColor(glassRootColor ?? baseScreen, fallbackGround);
   const pushedGlassBacking =
     windowGlass !== "off" && !workspaceRoot && !cover
-      ? colorWithAlphaHex(
-          getMobileThemeRuntimeVariables(themeId, themeAppearance, Platform.OS)["--color-screen"],
-          0.96,
-        )
+      ? colorWithAlphaHex(resolvedBacking, 0.94)
       : undefined;
 
-  const surfaceClassName = workspaceRoot || cover ? "bg-screen" : "bg-sheet";
+  const surfaceClassName = Z0LIVE_ENABLED || workspaceRoot || cover ? "bg-screen" : "bg-sheet";
 
   return (
     <View

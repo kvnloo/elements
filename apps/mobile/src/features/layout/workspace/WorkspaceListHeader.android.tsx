@@ -5,6 +5,7 @@ import { useNavigation, useNavigationState } from "@react-navigation/native";
 import { BackHandler, Keyboard } from "react-native";
 
 import { Z0LIVE_ENABLED } from "../../../z0/flag";
+import { setHomeDockFilter } from "../../../z0/dock/z0ShellDockStore";
 import { AppBar } from "../../../components/ui/AppBar";
 import { useWorkspaceConnectionState } from "../../../state/workspace";
 import { useHardwareKeyboardCommand } from "../../keyboard/hardwareKeyboardCommands";
@@ -28,6 +29,24 @@ export function WorkspaceListHeader(props: WorkspaceListHeaderProps) {
   const onSearchQueryChange = search.onChangeText;
   const [searchOpen, setSearchOpen] = useState(false);
   const searching = searchOpen || search.value.length > 0;
+  const compactZ0Shell = Z0LIVE_ENABLED && workspace !== null;
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- syncs thread filter menu items into bottom ThumbZoneDock when compact Z0 shell hides top header
+  useEffect(() => {
+    if (!compactZ0Shell) return;
+    setHomeDockFilter({
+      hasConnections: connectionState.hasConnections,
+      customized: props.filter.customized,
+      items: props.filter.items,
+      onOpenEnvironments: props.onOpenEnvironments,
+    });
+  }, [
+    compactZ0Shell,
+    connectionState.hasConnections,
+    props.filter.customized,
+    props.filter.items,
+    props.onOpenEnvironments,
+  ]);
   const openSearch = () => {
     sidebar?.onRequestVisibility();
     setSearchOpen(true);
@@ -59,6 +78,8 @@ export function WorkspaceListHeader(props: WorkspaceListHeaderProps) {
     });
     return () => subscription.remove();
   }, [closeSearch, searching, listFocused, navigation, isTabActive]);
+
+  if (compactZ0Shell) return null;
 
   return (
     <AppBar

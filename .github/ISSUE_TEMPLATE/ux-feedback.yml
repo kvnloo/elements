@@ -1,0 +1,25 @@
+name: UX Feedback & Analytics
+description: Anonymized mobile UI/UX improvement feedback submitted from Elements / z0code.
+labels:
+  - ux-feedback
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form is pre-filled from **Settings → UX Feedback & Analytics** inside Elements.
+        Home paths, emails, IP addresses, API tokens, and identifiers are stripped automatically.
+
+  - type: input
+    id: categories
+    attributes:
+      label: Categories
+      description: Ergonomics, Visual, Gesture, Navigation, Performance
+      placeholder: ergonomics, visual
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: Anonymized UX Notes
+      description: Screen context and requested UX/UI improvement
+    validations:
+      required: true
