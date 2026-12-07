@@ -1,5 +1,7 @@
 import {
   type EnvironmentId,
+  type HttpQuotaAccount,
+  type HttpQuotaPartition,
   type ModelSelection,
   type ServerSettings,
   type ProjectId,
@@ -1089,4 +1091,275 @@ export function collectProviderUsageLimits(
     }
   }
   return { createdAt: DateTime.formatIso(DateTime.makeUnsafe(now)), accounts, notices };
+}
+
+const HTTP_QUOTA_FALLBACK_COLORS = [
+  "#22c55e",
+  "#6366f1",
+  "#f97316",
+  "#84cc16",
+  "#a855f7",
+  "#06b6d4",
+  "#ec4899",
+  "#f59e0b",
+] as const;
+
+const SAFE_HTTP_QUOTA_COLOR_RE =
+  /^(?:#[0-9a-fA-F]{3}|#[0-9a-fA-F]{6}|(?:rgb|hsl|oklch)\([0-9.,%\s/-]+\))$/;
+
+function hashString(input: string): number {
+  let hash = 0;
+  for (let index = 0; index < input.length; index += 1) {
+    hash = (hash * 31 + input.charCodeAt(index)) | 0;
+  }
+  return Math.abs(hash);
+}
+
+/** Validate a caller-supplied accent color or pick a stable fallback color from the curated palette. */
+export function resolveHttpQuotaAccentColor(accentColor: string | undefined, seed: string): string {
+  const trimmed = accentColor?.trim();
+  if (trimmed && SAFE_HTTP_QUOTA_COLOR_RE.test(trimmed)) {
+    return trimmed;
+  }
+  return HTTP_QUOTA_FALLBACK_COLORS[hashString(seed) % HTTP_QUOTA_FALLBACK_COLORS.length]!;
+}
+
+export type HttpQuotaSourceItem = ReturnType<typeof collectHttpQuotaSources>[number];
+
+export interface HttpQuotaPoolSegment {
+  readonly id: string;
+  readonly label: string;
+  readonly subtitle?: string | undefined;
+  readonly accentColor: string;
+  readonly weight: number;
+  readonly usedPercent: number;
+  readonly remainingPercent: number;
+  readonly status?: string | undefined;
+  readonly detail?: string | undefined;
+  readonly resetsAt?: string | undefined;
+  readonly windowDurationMins?: number | undefined;
+  readonly partitions?: readonly HttpQuotaPartition[] | undefined;
+}
+
+export interface HttpQuotaPoolRefill {
+  readonly at: number;
+  readonly restoresPercent: number;
+  readonly segmentLabel: string;
+}
+
+export interface HttpQuotaWindowPool {
+  readonly key: string;
+  readonly id: string;
+  readonly kind: ServerProviderUsageWindow["kind"];
+  readonly label: string;
+  readonly subtitle?: string | undefined;
+  readonly accentColor?: string | undefined;
+  readonly segments: readonly HttpQuotaPoolSegment[];
+  readonly totalWeight: number;
+  readonly usedPercent: number;
+  readonly remainingPercent: number;
+  readonly readyCount: number | null;
+  readonly totalCount: number | null;
+  readonly hasPartitions: boolean;
+  readonly nextRefill: HttpQuotaPoolRefill | null;
+}
+
+function clampHttpPercent(value: number): number {
+  return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
+}
+
+function isPartitionReady(partition: HttpQuotaPartition): boolean {
+  if (partition.status) {
+    const normalized = partition.status.toLowerCase();
+    return normalized === "ready" || normalized === "throttled";
+  }
+  return clampHttpPercent(partition.usedPercent) < 100;
+}
+
+function summarizeHttpSegments(
+  segments: readonly HttpQuotaPoolSegment[],
+  now: number,
+  partitionCounts: { readonly ready: number; readonly total: number } | null,
+): {
+  readonly totalWeight: number;
+  readonly usedPercent: number;
+  readonly remainingPercent: number;
+  readonly readyCount: number | null;
+  readonly totalCount: number | null;
+  readonly nextRefill: HttpQuotaPoolRefill | null;
+} {
+  const totalWeight = segments.reduce((sum, segment) => sum + segment.weight, 0);
+  const used =
+    totalWeight > 0
+      ? compensatedSum(
+          segments.map((segment) => segment.usedPercent * segment.weight).sort((a, b) => a - b),
+        ) / totalWeight
+      : 0;
+  let nextRefill: HttpQuotaPoolRefill | null = null;
+  for (const segment of segments) {
+    if (!segment.resetsAt || segment.usedPercent <= 0) continue;
+    const at = Date.parse(segment.resetsAt);
+    if (!Number.isFinite(at) || at <= now) continue;
+    const restoresPercent =
+      totalWeight > 0 ? Math.round((segment.usedPercent * segment.weight) / totalWeight) : 0;
+    if (restoresPercent <= 0) continue;
+    if (nextRefill === null || at < nextRefill.at) {
+      nextRefill = { at, restoresPercent, segmentLabel: segment.label };
+    }
+  }
+  return {
+    totalWeight,
+    usedPercent: Math.round(used),
+    remainingPercent: Math.round(100 - used),
+    readyCount: partitionCounts ? partitionCounts.ready : null,
+    totalCount: partitionCounts ? partitionCounts.total : null,
+    nextRefill,
+  };
+}
+
+/**
+ * Pool an HTTP quota source across all accounts into one horizontal bar per shared window,
+ * weighting each account segment by `account.weight` (or its partition count, defaulting to 1).
+ */
+export function poolHttpQuotaWindows(
+  accounts: readonly HttpQuotaAccount[],
+  now: number,
+): readonly HttpQuotaWindowPool[] {
+  const byKey = new Map<
+    string,
+    {
+      readonly id: string;
+      readonly kind: ServerProviderUsageWindow["kind"];
+      readonly label: string;
+      readonly segments: HttpQuotaPoolSegment[];
+    }
+  >();
+
+  for (const account of accounts) {
+    const accentColor = resolveHttpQuotaAccentColor(account.accentColor, account.id);
+    for (const window of account.windows) {
+      const key = `${window.kind}:${window.id}`;
+      const usedPercent = clampHttpPercent(window.usedPercent);
+      const weight =
+        account.weight && account.weight > 0
+          ? account.weight
+          : window.partitions && window.partitions.length > 0
+            ? window.partitions.length
+            : 1;
+      const segment: HttpQuotaPoolSegment = {
+        id: account.id,
+        label: account.label,
+        ...(account.subtitle ? { subtitle: account.subtitle } : {}),
+        accentColor,
+        weight,
+        usedPercent,
+        remainingPercent: Math.round(100 - usedPercent),
+        ...(window.resetsAt ? { resetsAt: window.resetsAt } : {}),
+        ...(window.windowDurationMins !== undefined
+          ? { windowDurationMins: window.windowDurationMins }
+          : {}),
+        ...(window.partitions?.length ? { partitions: window.partitions } : {}),
+      };
+      const existing = byKey.get(key);
+      if (existing) {
+        existing.segments.push(segment);
+      } else {
+        byKey.set(key, {
+          id: window.id,
+          kind: window.kind,
+          label: window.label,
+          segments: [segment],
+        });
+      }
+    }
+  }
+
+  return [...byKey.entries()]
+    .map(([key, group]): HttpQuotaWindowPool => {
+      const allPartitions = group.segments.flatMap((segment) => segment.partitions ?? []);
+      const hasPartitions = allPartitions.length > 0;
+      const partitionCounts = hasPartitions
+        ? {
+            ready: allPartitions.filter(isPartitionReady).length,
+            total: allPartitions.length,
+          }
+        : null;
+      const summary = summarizeHttpSegments(group.segments, now, partitionCounts);
+      return {
+        key,
+        id: group.id,
+        kind: group.kind,
+        label: group.label,
+        segments: group.segments,
+        hasPartitions,
+        ...summary,
+      };
+    })
+    .sort((left, right) => WINDOW_KIND_ORDER[left.kind] - WINDOW_KIND_ORDER[right.kind]);
+}
+
+/**
+ * Expand an HTTP quota source into one horizontal bar card per provider account, partitioned by
+ * each account's `window.partitions` (e.g. one equal partition per free model).
+ */
+export function poolHttpQuotaProviders(
+  accounts: readonly HttpQuotaAccount[],
+  now: number,
+): readonly HttpQuotaWindowPool[] {
+  const result: HttpQuotaWindowPool[] = [];
+  for (const account of accounts) {
+    const accentColor = resolveHttpQuotaAccentColor(account.accentColor, account.id);
+    for (const window of account.windows) {
+      const partitions = window.partitions ?? [];
+      const hasPartitions = partitions.length > 0;
+      const segments: HttpQuotaPoolSegment[] = hasPartitions
+        ? partitions.map((partition) => {
+            const usedPercent = clampHttpPercent(partition.usedPercent);
+            return {
+              id: partition.id,
+              label: partition.label,
+              accentColor,
+              weight: partition.weight && partition.weight > 0 ? partition.weight : 1,
+              usedPercent,
+              remainingPercent: Math.round(100 - usedPercent),
+              ...(partition.status ? { status: partition.status } : {}),
+              ...(partition.detail ? { detail: partition.detail } : {}),
+              ...(partition.resetsAt ? { resetsAt: partition.resetsAt } : {}),
+            };
+          })
+        : [
+            {
+              id: `${account.id}:${window.id}`,
+              label: window.label,
+              accentColor,
+              weight: 1,
+              usedPercent: clampHttpPercent(window.usedPercent),
+              remainingPercent: Math.round(100 - clampHttpPercent(window.usedPercent)),
+              ...(window.resetsAt ? { resetsAt: window.resetsAt } : {}),
+              ...(window.windowDurationMins !== undefined
+                ? { windowDurationMins: window.windowDurationMins }
+                : {}),
+            },
+          ];
+      const partitionCounts = hasPartitions
+        ? {
+            ready: partitions.filter(isPartitionReady).length,
+            total: partitions.length,
+          }
+        : null;
+      const summary = summarizeHttpSegments(segments, now, partitionCounts);
+      result.push({
+        key: `${account.id}:${window.kind}:${window.id}`,
+        id: window.id,
+        kind: window.kind,
+        label: account.windows.length > 1 ? `${account.label} · ${window.label}` : account.label,
+        ...(account.subtitle ? { subtitle: account.subtitle } : {}),
+        accentColor,
+        segments,
+        hasPartitions,
+        ...summary,
+      });
+    }
+  }
+  return result;
 }

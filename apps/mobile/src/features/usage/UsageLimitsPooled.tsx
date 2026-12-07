@@ -38,6 +38,7 @@ import { useAtomValueWhileVisible } from "../home/home-route-visibility";
 import { refillLabel, ResetCredits, resetLabels } from "./UsageLimitsSection";
 import { usageProviderKind, useProviderColors } from "./usageProviders";
 import { resolvePoolSegmentBadgeLayout } from "../../z0/usage/usagePaceLayout";
+import { HttpQuotaSourceSection } from "../../z0/usage/HttpQuotaSourceSection";
 
 const PACE_LABEL = {
   ahead: msg("Ahead of pace"),
@@ -500,26 +501,7 @@ export function UsageLimitsSection({
         </Text>
       ) : null}
       {quotaSources.map((source) => (
-        <View key={source.key} className="gap-3 rounded-[24px] bg-grouped-card p-4">
-          <Text className="text-base font-t3-medium text-foreground">{source.label}</Text>
-          {source.quotaAccounts?.map((account) => (
-            <View key={account.id} className="gap-1">
-              <Text className="text-sm font-t3-medium text-foreground">{account.label}</Text>
-              {account.windows.map((window) => {
-                const reset = resetLabels(window, now, m);
-                return (
-                  <View key={window.id} className="flex-row justify-between gap-3">
-                    <Text className="shrink text-sm text-foreground-muted">{window.label}</Text>
-                    <Text className="text-sm text-foreground-muted">
-                      {gt`${{ remaining: remainingPercent(window) }}% left`}
-                      {reset ? ` · ${reset.compact}` : ""}
-                    </Text>
-                  </View>
-                );
-              })}
-            </View>
-          ))}
-        </View>
+        <HttpQuotaSourceSection key={source.key} source={source} now={now} wide={wide} />
       ))}
       {pools.map((pool) => {
         const windows = displayLimitWindows(pool);
