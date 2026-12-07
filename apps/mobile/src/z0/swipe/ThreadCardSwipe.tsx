@@ -92,6 +92,8 @@ export function ThreadCardSwipe({
   );
   const snoozeFill = flattenThemeColor(themeColorWithAlpha(snoozeAccent, 0.24), pillBase);
   const settleFill = flattenThemeColor(themeColorWithAlpha(settleAccent, 0.26), pillBase);
+  const snoozeBorder = themeColorWithAlpha(snoozeAccent, 0.5);
+  const settleBorder = themeColorWithAlpha(settleAccent, 0.55);
 
   const x = useSharedValue(0);
   const detent = useSharedValue<SwipeDetent>("none");
@@ -142,11 +144,7 @@ export function ThreadCardSwipe({
   const card = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
   const underlay = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(mix.get(), [0, 1], [snoozeFill, settleFill]),
-    borderColor: interpolateColor(
-      mix.get(),
-      [0, 1],
-      [themeColorWithAlpha(snoozeAccent, 0.5), themeColorWithAlpha(settleAccent, 0.55)],
-    ),
+    borderColor: interpolateColor(mix.get(), [0, 1], [snoozeBorder, settleBorder]),
     opacity: interpolate(x.get(), [4, 20], [0, 1], Extrapolation.CLAMP),
     width: Math.max(0, x.get() - 6),
   }));
