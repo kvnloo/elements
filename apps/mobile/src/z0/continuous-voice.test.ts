@@ -277,19 +277,20 @@ describe("ContinuousVoice on Frameless Bidi", () => {
     const { captions } = h;
     await h.voice.start();
     h.ready();
-    // Shape recorded from gpt-live-1-codex: the first chunk precedes turn.created, which repeats it.
-    h.say({ type: "input_transcript.added", item: { text: "open " } });
-    h.say({ type: "turn.created", turn: { id: "u1", role: "user", transcript: "open " } });
+    // Order recorded from gpt-live-1-codex on Studio: each role's first chunks precede its
+    // turn.created, which repeats only the first one, and the reply starts before the user turn closes.
+    h.say({ type: "input_transcript.added", item: { text: "open" } });
+    h.say({ type: "turn.created", turn: { id: "u1", role: "user", transcript: "open" } });
     expect(h.voice.state.phase).toBe("hearing");
-    h.say({ type: "input_transcript.added", item: { text: "settings" } });
+    h.say({ type: "input_transcript.added", item: { text: " settings" } });
     h.say({ type: "delegation.created", item: { id: "d1", type: "delegation", target: "client" } });
+    h.say({ type: "output_transcript.added", item: { text: "Sure," } });
     h.say({ type: "turn.done", turn: { id: "u1", role: "user", transcript: "open settings" } });
-    expect(h.voice.state.phase).toBe("thinking");
-    h.say({ type: "output_transcript.added", item: { text: "On it" } });
-    h.say({ type: "turn.created", turn: { id: "a1", role: "assistant", transcript: "On it" } });
-    h.say({ type: "output_transcript.added", item: { text: "." } });
     expect(h.voice.state.phase).toBe("speaking");
-    h.say({ type: "turn.done", turn: { id: "a1", role: "assistant", transcript: "On it." } });
+    h.say({ type: "turn.created", turn: { id: "a1", role: "assistant", transcript: " " } });
+    h.say({ type: "output_transcript.added", item: { text: " on it." } });
+    expect(captions).toContainEqual(["assistant", "Sure, on it.", false]);
+    h.say({ type: "turn.done", turn: { id: "a1", role: "assistant", transcript: "Sure, on it." } });
     // The delegated work is still running, so the orb thinks rather than listens.
     expect(h.voice.state.phase).toBe("thinking");
     h.say({ type: "delegation.context.appended", delegation_item_id: "d1" });
@@ -304,7 +305,7 @@ describe("ContinuousVoice on Frameless Bidi", () => {
     expect(h.voice.state.phase).toBe("listening");
     expect(h.voice.state.lines?.map((line) => [line.role, line.text])).toEqual([
       ["user", "open settings"],
-      ["assistant", "On it."],
+      ["assistant", "Sure, on it."],
       ["assistant", "Settings are open."],
     ]);
     expect(captions).toContainEqual(["user", "open settings", false]);

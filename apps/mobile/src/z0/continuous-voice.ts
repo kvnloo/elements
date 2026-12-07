@@ -601,19 +601,17 @@ export class ContinuousVoice {
     const text = typeof item.text === "string" ? item.text : "";
     const settled = (): VoiceState["phase"] =>
       this.user ? "hearing" : this.delegations.size > 0 ? "thinking" : "listening";
-    // gpt-live-1-codex opens a turn after its first transcript chunk and repeats that text here.
-    const opened = typeof turn.transcript === "string" ? turn.transcript : "";
+    // gpt-live-1-codex streams a role's chunks before that role's turn.created (assistant speech
+    // can start while the user turn is still open), so partials reset only at turn.done.
     switch (event.type) {
       case "turn.created":
         if (turn.role === "user") {
           this.user = true;
-          this.userPartial = opened;
           this.floor("user");
           this.update({ phase: "hearing" });
         } else if (turn.role === "assistant") {
           this.user = false;
           this.response = true;
-          this.assistantPartial = opened;
           this.floor("assistant");
           this.update({ phase: "speaking" });
         }
@@ -626,6 +624,7 @@ export class ContinuousVoice {
         return;
       case "output_transcript.added":
         if (!text) return;
+        this.response = true;
         this.assistantPartial += text;
         this.io.caption?.("assistant", this.assistantPartial, false);
         if (this.state.phase !== "speaking") this.update({ phase: "speaking" });
