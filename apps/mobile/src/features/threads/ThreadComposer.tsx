@@ -130,6 +130,8 @@ import type { ThreadFeedEntry } from "../../lib/threadActivity";
 import { extractCallContext } from "../../z0/call-context";
 import { Z0LIVE_ENABLED } from "../../z0/flag";
 import { Z0ComposerMicButton } from "../../z0/gestures/Z0ComposerMicButton";
+import { useZeroKeyboardComposer } from "../../z0/attention/useZeroKeyboardComposer";
+import { ZeroKeyboardDock } from "../../z0/attention/ZeroKeyboardDock";
 import { readThreadTargetParams } from "../../z0/thread-target";
 import type { ExistingThreadSettingsRouteParams } from "./ThreadSettingsSheet";
 import { perfProbe } from "../development/perf-probe-hooks";
@@ -488,6 +490,17 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   );
   const isVoiceInputPresented = voicePresentation.statusKind === "active";
   const isExpanded = isFocused || settingsSheetPresentation.keepsComposerExpanded;
+  const zeroKeyboard = useZeroKeyboardComposer(
+    {
+      focused: isFocused,
+      hasContent: hasContent || pendingNativeImageCount > 0,
+      voiceActive: voiceInput.state.phase !== "idle",
+      hasAttachments: pendingPastedTextAttachmentCount > 0,
+      editingQueued: queuedEdit !== null,
+      sheetOpen: settingsSheetPresentation.keepsComposerExpanded,
+    },
+    () => inputRef.current?.focus(),
+  );
   const { usesLargeControls, paddingVertical: surfacePaddingVertical } = useComposerChrome();
   const [compactRowWidth, setCompactRowWidth] = useState(0);
   const compactAttachmentLimit = compactRowWidth >= 500 ? 3 : 1;
@@ -572,6 +585,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
 
   const handleBlur = () => {
     setIsFocused(false);
+    zeroKeyboard.onEditorBlur();
     settingsSheetPresentation.onEditorFocusChange(false);
     onEditorFocusChange?.(false);
   };
@@ -863,6 +877,17 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           />
         ) : null}
 
+        {zeroKeyboard.collapsed ? (
+          <ZeroKeyboardDock
+            disabled={isSubmissionLocked}
+            dictationAvailable={voiceInput.isAvailable}
+            liveVoiceEnabled={Z0LIVE_ENABLED}
+            onStop={showStopAction && props.canOperateThread ? props.onStopThread : undefined}
+            onDictate={voiceInput.start}
+            onLiveVoice={launchLiveVoice}
+            onKeyboard={zeroKeyboard.requestKeyboard}
+          />
+        ) : null}
         <ComposerSurface
           animateLayout={false}
           style={{
@@ -870,6 +895,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             borderCurve: "circular",
             overflow: "hidden",
             paddingVertical: surfacePaddingVertical,
+            ...(zeroKeyboard.collapsed ? { display: "none" as const } : null),
           }}
         >
           <ComposerDictationError

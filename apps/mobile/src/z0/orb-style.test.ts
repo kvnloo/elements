@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 vi.mock("expo-secure-store", () => ({
   getItemAsync: vi.fn().mockResolvedValue(null),

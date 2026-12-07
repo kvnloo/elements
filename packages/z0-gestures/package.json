@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./attention-swipe": {
+      "types": "./src/attentionSwipe.ts",
+      "default": "./src/attentionSwipe.ts"
+    },
     "./handedness": {
       "types": "./src/handedness.ts",
       "default": "./src/handedness.ts"
