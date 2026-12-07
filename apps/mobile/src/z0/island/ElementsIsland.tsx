@@ -2,6 +2,7 @@ import { useGT } from "gt-react-native";
 import { memo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, {
+  cancelAnimation,
   FadeIn,
   FadeOut,
   interpolate,
@@ -81,9 +82,13 @@ export const ElementsIsland = memo(function ElementsIsland({
   );
   const cutout = useDisplayCutout(hasLiveSignal);
 
+  // Only a call or a pending approval pulses. Running agents alone keep a steady dot, so an
+  // idle home screen stops drawing frames.
+  const needsAttention = Boolean(status && (status.callActive || status.pendingApprovals > 0));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drives subtle ambient pulse animation on the Reanimated UI thread
   useEffect(() => {
-    if (!hasLiveSignal || reduceMotion) {
+    if (!needsAttention || reduceMotion) {
+      cancelAnimation(pulse);
       pulse.set(0.8);
       return;
     }
@@ -94,7 +99,7 @@ export const ElementsIsland = memo(function ElementsIsland({
         false,
       ),
     );
-  }, [hasLiveSignal, pulse, reduceMotion]);
+  }, [needsAttention, pulse, reduceMotion]);
 
   const pillStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: Math.max(0, Math.min(PAGES - 1, progress.get())) * SLOT_WIDTH }],
