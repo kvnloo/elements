@@ -53,6 +53,7 @@ export function Z0SurfacesScreen() {
   const windows = windowState();
 
   // A palette pushed from the desktop (SET_COLORS) re-tints the widget as it arrives.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds the native desktop-colors listener while mounted
   useEffect(
     () =>
       subscribeDesktopColors((json) => {

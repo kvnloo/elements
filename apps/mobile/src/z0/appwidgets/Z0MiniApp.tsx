@@ -1,10 +1,31 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-owned, flag-gated surface; English-only. */
-import { useRef } from "react";
+import { useState } from "react";
 import { PanResponder, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Z0InkView } from "../../../modules/z0-ink";
 import { turboLane } from "../turboLane";
 import { padStore } from "./padStore";
+
+/** Drags move the shared pointer by the finger's delta; a release that barely moved is a tap. */
+function createTrackpad() {
+  let last = { x: 0, y: 0 };
+  return PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onPanResponderGrant: () => {
+      last = { x: 0, y: 0 };
+    },
+    onPanResponderMove: (_event, gesture) => {
+      const dx = gesture.dx - last.x;
+      const dy = gesture.dy - last.y;
+      last = { x: gesture.dx, y: gesture.dy };
+      padStore.set((state) => ({ ...state, x: state.x + dx, y: state.y + dy }));
+    },
+    onPanResponderRelease: (_event, gesture) => {
+      if (Math.abs(gesture.dx) < 4 && Math.abs(gesture.dy) < 4)
+        padStore.set((state) => ({ ...state, taps: state.taps + 1 }));
+    },
+  });
+}
 
 /**
  * Root of Z0MiniAppActivity (bubble, adjacent window or DeX/freeform window). It mounts outside
@@ -14,25 +35,7 @@ import { padStore } from "./padStore";
 export function Z0MiniApp() {
   const turbo = turboLane.useStore((on) => on);
   const pad = padStore.useStore((state) => state);
-  const last = useRef({ x: 0, y: 0 });
-  const trackpad = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onPanResponderGrant: () => {
-        last.current = { x: 0, y: 0 };
-      },
-      onPanResponderMove: (_event, gesture) => {
-        const dx = gesture.dx - last.current.x;
-        const dy = gesture.dy - last.current.y;
-        last.current = { x: gesture.dx, y: gesture.dy };
-        padStore.set((state) => ({ ...state, x: state.x + dx, y: state.y + dy }));
-      },
-      onPanResponderRelease: (_event, gesture) => {
-        if (Math.abs(gesture.dx) < 4 && Math.abs(gesture.dy) < 4)
-          padStore.set((state) => ({ ...state, taps: state.taps + 1 }));
-      },
-    }),
-  ).current;
+  const [trackpad] = useState(createTrackpad);
 
   return (
     <View style={styles.root}>
