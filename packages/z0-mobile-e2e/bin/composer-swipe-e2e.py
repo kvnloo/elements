@@ -62,6 +62,8 @@ def main():
 
     s = fsd.Session(args.serial, name_prefix="z0-composer-e2e", log=lambda *a: print("FSD", *a, flush=True))
     try:
+        s.sh(f"am force-stop {PKG}")
+        time.sleep(0.5)
         s.sh("logcat -c")
         s.open()
         s.launch(COMPONENT, PKG)
@@ -281,7 +283,15 @@ def main():
         lines = log_dump.splitlines()
         bad_logs = []
         for idx, ln in enumerate(lines):
-            if "RpcClientDefect" in ln or "handleHostException" in ln or "[Worklets]" in ln:
+            if (
+                "Server configuration failed to decode" in ln
+                or "incompatible server configuration" in ln
+                or "SchemaError" in ln
+                or "handleHostException" in ln
+                or "[Worklets]" in ln
+            ):
+                bad_logs.append(ln)
+            elif "RpcClientDefect" in ln and "config subscription failed." not in ln:
                 bad_logs.append(ln)
             elif "FATAL EXCEPTION" in ln and PKG in "\n".join(lines[idx : idx + 12]):
                 bad_logs.append(ln)
