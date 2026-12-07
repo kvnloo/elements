@@ -16,7 +16,10 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
+import { useResolveClassNames } from "uniwind";
+
 import { AppText as Text } from "../../components/ui/AppText";
+import { PullRequestDiffStats } from "../../features/pull-requests/PullRequestPresentation";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import { useReduceMotionEnabled } from "../../lib/appState";
@@ -35,6 +38,10 @@ export interface Z0AttentionCardProps {
   /** Resolves to a short receipt, or null to say nothing (a cancelled prompt). */
   readonly onApprove: () => Promise<string | null>;
   readonly onCast: () => Promise<string>;
+}
+
+function colorString(resolved: unknown, fallback: string): string {
+  return typeof resolved === "string" && resolved.length > 0 ? resolved : fallback;
 }
 
 function checksLabel(checks: AttentionSummary["pullRequest"]): string | null {
@@ -60,9 +67,9 @@ export function Z0AttentionCard(props: Z0AttentionCardProps) {
   const foreground = themeVariables["--color-foreground"];
   const muted = themeVariables["--color-foreground-muted"];
   const primary = themeVariables["--color-primary"];
-  const warning = themeVariables["--color-warning-foreground"] || primary;
-  const danger = themeVariables["--color-danger"] || warning;
-  const success = themeVariables["--color-update-foreground"] || primary;
+  const warning = colorString(useResolveClassNames("text-warning-foreground").color, primary);
+  const danger = colorString(useResolveClassNames("text-danger-foreground").color, warning);
+  const success = colorString(useResolveClassNames("text-adaptive-emerald-600-400").color, primary);
   const card = themeVariables["--color-card"];
   const border = themeVariables["--color-border"];
   const [receipt, setReceipt] = useState<string | null>(null);
@@ -234,30 +241,19 @@ export function Z0AttentionCard(props: Z0AttentionCardProps) {
             ) : null}
           </View>
           {pr ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-              <Badge
-                text={`#${pr.number}${pr.isDraft ? " draft" : ""}`}
-                color={muted}
-                border={border}
-              />
-              {checks ? (
-                <Badge
-                  text={checks}
-                  color={
-                    pr.checks === "failing" ? danger : pr.checks === "passing" ? success : primary
-                  }
-                  border={border}
-                />
-              ) : null}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              {pr.isDraft ? <Badge text="Draft" color={muted} border={border} /> : null}
               {pr.review === "approved" ? (
                 <Badge text="Reviewed" color={success} border={border} />
               ) : null}
+              <Text numberOfLines={1} style={{ flex: 1, color: muted, fontSize: 12 }}>
+                {pr.title}
+              </Text>
               {pr.diff ? (
-                <Text style={{ color: muted, fontSize: 12 }}>
-                  <Text style={{ color: success, fontSize: 12 }}>+{pr.diff.additions}</Text>{" "}
-                  <Text style={{ color: danger, fontSize: 12 }}>−{pr.diff.deletions}</Text>
-                  {pr.diff.files === null ? "" : ` · ${pr.diff.files} files`}
-                </Text>
+                <PullRequestDiffStats additions={pr.diff.additions} deletions={pr.diff.deletions} />
+              ) : null}
+              {pr.diff?.files != null ? (
+                <Text style={{ color: muted, fontSize: 12 }}>{`${pr.diff.files} files`}</Text>
               ) : null}
             </View>
           ) : null}
