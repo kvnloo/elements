@@ -41,6 +41,8 @@ export interface Z0ComposerMicButtonProps {
 const HOLD_MS = 260;
 const SLIDE_UP_THRESHOLD = 44;
 const MOVE_SLOP = 16;
+// Dictation takes a beat to report `preparing`; this keeps the mic visibly active meanwhile.
+const DICTATION_ACK_MS = 900;
 
 /**
  * Unified bottom composer mic button backed by a single in-window RNGH gesture and `OverlayPortal`.
@@ -56,6 +58,8 @@ export function Z0ComposerMicButton({ ref, ...props }: Z0ComposerMicButtonProps)
   const [chooserVisible, setChooserVisible] = useState(false);
   const [hoveredMode, setHoveredMode] = useState<Z0ComposerMicMode | null>(null);
   const [pressed, setPressed] = useState(false);
+  const [dictationAcked, setDictationAcked] = useState(false);
+  const ackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const chooserOpenRef = useRef(false);
   const slideLockedRef = useRef(false);
@@ -65,6 +69,7 @@ export function Z0ComposerMicButton({ ref, ...props }: Z0ComposerMicButtonProps)
   useEffect(() => {
     return () => {
       if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+      if (ackTimerRef.current) clearTimeout(ackTimerRef.current);
     };
   }, []);
 
@@ -132,6 +137,12 @@ export function Z0ComposerMicButton({ ref, ...props }: Z0ComposerMicButtonProps)
       return;
     }
     z0Haptics.detent(reducedMotion);
+    setDictationAcked(true);
+    if (ackTimerRef.current) clearTimeout(ackTimerRef.current);
+    ackTimerRef.current = setTimeout(() => {
+      ackTimerRef.current = null;
+      setDictationAcked(false);
+    }, DICTATION_ACK_MS);
     props.onStartDictation();
   };
 
@@ -251,6 +262,9 @@ export function Z0ComposerMicButton({ ref, ...props }: Z0ComposerMicButtonProps)
       ? "Start Live Voice call (hold or slide up to switch between Dictate and Live Voice)"
       : "Start dictation (hold or slide up to switch between Dictate and Live Voice)";
 
+  const dictating =
+    activeMode === "dictate" &&
+    (dictationAcked || props.state.phase === "preparing" || props.state.phase === "recording");
   const highlightedLive = hoveredMode === "live" || (hoveredMode === null && activeMode === "live");
   const highlightedDictate =
     hoveredMode === "dictate" || (hoveredMode === null && activeMode === "dictate");
@@ -284,9 +298,9 @@ export function Z0ComposerMicButton({ ref, ...props }: Z0ComposerMicButtonProps)
               alignItems: "center",
               justifyContent: "center",
               gap: 4,
-              borderWidth: activeMode === "live" || hoveredMode === "live" ? 1 : 0,
+              borderWidth: activeMode === "live" || hoveredMode === "live" || dictating ? 1 : 0,
               borderColor:
-                activeMode === "live" || hoveredMode === "live"
+                activeMode === "live" || hoveredMode === "live" || dictating
                   ? themeColorWithAlpha(primary, 0.65)
                   : "transparent",
               backgroundColor:
@@ -294,7 +308,9 @@ export function Z0ComposerMicButton({ ref, ...props }: Z0ComposerMicButtonProps)
                   ? themeColorWithAlpha(primary, 0.28)
                   : activeMode === "live"
                     ? themeColorWithAlpha(primary, 0.16)
-                    : "transparent",
+                    : dictating
+                      ? themeColorWithAlpha(primary, 0.28)
+                      : "transparent",
             }}
           >
             <SymbolView
@@ -303,7 +319,9 @@ export function Z0ComposerMicButton({ ref, ...props }: Z0ComposerMicButtonProps)
               tintColor={
                 activeMode === "live" || hoveredMode === "live"
                   ? primary
-                  : themeVariables["--color-foreground"]
+                  : dictating
+                    ? primary
+                    : themeVariables["--color-foreground"]
               }
               type="monochrome"
             />
