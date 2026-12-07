@@ -14,7 +14,8 @@ const RELEASE_SIGNING = `        release {
 function applyReleaseSigning(gradle) {
   if (gradle.includes('System.getenv("Z0CODE_ANDROID_KEYSTORE")')) return gradle;
   const debugBlock = /(signingConfigs \{\n        debug \{[\s\S]*?\n        \}\n)/;
-  const releaseBuildType = /(release \{\n(?:\s*\/\/[^\n]*\n)*\s*)signingConfig signingConfigs\.debug/;
+  const releaseBuildType =
+    /(release \{\n(?:\s*\/\/[^\n]*\n)*\s*)signingConfig signingConfigs\.debug/;
   if (!debugBlock.test(gradle) || !releaseBuildType.test(gradle)) {
     throw new Error("withAndroidReleaseSigning: app/build.gradle layout changed");
   }

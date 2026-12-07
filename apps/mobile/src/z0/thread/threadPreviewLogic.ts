@@ -1,5 +1,3 @@
-/* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
-
 /**
  * Pure logic for Dash-style force-touch thread preview activation and compact transcript extraction.
  */

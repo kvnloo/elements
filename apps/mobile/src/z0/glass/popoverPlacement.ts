@@ -1,5 +1,3 @@
-/* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
-
 export interface PopoverRect {
   readonly x: number;
   readonly y: number;
