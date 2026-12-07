@@ -217,12 +217,14 @@ export function Z0ComposerMicButton({ ref, ...props }: Z0ComposerMicButtonProps)
 
   const movedX = useSharedValue(0);
   const movedY = useSharedValue(0);
+  const lifted = useSharedValue(false);
   const pan = usePanGesture({
     enabled: !props.disabled,
     minDistance: 0,
     onBegin: () => {
       movedX.set(0);
       movedY.set(0);
+      lifted.set(false);
       runOnJS(onGestureStart)();
     },
     onUpdate: (event) => {
@@ -230,8 +232,14 @@ export function Z0ComposerMicButton({ ref, ...props }: Z0ComposerMicButtonProps)
       movedY.set(event.translationY);
       runOnJS(onGestureMove)(event.translationX, event.translationY);
     },
-    onDeactivate: (event) => {
-      runOnJS(onGestureFinish)(event.canceled, movedX.get(), movedY.get());
+    onTouchesUp: () => {
+      lifted.set(true);
+    },
+    // onFinalize, not onDeactivate: a tap with no move event fails the pan before it activates,
+    // so onDeactivate never fires. That failure also reports `canceled`, so a lifted finger is
+    // what tells a still tap from a stolen touch.
+    onFinalize: (event) => {
+      runOnJS(onGestureFinish)(event.canceled && !lifted.get(), movedX.get(), movedY.get());
     },
   });
 
