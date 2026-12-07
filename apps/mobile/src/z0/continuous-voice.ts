@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 
 import { drivingMode } from "./actions/drivingMode";
 import { laneContext, turboLane } from "./turboLane";
+import { isZ0ActionId, runZ0Action } from "./actions/z0Action";
 import { isZ0VoiceTool, runZ0VoiceTool, z0ActionVoiceTools } from "./actions/z0ActionVoice";
 
 export interface VoicePeer {
@@ -605,12 +606,28 @@ export class ContinuousVoice {
         )
           continue;
         if (typeof item.action === "string") {
-          // v1 declares no phone tools, so every action is refused honestly.
-          await this.observation("tool_result", "", {
-            id: item.id,
-            success: false,
-            result: { error: "t3code did not declare this phone action" },
-          });
+          const actionArgs = object(item.params) ? item.params : {};
+          if (isZ0VoiceTool(item.action)) {
+            const result = runZ0VoiceTool(item.action, actionArgs);
+            await this.observation("tool_result", "", {
+              id: item.id,
+              success: result.ok === true,
+              result,
+            });
+          } else if (isZ0ActionId(item.action)) {
+            const result = runZ0Action(item.action, actionArgs);
+            await this.observation("tool_result", "", {
+              id: item.id,
+              success: result.ok,
+              result,
+            });
+          } else {
+            await this.observation("tool_result", "", {
+              id: item.id,
+              success: false,
+              result: { error: "t3code did not declare this phone action" },
+            });
+          }
         } else if (
           typeof item.say === "string" &&
           item.say.trim() &&
