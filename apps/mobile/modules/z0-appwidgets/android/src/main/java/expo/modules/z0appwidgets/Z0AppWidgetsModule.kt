@@ -112,6 +112,10 @@ class Z0AppWidgetsModule : Module() {
           Intent.FLAG_ACTIVITY_LAUNCH_ADJACENT,
       )
       val options = ActivityOptions.makeBasic()
+      // Stay on the display the app is on (DeX monitor, external display), never jump to another.
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        activity.display?.let { options.launchDisplayId = it.displayId }
+      }
       if (bounds != null && bounds.size == 4) {
         options.launchBounds = Rect(bounds[0], bounds[1], bounds[2], bounds[3])
       }
