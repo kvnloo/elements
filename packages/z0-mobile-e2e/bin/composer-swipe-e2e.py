@@ -213,12 +213,45 @@ def main():
                 n for n in tnodes if has(n, "attached-composer") and not has(n, "attached-composer-")
             ]
             editors = [n for n in tnodes if n.editable]
-            check("composer-in-thread", len(shell_composers) == 0 and len(editors) == 1, {"shell": len(shell_composers), "editors": len(editors)})
+            zero_kb_docks = [
+                n for n in tnodes if has(n, "z0-zero-keyboard-dock") or has(n, "z0-zero-keyboard-orb")
+            ]
+            expanded_from_zero_kb = False
+            if len(editors) == 0 and zero_kb_docks:
+                type_btn = next(
+                    (
+                        n
+                        for n in tnodes
+                        if has(n, "z0-zero-keyboard-type") or "type instead" in n.label.lower()
+                    ),
+                    None,
+                )
+                if type_btn:
+                    s.tap(*type_btn.center)
+                    time.sleep(1.0)
+                    tnodes_typed = s.dump()
+                    editors = [n for n in tnodes_typed if n.editable]
+                    shell_composers = [
+                        n for n in tnodes_typed if has(n, "attached-composer") and not has(n, "attached-composer-")
+                    ]
+                    expanded_from_zero_kb = True
+            check(
+                "composer-in-thread",
+                len(shell_composers) == 0 and len(editors) == 1,
+                {"shell": len(shell_composers), "editors": len(editors), "zero_kb": len(zero_kb_docks)},
+            )
             check("thread-messages-rendered", len(body_texts) >= 1, body_texts[:4])
             focus("thread")
+            if expanded_from_zero_kb:
+                s.back()
+                time.sleep(0.6)
             s.back()
             time.sleep(1.5)
             hnodes = s.dump()
+            if not any(has(n, "attached-composer") for n in hnodes):
+                s.back()
+                time.sleep(1.2)
+                hnodes = s.dump()
             attached_bar = [n for n in hnodes if has(n, "attached-composer-target-bar")]
             composers_attached = [n for n in hnodes if has(n, "attached-composer") and not has(n, "attached-composer-")]
             shot("home-attached")
