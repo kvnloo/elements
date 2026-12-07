@@ -53,6 +53,7 @@ import { ComposerModelChip } from "./ComposerModelChip";
 import { ComposerModelPickerSheet } from "./ComposerModelPickerSheet";
 import { setZ0DefaultModelSelection, useZ0DefaultModelSelection } from "./z0DefaultModelStore";
 import { runZ0ActionVisibly } from "../actions/notice";
+import { useZ0Handedness } from "../gestures/useZ0Handedness";
 import { ActiveFilterStrip, type ActiveFilterPill } from "../filters/ActiveFilterStrip";
 import {
   composerTextToSearchQuery,
@@ -126,6 +127,7 @@ const EDITOR_MAX_HEIGHT = 120;
  * shared `Z0ComposerMicButton`, and 1-tap Send.
  */
 export function AttachedComposer(props: AttachedComposerProps) {
+  const handed = useZ0Handedness();
   const gt = useGT();
   const storeSpark = useActiveSpark();
   const activeSpark = props.activeSpark !== undefined ? props.activeSpark : storeSpark;
@@ -622,7 +624,11 @@ export function AttachedComposer(props: AttachedComposerProps) {
             </Animated.View>
           ) : null}
           <View
-            style={{ flexDirection: "row", alignItems: "flex-end", paddingTop: attached ? 4 : 0 }}
+            style={{
+              flexDirection: handed.layout.flexDirection,
+              alignItems: "flex-end",
+              paddingTop: attached ? 4 : 0,
+            }}
           >
             {props.onOpenFilters ? (
               <Pressable
