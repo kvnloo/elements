@@ -15,7 +15,6 @@ android {
 
 dependencies {
   implementation project(':expo-modules-core')
-  implementation project(':expo')
   implementation 'com.facebook.react:react-android'
   implementation 'androidx.core:core-ktx:1.13.1'
 }
