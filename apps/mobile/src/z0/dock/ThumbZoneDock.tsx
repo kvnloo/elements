@@ -274,8 +274,8 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   iconCapsule: {
-    minHeight: 44,
-    minWidth: 44,
+    minHeight: 46,
+    minWidth: 46,
     paddingHorizontal: 12,
     borderRadius: 22,
     borderWidth: 1,
@@ -308,8 +308,8 @@ const styles = StyleSheet.create({
     elevation: 6,
   },
   utilityBtn: {
-    minWidth: 44,
-    minHeight: 44,
+    minWidth: 46,
+    minHeight: 46,
     borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",

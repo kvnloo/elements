@@ -28,9 +28,10 @@ import { useReduceMotionEnabled } from "../../lib/appState";
 import { z0Haptics } from "../gestures/z0Haptics";
 import { useDisplayCutout } from "./useDisplayCutout";
 
-export const ISLAND_HEIGHT = 48;
+export const ISLAND_HEIGHT = 52;
 const PAGER_WIDTH = 156;
-const PAGER_HEIGHT = 42;
+// 48 leaves the tab row 46dp inside the 1dp border; 44dp snaps to 43.8dp at density 2.625.
+const PAGER_HEIGHT = 48;
 const PAD = 3;
 const RADIUS = PAGER_HEIGHT / 2;
 const PAGES = 3;
@@ -202,7 +203,11 @@ export const ElementsIsland = memo(function ElementsIsland({
                   accessibilityRole="tab"
                   accessibilityLabel={label}
                   accessibilityState={{ selected }}
-                  android_ripple={{ color: "transparent" }}
+                  android_ripple={{
+                    color: themeColorWithAlpha(textInk, 0.14),
+                    borderless: true,
+                    radius: 22,
+                  }}
                   onPress={() => {
                     z0Haptics.tick();
                     onTab(i);
@@ -366,8 +371,8 @@ const styles = StyleSheet.create({
   wingPill: {
     position: "absolute",
     left: 16,
-    minHeight: 44,
-    minWidth: 44,
+    minHeight: 46,
+    minWidth: 46,
     paddingHorizontal: 10,
     borderRadius: 22,
     borderWidth: 1,
@@ -422,16 +427,16 @@ const styles = StyleSheet.create({
   },
   tabs: {
     position: "absolute",
-    top: PAD,
+    top: 0,
     left: PAD,
     width: SLOT_WIDTH * PAGES,
-    height: PILL_HEIGHT,
+    height: PAGER_HEIGHT - 2,
     flexDirection: "row",
     zIndex: 1,
   },
   tab: {
     width: SLOT_WIDTH,
-    height: PILL_HEIGHT,
+    height: PAGER_HEIGHT - 2,
     alignItems: "center",
     justifyContent: "center",
   },

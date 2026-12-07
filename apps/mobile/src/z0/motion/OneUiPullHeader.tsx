@@ -161,7 +161,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   compactRow: {
-    minHeight: 44,
+    minHeight: 46,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
