@@ -32,6 +32,18 @@ class Z0CallServiceModule : Module() {
       appContext.reactContext?.let { Z0CallService.stop(it) }
     }
 
+    Function("syncFloatingOrbConfig") { orb: String, theme: String, sizeDp: Int, followAppTheme: Boolean ->
+      appContext.reactContext?.let { ctx ->
+        val intent = android.content.Intent("z0live.action.SET_ORB_CONFIG")
+          .setPackage("app.zer0.z0live")
+          .putExtra("orb", orb)
+          .putExtra("theme", theme)
+          .putExtra("size_dp", sizeDp)
+          .putExtra("follow_app_theme", followAppTheme)
+        ctx.sendBroadcast(intent)
+      }
+    }
+
     AsyncFunction("setHighRefreshRate") { enabled: Boolean ->
       val activity = appContext.currentActivity
       if (activity == null) {
