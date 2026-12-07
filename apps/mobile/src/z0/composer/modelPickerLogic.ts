@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
 export type ModelFamily = "all" | "claude" | "openai" | "google" | "hermes" | "pi" | "omp" | "rlm";
 
 export const MODEL_FAMILY_CHIPS: ReadonlyArray<{ readonly id: ModelFamily; readonly label: string }> =

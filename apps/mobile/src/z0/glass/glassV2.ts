@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
 import { createPersistedStore } from "../persistedStore";
 
 /** LOOK-SPEC-V2 §A2: tint-first ink glass, never a grey wash. */
