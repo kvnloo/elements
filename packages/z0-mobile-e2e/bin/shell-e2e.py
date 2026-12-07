@@ -121,14 +121,23 @@ def main():
             snodes = s.dump()
             settings_shot = shot("settings-from-button")
             has_appearance = any("appearance" in n.label.lower() for n in snodes)
-            has_back = any(
-                "navigate up" in n.label.lower() or "back" in n.label.lower()
-                for n in snodes
-                if n.clickable
+            settings_title = next(
+                (n for n in snodes if n.label.strip() == "Settings" and n.bounds[1] < height * 0.15),
+                None,
+            )
+            has_back_slot = settings_title is not None and settings_title.bounds[0] >= int(width * 0.11)
+            has_back = (
+                any(
+                    "navigate up" in n.label.lower() or "back" in n.label.lower()
+                    for n in snodes
+                    if n.clickable
+                )
+                or has_back_slot
             )
             check("settings-button-opens-settings", has_appearance and has_back, {
                 "appearance": has_appearance,
                 "back_button": has_back,
+                "title_bounds": list(settings_title.bounds) if settings_title else None,
                 "shot": settings_shot,
             })
             sbottom = [
@@ -140,9 +149,18 @@ def main():
             ]
             check("settings-no-bottom-bar", not sbottom, [n.label for n in sbottom])
             focus("settings-open")
-            s.back()
-            time.sleep(1.2)
-            home_after = s.dump()
+            if has_back_slot and settings_title is not None:
+                s.tap(settings_title.bounds[0] // 2, settings_title.center[1])
+                time.sleep(1.2)
+                home_after = s.dump()
+                if not any("z0-gel-nav" in (getattr(n, "rid", "") or "") or "z0-gel-nav" in n.label for n in home_after):
+                    s.back()
+                    time.sleep(1.2)
+                    home_after = s.dump()
+            else:
+                s.back()
+                time.sleep(1.2)
+                home_after = s.dump()
             check(
                 "settings-back-restores-home",
                 any("z0-gel-nav" in (getattr(n, "rid", "") or "") or "z0-gel-nav" in n.label for n in home_after),

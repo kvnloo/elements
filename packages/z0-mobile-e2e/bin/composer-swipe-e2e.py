@@ -160,7 +160,11 @@ def main():
             s.swipe(x0, y, x0 + int(28 * dp), y, 400)  # past touch slop (a smaller drag is a tap now that taps work), under the 64dp arm
             time.sleep(0.8)
             cancel = shot("swipe-cancel")
-            check("swipe-cancel", diff_pct(load(base), load(cancel), 0.15, 0.7) < 3.0, round(diff_pct(load(base), load(cancel), 0.15, 0.7), 2))
+            card_top = max(0.0, card.bounds[1] / height)
+            card_bot = min(1.0, card.bounds[3] / height)
+            cancel_diff = diff_pct(load(base), load(cancel), card_top, card_bot)
+            cancel_receipts = [n for n in s.dump() if has(n, "z0-swipe-receipt")]
+            check("swipe-cancel", cancel_diff < 3.0 and not cancel_receipts, round(cancel_diff, 2))
             s.swipe(x0, y, x0 + int(100 * dp), y, 500)  # 64dp <= 100dp < 176dp: Snooze
             time.sleep(1.2)
             short = shot("swipe-short-snooze")
@@ -242,9 +246,6 @@ def main():
             )
             check("thread-messages-rendered", len(body_texts) >= 1, body_texts[:4])
             focus("thread")
-            if expanded_from_zero_kb:
-                s.back()
-                time.sleep(0.6)
             s.back()
             time.sleep(1.5)
             hnodes = s.dump()
@@ -276,7 +277,7 @@ def main():
         else:
             check("composer-in-thread", False, "no thread card to open")
             check("thread-messages-rendered", False, "no thread card to open")
-        log_dump = s.sh("logcat -d -s ReactNativeJS:V AndroidRuntime:E unknown:BridgelessReact:W")
+        log_dump = s.sh("logcat -d -v brief")
         lines = log_dump.splitlines()
         bad_logs = []
         for idx, ln in enumerate(lines):
