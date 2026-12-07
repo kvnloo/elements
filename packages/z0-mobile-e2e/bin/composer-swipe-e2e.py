@@ -62,6 +62,7 @@ def main():
 
     s = fsd.Session(args.serial, name_prefix="z0-composer-e2e", log=lambda *a: print("FSD", *a, flush=True))
     try:
+        s.sh("logcat -c")
         s.open()
         s.launch(COMPONENT, PKG)
         nodes = []
@@ -193,21 +194,46 @@ def main():
         ]
         if cards:
             s.tap(*cards[0].center)
-            time.sleep(3)
-            tnodes = s.dump()
+            tnodes = []
+            body_texts = []
+            for _ in range(5):
+                time.sleep(1.5)
+                tnodes = s.dump()
+                body_texts = [
+                    (n.text or n.label).strip()
+                    for n in tnodes
+                    if height * 0.14 < n.bounds[1] < height * 0.80
+                    and len((n.text or n.label).strip()) >= 12
+                    and (n.text or n.label).strip().lower() != "load earlier activity"
+                ]
+                if body_texts:
+                    break
             thread = shot("thread")
             shell_composers = [
                 n for n in tnodes if has(n, "attached-composer") and not has(n, "attached-composer-")
             ]
             editors = [n for n in tnodes if n.editable]
             check("composer-in-thread", len(shell_composers) == 0 and len(editors) == 1, {"shell": len(shell_composers), "editors": len(editors)})
+            check("thread-messages-rendered", len(body_texts) >= 1, body_texts[:4])
             focus("thread")
             s.back()
             time.sleep(1.5)
             hnodes = s.dump()
             attached_bar = [n for n in hnodes if has(n, "attached-composer-target-bar")]
+            composers_attached = [n for n in hnodes if has(n, "attached-composer") and not has(n, "attached-composer-")]
             shot("home-attached")
             check("attached-bar-after-thread", bool(attached_bar), [n.label for n in attached_bar])
+            check(
+                "attached-bar-unified-in-card",
+                bool(attached_bar)
+                and bool(composers_attached)
+                and attached_bar[0].bounds[1] >= composers_attached[0].bounds[1] - 4
+                and attached_bar[0].bounds[3] <= composers_attached[0].bounds[3],
+                {
+                    "bar": list(attached_bar[0].bounds) if attached_bar else None,
+                    "composer": list(composers_attached[0].bounds) if composers_attached else None,
+                },
+            )
             detach_btn = next((n for n in hnodes if n.clickable and "detach from thread" in n.label.lower()), None)
             if detach_btn:
                 s.tap(*detach_btn.center)
@@ -216,6 +242,14 @@ def main():
                 check("detach-clears-attached-bar", not any(has(n, "attached-composer-target-bar") for n in hnodes2))
         else:
             check("composer-in-thread", False, "no thread card to open")
+            check("thread-messages-rendered", False, "no thread card to open")
+        log_dump = s.sh("logcat -d -s ReactNativeJS:V AndroidRuntime:E")
+        bad_logs = [
+            ln
+            for ln in log_dump.splitlines()
+            if "RpcClientDefect" in ln or ("FATAL EXCEPTION" in ln and PKG in log_dump)
+        ]
+        check("zero-rpc-or-js-fatal-errors", not bad_logs, bad_logs[:4])
         focus("end")
         check("focus-display-0-untouched", all(f[1:] == ["0", "0"] or tuple(f[1:]) == ("0", "0") for f in receipt["focus"]), receipt["focus"])
     finally:

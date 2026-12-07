@@ -166,6 +166,7 @@ import { scopedThreadKey } from "../../lib/scopedEntities";
 import {
   finishThreadMessageJump,
   pendingThreadMessageJump,
+  requestThreadMessageJump,
   subscribeThreadMessageJump,
 } from "./threadMessageJump";
 import {
@@ -226,6 +227,8 @@ import { ThreadFeed, type ThreadFeedHistoryControls } from "./ThreadFeed";
 import { WorkspaceMutationIdProvider } from "./WorkspaceMutationIdProvider";
 import { PinnedOpenUiProvider } from "../../z0/openui/PinnedOpenUiContext";
 import { PinnedOpenUiDock } from "../../z0/openui/PinnedOpenUiDock";
+import { Z0ThreadAttention } from "../../z0/attention/Z0ThreadAttention";
+import { Z0LIVE_ENABLED } from "../../z0/flag";
 import { useThreadTurnSubagents } from "./ThreadAgentsSheet";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
 import { useThreadQueuedCount } from "./ThreadQueueControl";
@@ -237,6 +240,12 @@ import { useOpenLinkedThread } from "./useOpenLinkedThread";
 import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
 import type { OrchestrationV2ProviderSession } from "@t3tools/contracts";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
+import { extractTimelineTurns, type TimelineTurnInput } from "@t3tools/z0-gestures/timeline-rail";
+import { ElementsTimelineRail } from "../../z0/timeline/ElementsTimelineRail";
+import { ThreadQuickActionsBar } from "../../z0/thread/ThreadQuickActionsBar";
+import { UxFeedbackPromptChip } from "../../z0/feedback/UxFeedbackPromptChip";
+import type { ThreadInspectorMode } from "./thread-inspector-navigation";
+import type { ThreadGitControlsProps } from "./ThreadGitControls";
 
 export interface ThreadDetailScreenProps {
   readonly draftMode?: {
@@ -346,6 +355,12 @@ export interface ThreadDetailScreenProps {
   readonly onSubmitUserInput: () => Promise<unknown>;
   readonly onDismissUserInput: () => Promise<unknown>;
   readonly showContent?: boolean;
+  readonly quickActions?: {
+    readonly hasThreadCwd: boolean;
+    readonly inspectorMode: ThreadInspectorMode | null;
+    readonly gitControls: ThreadGitControlsProps;
+    readonly onOpenFilesInspector: () => void;
+  };
 }
 
 // iOS questions overlay the controls; Android questions stack with child approvals.
@@ -586,7 +601,54 @@ function ThreadDetailBody(
   };
   const [anchorMessageId, setAnchorMessageId] = useState<MessageId | null>(null);
   const [isAtEnd, setIsAtEnd] = useState(true);
+  const [scrollFraction, setScrollFraction] = useState(1);
+  const [feedViewportHeight, setFeedViewportHeight] = useState(0);
   const [sendingWithKeyboard, setSendingWithKeyboard] = useState(false);
+
+  const timelineInputs: TimelineTurnInput[] = [];
+  let latestUserMessageId: string | null = null;
+  let latestUserMessageText: string | null = null;
+  for (let i = 0; i < props.selectedThreadFeed.length; i += 1) {
+    const entry = props.selectedThreadFeed[i]!;
+    if (entry.type === "message") {
+      timelineInputs.push({
+        id: entry.id,
+        feedIndex: i,
+        messageId: entry.message.id,
+        role: entry.message.role,
+        text: entry.message.text,
+        streaming: entry.message.streaming,
+        hasPendingApproval:
+          entry.message.role === "assistant" &&
+          i >= props.selectedThreadFeed.length - 2 &&
+          props.activePendingApproval !== null,
+      });
+      if (entry.message.role === "user") {
+        latestUserMessageId = String(entry.message.id);
+        latestUserMessageText = entry.message.text;
+      }
+    } else if (entry.type === "sent-message") {
+      timelineInputs.push({
+        id: entry.id,
+        feedIndex: i,
+        role: "user",
+        text: entry.text,
+        streaming: true,
+      });
+    } else if (entry.type === "work-toggle") {
+      timelineInputs.push({
+        id: entry.id,
+        feedIndex: i,
+        hasFailure: entry.hasFailure,
+        streaming: entry.live,
+        text: entry.summary,
+      });
+    }
+  }
+  const timelineTurns = extractTimelineTurns(timelineInputs);
+  const visibleFeedIndex = Math.round(
+    scrollFraction * Math.max(0, props.selectedThreadFeed.length - 1),
+  );
   if (sendingWithKeyboard && !isKeyboardVisible) setSendingWithKeyboard(false);
   const hasSidebarTabBar = useSidebarWorkspaceTabs() === "picker";
   const composerBottomInset = useComposerBottomInset();
@@ -1554,6 +1616,7 @@ function ThreadDetailBody(
       ) : showContent ? (
         <View
           style={{ flex: 1 }}
+          onLayout={(event) => setFeedViewportHeight(event.nativeEvent.layout.height)}
           onTouchStart={handleFeedTouchStart}
           onTouchMove={handleFeedTouchMove}
           onTouchEnd={handleFeedTouchEnd}
@@ -1639,6 +1702,7 @@ function ThreadDetailBody(
                   usesAutomaticContentInsets={props.usesAutomaticContentInsets}
                   onHeaderMaterialVisibilityChange={props.onHeaderMaterialVisibilityChange}
                   onIsAtEndChange={setIsAtEnd}
+                  onScrollFractionChange={setScrollFraction}
                   skills={selectedProviderSkills}
                   onCiteAssistantText={canCiteAssistantText ? handleCiteAssistantText : undefined}
                   onUseArtifactTemplate={handleUseArtifactTemplate}
@@ -1646,6 +1710,35 @@ function ThreadDetailBody(
               </ColumnWidth>
             </WorkspaceMutationIdProvider>
           </RenderErrorBoundary>
+          {Z0LIVE_ENABLED && timelineTurns.length >= 2 && contentPresentationKind === "ready" ? (
+            <ElementsTimelineRail
+              turns={timelineTurns}
+              visibleFeedIndex={visibleFeedIndex}
+              containerHeight={feedViewportHeight > 0 ? feedViewportHeight : screenAreaHeight}
+              topInset={navigationHeaderHeight}
+              bottomInset={estimatedOverlayHeight}
+              isAtEnd={isAtEnd}
+              hasLiveRun={props.activeThreadBusy}
+              onJumpToTurn={(turn) =>
+                requestThreadMessageJump(selectedThreadKey, turn.messageId as MessageId)
+              }
+              onQuoteTurn={
+                props.composerDraftKey
+                  ? (turn) => {
+                      if (!props.composerDraftKey) return;
+                      const target = captureComposerDraftInsertion(props.composerDraftKey);
+                      insertComposerDraftText(
+                        props.composerDraftKey,
+                        `> ${turn.promptPreview}\n\n`,
+                        target,
+                      );
+                      composerEditorRef.current?.focus();
+                    }
+                  : undefined
+              }
+              onScrollToLatest={handleScrollToEnd}
+            />
+          ) : null}
         </View>
       ) : (
         <View className="flex-1" />
@@ -1879,6 +1972,16 @@ function ThreadDetailBody(
                         />
                       </Animated.View>
                     ) : null}
+                    {Z0LIVE_ENABLED && !props.draftMode ? (
+                      <View className="shrink-0 px-4 pb-2">
+                        <Z0ThreadAttention
+                          thread={props.selectedThread}
+                          approvals={props.activePendingApprovals}
+                          canOperate={props.canOperateThread}
+                          onRespond={props.onRespondToApproval}
+                        />
+                      </View>
+                    ) : null}
                     {props.activePendingApproval || props.activePendingUserInput ? (
                       <Animated.View
                         className="shrink-0 gap-3 px-4 pb-3"
@@ -1986,6 +2089,23 @@ function ThreadDetailBody(
                     </View>
                   ) : (
                     <>
+                      {Z0LIVE_ENABLED && !props.draftMode ? (
+                        <UxFeedbackPromptChip
+                          latestUserMessageId={latestUserMessageId}
+                          latestUserMessageText={latestUserMessageText}
+                          environmentId={props.environmentId}
+                          screen="Thread"
+                        />
+                      ) : null}
+                      {Z0LIVE_ENABLED && !props.draftMode && props.quickActions ? (
+                        <ThreadQuickActionsBar
+                          hasThreadCwd={props.quickActions.hasThreadCwd}
+                          inspectorMode={props.quickActions.inspectorMode}
+                          gitControls={props.quickActions.gitControls}
+                          onOpenFilesInspector={props.quickActions.onOpenFilesInspector}
+                          keyboardVisible={isKeyboardVisible}
+                        />
+                      ) : null}
                       <ThreadComposer
                         isDraft={Boolean(props.draftMode)}
                         canOperateThread={props.canOperateThread}

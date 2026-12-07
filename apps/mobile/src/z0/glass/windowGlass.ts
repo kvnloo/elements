@@ -193,6 +193,11 @@ const PANE_VARIABLES = [
   "--color-sidebar-search",
 ] as const satisfies ReadonlyArray<keyof MobileThemeVariables>;
 
+// Popovers, floating docks, dropdown menus, and sheets stay opaque so underlying text never bleeds through.
+const OPAQUE_OVERLAY_VARIABLES = ["--color-card-alt"] as const satisfies ReadonlyArray<
+  keyof MobileThemeVariables
+>;
+
 /**
  * `#RRGGBBAA`, the form runtime-scoped Uniwind variables accept (as Material You uses);
  * `rgba()` strings are ignored there and the compiled opaque theme color wins.
@@ -220,7 +225,7 @@ export function applyWindowGlass(
   const next: Record<string, string> = { ...variables };
   for (const name of SCENE_VARIABLES) next[name] = colorWithAlphaHex(variables[name], 0);
   for (const name of PANE_VARIABLES) next[name] = colorWithAlphaHex(variables[name], plan.pane);
-  // Ensure Plane C overlay surface stays fully opaque (#RRGGBBFF) so menus/sheets never ghost.
+  for (const name of OPAQUE_OVERLAY_VARIABLES) next[name] = colorWithAlphaHex(variables[name], 1);
   next["--color-card-alt"] = colorWithAlphaHex(variables["--color-card-alt"], 1);
   return next as MobileThemeVariables;
 }

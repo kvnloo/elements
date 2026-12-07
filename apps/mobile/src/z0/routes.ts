@@ -6,6 +6,7 @@ import { Z0CardGalleryScreen } from "./cards/Z0CardGalleryScreen";
 import { Z0CallScreen } from "./Z0CallScreen";
 import { Z0HermesScreen } from "./Z0HermesScreen";
 import { Z0HermesChatScreen } from "./hermes/Z0HermesChatScreen";
+import { Z0RippleScreen } from "./ripple/Z0RippleScreen";
 import { Z0LIVE_ENABLED } from "./flag";
 import { Z0PhantomatDemoScreen } from "./phantomat/Z0PhantomatDemoScreen";
 import { Z0MiniApp } from "./appwidgets/Z0MiniApp";
@@ -27,6 +28,12 @@ const hermesScreens = {
     linking: "z0/hermes-chat",
     // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-owned screen; English-only.
     options: { headerShown: false, title: "Hermes chat" },
+  }),
+  Z0Ripple: createNativeStackScreen({
+    screen: Z0RippleScreen,
+    linking: "z0/ripple",
+    // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-owned screen; English-only.
+    options: { title: "Ripple" },
   }),
 };
 

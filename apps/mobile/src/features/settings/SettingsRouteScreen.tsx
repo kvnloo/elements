@@ -39,6 +39,7 @@ import { usePaneRole } from "../../components/ui/Pane";
 import { useGT, useMessages } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { MOBILE_THEME_OPTIONS } from "../../lib/mobileTheme";
+import { uxFeedbackStore } from "../../z0/feedback/uxFeedbackStore";
 import { localVoiceTranscriberAtom } from "../voice-input/VoiceInputProvider";
 import { voiceGrantAtom } from "../voice-input/voiceDestination";
 import { useAppearancePreferences } from "./appearance/AppearancePreferencesProvider";
@@ -88,14 +89,16 @@ export function SettingsListScreen(props: {
   const gt = useGT();
   const workspace = useWorkspaceTabControls();
   const settingsQuery = useWorkspaceTabsSelector((state) => state.tabs.settings.query);
+  const { availableTargets, selectedIds } = useSettingsEnvironmentFilter();
   const environmentMenu = useSettingsEnvironmentMenu();
+  const showEnvironmentFilter = availableTargets.length > 1 || selectedIds !== null;
   return (
     <SettingsSidebarContext value={props.sidebar ? { selected: props.selected } : null}>
       <View className="flex-1 bg-screen">
         <SettingsScreen
           title={gt`Settings`}
           workspaceRoot={props.sidebar}
-          menus={[environmentMenu]}
+          menus={showEnvironmentFilter ? [environmentMenu] : undefined}
           search={
             workspace
               ? {
@@ -246,6 +249,7 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
 
 function useSettingsIndexSections(): SettingsListSection[] {
   const gt = useGT();
+  const uxQueuedCount = uxFeedbackStore.useStore((state) => state.items.length);
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
   const { launchOnboarding, launching, canLaunch } = useLaunchVisualOnboarding(
     selectedTargets[0]?.environmentId ?? null,
@@ -357,6 +361,12 @@ function useSettingsIndexSections(): SettingsListSection[] {
           serverPage("SettingsEnvironmentMaintenance", "arrow.clockwise", gt`Maintenance`),
         ),
         page("SettingsLabs", "flask", gt`Labs`),
+        page(
+          "SettingsUxFeedback",
+          "bolt.circle",
+          gt`UX Feedback & Analytics`,
+          uxQueuedCount > 0 ? { value: `${uxQueuedCount} queued` } : undefined,
+        ),
         page("SettingsAbout", "info.circle", gt`About`),
         page("SettingsArchive", "archivebox", gt`Archive`),
       ],

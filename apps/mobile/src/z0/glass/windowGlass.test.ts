@@ -189,6 +189,7 @@ describe("resolved theme variables", () => {
                 `${themeId}/${appearance}/${platform}/${mode}/blur=${blurSupported}`,
               ).toEqual([]);
               expect(glassRootColor ?? "").not.toContain("rgba(");
+              expect(variables["--color-card-alt"].toLowerCase()).toMatch(/^#[0-9a-f]{6}(ff)?$/);
             }
           }
         }
@@ -225,6 +226,9 @@ describe("T3WindowGlassModule.kt decor guard", () => {
     expect(guard).toBeLessThan(apply.indexOf("window.attributes"));
     expect(apply).toContain("FLAG_BLUR_BEHIND");
     expect(apply).toContain("setBackgroundBlurRadius(px)");
+    expect(apply).toContain("SamsungWindowBlur.apply");
+    expect(source).toContain("SemBlurInfo");
+    expect(source).toContain("semSetBlurInfo");
   });
 });
 

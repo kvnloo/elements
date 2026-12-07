@@ -134,8 +134,8 @@ export function ThreadScreenHost({ children }: { readonly children: ReactNode })
   const [store] = useState(createThreadScreenStore);
   return (
     <ThreadScreenContext.Provider value={store}>
+      {children}
       <ThreadWindowMorphFrame android={Platform?.OS === "android"}>
-        {children}
         <ThreadScreenOutlet />
       </ThreadWindowMorphFrame>
     </ThreadScreenContext.Provider>

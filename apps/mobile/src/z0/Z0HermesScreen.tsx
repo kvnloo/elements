@@ -152,6 +152,13 @@ export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
             <Text style={{ fontWeight: "600" }}>Connect</Text>
           </Pressable>
           {error ? <Text style={{ color: "#e5484d" }}>{error}</Text> : null}
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => navigation.navigate("Z0Ripple")}
+            style={{ marginTop: 8, paddingVertical: 10 }}
+          >
+            <Text style={{ fontWeight: "600" }}>Open Ripple HQ ↗</Text>
+          </Pressable>
         </View>
       </View>
     );
@@ -170,8 +177,19 @@ export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
         paddingBottom: insets.bottom + 40,
       }}
     >
-      <Text style={{ fontSize: 20, fontWeight: "600" }}>Hermes</Text>
-      <Text style={{ opacity: 0.5, fontSize: 12 }}>{link.origin}</Text>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+        <View>
+          <Text style={{ fontSize: 20, fontWeight: "600" }}>Hermes</Text>
+          <Text style={{ opacity: 0.5, fontSize: 12 }}>{link.origin}</Text>
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => navigation.navigate("Z0Ripple")}
+          style={{ paddingHorizontal: 12, paddingVertical: 8 }}
+        >
+          <Text style={{ fontSize: 13, fontWeight: "600" }}>Open Ripple HQ ↗</Text>
+        </Pressable>
+      </View>
       {usage ? (
         <Section title="Usage today" right={<Age stamped={snapshot.usage} now={now} />}>
           <Text>

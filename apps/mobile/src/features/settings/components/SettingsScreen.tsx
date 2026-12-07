@@ -45,21 +45,16 @@ export function SettingsScreen(
     Boolean(props.workspaceRoot) ||
     (!z0ShellCompact && workspace !== null && route.name === "Settings");
 
-  // Keep one coherent ground across Home and Settings. In glass mode, pushed Settings backs
-  // itself with the flattened glass root tone at near-full opacity so underlying Home rows never
-  // bleed through Settings text while keeping the same hue/value as Home.
+  // Keep one coherent ground across Home and Settings in glass mode.
   const { windowGlass, glassRootColor, themeId, themeAppearance } = useAppearancePreferences();
   const baseScreen = getMobileThemeRuntimeVariables(themeId, themeAppearance, Platform.OS)[
     "--color-screen"
   ];
+  const fallbackGround = themeAppearance === "dark" ? "#1a1c19" : "#eceae3";
+  const resolvedBacking = flattenThemeColor(glassRootColor ?? baseScreen, fallbackGround);
   const pushedGlassBacking =
     windowGlass !== "off" && !workspaceRoot && !cover
-      ? colorWithAlphaHex(
-          glassRootColor
-            ? flattenThemeColor(glassRootColor, themeAppearance === "dark" ? "#26262a" : "#e8e8ec")
-            : baseScreen,
-          0.96,
-        )
+      ? colorWithAlphaHex(resolvedBacking, 0.96)
       : undefined;
 
   const surfaceClassName = Z0LIVE_ENABLED || workspaceRoot || cover ? "bg-screen" : "bg-sheet";

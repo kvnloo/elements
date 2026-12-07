@@ -9,6 +9,7 @@ import {
   type SwipeDetent,
   type SwipeGeometry,
 } from "@t3tools/z0-gestures/swipe-detents";
+import { useGT } from "gt-react-native";
 import { use, useEffect, useState, type ReactNode } from "react";
 import { AccessibilityInfo, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
@@ -22,6 +23,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
+import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { SwipeableScrollGateContext } from "../../features/home/thread-swipe-actions";
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
@@ -32,8 +34,7 @@ import { criticalProgress } from "../nav/pagerMotion";
 /** Cross-fade between the snooze clock and the settle check. */
 const MORPH_MS = 120;
 const RETURN_MS = 160;
-const ICON_SIZE = 22;
-const ICON_INSET = 20;
+const ICON_SIZE = 18;
 const FAIL_OFFSET_X: [number, number] = [-10, 1e5];
 const FAIL_OFFSET_Y: [number, number] = [-12, 12];
 
@@ -65,9 +66,8 @@ function fireHaptic(kind: DetentHaptic) {
 
 /**
  * Two-detent card swipe: a short drag arms Snooze, a long one arms Settle, and release commits the
- * armed detent. Underlay colors adapt cleanly to the active theme, leftward/vertical drags fail
- * promptly to `GesturePager` and the scrolling list, and momentum vertical scrolling locks swipes
- * out via `SwipeableScrollGateContext`.
+ * armed detent. Uses a rounded clipping frame and opaque-backed high-contrast action pills so
+ * the swipe tray reads cleanly against live wallpapers without rectangular bleed.
  */
 export function ThreadCardSwipe({
   children,
@@ -78,18 +78,20 @@ export function ThreadCardSwipe({
   readonly canSnooze: boolean;
   readonly onCommit: (action: SwipeCommit) => void;
 }) {
+  const gt = useGT();
   const scrollGateEnabled = use(SwipeableScrollGateContext);
   const { width: screenWidth } = useWindowDimensions();
   const { themeVariables: theme, themeAppearance } = useAppearancePreferences();
   const dark = themeAppearance === "dark";
   const fallbackSurface = dark ? "#151611" : "#ffffff";
+  const pillBase = flattenThemeColor(theme["--color-card-alt"], dark ? "#181a17" : "#f4f3ee");
   const snoozeAccent = flattenThemeColor(theme["--color-primary"], fallbackSurface);
   const settleAccent = flattenThemeColor(
     theme["--color-update-foreground"] || snoozeAccent,
     fallbackSurface,
   );
-  const snoozeWash = themeColorWithAlpha(snoozeAccent, 0.22);
-  const settleWash = themeColorWithAlpha(settleAccent, 0.24);
+  const snoozeFill = flattenThemeColor(themeColorWithAlpha(snoozeAccent, 0.24), pillBase);
+  const settleFill = flattenThemeColor(themeColorWithAlpha(settleAccent, 0.26), pillBase);
 
   const x = useSharedValue(0);
   const detent = useSharedValue<SwipeDetent>("none");
@@ -139,31 +141,58 @@ export function ThreadCardSwipe({
 
   const card = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
   const underlay = useAnimatedStyle(() => ({
-    backgroundColor: interpolateColor(mix.get(), [0, 1], [snoozeWash, settleWash]),
-    opacity: interpolate(x.get(), [0, 12], [0, 1], Extrapolation.CLAMP),
-    width: x.get(),
+    backgroundColor: interpolateColor(mix.get(), [0, 1], [snoozeFill, settleFill]),
+    borderColor: interpolateColor(
+      mix.get(),
+      [0, 1],
+      [themeColorWithAlpha(snoozeAccent, 0.5), themeColorWithAlpha(settleAccent, 0.55)],
+    ),
+    opacity: interpolate(x.get(), [4, 20], [0, 1], Extrapolation.CLAMP),
+    width: Math.max(0, x.get() - 6),
+  }));
+  const labelStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(x.get(), [42, 68], [0, 1], Extrapolation.CLAMP),
   }));
   const clock = useAnimatedStyle(() => ({ opacity: 1 - mix.get() }));
   const check = useAnimatedStyle(() => ({ opacity: mix.get() }));
 
   return (
     <View
+      style={styles.clip}
       onLayout={(event) => {
         const w = event.nativeEvent.layout.width;
         if (w > 0) cardWidth.set(w);
       }}
     >
       <Animated.View pointerEvents="none" style={[styles.underlay, underlay]}>
-        <Animated.View style={[styles.icon, clock]}>
+        <Animated.View style={[styles.actionRow, clock]}>
           <SymbolView name="clock" size={ICON_SIZE} tintColor={snoozeAccent} type="monochrome" />
+          <Animated.View style={labelStyle}>
+            <Text
+              numberOfLines={1}
+              className="text-xs font-t3-semibold"
+              style={{ color: snoozeAccent }}
+            >
+              {gt`Snooze`}
+            </Text>
+          </Animated.View>
         </Animated.View>
-        <Animated.View style={[styles.icon, check]}>
+        <Animated.View style={[styles.actionRow, check]}>
           <SymbolView
             name="checkmark"
             size={ICON_SIZE}
             tintColor={settleAccent}
             type="monochrome"
           />
+          <Animated.View style={labelStyle}>
+            <Text
+              numberOfLines={1}
+              className="text-xs font-t3-semibold"
+              style={{ color: settleAccent }}
+            >
+              {gt`Settle`}
+            </Text>
+          </Animated.View>
         </Animated.View>
       </Animated.View>
       <GestureDetector gesture={pan}>
@@ -174,19 +203,27 @@ export function ThreadCardSwipe({
 }
 
 const styles = StyleSheet.create({
+  clip: {
+    borderRadius: 16,
+    overflow: "hidden",
+    marginHorizontal: 8,
+  },
   underlay: {
-    bottom: 0,
-    left: 0,
+    bottom: 4,
+    left: 2,
     overflow: "hidden",
     position: "absolute",
-    top: 0,
+    top: 4,
+    borderRadius: 14,
+    borderWidth: 1,
   },
-  icon: {
-    alignItems: "center",
-    height: "100%",
-    justifyContent: "center",
-    left: ICON_INSET,
+  actionRow: {
     position: "absolute",
-    width: ICON_SIZE,
+    top: 0,
+    bottom: 0,
+    left: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
   },
 });

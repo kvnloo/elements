@@ -65,8 +65,11 @@ import { requestThreadMessageJump } from "../threads/threadMessageJump";
 import { useThreadListSearchMatches } from "../threads/useThreadListSearchMatches";
 import { useThreadListV2, useThreadListV2SnoozePresets } from "../threads/useThreadListV2";
 import { useSidebarRowThreadKey } from "../threads/useSidebarRowThreadKey";
+import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
+import { ONE_UI_COLLAPSE_SCROLL_DP } from "@t3tools/z0-gestures/one-ui-pull-header";
 import { NeedsYouHeroDock } from "../../z0/needs-you/NeedsYouHeroDock";
 import { Z0LIVE_ENABLED } from "../../z0/flag";
+import { OneUiPullHeader } from "../../z0/motion/OneUiPullHeader";
 import { Z0SwipePageContext } from "../../z0/swipe/swipeMode";
 import { SwipeReceiptBar } from "../../z0/swipe/SwipeReceiptBar";
 import { matchesThreadExtraFilters, useHomeExtraFilters } from "../../z0/filters/homeFilterStore";
@@ -315,15 +318,29 @@ export function HomeScreen(props: HomeScreenProps) {
   };
   // Status-bar, accessibility and programmatic scrolls bypass the gate; activate visible rows after settling.
   const activationTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [oneUiExpanded, setOneUiExpanded] = useState(false);
+  const compactZ0AndroidShell = Z0LIVE_ENABLED && Platform.OS === "android" && workspace !== null;
+  const { activeThreadCount, totalThreadCount } = useMemo(() => {
+    let active = 0;
+    let total = 0;
+    for (const thread of props.threads) {
+      if (thread.archivedAt !== null) continue;
+      total += 1;
+      if (isThreadWorking(thread)) active += 1;
+    }
+    return { activeThreadCount: active, totalThreadCount: total };
+  }, [props.threads]);
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the row activation timer on unmount
   useEffect(() => () => clearTimeout(activationTimerRef.current), []);
   const handleListScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const rawY = event.nativeEvent.contentOffset.y;
+    if (compactZ0AndroidShell) {
+      if (rawY < -36 && !oneUiExpanded) setOneUiExpanded(true);
+      else if (rawY > ONE_UI_COLLAPSE_SCROLL_DP && oneUiExpanded) setOneUiExpanded(false);
+    }
     onFabScroll?.(event);
-    if (workspace)
-      workspace.recordScrollOffset(
-        "threads",
-        Math.max(0, event.nativeEvent.contentOffset.y + contentTopInset),
-      );
+    if (workspace) workspace.recordScrollOffset("threads", Math.max(0, rawY + contentTopInset));
     clearTimeout(activationTimerRef.current);
     activationTimerRef.current = setTimeout(
       () => activateVisibleRows(listRef.current?.getState().data ?? []),
@@ -748,7 +765,16 @@ export function HomeScreen(props: HomeScreenProps) {
     );
   }
 
-  const listHeader = Platform.OS === "ios" ? undefined : <HomeTopContentSpacer />;
+  const listHeader = compactZ0AndroidShell ? (
+    <OneUiPullHeader
+      expanded={oneUiExpanded}
+      onExpandedChange={setOneUiExpanded}
+      activeCount={activeThreadCount}
+      totalCount={totalThreadCount}
+    />
+  ) : Platform.OS === "ios" ? undefined : (
+    <HomeTopContentSpacer />
+  );
 
   const v2ListHeader = (
     <>
@@ -920,9 +946,11 @@ export function HomeScreen(props: HomeScreenProps) {
                     paddingBottom:
                       Platform.OS === "ios"
                         ? iosBottomClearance
-                        : (workspace?.bottomClearance ??
-                          Math.max(insets.bottom, 16) +
-                            (Platform.OS === "android" ? fabClearance : 88)),
+                        : compactZ0AndroidShell
+                          ? 28
+                          : (workspace?.bottomClearance ??
+                            Math.max(insets.bottom, 16) +
+                              (Platform.OS === "android" ? fabClearance : 88)),
                   }}
                 />
               </GestureDetector>

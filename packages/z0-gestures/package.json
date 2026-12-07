@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./attention-swipe": {
+      "types": "./src/attentionSwipe.ts",
+      "default": "./src/attentionSwipe.ts"
+    },
     "./handedness": {
       "types": "./src/handedness.ts",
       "default": "./src/handedness.ts"
@@ -30,6 +34,18 @@
     "./thumb-zone-audit": {
       "types": "./src/thumbZoneAudit.ts",
       "default": "./src/thumbZoneAudit.ts"
+    },
+    "./one-ui-pull-header": {
+      "types": "./src/oneUiPullHeader.ts",
+      "default": "./src/oneUiPullHeader.ts"
+    },
+    "./timeline-rail": {
+      "types": "./src/timelineRail.ts",
+      "default": "./src/timelineRail.ts"
+    },
+    "./ux-feedback": {
+      "types": "./src/uxFeedback.ts",
+      "default": "./src/uxFeedback.ts"
     }
   },
   "scripts": {

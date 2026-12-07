@@ -35,7 +35,7 @@ import {
   part,
   type Msg,
 } from "gt-react-native";
-import { use, useRef, useState, type ReactNode } from "react";
+import { use, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
@@ -55,6 +55,8 @@ import { usageAxisDayLabel, usageAxisHourLabel } from "./usageAxisLabels";
 import { UsageAccessCard, type UsageAccessPrompt } from "./UsageAccessCard";
 import { UsageDailyChart } from "./UsageDailyChart";
 import { toggleUsageEnvironment } from "./usageEnvironmentSelection";
+import { Z0LIVE_ENABLED } from "../../z0/flag";
+import { setUsageDockControls, type UsageDockWindow } from "../../z0/dock/z0ShellDockStore";
 import { useRefreshLimits } from "./UsageLimitsSection";
 import { UsageLimitsSection } from "./UsageLimitsPooled";
 import type { UsageChartMetric } from "./usageChartData";
@@ -197,6 +199,33 @@ function UsageScreen(props: {
       window: makeWindow(days, undefined, days === 1 ? "hour" : "day"),
     });
   };
+  const compactDock = Z0LIVE_ENABLED && !wide && Boolean(props.workspace);
+  const dockWindow: UsageDockWindow =
+    windowDays === 1 ? "24h" : windowDays === 7 ? "7d" : windowDays === 90 ? "90d" : "30d";
+  const handleDockSelectView = useEffectEvent((next: UsageView) => setView(next));
+  const handleDockSelectWindow = useEffectEvent((next: UsageDockWindow) => {
+    selectWindow(next === "24h" ? 1 : next === "7d" ? 7 : next === "90d" ? 90 : 30);
+  });
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirrors Usage view/window controls into the bottom ThumbZoneDock under compact Z0 shell
+  useEffect(() => {
+    if (!compactDock) return;
+    setUsageDockControls({
+      active: true,
+      view,
+      window: dockWindow,
+      onSelectView: handleDockSelectView,
+      onSelectWindow: handleDockSelectWindow,
+    });
+    return () =>
+      setUsageDockControls({
+        active: false,
+        view: "cost",
+        window: "30d",
+        onSelectView: null,
+        onSelectWindow: null,
+      });
+  }, [compactDock, view, dockWindow]);
   const refreshWindow = () => {
     if (refreshingRef.current) return;
     const nextWindow = makeWindow(windowDays, undefined, isPast24Hours ? "hour" : "day");
@@ -228,7 +257,7 @@ function UsageScreen(props: {
   };
   const providers = <ProviderSection merged={merged} metric={metric} compact={wide} />;
 
-  const showEnvironmentFilter = environments.length > 0 || selectedEnvironmentIds !== null;
+  const showEnvironmentFilter = environments.length > 1 || selectedEnvironmentIds !== null;
   const environmentMenu = {
     title: gt`Filter usage environments`,
     icon:
@@ -268,7 +297,9 @@ function UsageScreen(props: {
           showsVerticalScrollIndicator={false}
           className="flex-1"
           contentContainerClassName="px-5 pt-4"
-          contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
+          contentContainerStyle={{
+            paddingBottom: Math.max(insets.bottom, 18) + (compactDock ? 44 : 18),
+          }}
           onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
           refreshControl={
             showingLimits || canReadDiagnostics ? (
@@ -302,7 +333,7 @@ function UsageScreen(props: {
                   className="flex-1"
                 />
               </View>
-            ) : (
+            ) : compactDock ? null : (
               <SegmentedControl
                 options={viewOptions}
                 selected={view}
@@ -326,7 +357,7 @@ function UsageScreen(props: {
                 />
               ) : (
                 <>
-                  {wide ? null : (
+                  {wide || compactDock ? null : (
                     <SegmentedControl
                       options={windowOptions}
                       selected={windowDays}

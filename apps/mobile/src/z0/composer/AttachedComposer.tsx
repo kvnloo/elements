@@ -1,7 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
 import { useGT } from "gt-react-native";
 import { useRef, useState } from "react";
-import { Keyboard, Pressable, View, type ViewInstance } from "react-native";
+import { Keyboard, Pressable, StyleSheet, View, type ViewInstance } from "react-native";
 import Animated, { FadeInDown, FadeOutDown, ReduceMotion } from "react-native-reanimated";
 import {
   CommandId,
@@ -9,6 +9,7 @@ import {
   DEFAULT_RUNTIME_MODE,
   EnvironmentId,
   MessageId,
+  type ModelSelection,
   type SparkItem,
   ThreadId,
   type UsageLimitsReport,
@@ -43,9 +44,14 @@ import {
   createNewTaskDraft,
   getComposerDraftSnapshot,
   setComposerDraftText,
+  setStickyComposerModelSelection,
+  updateComposerDraftSettings,
   useComposerDraft,
   waitForComposerDraftsLoaded,
 } from "../../state/use-composer-drafts";
+import { ComposerModelChip } from "./ComposerModelChip";
+import { ComposerModelPickerSheet } from "./ComposerModelPickerSheet";
+import { setZ0DefaultModelSelection, useZ0DefaultModelSelection } from "./z0DefaultModelStore";
 import { runZ0ActionVisibly } from "../actions/notice";
 import { ActiveFilterStrip, type ActiveFilterPill } from "../filters/ActiveFilterStrip";
 import {
@@ -130,6 +136,8 @@ export function AttachedComposer(props: AttachedComposerProps) {
   const draft = useComposerDraft(HOME_COMPOSER_DRAFT_KEY);
   const [usagePanel, setUsagePanel] = useState<UsageLimitsReport | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [modelPickerOpen, setModelPickerOpen] = useState(false);
+  const z0DefaultModel = useZ0DefaultModelSelection();
   // The native editor has no intrinsic height (minHeight 0), so the host must size it.
   const [editorHeight, setEditorHeight] = useState(EDITOR_MIN_HEIGHT);
   const { themeVariables: theme, themeAppearance } = useAppearancePreferences();
@@ -155,6 +163,18 @@ export function AttachedComposer(props: AttachedComposerProps) {
     providers.find((provider) => hasProviderUsageLimits(provider.driver, providers, sources)) ??
     null;
   const usageLimitsOffered = selectedProviderStatus !== null;
+  const attached = props.attachedThread ?? null;
+  const attachedDraftKey = attached
+    ? scopedThreadKey(EnvironmentId.make(attached.environmentId), ThreadId.make(attached.threadId))
+    : null;
+  const attachedDraft = useComposerDraft(attachedDraftKey ?? HOME_COMPOSER_DRAFT_KEY);
+  const attachedThreadShell = attached
+    ? (threadShells.find(
+        (candidate) =>
+          String(candidate.environmentId) === attached.environmentId &&
+          String(candidate.id) === attached.threadId,
+      ) ?? null)
+    : null;
   const project = pickHomeComposerProject({
     projects: props.projects,
     threads: threadShells,
@@ -162,6 +182,30 @@ export function AttachedComposer(props: AttachedComposerProps) {
     selectedProjectKey: props.selectedProjectKey,
     keyOf: (candidate) => scopedProjectKey(candidate.environmentId, candidate.id),
   });
+  const selectableDefault = resolveSelectableModelSelection(
+    config,
+    z0DefaultModel,
+    project?.id ?? null,
+  );
+  const modelOptions = buildModelOptions(
+    config,
+    attachedThreadShell?.modelSelection ?? selectableDefault,
+    undefined,
+    project?.id ?? null,
+  );
+  const effectiveModelSelection: ModelSelection | null = attached
+    ? (attachedDraft.modelSelection ?? attachedThreadShell?.modelSelection ?? selectableDefault)
+    : (selectableDefault ??
+      modelOptions.find((option) => option.isDefault && !option.isUnavailable)?.selection ??
+      modelOptions.find((option) => !option.isUnavailable)?.selection ??
+      null);
+  const selectedModelOption =
+    modelOptions.find(
+      (option) =>
+        effectiveModelSelection !== null &&
+        option.selection.instanceId === effectiveModelSelection.instanceId &&
+        option.selection.model === effectiveModelSelection.model,
+    ) ?? null;
 
   const setText = (text: string) => {
     setComposerDraftText(HOME_COMPOSER_DRAFT_KEY, text);
@@ -228,7 +272,7 @@ export function AttachedComposer(props: AttachedComposerProps) {
       });
       if (preferred) return preferred.selection;
     }
-    return resolveSelectableModelSelection(config, null, project.id);
+    return effectiveModelSelection ?? resolveSelectableModelSelection(config, null, project.id);
   };
 
   const startNewTask = async (prompt: string, origin?: WindowOrigin) => {
@@ -290,6 +334,9 @@ export function AttachedComposer(props: AttachedComposerProps) {
       environmentId: project.environmentId,
       projectId: project.id,
     });
+    if (effectiveModelSelection) {
+      updateComposerDraftSettings(draftKey, { modelSelection: effectiveModelSelection });
+    }
     setComposerDraftText(draftKey, prompt);
     setText("");
     props.onOpenNewTask(draftKey, project.title, origin ?? dockOriginRef.current);
@@ -363,7 +410,6 @@ export function AttachedComposer(props: AttachedComposerProps) {
     : [];
   const hasShellMenu = shellItems.length > 0;
   const hasMenu = !shellTrigger && composerMenu.trigger !== null && composerMenu.items.length > 0;
-  const attached = props.attachedThread ?? null;
   const trimmedText = draft.text.trim();
   const liveIntent = resolveHomeComposerIntent(draft.text, props.preferredShell ?? null);
   const showSendPreview =
@@ -473,99 +519,6 @@ export function AttachedComposer(props: AttachedComposerProps) {
             </Pressable>
           </Animated.View>
         ) : null}
-        {attached ? (
-          <Animated.View
-            entering={ATTACHED_BAR_ENTERING}
-            exiting={ATTACHED_BAR_EXITING}
-            testID="attached-composer-target-bar"
-            style={{
-              marginBottom: 6,
-              minHeight: 44,
-              borderRadius: 16,
-              borderWidth: 1,
-              borderColor: barBorder,
-              backgroundColor: barBg,
-              flexDirection: "row",
-              alignItems: "center",
-              paddingLeft: 12,
-              paddingRight: 4,
-              gap: 8,
-            }}
-          >
-            <View
-              style={{
-                width: 7,
-                height: 7,
-                borderRadius: 3.5,
-                backgroundColor: primary,
-              }}
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={gt`Open attached thread`}
-              onPress={(event) =>
-                props.onOpenAttached?.(
-                  attached,
-                  rowPressOrigin(event.nativeEvent, 44) ?? dockOriginRef.current,
-                )
-              }
-              style={({ pressed }) => ({
-                flex: 1,
-                minWidth: 0,
-                minHeight: 44,
-                justifyContent: "center",
-                opacity: pressed ? 0.7 : 1,
-              })}
-            >
-              <Text
-                numberOfLines={1}
-                ellipsizeMode="tail"
-                className="text-xs font-t3-medium text-foreground"
-              >
-                {attached.title}
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={gt`Open attached thread`}
-              onPress={(event) =>
-                props.onOpenAttached?.(
-                  attached,
-                  rowPressOrigin(event.nativeEvent, 44) ?? dockOriginRef.current,
-                )
-              }
-              style={({ pressed }) => ({
-                minHeight: 44,
-                paddingHorizontal: 10,
-                justifyContent: "center",
-                opacity: pressed ? 0.68 : 1,
-              })}
-            >
-              <Text className="text-xs font-t3-bold" style={{ color: primaryText }}>
-                {gt`Open`}
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={gt`Detach from thread`}
-              onPress={props.onDetachAttached}
-              style={({ pressed }) => ({
-                width: 44,
-                height: 44,
-                alignItems: "center",
-                justifyContent: "center",
-                opacity: pressed ? 0.68 : 1,
-              })}
-            >
-              <SymbolView
-                name="xmark"
-                size={14}
-                tintColor={theme["--color-icon-muted"]}
-                type="monochrome"
-              />
-            </Pressable>
-          </Animated.View>
-        ) : null}
         {activeSpark ? (
           <SparkContextChip
             spark={activeSpark}
@@ -578,13 +531,95 @@ export function AttachedComposer(props: AttachedComposerProps) {
         <ComposerSurface
           animateLayout={false}
           style={{
-            borderRadius: usesLargeControls ? 31 : 27,
+            borderRadius: attached ? 22 : usesLargeControls ? 31 : 27,
             borderCurve: "circular",
             overflow: "hidden",
-            paddingVertical,
+            paddingTop: attached ? 0 : paddingVertical,
+            paddingBottom: paddingVertical,
           }}
         >
-          <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
+          {attached ? (
+            <Animated.View
+              entering={ATTACHED_BAR_ENTERING}
+              exiting={ATTACHED_BAR_EXITING}
+              testID="attached-composer-target-bar"
+              style={{
+                minHeight: 44,
+                flexDirection: "row",
+                alignItems: "center",
+                paddingLeft: 14,
+                paddingRight: 4,
+                backgroundColor: themeColorWithAlpha(primary, dark ? 0.12 : 0.08),
+                borderBottomWidth: StyleSheet.hairlineWidth,
+                borderBottomColor: barBorder,
+              }}
+            >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={gt`Open attached thread`}
+                onPress={(event) =>
+                  props.onOpenAttached?.(
+                    attached,
+                    rowPressOrigin(event.nativeEvent, 44) ?? dockOriginRef.current,
+                  )
+                }
+                style={({ pressed }) => ({
+                  flex: 1,
+                  minWidth: 0,
+                  minHeight: 44,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                  opacity: pressed ? 0.72 : 1,
+                })}
+              >
+                <SymbolView
+                  name="arrow.turn.left.up"
+                  size={13}
+                  tintColor={primaryText}
+                  type="monochrome"
+                />
+                <Text className="text-[11px] font-t3-semibold" style={{ color: primaryText }}>
+                  {gt`Replying to`}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                  className="flex-1 text-xs font-t3-medium text-foreground"
+                >
+                  {attached.title}
+                </Text>
+                <SymbolView
+                  name="chevron.right"
+                  size={11}
+                  tintColor={theme["--color-icon-muted"]}
+                  type="monochrome"
+                />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={gt`Detach from thread`}
+                onPress={props.onDetachAttached}
+                style={({ pressed }) => ({
+                  width: 44,
+                  height: 44,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  opacity: pressed ? 0.68 : 1,
+                })}
+              >
+                <SymbolView
+                  name="xmark"
+                  size={14}
+                  tintColor={theme["--color-icon-muted"]}
+                  type="monochrome"
+                />
+              </Pressable>
+            </Animated.View>
+          ) : null}
+          <View
+            style={{ flexDirection: "row", alignItems: "flex-end", paddingTop: attached ? 4 : 0 }}
+          >
             {props.onOpenFilters ? (
               <Pressable
                 testID="home-filter-button"
@@ -730,8 +765,47 @@ export function AttachedComposer(props: AttachedComposerProps) {
               onPress={submit}
             />
           </View>
+          {Z0LIVE_ENABLED ? (
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                paddingHorizontal: 10,
+                paddingTop: 2,
+                paddingBottom: 2,
+              }}
+            >
+              <ComposerModelChip
+                option={selectedModelOption}
+                fallbackLabel={effectiveModelSelection?.model ?? null}
+                onPress={() => setModelPickerOpen(true)}
+              />
+            </View>
+          ) : null}
         </ComposerSurface>
       </View>
+      <ComposerModelPickerSheet
+        visible={modelPickerOpen}
+        options={modelOptions}
+        selected={effectiveModelSelection}
+        targetLabel={
+          attached
+            ? gt`Updating: ${{ title: attached.title }}`
+            : project
+              ? gt`Default for new chats in ${{ project: project.title }}`
+              : gt`Default harness & model`
+        }
+        onSelect={(option) => {
+          if (attachedDraftKey) {
+            updateComposerDraftSettings(attachedDraftKey, { modelSelection: option.selection });
+          } else {
+            setZ0DefaultModelSelection(option.selection);
+            setStickyComposerModelSelection(option.selection);
+          }
+        }}
+        onClose={() => setModelPickerOpen(false)}
+      />
     </KeyboardDock>
   );
 }
