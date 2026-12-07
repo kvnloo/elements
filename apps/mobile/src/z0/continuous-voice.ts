@@ -7,6 +7,7 @@
 import * as Schema from "effect/Schema";
 
 import { drivingMode } from "./actions/drivingMode";
+import { laneContext, turboLane } from "./turboLane";
 import { isZ0VoiceTool, runZ0VoiceTool, z0ActionVoiceTools } from "./actions/z0ActionVoice";
 
 export interface VoicePeer {
@@ -169,7 +170,12 @@ export class ContinuousVoice {
           transports: ["realtime"],
           model: REALTIME_VOICE_MODEL.preferred,
           fallback_model: REALTIME_VOICE_MODEL.fallback,
-          context: { app: BROKER_APP, ...context, ...(drivingMode.get() ? { driving: true } : {}) },
+          context: {
+            app: BROKER_APP,
+            ...context,
+            ...(drivingMode.get() ? { driving: true } : {}),
+            ...laneContext(turboLane.get()),
+          },
           tools: [...z0ActionVoiceTools()],
         });
         if (
