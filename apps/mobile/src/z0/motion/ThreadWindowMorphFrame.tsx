@@ -11,6 +11,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { useAdaptiveWorkspaceLayout } from "../../features/layout/adaptive-workspace-context";
+import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import { Z0LIVE_ENABLED } from "../flag";
 import { criticalProgress } from "../nav/pagerMotion";
 import {
@@ -31,48 +32,54 @@ export function ThreadWindowMorphFrame(props: {
   readonly children: ReactNode;
 }) {
   const { layout } = useAdaptiveWorkspaceLayout();
+  const glass = useAppearancePreferences().glassRootColor !== undefined;
   const enabled = Z0LIVE_ENABLED && props.android && !layout.usesSplitView;
   if (!enabled) {
     return (
       <ThreadWindowCloseContext value={null}>
-        <View className="flex-1 bg-screen android:bg-header">{props.children}</View>
+        <View className={glass ? "flex-1" : "flex-1 bg-screen android:bg-header"}>
+          {props.children}
+        </View>
       </ThreadWindowCloseContext>
     );
   }
-  return <AnimatedMorphShell>{props.children}</AnimatedMorphShell>;
+  return <AnimatedMorphShell glass={glass}>{props.children}</AnimatedMorphShell>;
 }
 
-function AnimatedMorphShell({ children }: { readonly children: ReactNode }) {
+function AnimatedMorphShell({
+  glass,
+  children,
+}: {
+  readonly glass: boolean;
+  readonly children: ReactNode;
+}) {
   const { height } = useWindowDimensions();
+  const [initialHeight] = useState(height);
   const reduced = useReducedMotion();
   const [origin] = useState(() => consumeThreadMorphOrigin());
-  const from = useMemo(() => morphFrom(origin, height), [origin, height]);
+  const from = useMemo(() => morphFrom(origin, initialHeight), [origin, initialHeight]);
   const progress = useSharedValue(0);
-  const [settling, setSettling] = useState(true);
+  const didOpenRef = useRef(false);
   const closingRef = useRef(false);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drives the mount UI-thread open morph from the tapped row origin.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- runs the UI-thread open morph once on mount so IME height changes never replay it.
   useEffect(() => {
-    const duration = reduced ? MORPH_FADE_MS : morphDuration(from.translateY, height);
+    if (didOpenRef.current) return;
+    didOpenRef.current = true;
+    const duration = reduced ? MORPH_FADE_MS : morphDuration(from.translateY, initialHeight);
     progress.set(
-      withTiming(
-        1,
-        {
-          duration,
-          reduceMotion: ReduceMotion.Never,
-          ...(reduced ? {} : { easing: criticalProgress }),
-        },
-        (done) => {
-          if (done) runOnJS(setSettling)(false);
-        },
-      ),
+      withTiming(1, {
+        duration,
+        reduceMotion: ReduceMotion.Never,
+        ...(reduced ? {} : { easing: criticalProgress }),
+      }),
     );
     return () => {
       cancelAnimation(progress);
       if (closeTimerRef.current !== undefined) clearTimeout(closeTimerRef.current);
     };
-  }, [from, height, progress, reduced]);
+  }, [from, initialHeight, progress, reduced]);
 
   const style = useAnimatedStyle(() => morphFrame(progress.get(), from, reduced));
 
@@ -90,7 +97,6 @@ function AnimatedMorphShell({ children }: { readonly children: ReactNode }) {
         }
         done();
       };
-      setSettling(true);
       closeTimerRef.current = setTimeout(finish, MORPH_FADE_MS + 60);
       progress.set(
         withTiming(
@@ -110,10 +116,8 @@ function AnimatedMorphShell({ children }: { readonly children: ReactNode }) {
 
   return (
     <ThreadWindowCloseContext value={close}>
-      <View className="flex-1 bg-screen android:bg-header">
-        <Animated.View style={[{ flex: 1 }, style]} renderToHardwareTextureAndroid={settling}>
-          {children}
-        </Animated.View>
+      <View className={glass ? "flex-1" : "flex-1 bg-screen android:bg-header"}>
+        <Animated.View style={[{ flex: 1 }, style]}>{children}</Animated.View>
       </View>
     </ThreadWindowCloseContext>
   );

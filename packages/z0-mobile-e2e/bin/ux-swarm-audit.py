@@ -57,6 +57,7 @@ def main():
 
     s = fsd.Session(args.serial, name_prefix="z0-ux-audit", log=lambda *a: print("FSD", *a, flush=True))
     try:
+        s.sh("logcat -c")
         s.open()
         s.launch(COMPONENT, PKG)
         nodes = []
@@ -159,6 +160,14 @@ def main():
         # Verify SurfaceFlinger / Window blur activity snapshot while Glass enabled
         sf = s.sh("dumpsys SurfaceFlinger | grep -iE 'SemBlur|backgroundBlurRadius|blur' | head -n 30")
         receipt["surfaceflinger_blur_sample"] = sf.splitlines()[:15]
+
+        log_dump = s.sh("logcat -d -s ReactNativeJS:V AndroidRuntime:E")
+        bad_logs = [
+            ln
+            for ln in log_dump.splitlines()
+            if "RpcClientDefect" in ln or ("FATAL EXCEPTION" in ln and PKG in log_dump)
+        ]
+        check("zero-rpc-or-js-fatal-errors", not bad_logs, bad_logs[:4])
 
         check(
             "focus-display-0-untouched",

@@ -1,6 +1,6 @@
 import { useGT } from "gt-react-native";
 import { useRef, useState } from "react";
-import { Pressable, View, type ViewInstance } from "react-native";
+import { Pressable, StyleSheet, View, type ViewInstance } from "react-native";
 import Animated, { FadeInDown, FadeOutDown, ReduceMotion } from "react-native-reanimated";
 import {
   EnvironmentId,
@@ -111,7 +111,6 @@ export function AttachedComposer(props: AttachedComposerProps) {
   const primary = flattenThemeColor(theme["--color-primary"], screenBg);
   const cardSurface = flattenThemeColor(theme["--color-card-alt"], screenBg);
   const primaryText = themeColorWithContrast(theme["--color-primary-text"], cardSurface, 4.5);
-  const barBg = themeColorWithAlpha(theme["--color-card-alt"], dark ? 0.92 : 0.96);
   const barBorder = theme["--color-composer-border"] || theme["--color-border"];
 
   const providers = config?.providers ?? [];
@@ -335,109 +334,98 @@ export function AttachedComposer(props: AttachedComposerProps) {
             />
           </ComposerPopoverAnchor>
         ) : null}
-        {attached ? (
-          <Animated.View
-            entering={ATTACHED_BAR_ENTERING}
-            exiting={ATTACHED_BAR_EXITING}
-            testID="attached-composer-target-bar"
-            style={{
-              marginBottom: 6,
-              minHeight: 44,
-              borderRadius: 16,
-              borderWidth: 1,
-              borderColor: barBorder,
-              backgroundColor: barBg,
-              flexDirection: "row",
-              alignItems: "center",
-              paddingLeft: 12,
-              paddingRight: 4,
-              gap: 8,
-            }}
-          >
-            <View
-              style={{
-                width: 7,
-                height: 7,
-                borderRadius: 3.5,
-                backgroundColor: primary,
-              }}
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={gt`Open attached thread`}
-              onPress={(event) =>
-                props.onOpenAttached?.(
-                  attached,
-                  rowPressOrigin(event.nativeEvent, 44) ?? dockOriginRef.current,
-                )
-              }
-              style={({ pressed }) => ({
-                flex: 1,
-                minWidth: 0,
-                minHeight: 44,
-                justifyContent: "center",
-                opacity: pressed ? 0.7 : 1,
-              })}
-            >
-              <Text
-                numberOfLines={1}
-                ellipsizeMode="tail"
-                className="text-xs font-t3-medium text-foreground"
-              >
-                {attached.title}
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={gt`Open attached thread`}
-              onPress={(event) =>
-                props.onOpenAttached?.(
-                  attached,
-                  rowPressOrigin(event.nativeEvent, 44) ?? dockOriginRef.current,
-                )
-              }
-              style={({ pressed }) => ({
-                minHeight: 44,
-                paddingHorizontal: 10,
-                justifyContent: "center",
-                opacity: pressed ? 0.68 : 1,
-              })}
-            >
-              <Text className="text-xs font-t3-bold" style={{ color: primaryText }}>
-                {gt`Open`}
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={gt`Detach from thread`}
-              onPress={props.onDetachAttached}
-              style={({ pressed }) => ({
-                width: 44,
-                height: 44,
-                alignItems: "center",
-                justifyContent: "center",
-                opacity: pressed ? 0.68 : 1,
-              })}
-            >
-              <SymbolView
-                name="xmark"
-                size={14}
-                tintColor={theme["--color-icon-muted"]}
-                type="monochrome"
-              />
-            </Pressable>
-          </Animated.View>
-        ) : null}
         <ComposerSurface
           animateLayout={false}
           style={{
-            borderRadius: usesLargeControls ? 31 : 27,
+            borderRadius: attached ? 22 : usesLargeControls ? 31 : 27,
             borderCurve: "circular",
             overflow: "hidden",
-            paddingVertical,
+            paddingTop: attached ? 0 : paddingVertical,
+            paddingBottom: paddingVertical,
           }}
         >
-          <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
+          {attached ? (
+            <Animated.View
+              entering={ATTACHED_BAR_ENTERING}
+              exiting={ATTACHED_BAR_EXITING}
+              testID="attached-composer-target-bar"
+              style={{
+                minHeight: 44,
+                flexDirection: "row",
+                alignItems: "center",
+                paddingLeft: 14,
+                paddingRight: 4,
+                backgroundColor: themeColorWithAlpha(primary, dark ? 0.12 : 0.08),
+                borderBottomWidth: StyleSheet.hairlineWidth,
+                borderBottomColor: barBorder,
+              }}
+            >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={gt`Open attached thread`}
+                onPress={(event) =>
+                  props.onOpenAttached?.(
+                    attached,
+                    rowPressOrigin(event.nativeEvent, 44) ?? dockOriginRef.current,
+                  )
+                }
+                style={({ pressed }) => ({
+                  flex: 1,
+                  minWidth: 0,
+                  minHeight: 44,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 6,
+                  opacity: pressed ? 0.72 : 1,
+                })}
+              >
+                <SymbolView
+                  name="arrow.turn.left.up"
+                  size={13}
+                  tintColor={primaryText}
+                  type="monochrome"
+                />
+                <Text className="text-[11px] font-t3-semibold" style={{ color: primaryText }}>
+                  {gt`Replying to`}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                  className="flex-1 text-xs font-t3-medium text-foreground"
+                >
+                  {attached.title}
+                </Text>
+                <SymbolView
+                  name="chevron.right"
+                  size={11}
+                  tintColor={theme["--color-icon-muted"]}
+                  type="monochrome"
+                />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={gt`Detach from thread`}
+                onPress={props.onDetachAttached}
+                style={({ pressed }) => ({
+                  width: 44,
+                  height: 44,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  opacity: pressed ? 0.68 : 1,
+                })}
+              >
+                <SymbolView
+                  name="xmark"
+                  size={14}
+                  tintColor={theme["--color-icon-muted"]}
+                  type="monochrome"
+                />
+              </Pressable>
+            </Animated.View>
+          ) : null}
+          <View
+            style={{ flexDirection: "row", alignItems: "flex-end", paddingTop: attached ? 4 : 0 }}
+          >
             {props.onOpenVoice ? (
               <Pressable
                 accessibilityRole="button"
@@ -487,11 +475,7 @@ export function AttachedComposer(props: AttachedComposerProps) {
                 environmentId={props.environmentId ?? undefined}
                 value={draft.text}
                 multiline
-                placeholder={
-                  attached
-                    ? gt`Reply to ${{ title: attached.title }}`
-                    : gt`Ask anything · @ · / · $`
-                }
+                placeholder={attached ? gt`Write a reply…` : gt`Ask anything · @ · / · $`}
                 skills={composerMenu.skills}
                 selection={composerMenu.selection}
                 onChangeText={setText}
