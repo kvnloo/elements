@@ -303,7 +303,9 @@ export function ComposerActionButton(props: {
       accessibilityRole="button"
       accessibilityState={{ disabled: props.disabled }}
       className="size-[44px] shrink-0 items-center justify-center active:opacity-70"
-      style={props.size === "large" ? { width: 62, minHeight: 46 } : { minWidth: 46, minHeight: 46 }}
+      style={
+        props.size === "large" ? { width: 62, minHeight: 46 } : { minWidth: 46, minHeight: 46 }
+      }
       disabled={props.disabled}
       onPress={props.onPress}
       onLongPress={props.onLongPress}
