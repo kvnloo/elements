@@ -156,6 +156,8 @@ export function EphemeralSurfaceOverlay() {
     1,
   );
   const htmlTheme = useMemo(() => {
+    const screen = themeColorWithAlpha(themeVariables["--color-screen"], 1);
+    const card = themeColorWithAlpha(flattenThemeColor(themeVariables["--color-card"], screen), 1);
     const base = mobileHtmlRenderTheme({
       themeId,
       appearance: themeAppearance,
@@ -167,11 +169,11 @@ export function EphemeralSurfaceOverlay() {
       ...base,
       variables: {
         ...base.variables,
-        "--background": opaqueCardBg,
-        "--card": opaqueCardBg,
+        "--background": card,
+        "--card": card,
       },
     };
-  }, [themeId, themeAppearance, themeVariables, paletteThemeActive, opaqueCardBg]);
+  }, [themeId, themeAppearance, themeVariables, paletteThemeActive]);
 
   if (!surface || driving) return null;
 
