@@ -15,15 +15,14 @@ import type {
 } from "@t3tools/contracts";
 import { LegendList, type LegendListRenderItemProps } from "@legendapp/list/react-native";
 import { HeaderHeightContext } from "@react-navigation/elements";
-import {
-  IconBell,
-  IconBellOff,
-  IconChevronRight,
-  IconPlayerPause,
-  IconPlayerPlay,
-  IconPlus,
-  IconRefresh,
-} from "@tabler/icons-react-native";
+// Deep imports: the package barrel evaluates all ~6,000 icon modules at launch.
+import IconBell from "@tabler/icons-react-native/IconBell";
+import IconBellOff from "@tabler/icons-react-native/IconBellOff";
+import IconChevronRight from "@tabler/icons-react-native/IconChevronRight";
+import IconPlayerPause from "@tabler/icons-react-native/IconPlayerPause";
+import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
+import IconPlus from "@tabler/icons-react-native/IconPlus";
+import IconRefresh from "@tabler/icons-react-native/IconRefresh";
 import { useCallback, useContext, useState } from "react";
 import { Alert, Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
