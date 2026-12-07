@@ -1,4 +1,5 @@
 import {
+  adaptiveSwipeGeometry,
   arbitrateCardSwipe,
   commitAction,
   detentHaptic,
@@ -6,10 +7,11 @@ import {
   trackOffset,
   type DetentHaptic,
   type SwipeDetent,
+  type SwipeGeometry,
 } from "@t3tools/z0-gestures/swipe-detents";
 import { useGT } from "gt-react-native";
 import { use, useEffect, useState, type ReactNode } from "react";
-import { AccessibilityInfo, StyleSheet, View } from "react-native";
+import { AccessibilityInfo, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   Extrapolation,
@@ -78,6 +80,7 @@ export function ThreadCardSwipe({
 }) {
   const gt = useGT();
   const scrollGateEnabled = use(SwipeableScrollGateContext);
+  const { width: screenWidth } = useWindowDimensions();
   const { themeVariables: theme, themeAppearance } = useAppearancePreferences();
   const dark = themeAppearance === "dark";
   const fallbackSurface = dark ? "#151611" : "#ffffff";
@@ -93,6 +96,8 @@ export function ThreadCardSwipe({
   const x = useSharedValue(0);
   const detent = useSharedValue<SwipeDetent>("none");
   const blocked = useSharedValue(false);
+  const cardWidth = useSharedValue(0);
+  const swipeGeom = useSharedValue<SwipeGeometry | undefined>(undefined);
   /** 0 = snooze clock, 1 = settle check. */
   const mix = useSharedValue(0);
 
@@ -103,12 +108,15 @@ export function ThreadCardSwipe({
     failOffsetX: FAIL_OFFSET_X,
     failOffsetY: FAIL_OFFSET_Y,
     onBegin: (event) => {
+      const width = cardWidth.get() > 0 ? cardWidth.get() : screenWidth;
+      swipeGeom.set(adaptiveSwipeGeometry(width, event.absoluteX, screenWidth));
       blocked.set(arbitrateCardSwipe({ x: event.absoluteX }, { dx: 0, dy: 0 }) === "yield");
     },
     onUpdate: (event) => {
       if (blocked.get()) return;
+      const geom = swipeGeom.get();
       const previous = detent.get();
-      let next = nextDetent(previous, event.translationX);
+      let next = nextDetent(previous, event.translationX, geom);
       if (next === "snooze" && !canSnooze) next = "none";
       if (next !== previous) {
         detent.set(next);
@@ -116,12 +124,13 @@ export function ThreadCardSwipe({
         if (haptic) runOnJS(fireHaptic)(haptic);
         mix.set(withTiming(next === "settle" ? 1 : 0, { duration: MORPH_MS }));
       }
-      x.set(trackOffset(event.translationX));
+      x.set(trackOffset(event.translationX, geom));
     },
     onDeactivate: (event) => {
+      const geom = swipeGeom.get();
       let action = blocked.get()
         ? "cancel"
-        : commitAction(detent.get(), event.velocityX, event.translationX);
+        : commitAction(detent.get(), event.velocityX, event.translationX, geom);
       if (event.canceled || (action === "snooze" && !canSnooze)) action = "cancel";
       detent.set("none");
       x.set(withTiming(0, { duration: RETURN_MS, easing: criticalProgress }));
@@ -148,7 +157,13 @@ export function ThreadCardSwipe({
   const check = useAnimatedStyle(() => ({ opacity: mix.get() }));
 
   return (
-    <View style={styles.clip}>
+    <View
+      style={styles.clip}
+      onLayout={(event) => {
+        const w = event.nativeEvent.layout.width;
+        if (w > 0) cardWidth.set(w);
+      }}
+    >
       <Animated.View pointerEvents="none" style={[styles.underlay, underlay]}>
         <Animated.View style={[styles.actionRow, clock]}>
           <SymbolView name="clock" size={ICON_SIZE} tintColor={snoozeAccent} type="monochrome" />

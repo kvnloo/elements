@@ -161,14 +161,14 @@ const FIXED_COLORS = {
     successForeground: "#047857",
     info: "#3b82f6",
     infoForeground: "#1d4ed8",
-    chart: ["#0d9488", "#d97706", "#9333ea", "#e11d48", "#65a30d"],
+    chart: ["#0d9488", "#d97706", "#c2410c", "#e11d48", "#65a30d"],
   },
   dark: {
     success: "#10b981",
     successForeground: "#34d399",
     info: "#3b82f6",
     infoForeground: "#60a5fa",
-    chart: ["#2dd4bf", "#fbbf24", "#c084fc", "#fb7185", "#a3e635"],
+    chart: ["#2dd4bf", "#fbbf24", "#fb923c", "#fb7185", "#a3e635"],
   },
 } as const;
 
@@ -272,6 +272,7 @@ export const HTML_RENDER_LAYOUT_GUIDE = [
   "T3 adds an overridable 8px html gutter for selection rings and shadows. Use fluid widths within it.",
   "A box that needs its own background gets 16px padding and var(--radius) corners. Give charts fixed pixel heights.",
   "Let content set the height. Do not use vh units or height:100% on html or body. Both are rejected or loop.",
+  "Phone craft (360-412px): single-column fluid layout, max 2 container nesting levels, >=44px tap targets, sentence-case headings (no tracked ALL-CAPS), >=15px body text, <=8 nodes per diagram, warm gold #d7b986 selection rims, no violet accents, and real media only.",
 ].join(" ");
 
 const HOST_CONTEXT_CHANGED_METHOD = "ui/notifications/host-context-changed";

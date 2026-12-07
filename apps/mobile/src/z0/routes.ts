@@ -5,6 +5,7 @@ import { modalRoute } from "../features/layout/route-options";
 import { Z0CardGalleryScreen } from "./cards/Z0CardGalleryScreen";
 import { Z0CallScreen } from "./Z0CallScreen";
 import { Z0HermesScreen } from "./Z0HermesScreen";
+import { Z0HermesChatScreen } from "./hermes/Z0HermesChatScreen";
 import { Z0RippleScreen } from "./ripple/Z0RippleScreen";
 import { Z0LIVE_ENABLED } from "./flag";
 import { Z0PhantomatDemoScreen } from "./phantomat/Z0PhantomatDemoScreen";
@@ -21,6 +22,12 @@ const hermesScreens = {
     linking: "z0/hermes",
     // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-owned screen; English-only.
     options: { title: "Hermes" },
+  }),
+  Z0HermesChat: createNativeStackScreen({
+    screen: Z0HermesChatScreen,
+    linking: "z0/hermes-chat",
+    // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-owned screen; English-only.
+    options: { headerShown: false, title: "Hermes chat" },
   }),
   Z0Ripple: createNativeStackScreen({
     screen: Z0RippleScreen,

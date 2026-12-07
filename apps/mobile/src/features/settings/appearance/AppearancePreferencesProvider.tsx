@@ -50,6 +50,7 @@ import { paletteAppearance } from "../../../z0/glass/desktopColors";
 import { resolveGlassSource } from "../../../z0/glass/pywalSource";
 import { TIER_BLUR_SCALE, useGlassTier } from "../../../z0/glass/useGlassTier";
 import {
+  applyElementsBrandAccent,
   DEFAULT_WINDOW_GLASS_INTENSITY,
   DEFAULT_WINDOW_GLASS_BLUR_STRENGTH,
   normalizeElementalMaterial,
@@ -64,6 +65,7 @@ import {
   type WindowGlassMode,
   type WindowGlassPlan,
 } from "../../../z0/glass/windowGlass";
+import { Z0LIVE_ENABLED } from "../../../z0/flag";
 import {
   extractColorsFromImageUri,
   extractWallpaperColors,
@@ -77,7 +79,7 @@ import {
 } from "../../../z0/glass/native-window-glass";
 import { Z0LiquidGlassView } from "../../../z0/glass/Z0LiquidGlassView";
 import { getMobileThemeRuntimeVariables } from "../../../lib/mobileThemeVariables";
-import type { MobileThemeVariables } from "../../../lib/mobileTheme";
+import { DEFAULT_MOBILE_THEME_ID, type MobileThemeVariables } from "../../../lib/mobileTheme";
 import {
   createMobileThemePairPatch,
   createMobileThemeSelectionPatch,
@@ -267,7 +269,9 @@ function resolveThemeVariablesByAppearance(
     const base = getMobileThemeRuntimeVariables(themeId, toneAppearance, Platform.OS);
     const variables = palette
       ? materialYouPaletteToMobileThemeVariables(palette[appearance], toneAppearance, base)
-      : base;
+      : Z0LIVE_ENABLED && themeId === DEFAULT_MOBILE_THEME_ID
+        ? applyElementsBrandAccent(base, toneAppearance)
+        : base;
     return resolveReadableTheme(variables, glass);
   };
   return { light: resolve("light"), dark: resolve("dark") };

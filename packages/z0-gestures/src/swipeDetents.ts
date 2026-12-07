@@ -41,6 +41,37 @@ function swipeGeometry(override?: SwipeGeometry): SwipeGeometry {
 
 export const DEFAULT_SWIPE_GEOMETRY: SwipeGeometry = swipeGeometry();
 
+/**
+ * Reach-adaptive Settle geometry so right-thumb drags from the middle/right half of a wide
+ * phone can still arm Settle before hitting the screen edge.
+ */
+export function adaptiveSwipeGeometry(
+  cardWidth: number,
+  startX: number,
+  screenWidth: number,
+  baseOverride?: SwipeGeometry,
+): SwipeGeometry {
+  "worklet";
+  const base = swipeGeometry(baseOverride);
+  if (
+    !Number.isFinite(cardWidth) ||
+    cardWidth <= 0 ||
+    !Number.isFinite(screenWidth) ||
+    screenWidth <= 0
+  ) {
+    return base;
+  }
+  const byCard = Math.round(0.42 * cardWidth);
+  const byEdge = Math.round(screenWidth - startX - 24);
+  const settleArm = Math.max(base.snoozeArm + 36, Math.min(base.settleArm, byCard, byEdge));
+  const settleDisarm = Math.max(base.snoozeArm + 16, settleArm - 28);
+  return {
+    ...base,
+    settleArm,
+    settleDisarm,
+  };
+}
+
 /** Detent after the finger moves to `dx`, given the detent it was showing. */
 export function nextDetent(
   previous: SwipeDetent,

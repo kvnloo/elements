@@ -6,8 +6,10 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Ref from "effect/Ref";
 import * as PlatformError from "effect/PlatformError";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import * as ServerConfig from "../config.ts";
 import * as ServerSecretStore from "./ServerSecretStore.ts";
@@ -271,5 +273,127 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("ServerSecretStor
       assert.instanceOf(error.cause, PlatformError.PlatformError);
       assert.equal((error.cause as PlatformError.PlatformError).reason._tag, "PermissionDenied");
     }).pipe(Effect.provide(layerRenameFailureSecretStore())),
+  );
+
+  it.effect("encrypts persisted secrets with AES-256-GCM and a 0600 per-baseDir master key", () =>
+    Effect.gen(function* () {
+      const secretStore = yield* ServerSecretStore.ServerSecretStore;
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      assert.isTrue(secretStore.isEncryptedAtRest);
+
+      const plaintext = "sk-ant-super-secret-token-value";
+      yield* secretStore.set("api-key", new TextEncoder().encode(plaintext));
+
+      const secretFile = path.join(secretStore.directory!, "api-key.bin");
+      const masterKeyFile = path.join(
+        secretStore.directory!,
+        ServerSecretStore.MASTER_KEY_FILENAME,
+      );
+      const rawDiskBytes = Uint8Array.from(yield* fs.readFile(secretFile));
+      assert.isTrue(ServerSecretStore.isEncryptedSecretPayload(rawDiskBytes));
+      assert.notInclude(new TextDecoder().decode(rawDiskBytes), plaintext);
+
+      if ((yield* HostProcess.Platform) !== "win32") {
+        assert.equal((yield* fs.stat(masterKeyFile)).mode & 0o777, 0o600);
+        assert.equal((yield* fs.stat(secretFile)).mode & 0o777, 0o600);
+      }
+
+      const roundTrip = Option.getOrThrow(yield* secretStore.get("api-key"));
+      assert.equal(new TextDecoder().decode(roundTrip), plaintext);
+
+      // Rewriting the same plaintext uses a fresh random 12-byte IV.
+      yield* secretStore.set("api-key", new TextEncoder().encode(plaintext));
+      const rewrittenDiskBytes = Uint8Array.from(yield* fs.readFile(secretFile));
+      assert.isTrue(ServerSecretStore.isEncryptedSecretPayload(rewrittenDiskBytes));
+      assert.notDeepEqual(Array.from(rewrittenDiskBytes), Array.from(rawDiskBytes));
+    }).pipe(Effect.provide(layerServerSecretStore())),
+  );
+
+  it.effect("rejects tampered ciphertext via AES-256-GCM auth tag verification", () =>
+    Effect.gen(function* () {
+      const secretStore = yield* ServerSecretStore.ServerSecretStore;
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+
+      yield* secretStore.set("auth-token", new TextEncoder().encode("top-secret-payload"));
+      const secretFile = path.join(secretStore.directory!, "auth-token.bin");
+      const tampered = Uint8Array.from(yield* fs.readFile(secretFile));
+      tampered[tampered.byteLength - 1] = (tampered[tampered.byteLength - 1] ?? 0) ^ 0xff;
+      yield* fs.writeFile(secretFile, tampered);
+
+      const error = yield* Effect.flip(secretStore.get("auth-token"));
+      assert.instanceOf(error, ServerSecretStore.SecretStoreDecodeError);
+    }).pipe(Effect.provide(layerServerSecretStore())),
+  );
+
+  it.effect("transparently reads legacy plaintext .bin files and re-encrypts on next write", () =>
+    Effect.gen(function* () {
+      const secretStore = yield* ServerSecretStore.ServerSecretStore;
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+
+      const secretFile = path.join(secretStore.directory!, "legacy-token.bin");
+      yield* fs.writeFile(secretFile, new TextEncoder().encode("legacy-plaintext-value"));
+
+      const read = Option.getOrThrow(yield* secretStore.get("legacy-token"));
+      assert.equal(new TextDecoder().decode(read), "legacy-plaintext-value");
+
+      yield* secretStore.set("legacy-token", new TextEncoder().encode("migrated-secret-value"));
+      const afterWrite = Uint8Array.from(yield* fs.readFile(secretFile));
+      assert.isTrue(ServerSecretStore.isEncryptedSecretPayload(afterWrite));
+      assert.notInclude(new TextDecoder().decode(afterWrite), "migrated-secret-value");
+      assert.equal(
+        new TextDecoder().decode(Option.getOrThrow(yield* secretStore.get("legacy-token"))),
+        "migrated-secret-value",
+      );
+    }).pipe(Effect.provide(layerServerSecretStore())),
+  );
+
+  it.effect("supports T3CODE_SECRET_STORE_KEY env override without writing .master.key", () =>
+    Effect.gen(function* () {
+      const previous = process.env[ServerSecretStore.SECRET_STORE_KEY_ENV];
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const baseDir = yield* fs.realPath(
+        yield* fs.makeTempDirectoryScoped({ prefix: "t3-secret-env-key-" }),
+      );
+      process.env[ServerSecretStore.SECRET_STORE_KEY_ENV] = "ab".repeat(32);
+      try {
+        yield* Effect.gen(function* () {
+          const store = yield* ServerSecretStore.ServerSecretStore;
+          yield* store.set("env-secret", new TextEncoder().encode("vault-value"));
+          assert.isFalse(
+            yield* fs.exists(path.join(store.directory!, ServerSecretStore.MASTER_KEY_FILENAME)),
+          );
+          assert.equal(
+            new TextDecoder().decode(Option.getOrThrow(yield* store.get("env-secret"))),
+            "vault-value",
+          );
+        }).pipe(
+          Effect.provide(
+            Layer.provide(ServerSecretStore.layer, ServerConfig.layerTest(process.cwd(), baseDir)),
+          ),
+        );
+
+        // Switching to a different env key fails decryption instead of leaking bytes.
+        process.env[ServerSecretStore.SECRET_STORE_KEY_ENV] = "cd".repeat(32);
+        const wrongKeyError = yield* Effect.gen(function* () {
+          const store = yield* ServerSecretStore.ServerSecretStore;
+          return yield* Effect.flip(store.get("env-secret"));
+        }).pipe(
+          Effect.provide(
+            Layer.provide(ServerSecretStore.layer, ServerConfig.layerTest(process.cwd(), baseDir)),
+          ),
+        );
+        assert.instanceOf(wrongKeyError, ServerSecretStore.SecretStoreDecodeError);
+      } finally {
+        if (previous === undefined) {
+          delete process.env[ServerSecretStore.SECRET_STORE_KEY_ENV];
+        } else {
+          process.env[ServerSecretStore.SECRET_STORE_KEY_ENV] = previous;
+        }
+      }
+    }),
   );
 });

@@ -5,11 +5,20 @@ export interface Z0TextAction {
   readonly raw: Record<string, unknown>;
 }
 
+export interface ParseZ0ActionTextOptions {
+  /** Only match explicit `/slash` commands (used inside Threads so natural prompts never hijack). */
+  readonly slashOnly?: boolean;
+}
+
 /**
- * Text surface: `/theme dark`, `/blur 60`, `/driving`, or a whole short phrase such as
- * "dark mode". Anything else returns null and stays an ordinary prompt.
+ * Text surface: `/theme ocean`, `/scheme dark`, `/glass blurry`, `/blur 60`, `/filter hermes`,
+ * `/driving`, or a whole short phrase such as "dark mode". Anything else returns null and stays
+ * an ordinary prompt.
  */
-export function parseZ0ActionText(input: string): Z0TextAction | null {
+export function parseZ0ActionText(
+  input: string,
+  options?: ParseZ0ActionTextOptions,
+): Z0TextAction | null {
   const text = input.trim().replace(/[.!?]+$/u, "");
   if (text === "") return null;
   if (text.startsWith("/")) {
@@ -22,6 +31,7 @@ export function parseZ0ActionText(input: string): Z0TextAction | null {
     }
     return null;
   }
+  if (options?.slashOnly) return null;
   const phrase = text.toLowerCase();
   if (phrase.split(/\s+/u).length > 8) return null;
   for (const id of Z0_ACTION_IDS) {

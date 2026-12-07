@@ -526,6 +526,21 @@ import {
   HermesCronStreamEvent,
 } from "./hermesCron.ts";
 import {
+  HermesChatListInput,
+  HermesChatListResult,
+  HermesChatTranscript,
+  HermesChatTranscriptInput,
+} from "./hermesChat.ts";
+import {
+  SparksExcludeInput,
+  SparksExcludeResult,
+  SparksIngestInput,
+  SparksIngestResult,
+  SparksListInput,
+  SparksListResult,
+} from "./sparks.ts";
+import { SecurityCanaryInput, SecurityCanaryResult } from "./securityCanary.ts";
+import {
   HermesRunError,
   HermesRunSourceSetInput,
   HermesRunSourcesListInput,
@@ -702,6 +717,12 @@ export const WS_METHODS = {
   hermesCronSetMuted: "hermes.cronSetMuted",
   hermesRunSourcesList: "hermes.runSourcesList",
   hermesRunSourceSet: "hermes.runSourceSet",
+  hermesChatList: "hermes.chatList",
+  hermesChatTranscript: "hermes.chatTranscript",
+  sparksList: "sparks.list",
+  sparksExclude: "sparks.exclude",
+  sparksIngest: "sparks.ingest",
+  securityCanary: "security.canary",
   serverRefreshUsageRates: "server.refreshUsageRates",
 
   workflowsSubscribe: "workflows.subscribe",
@@ -2715,6 +2736,18 @@ const WsHermesRunSourceSetRpc = Rpc.make(WS_METHODS.hermesRunSourceSet, {
   error: Schema.Union([EnvironmentAuthorizationError, HermesRunError]),
 });
 
+const WsHermesChatListRpc = Rpc.make(WS_METHODS.hermesChatList, {
+  payload: HermesChatListInput,
+  success: HermesChatListResult,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsHermesChatTranscriptRpc = Rpc.make(WS_METHODS.hermesChatTranscript, {
+  payload: HermesChatTranscriptInput,
+  success: HermesChatTranscript,
+  error: EnvironmentAuthorizationError,
+});
+
 const WsSubscribeHermesCronRpc = Rpc.make(WS_METHODS.subscribeHermesCron, {
   payload: Schema.Struct({}),
   success: HermesCronStreamEvent,
@@ -2744,10 +2777,44 @@ export const HermesWsRpcGroup = RpcGroup.make(
   WsHermesCronSetMutedRpc,
   WsHermesRunSourcesListRpc,
   WsHermesRunSourceSetRpc,
+  WsHermesChatListRpc,
+  WsHermesChatTranscriptRpc,
   WsSubscribeHermesCronRpc,
 ).middleware(RpcScopeAuthorization);
 
-/** Every RPC upstream T3 Code serves; the fork's own are in `HermesWsRpcGroup`. */
+const WsSparksListRpc = Rpc.make(WS_METHODS.sparksList, {
+  payload: SparksListInput,
+  success: SparksListResult,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsSparksExcludeRpc = Rpc.make(WS_METHODS.sparksExclude, {
+  payload: SparksExcludeInput,
+  success: SparksExcludeResult,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsSparksIngestRpc = Rpc.make(WS_METHODS.sparksIngest, {
+  payload: SparksIngestInput,
+  success: SparksIngestResult,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsSecurityCanaryRpc = Rpc.make(WS_METHODS.securityCanary, {
+  payload: SecurityCanaryInput,
+  success: SecurityCanaryResult,
+  error: EnvironmentAuthorizationError,
+});
+
+/** Fork: Zer0 Sparks + live mechanical enforcement canary RPCs in their own group. */
+export const Zer0WsRpcGroup = RpcGroup.make(
+  WsSparksListRpc,
+  WsSparksExcludeRpc,
+  WsSparksIngestRpc,
+  WsSecurityCanaryRpc,
+).middleware(RpcScopeAuthorization);
+
+/** Every RPC upstream T3 Code serves; the fork's own are in `HermesWsRpcGroup` & `Zer0WsRpcGroup`. */
 export const CoreWsRpcGroup = RpcGroup.make(
   WsIssuesListRpc,
   WsIssuesDetailRpc,
@@ -3019,4 +3086,4 @@ export const CoreWsRpcGroup = RpcGroup.make(
   WsOrchestrationV2SubscribePromptSuggestionRpc,
 ).middleware(RpcScopeAuthorization);
 
-export const WsRpcGroup = CoreWsRpcGroup.merge(HermesWsRpcGroup);
+export const WsRpcGroup = CoreWsRpcGroup.merge(HermesWsRpcGroup).merge(Zer0WsRpcGroup);

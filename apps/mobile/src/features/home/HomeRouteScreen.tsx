@@ -46,7 +46,7 @@ import { WorkspaceListEmptyDetail } from "../layout/workspace/WorkspaceListEmpty
 import { WorkspaceListHeader } from "../layout/workspace/WorkspaceListHeader";
 import { buildHomeListFilterMenuItems, homeListFilterEnvironments } from "./home-list-filter-menu";
 import { Z0LIVE_ENABLED } from "../../z0/flag";
-import { setAttachedThread } from "../../z0/composer/attachedThreadStore";
+import { setHomeSearchQuery, useHomeExtraFilters } from "../../z0/filters/homeFilterStore";
 
 export function HomeRouteScreen() {
   const gt = useGT();
@@ -68,10 +68,16 @@ export function HomeRouteScreen() {
   const workspace = useWorkspaceTabControls();
   const threadsTab = useWorkspaceTabsSelector((state) => state.tabs.threads);
   const [localSearchQuery, setLocalSearchQuery] = useState("");
-  const searchQuery =
-    Platform.OS === "android" ? primarySidebarSearchQuery : (threadsTab?.query ?? localSearchQuery);
+  const extraFilters = useHomeExtraFilters();
+  const usesZ0BottomSearch = Z0LIVE_ENABLED && Platform.OS === "android" && !layout.usesSplitView;
+  const searchQuery = usesZ0BottomSearch
+    ? extraFilters.searchQuery
+    : Platform.OS === "android"
+      ? primarySidebarSearchQuery
+      : (threadsTab?.query ?? localSearchQuery);
   const setSearchQuery = (query: string) => {
-    if (Platform.OS === "android") setPrimarySidebarSearchQuery(query);
+    if (usesZ0BottomSearch) setHomeSearchQuery(query);
+    else if (Platform.OS === "android") setPrimarySidebarSearchQuery(query);
     else if (workspace) workspace.dispatch({ type: "query", query, tab: "threads" });
     else setLocalSearchQuery(query);
   };
@@ -84,13 +90,8 @@ export function HomeRouteScreen() {
     selectDetail({ name: "Thread", params });
   };
   const handleSelectThread = (thread: EnvironmentThreadShell) => {
-    if (Z0LIVE_ENABLED) {
-      setAttachedThread({
-        environmentId: String(thread.environmentId),
-        threadId: String(thread.id),
-        title: thread.title,
-      });
-    }
+    // Explicit attach lives in the row press-menu ("Message here"); opening a thread never silently
+    // hijacks the Home search/composer bar.
     selectThreadRoute({ environmentId: String(thread.environmentId), threadId: String(thread.id) });
   };
   const handleNewThreadOnBranch = (thread: EnvironmentThreadShell) => {

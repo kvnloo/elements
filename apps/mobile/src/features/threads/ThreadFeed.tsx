@@ -20,7 +20,7 @@ import {
   ThreadMediaVisibleContext,
 } from "./ThreadMarkdownVideo";
 import { useMarkdownImageSource } from "../../native/useMarkdownImageSource";
-import { RoutedFeedCard } from "../../z0/cards/FeedCardView";
+import { RoutedFeedCard, type FeedCardActions } from "../../z0/cards/FeedCardView";
 import { splitZ0CardFences, type Z0CardSegment } from "../../z0/cards/z0CardFence";
 import { Z0LIVE_ENABLED } from "../../z0/flag";
 import {
@@ -73,6 +73,7 @@ import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thr
 import type { WorkflowOpening } from "@t3tools/client-runtime/state/subagentRuntime";
 import {
   AuthFilesystemReadScope,
+  RuntimeRequestId,
   idleCompactionOf,
   isOrchestrationV2WorkActive,
   type OrchestrationMessageContext,
@@ -1373,6 +1374,7 @@ function ArtifactTemplateCard(props: {
 const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   readonly markdown: string;
   readonly environmentId: EnvironmentId;
+  readonly threadId?: ThreadId | undefined;
   readonly citationSource?: Pick<AssistantCitation, "threadId" | "messageId">;
   readonly onCiteAssistantText?: (citation: AssistantCitation) => void;
   readonly markdownStyles: MarkdownStyleSet;
@@ -1383,6 +1385,49 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill> | undefined;
 }) {
   const gt = useGT();
+  const selectDetail = useSelectWorkspaceDetail();
+  const respondToApproval = useAtomCommand(threadEnvironment.respondToApproval, {
+    reportFailure: false,
+  });
+  const activeThreadId = props.threadId ?? props.citationSource?.threadId;
+  const feedCardActions: FeedCardActions = {
+    onOpenThread: (targetThreadId) => {
+      const trimmed = targetThreadId.trim();
+      if (trimmed.length === 0) return;
+      selectDetail({
+        name: "Thread",
+        params: { environmentId: props.environmentId, threadId: ThreadId.make(trimmed) },
+      });
+    },
+    ...(activeThreadId
+      ? {
+          onApprove: (requestId) => {
+            const trimmed = requestId.trim();
+            if (trimmed.length === 0) return;
+            void respondToApproval({
+              environmentId: props.environmentId,
+              input: {
+                threadId: activeThreadId,
+                requestId: RuntimeRequestId.make(trimmed),
+                decision: "accept",
+              },
+            });
+          },
+          onDecline: (requestId) => {
+            const trimmed = requestId.trim();
+            if (trimmed.length === 0) return;
+            void respondToApproval({
+              environmentId: props.environmentId,
+              input: {
+                threadId: activeThreadId,
+                requestId: RuntimeRequestId.make(trimmed),
+                decision: "decline",
+              },
+            });
+          },
+        }
+      : {}),
+  };
   const liveMarkdown = useLiveThreadLinkLabels(
     props.markdown,
     props.environmentId,
@@ -1452,6 +1497,7 @@ const AssistantMarkdownContent = memo(function AssistantMarkdownContent(props: {
         markdownStyles={props.markdownStyles}
         linkHandlers={linkHandlers}
         onUseArtifactTemplate={props.onUseArtifactTemplate}
+        feedCardActions={feedCardActions}
         renderImage={props.renderImage}
         skills={props.skills}
         models={models}
@@ -1508,6 +1554,7 @@ function AssistantMarkdownBlocks(props: {
   readonly markdownStyles: MarkdownStyleSet;
   readonly linkHandlers: MarkdownLinkHandlers;
   readonly onUseArtifactTemplate?: ((template: CodexArtifactTemplate) => void) | undefined;
+  readonly feedCardActions?: FeedCardActions | undefined;
   readonly renderImage: MarkdownImageRenderer;
   readonly skills?: ReadonlyArray<SelectableMarkdownSkill> | undefined;
   readonly models: ReturnType<typeof useModelMentions>;
@@ -1554,7 +1601,13 @@ function AssistantMarkdownBlocks(props: {
         );
       }
       if (segment.kind === "z0-card") {
-        return <RoutedFeedCard key={`z0-card:${offset}`} raw={segment.raw} />;
+        return (
+          <RoutedFeedCard
+            key={`z0-card:${offset}`}
+            raw={segment.raw}
+            actions={props.feedCardActions}
+          />
+        );
       }
       if (segment.markdown.trim().length === 0) return null;
       return (
@@ -2196,6 +2249,7 @@ function renderFeedEntry(
           <AssistantMarkdownContent
             markdown={entry.text}
             environmentId={props.environmentId}
+            threadId={props.threadId}
             markdownStyles={markdownStyles.assistant}
             linkHandlers={props.markdownLinkHandlers}
             onUseArtifactTemplate={props.onUseArtifactTemplate}

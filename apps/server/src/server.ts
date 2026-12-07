@@ -234,6 +234,9 @@ import * as CursorAccountReader from "@t3tools/provider-cursor/server/CursorAcco
 import * as CursorUsageAccounts from "@t3tools/provider-cursor/server/CursorUsageAccounts";
 import * as UsageService from "./usage/UsageService.ts";
 import * as CodexUsageHistory from "./usage/CodexUsageHistory.ts";
+import * as HermesChatService from "./hermes/HermesChatService.ts";
+import * as EscapeCanary from "./security/EscapeCanary.ts";
+import * as SparksService from "./sparks/SparksService.ts";
 import * as HermesCronService from "./hermes/HermesCronService.ts";
 import * as HermesSkillsService from "./hermes/HermesSkillsService.ts";
 import * as HermesMemoryService from "./hermes/HermesMemoryService.ts";
@@ -350,6 +353,13 @@ const layerUsage = UsageService.layer.pipe(
 
 // Fork: Hermes panels (skills, tasks, memory). Reads of the Hermes home are inert until the `hermes`
 // driver is enabled.
+const layerHermesChat = HermesChatService.layer.pipe(Layer.provide(layerServerSettings));
+const layerSparks = SparksService.layer;
+const layerSecurityCanary = EscapeCanary.layer.pipe(
+  Layer.provide(layerServerSettings),
+  Layer.provide(ServerSecretStore.layer),
+  Layer.provide(ManagedPolicy.layer),
+);
 const layerHermesSkills = HermesSkillsService.layer.pipe(Layer.provide(layerServerSettings));
 const layerHermesMemory = HermesMemoryService.layer.pipe(Layer.provide(layerServerSettings));
 const layerHermesCron = HermesCronService.layer.pipe(Layer.provide(layerServerSettings));
@@ -921,6 +931,9 @@ const layerRuntimeDependencies = layerRuntimeCoreDependencies.pipe(
   // The same layer the event sink uses; memoized, subscriptions and batch ranking share it.
   Layer.provideMerge(ThreadViewers.layer),
   Layer.provideMerge(layerResourceDiagnostics),
+  Layer.provideMerge(layerHermesChat),
+  Layer.provideMerge(layerSparks),
+  Layer.provideMerge(layerSecurityCanary),
   Layer.provideMerge(layerHermesCron),
   Layer.provideMerge(layerHermesSkills),
   Layer.provideMerge(layerHermesMemory),
@@ -963,6 +976,7 @@ const layerMakeRoutes = Layer.mergeAll(
       Layer.provide(ServerHttp.layerApiBodyLimit),
     ),
     ServerHttp.layerOtlpTracesProxyRoute,
+    ServerHttp.layerLocalSparksCaptureRoute,
     ServerHttp.layerDesktopReadinessProofRoute,
     ServerHttp.layerAssetRoute,
     ServerHttp.layerAttachmentUploadRoute,

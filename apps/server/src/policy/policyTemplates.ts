@@ -1,4 +1,4 @@
-import type { ManagedPolicyDocument } from "@t3tools/contracts";
+import type { ManagedPolicyDocument, SecurityPrivacyPosture } from "@t3tools/contracts";
 import {
   WINDOWS_POLICY_KEY,
   WINDOWS_POLICY_GROUPS,
@@ -397,4 +397,131 @@ ${plistValue(profile, "")}
 </plist>
 `,
   };
+}
+
+/** Recommended personal owner-locked privacy posture for new installs. */
+export const DEFAULT_PERSONAL_PRIVACY_POSTURE: SecurityPrivacyPosture = "balanced-vaulted";
+
+export interface PersonalPrivacyPolicyPreset {
+  readonly posture: SecurityPrivacyPosture;
+  readonly label: string;
+  readonly summary: string;
+  readonly recommended: boolean;
+  readonly document: ManagedPolicyDocument;
+}
+
+export const PERSONAL_PRIVACY_POLICY_PRESETS: Readonly<
+  Record<SecurityPrivacyPosture, PersonalPrivacyPolicyPreset>
+> = {
+  "local-vault": {
+    posture: "local-vault",
+    label: "Local Vault",
+    summary:
+      "Loopback-only clients, supervised approvals, no browser cookie import, telemetry, webhooks, or preview tunnel.",
+    recommended: false,
+    document: {
+      schemaVersion: 1,
+      organization: "Personal Vault (Local-Only)",
+      settings: {
+        defaultRuntimeMode: { value: "approval-required", locked: true },
+        enableAgentBrowserAccess: { value: false, locked: true },
+        enablePreviewTunnel: { value: false, locked: true },
+      },
+      limits: {
+        maxRuntimeMode: "approval-required",
+        clients: ["desktop", "local-browser"],
+        connect: false,
+        webhookTasks: false,
+        telemetry: false,
+        browserCookieImport: false,
+        previewTunnel: false,
+        worktreeLayoutCommands: false,
+      },
+    },
+  },
+  "strict-zero-trust": {
+    posture: "strict-zero-trust",
+    label: "Strict Zero-Trust",
+    summary:
+      "Supervised approvals with paired remote access allowed; locks browser cookies, telemetry, webhooks, and tunnels off.",
+    recommended: false,
+    document: {
+      schemaVersion: 1,
+      organization: "Personal Vault (Strict Zero-Trust)",
+      settings: {
+        defaultRuntimeMode: { value: "approval-required", locked: true },
+        enableAgentBrowserAccess: { value: false, locked: true },
+      },
+      limits: {
+        maxRuntimeMode: "approval-required",
+        clients: ["desktop", "local-browser", "remote"],
+        webhookTasks: false,
+        telemetry: false,
+        browserCookieImport: false,
+        previewTunnel: false,
+        worktreeLayoutCommands: false,
+      },
+    },
+  },
+  "balanced-vaulted": {
+    posture: "balanced-vaulted",
+    label: "Balanced Vaulted",
+    summary:
+      "Recommended default: auto-accept edits ceiling with remote pairing, browser cookie import and telemetry locked off.",
+    recommended: true,
+    document: {
+      schemaVersion: 1,
+      organization: "Personal Vault (Balanced)",
+      settings: {
+        defaultRuntimeMode: { value: "auto-accept-edits", locked: false },
+      },
+      limits: {
+        maxRuntimeMode: "auto-accept-edits",
+        clients: ["desktop", "local-browser", "remote"],
+        webhookTasks: false,
+        telemetry: false,
+        browserCookieImport: false,
+      },
+    },
+  },
+  "full-auto-scoped": {
+    posture: "full-auto-scoped",
+    label: "Full Auto Scoped",
+    summary:
+      "Autonomous execution capped at Auto with remote pairing, while locking browser cookie import and telemetry off.",
+    recommended: false,
+    document: {
+      schemaVersion: 1,
+      organization: "Personal Vault (Full Auto Scoped)",
+      settings: {
+        defaultRuntimeMode: { value: "auto", locked: false },
+      },
+      limits: {
+        maxRuntimeMode: "auto",
+        clients: ["desktop", "local-browser", "remote"],
+        telemetry: false,
+        browserCookieImport: false,
+      },
+    },
+  },
+};
+
+/** Returns an owner-locked personal ManagedPolicyDocument for `posture`. */
+export function personalPrivacyPolicyTemplate(
+  posture: SecurityPrivacyPosture = DEFAULT_PERSONAL_PRIVACY_POSTURE,
+  organization?: string,
+): ManagedPolicyDocument {
+  const preset = PERSONAL_PRIVACY_POLICY_PRESETS[posture];
+  const trimmedOrg = organization?.trim();
+  return trimmedOrg ? { ...preset.document, organization: trimmedOrg } : preset.document;
+}
+
+/** Lists all personal privacy-posture presets in strictest-to-broadest order. */
+export function listPersonalPrivacyPolicyPresets(): ReadonlyArray<PersonalPrivacyPolicyPreset> {
+  return [
+    PERSONAL_PRIVACY_POLICY_PRESETS["local-vault"],
+    PERSONAL_PRIVACY_POLICY_PRESETS["strict-zero-trust"],
+    PERSONAL_PRIVACY_POLICY_PRESETS["balanced-vaulted"],
+    PERSONAL_PRIVACY_POLICY_PRESETS["full-auto-scoped"],
+  ];
 }

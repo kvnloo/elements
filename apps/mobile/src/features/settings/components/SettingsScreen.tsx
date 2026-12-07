@@ -10,8 +10,8 @@ import { useDeviceType } from "../../../native/native-layout-metrics";
 import { useAdaptiveWorkspaceLayout } from "../../layout/adaptive-workspace-context";
 import { useCompactWorkspaceTabs } from "../../layout/workspace/useSystemWorkspaceTabBar";
 import { useSettingsPageBack } from "../useSettingsPageBack";
-import { getMobileThemeRuntimeVariables } from "../../../lib/mobileThemeVariables";
 import { flattenThemeColor } from "../../../lib/mobileTheme";
+import { getMobileThemeRuntimeVariables } from "../../../lib/mobileThemeVariables";
 import { Z0LIVE_ENABLED } from "../../../z0/flag";
 import { colorWithAlphaHex } from "../../../z0/glass/windowGlass";
 import { useAppearancePreferences } from "../appearance/AppearancePreferencesProvider";
@@ -45,9 +45,7 @@ export function SettingsScreen(
     Boolean(props.workspaceRoot) ||
     (!z0ShellCompact && workspace !== null && route.name === "Settings");
 
-  // Glass clears the page surface, so a pushed Settings route would show the screen beneath it
-  // through its text. Back pushed pages with the flattened glass/theme surface so Settings matches
-  // the Home wallpaper tone instead of dropping to pure black.
+  // Keep one coherent ground across Home and Settings in glass mode.
   const { windowGlass, glassRootColor, themeId, themeAppearance } = useAppearancePreferences();
   const baseScreen = getMobileThemeRuntimeVariables(themeId, themeAppearance, Platform.OS)[
     "--color-screen"
@@ -56,7 +54,7 @@ export function SettingsScreen(
   const resolvedBacking = flattenThemeColor(glassRootColor ?? baseScreen, fallbackGround);
   const pushedGlassBacking =
     windowGlass !== "off" && !workspaceRoot && !cover
-      ? colorWithAlphaHex(resolvedBacking, 0.94)
+      ? colorWithAlphaHex(resolvedBacking, 0.96)
       : undefined;
 
   const surfaceClassName = Z0LIVE_ENABLED || workspaceRoot || cover ? "bg-screen" : "bg-sheet";

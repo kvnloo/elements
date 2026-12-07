@@ -67,12 +67,15 @@ import { useThreadListV2, useThreadListV2SnoozePresets } from "../threads/useThr
 import { useSidebarRowThreadKey } from "../threads/useSidebarRowThreadKey";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import { ONE_UI_COLLAPSE_SCROLL_DP } from "@t3tools/z0-gestures/one-ui-pull-header";
-import { Z0PhantomatHost } from "../../z0/phantomat/Z0PhantomatHost";
 import { NeedsYouHeroDock } from "../../z0/needs-you/NeedsYouHeroDock";
 import { Z0LIVE_ENABLED } from "../../z0/flag";
 import { OneUiPullHeader } from "../../z0/motion/OneUiPullHeader";
 import { Z0SwipePageContext } from "../../z0/swipe/swipeMode";
 import { SwipeReceiptBar } from "../../z0/swipe/SwipeReceiptBar";
+import { matchesThreadExtraFilters, useHomeExtraFilters } from "../../z0/filters/homeFilterStore";
+import { HermesHomeSection } from "../../z0/hermes/HermesHomeSection";
+import { filterHermesConversations, useHermesChats } from "../../z0/hermes/useHermesChats";
+import { RecentSparksRail } from "../../z0/sparks/RecentSparksRail";
 
 /** Home is page 0 of the workspace shell; later pages mount their own context with false. */
 const HOME_SWIPE_PAGE = { onFirstPage: true } as const;
@@ -450,6 +453,37 @@ export function HomeScreen(props: HomeScreenProps) {
   const { locale: snoozeMenuLocale, presetsByEnvironment: resolvedSnoozePresets } =
     useThreadListV2SnoozePresets(snoozePresetsByEnvironmentId, now);
   const resolveProviderInstance = useThreadRowProviderInstanceResolver(providersByEnvironmentId);
+  const extraFilters = useHomeExtraFilters();
+  const hermesEnvironment =
+    props.selectedEnvironmentId !== null
+      ? (props.environments.find((env) => env.environmentId === props.selectedEnvironmentId) ??
+        null)
+      : (props.environments.find((env) => env.connectionState === "connected") ??
+        props.environments[0] ??
+        null);
+  const hermesChats = useHermesChats(
+    hermesEnvironment?.environmentId ?? null,
+    hermesEnvironment?.label ?? "Studio",
+  );
+  const matchingHermesCount = useMemo(
+    () =>
+      filterHermesConversations(hermesChats.conversations, {
+        searchQuery: props.searchQuery,
+        harness: extraFilters.harness,
+        bot: extraFilters.bot,
+        status: extraFilters.status,
+      }).length,
+    [hermesChats.conversations, props.searchQuery, extraFilters],
+  );
+  const filteredThreads = useMemo(
+    () =>
+      extraFilters.harness === null && extraFilters.bot === null && extraFilters.status === "all"
+        ? props.threads
+        : props.threads.filter((thread) =>
+            matchesThreadExtraFilters(thread, extraFilters, providersByEnvironmentId),
+          ),
+    [props.threads, extraFilters, providersByEnvironmentId],
+  );
   const pendingOrder = usePendingThreadOrder();
   const {
     layout: threadListV2Layout,
@@ -457,7 +491,7 @@ export function HomeScreen(props: HomeScreenProps) {
     contentOnlyThreadKeys,
     olderSettledShelf,
   } = useThreadListV2({
-    threads: props.threads,
+    threads: filteredThreads,
     pendingTasks: props.pendingTasks,
     environmentId: props.selectedEnvironmentId,
     projectRefs: v2ScopedProjectGroup === null ? null : v2ScopedProjectGroup.projectRefs,
@@ -745,6 +779,13 @@ export function HomeScreen(props: HomeScreenProps) {
   const v2ListHeader = (
     <>
       {listHeader}
+      <RecentSparksRail
+        environmentId={hermesEnvironment?.environmentId ?? null}
+        searchQuery={props.searchQuery}
+        hasNarrowedFilters={
+          props.selectedProjectKey !== null || props.selectedEnvironmentId !== null
+        }
+      />
       <NeedsYouHeroDock
         onOpenThread={(environmentId, threadId) => {
           const thread = props.threads.find(
@@ -754,6 +795,11 @@ export function HomeScreen(props: HomeScreenProps) {
           );
           if (thread) selectThread(thread);
         }}
+      />
+      <HermesHomeSection
+        environmentId={hermesEnvironment?.environmentId ?? null}
+        environmentLabel={hermesEnvironment?.label ?? ""}
+        searchQuery={props.searchQuery}
       />
       {Platform.OS === "ios" && workspace ? (
         <ThreadListFilters
@@ -818,7 +864,7 @@ export function HomeScreen(props: HomeScreenProps) {
       />
     );
 
-  if (Platform.OS === "android" && threadListV2Items.length === 0) {
+  if (Platform.OS === "android" && threadListV2Items.length === 0 && matchingHermesCount === 0) {
     return (
       <ScreenContent surface="screen">
         <View
@@ -832,91 +878,87 @@ export function HomeScreen(props: HomeScreenProps) {
   }
 
   return (
-    <Z0PhantomatHost>
-      <Z0SwipePageContext value={HOME_SWIPE_PAGE}>
-        <View className={containerClassName}>
-          <ScreenContent surface="screen">
-            <View className={cn("flex-1", Platform.OS !== "android" && contentBackground)}>
-              <SwipeableScrollGateProvider enabled={swipeEnabled} activation={swipeRowActivation}>
-                <GestureDetector gesture={homeScrollGesture}>
-                  <AnimatedLegendList
-                    itemLayoutAnimation={THREAD_LIST_ROW_LAYOUT}
-                    ref={listRef}
-                    onLoad={() => {
-                      settleLaunchSplashHomeRows();
-                      activateVisibleRows(threadListV2Items);
-                    }}
-                    onTouchStart={(event) => trackListTouches(event, true)}
-                    onTouchEnd={(event) => trackListTouches(event, false)}
-                    onTouchCancel={(event) => trackListTouches(event, false)}
-                    renderScrollComponent={Platform.OS === "ios" ? renderHomeScrollView : undefined}
-                    data={threadListV2Items}
-                    renderItem={renderV2Item}
-                    keyExtractor={v2KeyExtractor}
-                    getItemType={(item) => item.type}
-                    itemsAreEqual={threadListV2ListItemsAreEqual}
-                    estimatedItemSize={ESTIMATED_THREAD_LIST_V2_ROW_HEIGHT}
-                    drawDistance={THREAD_LIST_V2_DRAW_DISTANCE}
-                    recycleItems
-                    extraData={v2ExtraData}
-                    ListHeaderComponent={v2ListHeader}
-                    // Lifted above the rows so an iOS filter menu's dismissal morph is not covered.
-                    ListHeaderComponentStyle={{ zIndex: 1 }}
-                    ListFooterComponent={
-                      settledShelfExpanded && threadListV2Layout.hiddenSettledCount > 0 ? (
-                        <ThreadListV2ShowMoreRow
-                          hiddenCount={threadListV2Layout.hiddenSettledCount}
-                          {...(olderSettledShelf.loading
-                            ? { state: "loading" as const }
-                            : olderSettledShelf.failed
-                              ? { state: "failed" as const }
-                              : {})}
-                          onPress={() => {
-                            olderSettledShelf.retry();
-                            showMoreSettled();
-                          }}
-                        />
-                      ) : null
-                    }
-                    ListEmptyComponent={v2ListEmpty}
-                    style={{ flex: 1 }}
-                    automaticallyAdjustsScrollIndicatorInsets={Platform.OS === "ios"}
-                    contentInsetAdjustmentBehavior="never"
-                    contentInset={Platform.OS === "ios" ? { top: contentTopInset } : undefined}
-                    initialScrollOffset={
-                      initialScrollOffset > 0 ? initialScrollOffset - contentTopInset : undefined
-                    }
-                    showsVerticalScrollIndicator={false}
-                    keyboardDismissMode="on-drag"
-                    keyboardShouldPersistTaps="handled"
-                    {...scrollGateHandlers}
-                    scrollEventThrottle={16}
-                    contentContainerStyle={{
-                      paddingLeft:
-                        (contentSideInsets?.left ?? 0) +
-                        (sidebarSurface ? 8 : 0) +
-                        androidListGutter,
-                      paddingRight:
-                        (contentSideInsets?.right ?? 0) +
-                        (sidebarSurface ? 8 : 0) +
-                        androidListGutter,
-                      paddingBottom:
-                        Platform.OS === "ios"
-                          ? iosBottomClearance
-                          : compactZ0AndroidShell
-                            ? 28
-                            : (workspace?.bottomClearance ??
-                              Math.max(insets.bottom, 16) +
-                                (Platform.OS === "android" ? fabClearance : 88)),
-                    }}
-                  />
-                </GestureDetector>
-              </SwipeableScrollGateProvider>
-            </View>
-          </ScreenContent>
-          {Z0LIVE_ENABLED ? <SwipeReceiptBar /> : null}
-        </View>
-      </Z0SwipePageContext>
-    </Z0PhantomatHost>
+    <Z0SwipePageContext value={HOME_SWIPE_PAGE}>
+      <View className={containerClassName}>
+        <ScreenContent surface="screen">
+          <View className={cn("flex-1", Platform.OS !== "android" && contentBackground)}>
+            <SwipeableScrollGateProvider enabled={swipeEnabled} activation={swipeRowActivation}>
+              <GestureDetector gesture={homeScrollGesture}>
+                <AnimatedLegendList
+                  itemLayoutAnimation={THREAD_LIST_ROW_LAYOUT}
+                  ref={listRef}
+                  onLoad={() => {
+                    settleLaunchSplashHomeRows();
+                    activateVisibleRows(threadListV2Items);
+                  }}
+                  onTouchStart={(event) => trackListTouches(event, true)}
+                  onTouchEnd={(event) => trackListTouches(event, false)}
+                  onTouchCancel={(event) => trackListTouches(event, false)}
+                  renderScrollComponent={Platform.OS === "ios" ? renderHomeScrollView : undefined}
+                  data={threadListV2Items}
+                  renderItem={renderV2Item}
+                  keyExtractor={v2KeyExtractor}
+                  getItemType={(item) => item.type}
+                  itemsAreEqual={threadListV2ListItemsAreEqual}
+                  estimatedItemSize={ESTIMATED_THREAD_LIST_V2_ROW_HEIGHT}
+                  drawDistance={THREAD_LIST_V2_DRAW_DISTANCE}
+                  recycleItems
+                  extraData={v2ExtraData}
+                  ListHeaderComponent={v2ListHeader}
+                  // Lifted above the rows so an iOS filter menu's dismissal morph is not covered.
+                  ListHeaderComponentStyle={{ zIndex: 1 }}
+                  ListFooterComponent={
+                    settledShelfExpanded && threadListV2Layout.hiddenSettledCount > 0 ? (
+                      <ThreadListV2ShowMoreRow
+                        hiddenCount={threadListV2Layout.hiddenSettledCount}
+                        {...(olderSettledShelf.loading
+                          ? { state: "loading" as const }
+                          : olderSettledShelf.failed
+                            ? { state: "failed" as const }
+                            : {})}
+                        onPress={() => {
+                          olderSettledShelf.retry();
+                          showMoreSettled();
+                        }}
+                      />
+                    ) : null
+                  }
+                  ListEmptyComponent={v2ListEmpty}
+                  style={{ flex: 1 }}
+                  automaticallyAdjustsScrollIndicatorInsets={Platform.OS === "ios"}
+                  contentInsetAdjustmentBehavior="never"
+                  contentInset={Platform.OS === "ios" ? { top: contentTopInset } : undefined}
+                  initialScrollOffset={
+                    initialScrollOffset > 0 ? initialScrollOffset - contentTopInset : undefined
+                  }
+                  showsVerticalScrollIndicator={false}
+                  keyboardDismissMode="on-drag"
+                  keyboardShouldPersistTaps="handled"
+                  {...scrollGateHandlers}
+                  scrollEventThrottle={16}
+                  contentContainerStyle={{
+                    paddingLeft:
+                      (contentSideInsets?.left ?? 0) + (sidebarSurface ? 8 : 0) + androidListGutter,
+                    paddingRight:
+                      (contentSideInsets?.right ?? 0) +
+                      (sidebarSurface ? 8 : 0) +
+                      androidListGutter,
+                    paddingBottom:
+                      Platform.OS === "ios"
+                        ? iosBottomClearance
+                        : compactZ0AndroidShell
+                          ? 28
+                          : (workspace?.bottomClearance ??
+                            Math.max(insets.bottom, 16) +
+                              (Platform.OS === "android" ? fabClearance : 88)),
+                  }}
+                />
+              </GestureDetector>
+            </SwipeableScrollGateProvider>
+          </View>
+        </ScreenContent>
+        {Z0LIVE_ENABLED ? <SwipeReceiptBar /> : null}
+      </View>
+    </Z0SwipePageContext>
   );
 }

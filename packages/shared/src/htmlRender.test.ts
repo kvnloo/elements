@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  HTML_RENDER_LAYOUT_GUIDE,
   htmlRenderFileName,
   htmlRenderFrameHeight,
   injectHtmlRenderBootstrap,
@@ -8,7 +9,7 @@ import {
   readHtmlRenderLinkRequest,
   htmlRenderTheme,
 } from "./htmlRender.ts";
-import { T3_CODE_DARK_THEME_COLORS } from "./themePalettes.ts";
+import { T3_CODE_DARK_THEME_COLORS, T3_CODE_LIGHT_THEME_COLORS } from "./themePalettes.ts";
 import { htmlRenderFromToolItem } from "./toolOutput.ts";
 
 const reference = { attachmentId: "thread-abc-123.html", title: "Chart", height: 420 };
@@ -278,5 +279,20 @@ describe("htmlRenderTheme", () => {
     for (const name of ["--chart-1", "--accent"]) {
       expect(contrastRatio(variables[name]!, variables["--background"]!)).toBeGreaterThanOrEqual(3);
     }
+  });
+
+  it("excludes violet chart colors and documents mobile craft rules", () => {
+    const dark = htmlRenderTheme(T3_CODE_DARK_THEME_COLORS, "dark").variables;
+    const light = htmlRenderTheme(T3_CODE_LIGHT_THEME_COLORS, "light").variables;
+    for (const palette of [dark, light]) {
+      for (let i = 1; i <= 6; i += 1) {
+        const value = (palette[`--chart-${i}`] ?? "").toLowerCase();
+        expect(["#9333ea", "#c084fc", "#a78bfa", "#a15fb5"]).not.toContain(value);
+      }
+    }
+    expect(light["--chart-4"]).toBe("#c2410c");
+    expect(dark["--chart-4"]).toBe("#fb923c");
+    expect(HTML_RENDER_LAYOUT_GUIDE).toContain("#d7b986");
+    expect(HTML_RENDER_LAYOUT_GUIDE).toContain("no violet");
   });
 });

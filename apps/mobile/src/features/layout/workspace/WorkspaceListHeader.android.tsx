@@ -79,7 +79,7 @@ export function WorkspaceListHeader(props: WorkspaceListHeaderProps) {
     return () => subscription.remove();
   }, [closeSearch, searching, listFocused, navigation, isTabActive]);
 
-  if (compactZ0Shell) return null;
+  if (compactZ0Shell || (Z0LIVE_ENABLED && !sidebar)) return null;
 
   return (
     <AppBar

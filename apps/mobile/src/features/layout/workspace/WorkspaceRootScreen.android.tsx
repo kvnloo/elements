@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
+import { useNavigation } from "@react-navigation/native";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import { useGT } from "gt-react-native";
-import { useNavigation } from "@react-navigation/native";
 import { useAndroidFloatingTabs } from "../../settings/appearance/AppearancePreferencesProvider";
 import { WorkspaceNoTabs } from "./WorkspaceNoTabs";
 import { useEnabledNavigationTabs } from "./navigation-tabs";
@@ -73,33 +73,47 @@ function WorkspaceRoot() {
   const enabled = useEnabledNavigationTabs();
   const insets = useSafeAreaInsets();
   const { fabClearance, fabSize } = useAndroidControlSizing();
+  // Z0LIVE: GelNav + GesturePager replace the bottom bar; split view keeps its own chrome.
+  const shellTabs = Z0LIVE_ENABLED && !layout.usesSplitView ? z0ShellTabs(enabled) : null;
   // Each pane gets values for its own tab, so switching tabs leaves every pane's context alone
   // and hidden panes do not re-render.
   const panes = useMemo(() => {
     const paneFor = (paneTab: WorkspaceTab) => {
       const bottomClearance = layout.usesSplitView
         ? controls.bottomClearance
-        : floatingTabsEnabled
-          ? insets.bottom + FLOATING_TABS.bottom + FLOATING_TABS.edge + fabSize
-          : paneTab === "threads"
-            ? fabClearance + 16
-            : 16;
+        : shellTabs !== null
+          ? 24
+          : floatingTabsEnabled
+            ? insets.bottom + FLOATING_TABS.bottom + FLOATING_TABS.edge + fabSize
+            : paneTab === "threads"
+              ? fabClearance + 16
+              : 16;
       return {
         context: { ...controls, bottomClearance },
         insets: layout.usesSplitView
           ? insets
-          : floatingTabsEnabled
-            ? !workspaceUsesColumns(paneTab)
-              ? { ...insets, bottom: bottomClearance }
-              : insets
-            : { ...insets, bottom: 0 },
+          : shellTabs !== null
+            ? { ...insets, bottom: bottomClearance }
+            : floatingTabsEnabled
+              ? !workspaceUsesColumns(paneTab)
+                ? { ...insets, bottom: bottomClearance }
+                : insets
+              : { ...insets, bottom: 0 },
       };
     };
     return Object.fromEntries(TABS.map((paneTab) => [paneTab, paneFor(paneTab)])) as Record<
       WorkspaceTab,
       ReturnType<typeof paneFor>
     >;
-  }, [controls, layout.usesSplitView, floatingTabsEnabled, insets, fabClearance, fabSize]);
+  }, [
+    controls,
+    layout.usesSplitView,
+    shellTabs,
+    floatingTabsEnabled,
+    insets,
+    fabClearance,
+    fabSize,
+  ]);
   const selectTab = useSelectWorkspaceTab();
   // Tabs are panes of Home, not routes, so Back has nothing to pop and would leave the app.
   // An open search keeps Back for itself.
@@ -158,8 +172,6 @@ function WorkspaceRoot() {
       </SafeAreaInsetsContext>
     </WorkspaceTabsContext>
   );
-  // Z0LIVE: GelNav + GesturePager replace the bottom bar; split view keeps its own chrome.
-  const shellTabs = Z0LIVE_ENABLED && !layout.usesSplitView ? z0ShellTabs(enabled) : null;
 
   return (
     <WorkspaceTabsContext value={panes[tab].context}>
@@ -179,7 +191,9 @@ function WorkspaceRoot() {
                 selected={shellTabs.includes(tab) ? tab : shellTabs[0]!}
                 onSelect={selectTab}
                 renderTab={renderShellTab}
-                headerBar={<WorkspaceAppBarHost insetTop={false} compact />}
+                headerBar={
+                  tab === "threads" ? null : <WorkspaceAppBarHost insetTop={false} compact />
+                }
                 islandStatus={{
                   callActive,
                   activeAgents,

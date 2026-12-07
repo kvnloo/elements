@@ -11,12 +11,15 @@ import { useAppearancePreferences } from "../features/settings/appearance/Appear
 import { AgentOrb } from "./AgentOrb";
 import { fetchBrokerLanes } from "./broker-io";
 import { buildCallContextPayload, type Z0CallThreadContext } from "./call-context";
+import { useActiveSpark } from "./sparks/sparkContextStore";
+import { buildSparkVoiceContext } from "./sparks/sparksHelpers";
 import { callCaption, callState, hangUp, setMuted, startCall } from "./call-controller";
 import { setVoiceHighRefreshRate } from "./call-service";
 import { Z0BottomThumbDock } from "./gestures/Z0BottomThumbDock";
 import { useZ0Handedness } from "./gestures/useZ0Handedness";
 import { z0Haptics } from "./gestures/z0Haptics";
 import { Z0LiquidGlassView } from "./glass/Z0LiquidGlassView";
+import { drivingMode } from "./actions/drivingMode";
 import { colorWithAlphaHex } from "./glass/windowGlass";
 import { OrbMotionProvider } from "./OrbMotion";
 import {
@@ -298,12 +301,14 @@ function Call({
   const { side, toggleSide } = useZ0Handedness();
   const [surfaceFailed, setSurfaceFailed] = useState(false);
   const [laneSample, setLaneSample] = useState<Z0LiveLanes | undefined>(undefined);
+  const activeSpark = useActiveSpark();
   const callPayload = useMemo(() => {
     const t3Payload = isDraft ? undefined : buildT3CallContext(threadTarget);
     const richPayload = buildCallContextPayload(callContext);
-    if (!t3Payload && !richPayload) return undefined;
-    return { ...richPayload, ...t3Payload };
-  }, [threadTarget, callContext, isDraft]);
+    const sparkPayload = activeSpark ? buildSparkVoiceContext(activeSpark) : undefined;
+    if (!t3Payload && !richPayload && !sparkPayload) return undefined;
+    return { ...richPayload, ...t3Payload, ...sparkPayload };
+  }, [threadTarget, callContext, isDraft, activeSpark]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the WebRTC call (native mic + broker session) when the screen shows.
   useEffect(() => {
@@ -381,9 +386,18 @@ function Call({
 
   return (
     <View style={{ flex: 1, gap: 12 }}>
-      <View style={{ alignItems: "center", paddingTop: 4 }}>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 8,
+          paddingTop: 4,
+        }}
+      >
         <View
           style={{
+            flexShrink: 1,
             borderRadius: 999,
             borderWidth: 1,
             borderColor: border,
@@ -396,6 +410,23 @@ function Call({
             {attachmentLabel}
           </Text>
         </View>
+        <Pressable
+          testID="z0-driving-mode-button"
+          accessibilityRole="button"
+          accessibilityLabel="Enter Driving mode"
+          onPress={() => drivingMode.set(true)}
+          style={({ pressed }) => ({
+            borderRadius: 999,
+            borderWidth: 1,
+            borderColor: border,
+            backgroundColor: colorWithAlphaHex(cardBg, 0.85),
+            paddingHorizontal: 12,
+            paddingVertical: 5,
+            opacity: pressed ? 0.7 : 1,
+          })}
+        >
+          <Text style={{ color: foreground, fontSize: 12, fontWeight: "600" }}>Driving</Text>
+        </Pressable>
       </View>
 
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 14 }}>

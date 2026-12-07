@@ -30,7 +30,7 @@ import { StackActions, useFocusEffect, useNavigation } from "@react-navigation/n
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import type { ReactNode } from "react";
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
-import { Keyboard, Platform, View } from "react-native";
+import { Keyboard, Platform, Pressable, View } from "react-native";
 import { composerImageGallery } from "../../lib/composerImageGallery";
 import { filePreviewGallery } from "../../lib/filePreviewGallery";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
@@ -130,6 +130,8 @@ import type { ThreadFeedEntry } from "../../lib/threadActivity";
 import { extractCallContext } from "../../z0/call-context";
 import { Z0LIVE_ENABLED } from "../../z0/flag";
 import { Z0ComposerMicButton } from "../../z0/gestures/Z0ComposerMicButton";
+import { parseZ0ActionText } from "../../z0/actions/z0ActionText";
+import { runZ0ActionVisibly } from "../../z0/actions/notice";
 import { useZeroKeyboardComposer } from "../../z0/attention/useZeroKeyboardComposer";
 import { ZeroKeyboardDock } from "../../z0/attention/ZeroKeyboardDock";
 import { readThreadTargetParams } from "../../z0/thread-target";
@@ -598,6 +600,13 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       if (openUsageLimits()) onChangeDraftMessage("");
       return;
     }
+    if (Z0LIVE_ENABLED && draftAttachments.length === 0) {
+      const z0Slash = parseZ0ActionText(draftMessage, { slashOnly: true });
+      if (z0Slash) {
+        if (runZ0ActionVisibly(z0Slash.id, z0Slash.raw).ok) onChangeDraftMessage("");
+        return;
+      }
+    }
     const threadKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
     if (inFlightThreadIdsRef.current.has(threadKey)) return;
     inFlightThreadIdsRef.current.add(threadKey);
@@ -876,6 +885,34 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
             onPress={openSettings}
           />
         ) : null}
+        {Z0LIVE_ENABLED &&
+          draftAttachments.length === 0 &&
+          !draftMessage.trim().startsWith("/") &&
+          (() => {
+            const phraseAction = parseZ0ActionText(draftMessage);
+            if (!phraseAction) return null;
+            return (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={gt`Run app action: ${{ command: draftMessage.trim() }}`}
+                onPress={() => {
+                  if (runZ0ActionVisibly(phraseAction.id, phraseAction.raw).ok) {
+                    onChangeDraftMessage("");
+                  }
+                }}
+                className="mb-1.5 flex-row items-center justify-between rounded-xl border border-border bg-card-alt px-3 py-2"
+              >
+                <Text className="text-xs font-t3-semibold text-foreground" numberOfLines={1}>
+                  {/* oxlint-disable-next-line t3code/no-untranslated-copy -- 1-tap thread phrase chip */}
+                  {`App action: "${draftMessage.trim()}"`}
+                </Text>
+                <Text className="text-xs font-t3-bold text-primary-text">
+                  {/* oxlint-disable-next-line t3code/no-untranslated-copy -- 1-tap thread phrase chip */}
+                  Apply
+                </Text>
+              </Pressable>
+            );
+          })()}
 
         {zeroKeyboard.collapsed ? (
           <ZeroKeyboardDock

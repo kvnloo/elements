@@ -43,6 +43,9 @@ import { uxFeedbackStore } from "../../z0/feedback/uxFeedbackStore";
 import { localVoiceTranscriberAtom } from "../voice-input/VoiceInputProvider";
 import { voiceGrantAtom } from "../voice-input/voiceDestination";
 import { useAppearancePreferences } from "./appearance/AppearancePreferencesProvider";
+import { windowGlassLabel } from "../../z0/glass/windowGlass";
+import { SecurityPostureBadge } from "../../z0/onboarding/SecurityPostureBadge";
+import { useLaunchVisualOnboarding } from "../../z0/onboarding/Z0OnboardingLauncher";
 
 export function SettingsRouteScreen() {
   const list = useSettingsListPlacement();
@@ -189,6 +192,8 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
   const bottomSafeArea = useNativeColumnLayoutMetrics()?.safeArea.bottom ?? insets.bottom;
   const workspace = useWorkspaceTabControls();
   const query = useWorkspaceTabsSelector((state) => state.tabs.settings.query) ?? "";
+  const { selectedTargets } = useSettingsEnvironmentFilter();
+  const primaryEnvironmentId = selectedTargets[0]?.environmentId ?? null;
   const overflowRows = useOverflowRows();
   const indexSections = useSettingsIndexSections();
   const sections = filterSettingsSections(
@@ -219,6 +224,9 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
               : Math.max(Math.max(insets.bottom, 18) + 18, workspace?.bottomClearance ?? 0),
         }}
       >
+        {query.trim().length === 0 ? (
+          <SecurityPostureBadge environmentId={primaryEnvironmentId} />
+        ) : null}
         {sections.length ? (
           sections.map((section, index) => (
             <SettingsSection key={section.title ?? `untitled-${index}`} title={section.title}>
@@ -243,6 +251,9 @@ function useSettingsIndexSections(): SettingsListSection[] {
   const gt = useGT();
   const uxQueuedCount = uxFeedbackStore.useStore((state) => state.items.length);
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
+  const { launchOnboarding, launching, canLaunch } = useLaunchVisualOnboarding(
+    selectedTargets[0]?.environmentId ?? null,
+  );
   const noServerTargets = selectedTargets.length === 0;
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
   const scopedProjectMembers =
@@ -265,7 +276,9 @@ function useSettingsIndexSections(): SettingsListSection[] {
   const themeLabel = MOBILE_THEME_OPTIONS.find((theme) => theme.id === themeId)?.label ?? themeId;
   const appearanceSummary = [
     themeLabel,
-    windowGlass === "off" ? null : `${windowGlass} ${Math.round(windowGlassBlurStrength * 100)}%`,
+    windowGlass === "off"
+      ? null
+      : `${windowGlassLabel(windowGlass)} ${Math.round(windowGlassBlurStrength * 100)}%`,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -290,6 +303,18 @@ function useSettingsIndexSections(): SettingsListSection[] {
   return [
     {
       rows: [
+        ...(canLaunch
+          ? [
+              {
+                id: "GuidedSetupSparks",
+                icon: "star" as const,
+                label: gt`Guided Setup & Sparks`,
+                value: launching ? gt`Opening…` : undefined,
+                disabled: launching,
+                onPress: () => void launchOnboarding(),
+              },
+            ]
+          : []),
         page("SettingsAppearance", "paintbrush", gt`Appearance`, { value: appearanceSummary }),
         page("SettingsVoice", "mic", gt`Voice`, { value: voiceSummary }),
         page("SettingsOrganization", "gearshape", gt`General`),

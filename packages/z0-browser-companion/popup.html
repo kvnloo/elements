@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Elements Sparks Companion</title>
+    <style>
+      :root {
+        --bg: #09090b;
+        --surface: #131318;
+        --surface-2: #1b1b22;
+        --border: rgba(212, 175, 55, 0.22);
+        --text: #f4f1ea;
+        --muted: #a19e96;
+        --gold: #d4af37;
+        --gold-bright: #ebd073;
+        --ok: #34d399;
+        --err: #f87171;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        width: 340px;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+        font-size: 13px;
+        line-height: 1.4;
+      }
+      .shell {
+        padding: 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .brand {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .brand-title {
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        color: var(--gold-bright);
+      }
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 10px;
+        padding: 3px 7px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: rgba(212, 175, 55, 0.08);
+        color: var(--gold-bright);
+      }
+      .dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: var(--ok);
+      }
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 11px;
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .btn-primary {
+        width: 100%;
+        border: 1px solid var(--gold);
+        border-radius: 8px;
+        background: linear-gradient(180deg, #e2c15a, #c29a28);
+        color: #111114;
+        font-weight: 600;
+        font-size: 13px;
+        padding: 9px 12px;
+        cursor: pointer;
+      }
+      .btn-primary:hover {
+        filter: brightness(1.06);
+      }
+      .btn-secondary {
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        background: var(--surface-2);
+        color: var(--text);
+        font-size: 12px;
+        padding: 6px 10px;
+        cursor: pointer;
+      }
+      .btn-secondary:hover {
+        border-color: var(--gold);
+      }
+      label {
+        font-size: 11px;
+        color: var(--muted);
+        display: block;
+        margin-bottom: 4px;
+      }
+      input[type="text"],
+      input[type="password"],
+      input[type="number"] {
+        width: 100%;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 7px;
+        background: var(--surface-2);
+        color: var(--text);
+        padding: 7px 9px;
+        font-size: 12px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      .toggle-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        margin: 0;
+        color: var(--text);
+        font-size: 12px;
+      }
+      .domains {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .domain-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 8px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        background: var(--surface-2);
+        font-size: 11px;
+        color: var(--text);
+        cursor: pointer;
+      }
+      .domain-chip.active {
+        border-color: var(--gold);
+        background: rgba(212, 175, 55, 0.14);
+        color: var(--gold-bright);
+      }
+      .add-row {
+        display: flex;
+        gap: 6px;
+      }
+      .status {
+        min-height: 16px;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .status.ok {
+        color: var(--ok);
+      }
+      .status.err {
+        color: var(--err);
+      }
+      .hint {
+        font-size: 11px;
+        color: var(--muted);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <div class="header">
+        <div class="brand">
+          <span class="brand-title">Elements Sparks</span>
+          <span class="hint">Opt-in browser companion</span>
+        </div>
+        <span class="badge"><span class="dot"></span>127.0.0.1 ONLY</span>
+      </div>
+
+      <div class="card">
+        <div class="row">
+          <div>
+            <strong>Auto-capture (≥20s dwell)</strong>
+            <div class="hint">Allowlisted domains only</div>
+          </div>
+          <label class="toggle-wrap">
+            <input id="enabledToggle" type="checkbox" />
+            <span id="enabledLabel">On</span>
+          </label>
+        </div>
+        <button id="saveNowBtn" class="btn-primary" type="button">
+          Save this page as Spark
+        </button>
+        <div id="statusText" class="status" role="status"></div>
+      </div>
+
+      <div class="card">
+        <div class="row">
+          <div style="width: 96px">
+            <label for="portInput">Local port</label>
+            <input id="portInput" type="number" min="1" max="65535" value="3773" />
+          </div>
+          <div style="flex: 1">
+            <label for="tokenInput">Companion token</label>
+            <input
+              id="tokenInput"
+              type="password"
+              placeholder="Paste sparks/companion.token"
+              autocomplete="off"
+            />
+          </div>
+        </div>
+        <div class="row">
+          <span class="hint">Posts to http://127.0.0.1:&lt;port&gt;/api/local/sparks/capture</span>
+          <button id="saveConfigBtn" class="btn-secondary" type="button">Save</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <label>Domain allowlist</label>
+        <div id="domainsList" class="domains"></div>
+        <div class="add-row">
+          <input id="newDomainInput" type="text" placeholder="Add domain (e.g. substack.com)" />
+          <button id="addDomainBtn" class="btn-secondary" type="button">Add</button>
+        </div>
+      </div>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>

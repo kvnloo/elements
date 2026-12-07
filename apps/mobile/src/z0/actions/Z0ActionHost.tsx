@@ -29,18 +29,26 @@ const PHASE_WORD = {
 export function Z0ActionHost(props: { readonly navigate: (href: string) => void }) {
   const prefs = useAppearancePreferences();
   const { navigate } = props;
-  const { setThemeMode, setWindowGlass, setWindowGlassBlurStrength } = prefs;
+  const { setThemeMode, setThemeIdForBothAppearances, setWindowGlass, setWindowGlassBlurStrength } =
+    prefs;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds the action registry's env entry until unmount.
   useEffect(
     () =>
       registerZ0ActionEnv({
         setThemeMode,
+        setThemeId: setThemeIdForBothAppearances,
         setWindowGlass,
         setBlurStrength: setWindowGlassBlurStrength,
         navigate,
       }),
-    [setThemeMode, setWindowGlass, setWindowGlassBlurStrength, navigate],
+    [
+      setThemeMode,
+      setThemeIdForBothAppearances,
+      setWindowGlass,
+      setWindowGlassBlurStrength,
+      navigate,
+    ],
   );
 
   return (
@@ -157,8 +165,9 @@ function EyesFreeOverlay() {
     >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Driving mode on. Tap to turn off."
-        onPress={() => drivingMode.set(false)}
+        accessibilityLabel="Driving mode on. Hold to turn off."
+        delayLongPress={600}
+        onLongPress={() => drivingMode.set(false)}
         style={{ flex: 1, justifyContent: "center", gap: 20 }}
       >
         <Text style={{ color: "#fff", fontSize: 44, fontWeight: "800" }}>
@@ -169,7 +178,7 @@ function EyesFreeOverlay() {
             {caption.text}
           </Text>
         ) : null}
-        <Text style={{ color: "#9a9a9a", fontSize: 18 }}>Driving mode · tap to exit</Text>
+        <Text style={{ color: "#9a9a9a", fontSize: 18 }}>Driving mode · hold to exit</Text>
       </Pressable>
       <View style={{ flexDirection: "row", gap: 16 }}>
         <BigButton

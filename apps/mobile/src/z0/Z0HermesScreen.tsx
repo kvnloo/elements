@@ -1,6 +1,5 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
-import type { StaticScreenProps } from "@react-navigation/native";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { avatarFor } from "@t3tools/z0-hermes/avatar";
 import { ageSeconds, freshnessOf, type Stamped } from "@t3tools/z0-hermes/freshness";
 import { boardCard, kanbanActions } from "@t3tools/z0-hermes/kanban";
@@ -9,7 +8,9 @@ import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Switch, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { AppBar } from "../components/ui/AppBar";
 import { AppText as Text, AppTextInput } from "../components/ui/AppText";
+import { setHomeHarnessFilter } from "./filters/homeFilterStore";
 import { canAuthenticate } from "../../modules/z0-system-surfaces";
 import {
   connectHermes,
@@ -75,8 +76,8 @@ function Section({
 }
 
 export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
-  const insets = useSafeAreaInsets();
   const navigation = useNavigation();
+  const insets = useSafeAreaInsets();
   const { link, snapshot, resumeLock } = hermesStore.useStore((s) => s);
   const now = useNow(5_000);
   const [input, setInput] = useState("");
@@ -102,37 +103,63 @@ export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
 
   if (!link) {
     return (
-      <View style={{ flex: 1, padding: 20, paddingTop: insets.top + 20, gap: 12 }}>
-        <Text style={{ fontSize: 20, fontWeight: "600" }}>Connect Hermes</Text>
-        <Text style={{ opacity: 0.6 }}>
-          Paste a link like
-          z0hermes://connect?url=https://studio.&lt;tailnet&gt;.ts.net:9119&amp;token=…
-        </Text>
-        <AppTextInput
-          value={input}
-          onChangeText={setInput}
-          autoCapitalize="none"
-          autoCorrect={false}
-          placeholder="z0hermes://connect?…"
-        />
-        <Pressable
-          onPress={() =>
-            void connectHermes(input).then((ok) => {
-              setError(ok ? null : "Not a valid tailnet gateway link");
-              if (ok) void refreshHermes(true);
-            })
-          }
-        >
-          <Text style={{ fontWeight: "600" }}>Connect</Text>
-        </Pressable>
-        {error ? <Text style={{ color: "#e5484d" }}>{error}</Text> : null}
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => navigation.navigate("Z0Ripple")}
-          style={{ marginTop: 8, paddingVertical: 10 }}
-        >
-          <Text style={{ fontWeight: "600" }}>Open Ripple HQ ↗</Text>
-        </Pressable>
+      <View style={{ flex: 1 }}>
+        <AppBar title="Hermes" onBack={() => navigation.goBack()} />
+        <View style={{ flex: 1, padding: 20, gap: 14 }}>
+          <Text style={{ fontSize: 18, fontWeight: "700" }}>Hermes chats live in Home</Text>
+          <Text style={{ opacity: 0.72 }}>
+            Multi-profile Hermes conversations load directly from your connected T3 server in the
+            unified Home feed.
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              setHomeHarnessFilter("hermes");
+              navigation.goBack();
+            }}
+            style={{
+              alignSelf: "flex-start",
+              paddingHorizontal: 14,
+              paddingVertical: 10,
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: "rgba(150,150,150,0.4)",
+            }}
+          >
+            <Text style={{ fontWeight: "700" }}>Open Hermes chats in Home</Text>
+          </Pressable>
+          <Text style={{ fontSize: 14, fontWeight: "600", marginTop: 12 }}>
+            Optional gateway board link
+          </Text>
+          <Text style={{ opacity: 0.6, fontSize: 12 }}>
+            z0hermes://connect?url=https://studio.&lt;tailnet&gt;.ts.net:9119&amp;token=…
+          </Text>
+          <AppTextInput
+            value={input}
+            onChangeText={setInput}
+            autoCapitalize="none"
+            autoCorrect={false}
+            placeholder="z0hermes://connect?…"
+          />
+          <Pressable
+            onPress={() =>
+              void connectHermes(input).then((ok) => {
+                setError(ok ? null : "Not a valid tailnet gateway link");
+                if (ok) void refreshHermes(true);
+              })
+            }
+          >
+            <Text style={{ fontWeight: "600" }}>Connect</Text>
+          </Pressable>
+          {error ? <Text style={{ color: "#e5484d" }}>{error}</Text> : null}
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => navigation.navigate("Z0Ripple")}
+            style={{ marginTop: 8, paddingVertical: 10 }}
+          >
+            <Text style={{ fontWeight: "600" }}>Open Ripple HQ ↗</Text>
+          </Pressable>
+        </View>
       </View>
     );
   }

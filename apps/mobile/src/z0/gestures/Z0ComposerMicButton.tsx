@@ -1,16 +1,22 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-owned, flag-gated dogfood surface; English-only until it graduates. */
-import { resolveMicChord } from "@t3tools/z0-gestures/mic-chord";
-import { useState, type Ref } from "react";
-import { Linking, Modal, Pressable, View, type ViewInstance } from "react-native";
+import { useEffect, useRef, useState, type Ref } from "react";
+import { Linking, Pressable, View, type ViewInstance } from "react-native";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import { runOnJS, useSharedValue } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
+import { OverlayPortal } from "../../components/ui/OverlayPortal";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import { useReduceMotionEnabled } from "../../lib/appState";
+import {
+  flattenThemeColor,
+  themeColorWithAlpha,
+  themeColorWithContrast,
+} from "../../lib/mobileTheme";
 import type { VoiceInputState } from "@t3tools/client-runtime/voice-input";
-import { colorWithAlphaHex } from "../glass/windowGlass";
-import { Z0LiquidGlassView } from "../glass/Z0LiquidGlassView";
 import { useZ0ComposerMicMode } from "./Z0MicModeStore";
 import {
   resolveComposerMicGesture,
@@ -32,54 +38,84 @@ export interface Z0ComposerMicButtonProps {
   readonly onStartLiveVoice: () => void;
 }
 
+const HOLD_MS = 260;
+const SLIDE_UP_THRESHOLD = 44;
+const MOVE_SLOP = 16;
+
 /**
- * Dash-style unified bottom composer mic button:
- * - Single tap launches remembered mode (STT Dictate or Live Voice).
- * - Long press or upward slide toggles between STT Dictate and z0live Live Voice.
+ * Unified bottom composer mic button backed by a single in-window RNGH gesture and `OverlayPortal`.
+ * Tap launches remembered mode; slide up locks Live Voice; hold opens the opaque mode chooser.
  */
 export function Z0ComposerMicButton({ ref, ...props }: Z0ComposerMicButtonProps) {
+  const insets = useSafeAreaInsets();
   const { scale } = useAndroidControlSizing();
   const reducedMotion = useReduceMotionEnabled();
   const { layout } = useZ0Handedness();
-  const {
-    themeVariables,
-    windowGlass,
-    windowGlassMaterial,
-    windowGlassIntensity,
-    windowGlassAvailable,
-  } = useAppearancePreferences();
+  const { themeVariables, themeAppearance } = useAppearancePreferences();
   const [preferredMode, setPreferredMode] = useZ0ComposerMicMode();
   const [chooserVisible, setChooserVisible] = useState(false);
-  const [touchOrigin, setTouchOrigin] = useState<{
-    readonly x: number;
-    readonly y: number;
-    readonly ts: number;
-  } | null>(null);
-  const [slideHint, setSlideHint] = useState<"idle" | "live" | "dictate">("idle");
+  const [hoveredMode, setHoveredMode] = useState<Z0ComposerMicMode | null>(null);
+  const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const chooserOpenRef = useRef(false);
+  const slideLockedRef = useRef(false);
+  const hoveredRef = useRef<Z0ComposerMicMode | null>(null);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears pending hold timer on unmount
+  useEffect(() => {
+    return () => {
+      if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+    };
+  }, []);
 
   const activeMode = resolveEffectiveMicMode(
     preferredMode,
     props.isDictationAvailable,
     props.liveVoiceEnabled,
   );
-  if (!activeMode) return null;
+  const canSwitchModes = props.isDictationAvailable && props.liveVoiceEnabled;
 
   const openDictationSettings =
     activeMode === "dictate" &&
     props.state.phase === "error" &&
     props.state.errorAction === "settings";
 
-  const primary = themeVariables["--color-primary"];
-  const primaryFg = themeVariables["--color-primary-foreground"];
-  const foreground = themeVariables["--color-foreground"];
-  const muted = themeVariables["--color-foreground-muted"];
+  const dark = themeAppearance === "dark";
+  const screenBg = flattenThemeColor(
+    themeVariables["--color-screen"],
+    dark ? "#0c0c0a" : "#ffffff",
+  );
+  const primary = flattenThemeColor(themeVariables["--color-primary"], screenBg);
+  const primaryFg = themeColorWithContrast(
+    themeVariables["--color-primary-foreground"],
+    primary,
+    4.5,
+  );
+  // Strictly opaque Plane C card surface so rows behind the chooser never bleed through.
+  const overlayBg = flattenThemeColor(
+    themeVariables["--color-card-alt"],
+    dark ? "#161618" : "#f7f7f8",
+  );
+  const itemIdleBg = flattenThemeColor(themeVariables["--color-secondary"], overlayBg);
+  const foreground = themeColorWithContrast(themeVariables["--color-foreground"], overlayBg, 4.5);
+  const muted = themeColorWithContrast(themeVariables["--color-foreground-muted"], overlayBg, 3.2);
   const border = themeVariables["--color-border"];
-  const cardBg = themeVariables["--color-card"];
-  const sheetBg = themeVariables["--color-sheet-solid"];
-  const scrimBg = themeVariables["--color-backdrop"];
 
   const large = props.size === "large";
   const iconSize = Math.round((large ? 22 : 19) * scale);
+
+  const clearHoldTimer = () => {
+    if (holdTimerRef.current) {
+      clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+  };
+
+  const closeChooser = () => {
+    chooserOpenRef.current = false;
+    hoveredRef.current = null;
+    setHoveredMode(null);
+    setChooserVisible(false);
+  };
 
   const launchMode = (mode: Z0ComposerMicMode, persist = false) => {
     if (props.disabled) return;
@@ -98,263 +134,311 @@ export function Z0ComposerMicButton({ ref, ...props }: Z0ComposerMicButtonProps)
     props.onStartDictation();
   };
 
-  const handleLongPress = () => {
+  const onGestureStart = () => {
     if (props.disabled) return;
-    if (!props.isDictationAvailable || !props.liveVoiceEnabled) {
-      launchMode(activeMode);
+    slideLockedRef.current = false;
+    hoveredRef.current = null;
+    setHoveredMode(null);
+    clearHoldTimer();
+    if (!canSwitchModes) return;
+    holdTimerRef.current = setTimeout(() => {
+      holdTimerRef.current = null;
+      if (slideLockedRef.current) return;
+      chooserOpenRef.current = true;
+      z0Haptics.confirm(reducedMotion);
+      setChooserVisible(true);
+    }, HOLD_MS);
+  };
+
+  const onGestureMove = (dx: number, dy: number) => {
+    if (props.disabled) return;
+    const dist = Math.hypot(dx, dy);
+    if (!chooserOpenRef.current) {
+      if (dist > MOVE_SLOP) clearHoldTimer();
+      // Continuous Telegram-style slide-up locks directly into Live Voice without Pressable cancel.
+      if (dy <= -SLIDE_UP_THRESHOLD && props.liveVoiceEnabled && !slideLockedRef.current) {
+        slideLockedRef.current = true;
+        z0Haptics.confirm(reducedMotion);
+        hoveredRef.current = "live";
+        setHoveredMode("live");
+      } else if (slideLockedRef.current && dy > -SLIDE_UP_THRESHOLD + 12) {
+        slideLockedRef.current = false;
+        hoveredRef.current = null;
+        setHoveredMode(null);
+      }
       return;
     }
-    z0Haptics.confirm(reducedMotion);
-    setSlideHint("idle");
-    setChooserVisible(true);
+    // Chooser is open in-window: continuous vertical slide selects Live (top) or Dictate (bottom).
+    let next: Z0ComposerMicMode | null = null;
+    if (dy <= -84 && props.liveVoiceEnabled) next = "live";
+    else if (dy <= -28 && props.isDictationAvailable) next = "dictate";
+    if (next !== hoveredRef.current) {
+      hoveredRef.current = next;
+      setHoveredMode(next);
+      if (next !== null) z0Haptics.tick(reducedMotion);
+    }
   };
+
+  const onGestureFinish = (canceled: boolean, dx: number, dy: number) => {
+    clearHoldTimer();
+    if (props.disabled || canceled || !activeMode) {
+      slideLockedRef.current = false;
+      return;
+    }
+    if (slideLockedRef.current && props.liveVoiceEnabled) {
+      slideLockedRef.current = false;
+      hoveredRef.current = null;
+      setHoveredMode(null);
+      launchMode("live", true);
+      return;
+    }
+    if (chooserOpenRef.current) {
+      const picked = hoveredRef.current;
+      if (picked) {
+        closeChooser();
+        launchMode(picked, true);
+      }
+      // If lifted without hovering a row, leave chooser open so user can tap either option.
+      return;
+    }
+    if (Math.hypot(dx, dy) <= MOVE_SLOP) {
+      const outcome = resolveComposerMicGesture({
+        intent: "primary_tap",
+        currentMode: preferredMode,
+        dictationAvailable: props.isDictationAvailable,
+        liveVoiceEnabled: props.liveVoiceEnabled,
+      });
+      if (outcome.kind === "launch") launchMode(outcome.mode);
+    }
+  };
+
+  const movedX = useSharedValue(0);
+  const movedY = useSharedValue(0);
+  const pan = usePanGesture({
+    enabled: !props.disabled,
+    minDistance: 0,
+    onBegin: () => {
+      movedX.set(0);
+      movedY.set(0);
+      runOnJS(onGestureStart)();
+    },
+    onUpdate: (event) => {
+      movedX.set(event.translationX);
+      movedY.set(event.translationY);
+      runOnJS(onGestureMove)(event.translationX, event.translationY);
+    },
+    onDeactivate: (event) => {
+      runOnJS(onGestureFinish)(event.canceled, movedX.get(), movedY.get());
+    },
+  });
+
+  if (!activeMode) return null;
 
   const accessibilityLabel = openDictationSettings
     ? "Open microphone settings"
     : activeMode === "live"
-      ? "Start Live Voice call (long press to switch between Dictate and Live Voice)"
-      : "Start dictation (long press to switch between Dictate and Live Voice)";
+      ? "Start Live Voice call (hold or slide up to switch between Dictate and Live Voice)"
+      : "Start dictation (hold or slide up to switch between Dictate and Live Voice)";
+
+  const highlightedLive = hoveredMode === "live" || (hoveredMode === null && activeMode === "live");
+  const highlightedDictate =
+    hoveredMode === "dictate" || (hoveredMode === null && activeMode === "dictate");
 
   return (
     <>
-      <Pressable
-        ref={ref}
-        accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel}
-        accessibilityHint="Tap to start, or long press to switch between STT Dictate and Live Voice"
-        disabled={props.disabled}
-        delayLongPress={230}
-        onPressIn={(event) => {
-          setTouchOrigin({
-            x: event.nativeEvent.pageX,
-            y: event.nativeEvent.pageY,
-            ts: Date.now(),
-          });
-          setSlideHint("idle");
-        }}
-        onTouchMove={(event) => {
-          if (!touchOrigin || props.disabled) return;
-          const dx = event.nativeEvent.pageX - touchOrigin.x;
-          const dy = event.nativeEvent.pageY - touchOrigin.y;
-          const chord = resolveMicChord({
-            dx,
-            dy,
-            elapsedMs: Date.now() - touchOrigin.ts,
-            isLeft: layout.isLeft,
-            released: false,
-            holdMs: 230,
-            slideThresholdPx: 36,
-          });
-          if (chord.intent === "slide_up_lock" && slideHint !== "live") {
-            z0Haptics.tick(reducedMotion);
-            setSlideHint("live");
-          } else if (chord.intent === "slide_inward_quick" && slideHint !== "dictate") {
-            z0Haptics.tick(reducedMotion);
-            setSlideHint("dictate");
-          }
-        }}
-        onLongPress={handleLongPress}
-        onPress={() => {
-          if (chooserVisible) return;
-          if (slideHint === "live" && props.liveVoiceEnabled) {
-            launchMode("live", true);
-            return;
-          }
-          if (slideHint === "dictate" && props.isDictationAvailable) {
-            launchMode("dictate", true);
-            return;
-          }
-          const outcome = resolveComposerMicGesture({
-            intent: "primary_tap",
-            currentMode: preferredMode,
-            dictationAvailable: props.isDictationAvailable,
-            liveVoiceEnabled: props.liveVoiceEnabled,
-          });
-          if (outcome.kind === "launch") launchMode(outcome.mode);
-        }}
-        onPressOut={() => {
-          setTouchOrigin(null);
-          setSlideHint("idle");
-        }}
-        style={{
-          minWidth: 44,
-          minHeight: 44,
-          paddingHorizontal: activeMode === "live" ? 6 : 0,
-          alignItems: "center",
-          justifyContent: "center",
-          opacity: props.disabled ? 0.4 : 1,
-        }}
-      >
+      <GestureDetector gesture={pan}>
         <View
+          ref={ref}
+          accessible
+          accessibilityRole="button"
+          accessibilityLabel={accessibilityLabel}
+          accessibilityHint="Tap to start, slide up for Live Voice, or hold to switch modes"
+          testID="z0-composer-mic-button"
           style={{
-            height: 36,
-            minWidth: 36,
-            paddingHorizontal: activeMode === "live" ? 8 : 0,
-            borderRadius: 18,
-            flexDirection: "row",
+            minWidth: 44,
+            minHeight: 44,
+            paddingHorizontal: activeMode === "live" ? 4 : 0,
             alignItems: "center",
             justifyContent: "center",
-            gap: 4,
-            borderWidth: activeMode === "live" ? 1 : 0,
-            borderColor: activeMode === "live" ? colorWithAlphaHex(primary, 0.55) : "transparent",
-            backgroundColor:
-              activeMode === "live" ? colorWithAlphaHex(primary, 0.16) : "transparent",
-          }}
-        >
-          <SymbolView
-            name={activeMode === "live" ? "headphones" : "mic"}
-            size={iconSize}
-            tintColor={activeMode === "live" ? primary : foreground}
-            type="monochrome"
-          />
-          {activeMode === "live" ? (
-            <Text style={{ color: primary, fontSize: 10, fontWeight: "700" }}>Live</Text>
-          ) : null}
-        </View>
-      </Pressable>
-
-      <Modal
-        transparent
-        visible={chooserVisible}
-        animationType="fade"
-        onRequestClose={() => setChooserVisible(false)}
-      >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close voice mode switcher"
-          onPress={() => setChooserVisible(false)}
-          style={{
-            flex: 1,
-            justifyContent: "flex-end",
-            alignItems: layout.isLeft ? "flex-start" : "flex-end",
-            paddingBottom: 92,
-            paddingHorizontal: 16,
-            backgroundColor: scrimBg,
+            opacity: props.disabled ? 0.4 : 1,
           }}
         >
           <View
             style={{
-              minWidth: 232,
-              borderRadius: 24,
-              overflow: "hidden",
-              borderWidth: 1,
-              borderColor: border,
+              height: 36,
+              minWidth: 36,
+              paddingHorizontal: activeMode === "live" || hoveredMode === "live" ? 8 : 0,
+              borderRadius: 18,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 4,
+              borderWidth: activeMode === "live" || hoveredMode === "live" ? 1 : 0,
+              borderColor:
+                activeMode === "live" || hoveredMode === "live"
+                  ? themeColorWithAlpha(primary, 0.65)
+                  : "transparent",
               backgroundColor:
-                windowGlassAvailable && windowGlass !== "off"
-                  ? colorWithAlphaHex(cardBg, 0.78)
-                  : sheetBg,
-              padding: 8,
-              gap: 6,
+                hoveredMode === "live"
+                  ? themeColorWithAlpha(primary, 0.28)
+                  : activeMode === "live"
+                    ? themeColorWithAlpha(primary, 0.16)
+                    : "transparent",
             }}
           >
-            {windowGlassAvailable && windowGlass !== "off" ? (
-              <Z0LiquidGlassView
-                kind="lens"
-                preset={windowGlass}
-                material={windowGlassMaterial}
-                intensity={windowGlassIntensity}
-                blurRadius={24}
-                cornerRadius={24}
-                tintColor={colorWithAlphaHex(cardBg, 0.52)}
-                accentColor={primary}
-                reduceMotion={reducedMotion}
-                captureBackdrop={false}
-                pointerEvents="none"
-                style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0 }}
-              />
+            <SymbolView
+              name={activeMode === "live" || hoveredMode === "live" ? "headphones" : "mic"}
+              size={iconSize}
+              tintColor={
+                activeMode === "live" || hoveredMode === "live"
+                  ? primary
+                  : themeVariables["--color-foreground"]
+              }
+              type="monochrome"
+            />
+            {activeMode === "live" || hoveredMode === "live" ? (
+              <Text style={{ color: primary, fontSize: 10, fontWeight: "700" }}>Live</Text>
             ) : null}
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ selected: activeMode === "live" }}
-              onPress={() => {
-                setChooserVisible(false);
-                launchMode("live", true);
-              }}
-              style={{
-                minHeight: 48,
-                borderRadius: 16,
-                paddingHorizontal: 14,
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 10,
-                backgroundColor: activeMode === "live" ? primary : colorWithAlphaHex(cardBg, 0.55),
-              }}
-            >
-              <SymbolView
-                name="headphones"
-                size={18}
-                tintColor={activeMode === "live" ? primaryFg : foreground}
-                type="monochrome"
-              />
-              <View style={{ flex: 1 }}>
-                <Text
-                  style={{
-                    color: activeMode === "live" ? primaryFg : foreground,
-                    fontSize: 14,
-                    fontWeight: "700",
-                  }}
-                >
-                  Live Voice (z0live)
-                </Text>
-                <Text
-                  style={{
-                    color: activeMode === "live" ? primaryFg : muted,
-                    fontSize: 11,
-                  }}
-                >
-                  Realtime voice attached to this thread
-                </Text>
-              </View>
-            </Pressable>
-
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ selected: activeMode === "dictate" }}
-              onPress={() => {
-                setChooserVisible(false);
-                launchMode("dictate", true);
-              }}
-              style={{
-                minHeight: 48,
-                borderRadius: 16,
-                paddingHorizontal: 14,
-                flexDirection: "row",
-                alignItems: "center",
-                gap: 10,
-                backgroundColor:
-                  activeMode === "dictate" ? primary : colorWithAlphaHex(cardBg, 0.55),
-              }}
-            >
-              <SymbolView
-                name="mic"
-                size={18}
-                tintColor={activeMode === "dictate" ? primaryFg : foreground}
-                type="monochrome"
-              />
-              <View style={{ flex: 1 }}>
-                <Text
-                  style={{
-                    color: activeMode === "dictate" ? primaryFg : foreground,
-                    fontSize: 14,
-                    fontWeight: "700",
-                  }}
-                >
-                  Dictate (STT)
-                </Text>
-                <Text
-                  style={{
-                    color: activeMode === "dictate" ? primaryFg : muted,
-                    fontSize: 11,
-                  }}
-                >
-                  Speech-to-text into composer
-                </Text>
-              </View>
-            </Pressable>
           </View>
-        </Pressable>
-      </Modal>
+        </View>
+      </GestureDetector>
+
+      {chooserVisible ? (
+        <OverlayPortal>
+          <View
+            testID="z0-mic-mode-chooser"
+            style={{
+              position: "absolute",
+              top: 0,
+              right: 0,
+              bottom: 0,
+              left: 0,
+              justifyContent: "flex-end",
+              alignItems: layout.isLeft ? "flex-start" : "flex-end",
+              paddingBottom: Math.max(insets.bottom, 16) + 84,
+              paddingHorizontal: 16,
+            }}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Close voice mode switcher"
+              onPress={closeChooser}
+              style={{
+                position: "absolute",
+                top: 0,
+                right: 0,
+                bottom: 0,
+                left: 0,
+                backgroundColor: dark ? "rgba(0,0,0,0.44)" : "rgba(0,0,0,0.22)",
+              }}
+            />
+            <View
+              style={{
+                minWidth: 244,
+                borderRadius: 20,
+                overflow: "hidden",
+                borderWidth: 1,
+                borderColor: border,
+                backgroundColor: overlayBg,
+                padding: 8,
+                gap: 6,
+                shadowColor: "#000",
+                shadowOpacity: 0.28,
+                shadowRadius: 16,
+                shadowOffset: { width: 0, height: 8 },
+              }}
+            >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: highlightedLive }}
+                onPress={() => {
+                  closeChooser();
+                  launchMode("live", true);
+                }}
+                style={{
+                  minHeight: 50,
+                  borderRadius: 14,
+                  paddingHorizontal: 14,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 10,
+                  backgroundColor: highlightedLive ? primary : itemIdleBg,
+                }}
+              >
+                <SymbolView
+                  name="headphones"
+                  size={18}
+                  tintColor={highlightedLive ? primaryFg : foreground}
+                  type="monochrome"
+                />
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={{
+                      color: highlightedLive ? primaryFg : foreground,
+                      fontSize: 14,
+                      fontWeight: "700",
+                    }}
+                  >
+                    Live Voice
+                  </Text>
+                  <Text
+                    style={{
+                      color: highlightedLive ? themeColorWithAlpha(primaryFg, 0.85) : muted,
+                      fontSize: 11,
+                    }}
+                  >
+                    Full-duplex voice call
+                  </Text>
+                </View>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: highlightedDictate }}
+                onPress={() => {
+                  closeChooser();
+                  launchMode("dictate", true);
+                }}
+                style={{
+                  minHeight: 50,
+                  borderRadius: 14,
+                  paddingHorizontal: 14,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 10,
+                  backgroundColor: highlightedDictate ? primary : itemIdleBg,
+                }}
+              >
+                <SymbolView
+                  name="mic"
+                  size={18}
+                  tintColor={highlightedDictate ? primaryFg : foreground}
+                  type="monochrome"
+                />
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={{
+                      color: highlightedDictate ? primaryFg : foreground,
+                      fontSize: 14,
+                      fontWeight: "700",
+                    }}
+                  >
+                    Dictate (STT)
+                  </Text>
+                  <Text
+                    style={{
+                      color: highlightedDictate ? themeColorWithAlpha(primaryFg, 0.85) : muted,
+                      fontSize: 11,
+                    }}
+                  >
+                    Speech-to-text into composer
+                  </Text>
+                </View>
+              </Pressable>
+            </View>
+          </View>
+        </OverlayPortal>
+      ) : null}
     </>
   );
 }

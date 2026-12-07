@@ -241,7 +241,6 @@ import { useGlobalVoiceInput } from "../voice-input/VoiceInputProvider";
 import type { OrchestrationV2ProviderSession } from "@t3tools/contracts";
 import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 import { extractTimelineTurns, type TimelineTurnInput } from "@t3tools/z0-gestures/timeline-rail";
-import { Z0LIVE_ENABLED } from "../../z0/flag";
 import { ElementsTimelineRail } from "../../z0/timeline/ElementsTimelineRail";
 import { ThreadQuickActionsBar } from "../../z0/thread/ThreadQuickActionsBar";
 import { UxFeedbackPromptChip } from "../../z0/feedback/UxFeedbackPromptChip";

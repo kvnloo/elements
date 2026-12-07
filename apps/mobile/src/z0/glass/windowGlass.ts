@@ -20,6 +20,42 @@ export const WINDOW_GLASS_MODES: ReadonlyArray<WindowGlassMode> = [
   "prism",
 ];
 
+/** Canonical user-facing labels shared across Appearance UI, Settings subtitle, slash, and voice. */
+export const WINDOW_GLASS_LABELS: Readonly<Record<WindowGlassMode, string>> = {
+  off: "Solid",
+  clear: "Clear",
+  frosted: "Frost",
+  milk: "Blurry",
+  smoke: "Smoke",
+  prism: "Liquid",
+};
+
+const WINDOW_GLASS_ALIASES: Readonly<Record<string, WindowGlassMode>> = {
+  off: "off",
+  solid: "off",
+  none: "off",
+  opaque: "off",
+  clear: "clear",
+  frosted: "frosted",
+  frost: "frosted",
+  milk: "milk",
+  blurry: "milk",
+  blur: "milk",
+  smoke: "smoke",
+  prism: "prism",
+  liquid: "prism",
+};
+
+export function windowGlassLabel(mode: WindowGlassMode): string {
+  return WINDOW_GLASS_LABELS[mode];
+}
+
+/** Parses either a canonical UI label (Blurry, Liquid, Frost, Solid) or a stored key (milk, prism). */
+export function parseWindowGlassMode(value: unknown): WindowGlassMode | null {
+  if (typeof value !== "string") return null;
+  return WINDOW_GLASS_ALIASES[value.trim().toLowerCase()] ?? null;
+}
+
 export type ElementalMaterial = "none" | "water" | "quartz" | "slate" | "basalt" | "limestone";
 
 export const ELEMENTAL_MATERIALS: ReadonlyArray<ElementalMaterial> = [
@@ -147,6 +183,8 @@ const SCENE_VARIABLES = [
 ] as const satisfies ReadonlyArray<keyof MobileThemeVariables>;
 
 // Panes on top of the tint: the glass panels the content sits on.
+// `--color-card-alt` is intentionally excluded: upstream menus, popovers, dialogs, and action
+// sheets (Plane C overlays) assume `--color-card-alt` is opaque so scrolling rows never bleed through.
 const PANE_VARIABLES = [
   "--color-thread-canvas",
   "--color-card",
@@ -188,7 +226,28 @@ export function applyWindowGlass(
   for (const name of SCENE_VARIABLES) next[name] = colorWithAlphaHex(variables[name], 0);
   for (const name of PANE_VARIABLES) next[name] = colorWithAlphaHex(variables[name], plan.pane);
   for (const name of OPAQUE_OVERLAY_VARIABLES) next[name] = colorWithAlphaHex(variables[name], 1);
+  next["--color-card-alt"] = colorWithAlphaHex(variables["--color-card-alt"], 1);
   return next as MobileThemeVariables;
+}
+
+/**
+ * Aligns the default `elements` mobile theme accent with the brand gold (`#D7B986` dark,
+ * WCAG-AA bronze `#7C5D1E` light) so the wordmark dots and interactive controls share one hue.
+ */
+export function applyElementsBrandAccent(
+  variables: MobileThemeVariables,
+  appearance: "light" | "dark",
+): MobileThemeVariables {
+  const accent = appearance === "dark" ? "#d7b986" : "#7c5d1e";
+  const accentFg = appearance === "dark" ? "#111111" : "#ffffff";
+  return {
+    ...variables,
+    "--color-primary": accent,
+    "--color-primary-foreground": accentFg,
+    "--color-primary-text": accent,
+    "--color-update": accent,
+    "--color-update-foreground": accent,
+  };
 }
 
 /** The single tint layer over the wallpaper, from the theme's own screen color. */
