@@ -37,7 +37,17 @@ const customExpoOwner = (process.env.Z0CODE_EXPO_OWNER ?? repoEnv.Z0CODE_EXPO_OW
 const customAssociatedDomainsRaw = (
   process.env.Z0CODE_ASSOCIATED_DOMAINS ?? repoEnv.Z0CODE_ASSOCIATED_DOMAINS
 )?.trim();
+// Google Play applicationId override (fork: com.z0.elements). Unset keeps the variant default.
+const customAndroidPackage = (
+  process.env.Z0CODE_ANDROID_PACKAGE ?? repoEnv.Z0CODE_ANDROID_PACKAGE
+)?.trim();
 const IOS_BUNDLE_IDENTIFIER_PATTERN = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
+
+if (customAndroidPackage && !IOS_BUNDLE_IDENTIFIER_PATTERN.test(customAndroidPackage)) {
+  throw new Error(
+    "Z0CODE_ANDROID_PACKAGE must be a reverse-DNS identifier such as com.z0.elements.",
+  );
+}
 
 if (customIosBundleId && !IOS_BUNDLE_IDENTIFIER_PATTERN.test(customIosBundleId)) {
   throw new Error(
@@ -378,7 +388,7 @@ const config: ExpoConfig = {
         ? "com.t3tools.t3code.openui"
         : isZ0liveSideBySideBuild
           ? "com.t3tools.t3code.z0live"
-          : variant.androidPackage,
+          : (customAndroidPackage ?? variant.androidPackage),
     ...(androidVersionCode !== undefined ? { versionCode: androidVersionCode } : {}),
     ...(repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE
       ? { googleServicesFile: repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE }

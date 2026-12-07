@@ -21,6 +21,7 @@ async function loadConfig(
   vi.stubEnv("APP_VARIANT", variant);
   vi.stubEnv("Z0LIVE_SIDE_BY_SIDE", extraEnv.Z0LIVE_SIDE_BY_SIDE);
   vi.stubEnv("Z0CODE_IOS_BUNDLE_ID", extraEnv.Z0CODE_IOS_BUNDLE_ID);
+  vi.stubEnv("Z0CODE_ANDROID_PACKAGE", extraEnv.Z0CODE_ANDROID_PACKAGE);
   vi.stubEnv("Z0CODE_APPLE_TEAM_ID", extraEnv.Z0CODE_APPLE_TEAM_ID);
   vi.stubEnv("Z0CODE_EAS_PROJECT_ID", extraEnv.Z0CODE_EAS_PROJECT_ID);
   vi.stubEnv("Z0CODE_EXPO_OWNER", extraEnv.Z0CODE_EXPO_OWNER);
@@ -82,5 +83,17 @@ it("supports custom Apple Team, iOS bundle ID, and EAS project overrides for for
   expect(config.updates?.url).toBe("https://u.expo.dev/11111111-2222-3333-4444-555555555555");
   expect((config.extra as { eas?: { projectId?: string } }).eas?.projectId).toBe(
     "11111111-2222-3333-4444-555555555555",
+  );
+});
+
+it("supports a custom Android applicationId (Google Play com.z0.elements) without touching iOS", async () => {
+  const config = await loadConfig("production", { Z0CODE_ANDROID_PACKAGE: "com.z0.elements" });
+  expect(config.android?.package).toBe("com.z0.elements");
+  expect(config.ios?.bundleIdentifier).toBe("com.t3tools.t3code");
+});
+
+it("rejects a malformed Z0CODE_ANDROID_PACKAGE", async () => {
+  await expect(loadConfig("production", { Z0CODE_ANDROID_PACKAGE: "nodots" })).rejects.toThrow(
+    "Z0CODE_ANDROID_PACKAGE must be a reverse-DNS identifier",
   );
 });
