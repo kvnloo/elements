@@ -23,6 +23,7 @@ import {
   threadSearchSubject,
 } from "@t3tools/client-runtime/state/thread-search";
 import { foldSearchQuery, rankSearchItems, scoreThreadSearch } from "@t3tools/shared/paletteSearch";
+import { rankFuzzyFallbackThreads } from "@t3tools/shared/fuzzyThreadSearch";
 import {
   createInboxReturnTracker,
   isThreadWorking,
@@ -823,12 +824,31 @@ export function buildThreadListV2Items(input: {
   // listed threads are ranked: a hidden exact match must not turn typos off.
   const rankedMatches =
     query.length > 0
-      ? rankSearchItems(listedThreads, (thread, options) =>
-          scoreThreadSearch(query, threadSearchSubject(thread, null), nowMs, {
-            ...options,
-            picks: false,
-          }),
-        ).map(({ item }) => item)
+      ? (() => {
+          const strict = rankSearchItems(listedThreads, (thread, options) =>
+            scoreThreadSearch(query, threadSearchSubject(thread, null), nowMs, {
+              ...options,
+              picks: false,
+            }),
+          ).map(({ item }) => item);
+          const seen = new Set(strict);
+          const fuzzy = rankFuzzyFallbackThreads(
+            listedThreads.filter((thread) => !seen.has(thread)),
+            input.searchQuery,
+            (thread) => {
+              const subject = threadSearchSubject(thread, null);
+              return {
+                title: subject.title,
+                branch: subject.branch ?? null,
+                projectTitle: subject.projectTitle ?? null,
+                prTitles: subject.pullRequests?.map((pr) => pr.title ?? "") ?? [],
+                activityAtMs: subject.activityAt,
+              };
+            },
+            { nowMs, limit: 15 },
+          ).map(({ item }) => item);
+          return [...strict, ...fuzzy];
+        })()
       : null;
   const matchingThreads = rankedMatches === null ? null : new Set(rankedMatches);
   // Threads listed only because their messages match; only their rows show

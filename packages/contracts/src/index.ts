@@ -82,6 +82,7 @@ export * from "./clientRpcPermissions.ts";
 export * from "./hermesCron.ts";
 export * from "./hermesChat.ts";
 export * from "./sparks.ts";
+export * from "./threadIntel.ts";
 export * from "./securityCanary.ts";
 export * from "./hermesSkills.ts";
 export * from "./hermesMemory.ts";

@@ -22,6 +22,7 @@ import {
   type ThreadSearchShell,
 } from "@t3tools/client-runtime/state/thread-search";
 import { foldSearchQuery, rankSearchItems, scoreThreadSearch } from "@t3tools/shared/paletteSearch";
+import { rankFuzzyFallbackThreads } from "@t3tools/shared/fuzzyThreadSearch";
 import {
   type ContextMenuItem,
   type EnvironmentId,
@@ -1195,7 +1196,23 @@ export function searchSidebarThreads<
     const thread = threadByKey.get(key);
     return thread && !listed.has(thread) ? [thread] : [];
   });
-  return { titleMatches, contentMatches };
+  const seen = new Set<T>([...titleMatches, ...contentMatches]);
+  const fuzzyFallbackMatches = rankFuzzyFallbackThreads(
+    threads.filter((thread) => !seen.has(thread)),
+    query,
+    (thread) => {
+      const subject = threadSearchSubject(thread, null);
+      return {
+        title: subject.title,
+        branch: subject.branch ?? null,
+        projectTitle: subject.projectTitle ?? null,
+        prTitles: subject.pullRequests?.map((pr) => pr.title ?? "") ?? [],
+        activityAtMs: subject.activityAt,
+      };
+    },
+    { nowMs: now, limit: 15 },
+  ).map(({ item }) => item);
+  return { titleMatches: [...titleMatches, ...fuzzyFallbackMatches], contentMatches };
 }
 
 export function pullRequestMatchesSearchQuery(

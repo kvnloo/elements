@@ -4,6 +4,7 @@ import { useIsFocused, useNavigation } from "@react-navigation/native";
 import { useMessages } from "gt-react-native";
 import { useMemo, useState } from "react";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
+import { scoreFuzzyThreadCandidate } from "@t3tools/shared/fuzzyThreadSearch";
 
 import {
   buildHomeProjectScopes,
@@ -215,7 +216,12 @@ export function Z0ShellComposer() {
       if (!matchesThreadExtraFilters(thread, extraFilters, providersByEnvironmentId)) {
         return false;
       }
-      if (query.length > 0 && !thread.title.toLowerCase().includes(query)) {
+      if (
+        query.length > 0 &&
+        !thread.title.toLowerCase().includes(query) &&
+        scoreFuzzyThreadCandidate(query, { title: thread.title, branch: thread.branch ?? null }) ===
+          null
+      ) {
         return false;
       }
       return true;

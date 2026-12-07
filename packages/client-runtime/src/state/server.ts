@@ -1922,6 +1922,15 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:sparks-ingest",
       tag: WS_METHODS.sparksIngest,
     }),
+    /** Elements LLM semantic thread finder & Product Manager / Diamonds topic synthesis. */
+    threadIntelAskSearch: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:thread-intel-ask-search",
+      tag: WS_METHODS.threadIntelAskSearch,
+    }),
+    threadIntelTopicInsights: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:thread-intel-topic-insights",
+      tag: WS_METHODS.threadIntelTopicInsights,
+    }),
     /** Live mechanical enforcement canary (sandbox, encrypted vault, cookie lock, egress proxy). */
     securityCanary: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:security-canary",

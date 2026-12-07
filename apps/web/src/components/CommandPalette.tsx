@@ -282,6 +282,7 @@ import { ProjectFilePicker } from "./files/ProjectFilePicker";
 import { openLinkPullRequestDialog } from "./pullRequest/LinkPullRequestDialog";
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
 import { openGuestShareDialog } from "./chat/guestShareDialogState";
+import { buildTopicPmPaletteAction } from "~/z0/threadIntel/SidebarSearchIntelButtons";
 import { openUseInAnotherApp } from "./mcp/UseInAnotherAppDialog";
 import { ProjectContentSearchDialog } from "./search/ProjectContentSearchDialog";
 import { primaryServerKeybindingsAtom } from "../state/server";
@@ -1560,6 +1561,13 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
+
+  const topicPmAction = buildTopicPmPaletteAction({
+    environmentId: primaryEnvironmentId ?? environments[0]?.environmentId ?? null,
+    query: deferredQuery,
+    iconClassName: ITEM_ICON_CLASS,
+  });
+  if (topicPmAction) actionItems.push(topicPmAction);
 
   if (portForwardItem) actionItems.push(portForwardItem);
 

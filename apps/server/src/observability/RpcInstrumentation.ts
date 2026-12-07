@@ -123,6 +123,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.sparksList]: "server",
   [WS_METHODS.sparksExclude]: "server",
   [WS_METHODS.sparksIngest]: "server",
+  [WS_METHODS.threadIntelAskSearch]: "server",
+  [WS_METHODS.threadIntelTopicInsights]: "server",
   [WS_METHODS.securityCanary]: "server",
   [WS_METHODS.serverRefreshUsageRates]: "server",
   [WS_METHODS.serverSignalProcess]: "server",
