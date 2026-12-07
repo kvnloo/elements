@@ -1,0 +1,30 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- Keeps the process when the DeX display attaches or detaches instead of killing the app. -->
+    <meta-data
+      android:name="com.samsung.android.multidisplay.keep_process_alive"
+      android:value="true" />
+    <property
+      android:name="android.app.appfunctions"
+      android:value="z0_app_functions.xml" />
+    <!-- Not exported: only this app (and the bubble PendingIntent it mints) can start it. -->
+    <activity
+      android:name="expo.modules.z0appwidgets.Z0MiniAppActivity"
+      android:allowEmbedded="true"
+      android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|density|uiMode"
+      android:documentLaunchMode="always"
+      android:exported="false"
+      android:resizeableActivity="true"
+      android:taskAffinity="expo.modules.z0appwidgets.miniapp" />
+    <!-- Only the system can bind (BIND_APP_FUNCTION_SERVICE); disabled below Android 16. -->
+    <service
+      android:name="expo.modules.z0appwidgets.Z0AppFunctionService"
+      android:enabled="@bool/z0_app_functions_supported"
+      android:exported="true"
+      android:permission="android.permission.BIND_APP_FUNCTION_SERVICE">
+      <intent-filter>
+        <action android:name="android.app.appfunctions.AppFunctionService" />
+      </intent-filter>
+    </service>
+  </application>
+</manifest>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appfunctions>
+  <appfunction>
+    <function_id>z0.getStatus</function_id>
+    <enabled_by_default>true</enabled_by_default>
+  </appfunction>
+  <appfunction>
+    <function_id>z0.newChat</function_id>
+    <enabled_by_default>true</enabled_by_default>
+  </appfunction>
+  <appfunction>
+    <function_id>z0.startVoice</function_id>
+    <enabled_by_default>true</enabled_by_default>
+  </appfunction>
+</appfunctions>
