@@ -161,12 +161,14 @@ def main():
         sf = s.sh("dumpsys SurfaceFlinger | grep -iE 'SemBlur|backgroundBlurRadius|blur' | head -n 30")
         receipt["surfaceflinger_blur_sample"] = sf.splitlines()[:15]
 
-        log_dump = s.sh("logcat -d -s ReactNativeJS:V AndroidRuntime:E")
-        bad_logs = [
-            ln
-            for ln in log_dump.splitlines()
-            if "RpcClientDefect" in ln or ("FATAL EXCEPTION" in ln and PKG in log_dump)
-        ]
+        log_dump = s.sh("logcat -d -s ReactNativeJS:V AndroidRuntime:E unknown:BridgelessReact:W")
+        lines = log_dump.splitlines()
+        bad_logs = []
+        for idx, ln in enumerate(lines):
+            if "RpcClientDefect" in ln or "handleHostException" in ln or "[Worklets]" in ln:
+                bad_logs.append(ln)
+            elif "FATAL EXCEPTION" in ln and PKG in "\n".join(lines[idx : idx + 12]):
+                bad_logs.append(ln)
         check("zero-rpc-or-js-fatal-errors", not bad_logs, bad_logs[:4])
 
         check(
