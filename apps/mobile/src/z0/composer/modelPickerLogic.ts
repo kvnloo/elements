@@ -1,17 +1,19 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
 export type ModelFamily = "all" | "claude" | "openai" | "google" | "hermes" | "pi" | "omp" | "rlm";
 
-export const MODEL_FAMILY_CHIPS: ReadonlyArray<{ readonly id: ModelFamily; readonly label: string }> =
-  [
-    { id: "all", label: "All" },
-    { id: "claude", label: "Claude" },
-    { id: "openai", label: "OpenAI" },
-    { id: "google", label: "Google" },
-    { id: "hermes", label: "Hermes" },
-    { id: "pi", label: "Pi" },
-    { id: "omp", label: "OMP" },
-    { id: "rlm", label: "RLM" },
-  ];
+export const MODEL_FAMILY_CHIPS: ReadonlyArray<{
+  readonly id: ModelFamily;
+  readonly label: string;
+}> = [
+  { id: "all", label: "All" },
+  { id: "claude", label: "Claude" },
+  { id: "openai", label: "OpenAI" },
+  { id: "google", label: "Google" },
+  { id: "hermes", label: "Hermes" },
+  { id: "pi", label: "Pi" },
+  { id: "omp", label: "OMP" },
+  { id: "rlm", label: "RLM" },
+];
 
 const FAMILY_PATTERNS: ReadonlyArray<readonly [Exclude<ModelFamily, "all">, RegExp]> = [
   ["claude", /claude|anthropic/i],

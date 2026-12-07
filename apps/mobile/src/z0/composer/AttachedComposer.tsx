@@ -20,6 +20,7 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import { ComposerActionButton } from "../../components/ComposerToolbar";
 import { ComposerEditor } from "../../components/ComposerEditor";
 import { ComposerSurface, useComposerChrome } from "../../components/ComposerSurface";
+import { ProviderIcon } from "../../components/ProviderIcon";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import * as Dialog from "../../components/ui/Dialog";
@@ -105,6 +106,8 @@ export interface AttachedComposerProps {
   readonly onClearActiveSpark?: () => void;
   /** Re-opens the attached thread with an upward morph origin from this composer. */
   readonly onOpenAttached?: (target: AttachedThreadTarget, origin?: WindowOrigin) => void;
+  /** Toggles the Dash-style floating popup window preview for the attached thread. */
+  readonly onToggleAttachedPreview?: () => void;
   readonly onDetachAttached?: () => void;
   readonly onOpenVoice?: () => void;
   /** Active filter sheet toggle + count badge on the left slot. */
@@ -262,6 +265,48 @@ export function AttachedComposer(props: AttachedComposerProps) {
     return true;
   };
 
+  /**
+   * Sends directly into the attached thread's outbox so replies show up immediately inside the
+   * floating popup preview without leaving Home; falls back to staging in the thread draft on error.
+   */
+  const sendReplyIntoAttached = async (
+    target: AttachedThreadTarget,
+    prompt: string,
+    origin?: WindowOrigin,
+  ) => {
+    const trimmed = prompt.trim();
+    if (trimmed.length === 0 || submitting) return false;
+    setSubmitting(true);
+    const outboxMessage = {
+      environmentId: EnvironmentId.make(target.environmentId),
+      threadId: ThreadId.make(target.threadId),
+      messageId: MessageId.make(uuidv4()),
+      commandId: CommandId.make(uuidv4()),
+      text: trimmed,
+      attachments: [],
+      dispatchMode: "queue" as const,
+      createdAt: new Date().toISOString(),
+      ...(attachedDraft.modelSelection ? { modelSelection: attachedDraft.modelSelection } : {}),
+    };
+    let sent = false;
+    try {
+      await enqueueThreadOutboxMessage(outboxMessage);
+      sent = true;
+    } catch {
+      sent = false;
+    }
+    setSubmitting(false);
+    if (sent) {
+      setText("");
+      z0Haptics.confirm();
+      if (!target.previewOpen) {
+        props.onToggleAttachedPreview?.();
+      }
+      return true;
+    }
+    return stageReplyIntoAttached(target, prompt, origin);
+  };
+
   const resolveDirectSendModel = () => {
     if (!config || !project) return null;
     if (props.activeHarnessId) {
@@ -382,22 +427,22 @@ export function AttachedComposer(props: AttachedComposerProps) {
       if (runZ0ActionVisibly(intent.action.id, intent.action.raw).ok) setText("");
     } else if (intent.kind === "shell") {
       const prompt = shellTaskPrompt(intent.shell, intent.command);
-      if (props.attachedThread && props.onOpenAttached) {
-        void stageReplyIntoAttached(props.attachedThread, prompt);
+      if (props.attachedThread) {
+        void sendReplyIntoAttached(props.attachedThread, prompt);
       } else {
         void startNewTask(prompt);
       }
     } else if (activeSpark) {
       const sparkPrompt = buildSparkCreationPrompt(activeSpark, draft.text);
       clearSpark();
-      if (props.attachedThread && props.onOpenAttached) {
-        void stageReplyIntoAttached(props.attachedThread, sparkPrompt);
+      if (props.attachedThread) {
+        void sendReplyIntoAttached(props.attachedThread, sparkPrompt);
       } else {
         void startNewTask(sparkPrompt);
       }
     } else if (intent.kind === "new-task") {
-      if (props.attachedThread && props.onOpenAttached) {
-        void stageReplyIntoAttached(props.attachedThread, intent.prompt);
+      if (props.attachedThread) {
+        void sendReplyIntoAttached(props.attachedThread, intent.prompt);
       } else {
         void startNewTask(intent.prompt);
       }
@@ -550,62 +595,104 @@ export function AttachedComposer(props: AttachedComposerProps) {
               exiting={ATTACHED_BAR_EXITING}
               testID="attached-composer-target-bar"
               style={{
-                minHeight: 44,
-                flexDirection: "row",
+                minHeight: 46,
+                flexDirection: handed.layout.flexDirection,
                 alignItems: "center",
-                paddingLeft: 14,
-                paddingRight: 4,
-                backgroundColor: themeColorWithAlpha(primary, dark ? 0.12 : 0.08),
+                paddingHorizontal: 8,
+                gap: 6,
+                backgroundColor: themeColorWithAlpha(primary, dark ? 0.14 : 0.08),
                 borderBottomWidth: StyleSheet.hairlineWidth,
                 borderBottomColor: barBorder,
               }}
             >
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={gt`Open attached thread`}
-                onPress={(event) =>
-                  props.onOpenAttached?.(
-                    attached,
-                    rowPressOrigin(event.nativeEvent, 44) ?? dockOriginRef.current,
-                  )
+                accessibilityLabel={
+                  attached.previewOpen ? gt`Open full thread` : gt`Preview attached thread`
                 }
+                onPress={(event) => {
+                  z0Haptics.tick();
+                  if (!attached.previewOpen && props.onToggleAttachedPreview) {
+                    props.onToggleAttachedPreview();
+                  } else {
+                    props.onOpenAttached?.(
+                      attached,
+                      rowPressOrigin(event.nativeEvent, 44) ?? dockOriginRef.current,
+                    );
+                  }
+                }}
                 style={({ pressed }) => ({
                   flex: 1,
                   minWidth: 0,
                   minHeight: 44,
-                  flexDirection: "row",
+                  flexDirection: handed.layout.flexDirection,
                   alignItems: "center",
-                  gap: 6,
+                  gap: 8,
+                  paddingHorizontal: 4,
                   opacity: pressed ? 0.72 : 1,
                 })}
               >
+                <View
+                  testID="attached-composer-icon"
+                  style={{
+                    width: 28,
+                    height: 28,
+                    borderRadius: 10,
+                    borderWidth: 1,
+                    borderColor: themeColorWithAlpha(primary, 0.45),
+                    backgroundColor: themeColorWithAlpha(primary, dark ? 0.2 : 0.14),
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  {attached.providerDriver ? (
+                    <ProviderIcon
+                      provider={attached.providerDriver}
+                      iconUrl={attached.providerIconUrl}
+                      size={15}
+                    />
+                  ) : (
+                    <SymbolView
+                      name="bubble.left"
+                      size={14}
+                      tintColor={primaryText}
+                      type="monochrome"
+                    />
+                  )}
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                    className="text-xs font-t3-semibold text-foreground"
+                  >
+                    {attached.title}
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    className="text-[10px] font-t3-medium"
+                    style={{ color: primaryText }}
+                  >
+                    {attached.previewOpen
+                      ? gt`Attached · tap to expand`
+                      : gt`Attached · tap to preview`}
+                  </Text>
+                </View>
                 <SymbolView
-                  name="arrow.turn.left.up"
+                  name={attached.previewOpen ? "arrow.up.left.and.arrow.down.right" : "eye"}
                   size={13}
                   tintColor={primaryText}
                   type="monochrome"
                 />
-                <Text className="text-[11px] font-t3-semibold" style={{ color: primaryText }}>
-                  {gt`Replying to`}
-                </Text>
-                <Text
-                  numberOfLines={1}
-                  ellipsizeMode="tail"
-                  className="flex-1 text-xs font-t3-medium text-foreground"
-                >
-                  {attached.title}
-                </Text>
-                <SymbolView
-                  name="chevron.right"
-                  size={11}
-                  tintColor={theme["--color-icon-muted"]}
-                  type="monochrome"
-                />
               </Pressable>
               <Pressable
+                testID="attached-composer-detach"
                 accessibilityRole="button"
                 accessibilityLabel={gt`Detach from thread`}
-                onPress={props.onDetachAttached}
+                onPress={() => {
+                  z0Haptics.tick();
+                  props.onDetachAttached?.();
+                }}
                 style={({ pressed }) => ({
                   width: 44,
                   height: 44,
@@ -778,7 +865,7 @@ export function AttachedComposer(props: AttachedComposerProps) {
           {Z0LIVE_ENABLED ? (
             <View
               style={{
-                flexDirection: "row",
+                flexDirection: handed.layout.flexDirection,
                 alignItems: "center",
                 justifyContent: "space-between",
                 paddingHorizontal: 10,

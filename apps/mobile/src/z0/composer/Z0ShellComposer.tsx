@@ -33,7 +33,12 @@ import {
 } from "../filters/homeFilterStore";
 import { filterHermesConversations, useHermesChats } from "../hermes/useHermesChats";
 import { recordThreadMorphOrigin } from "../motion/threadWindowMorph";
-import { clearAttachedThread, useAttachedThread } from "./attachedThreadStore";
+import {
+  clearAttachedThread,
+  closeThreadPreview,
+  toggleThreadPreview,
+  useAttachedThread,
+} from "./attachedThreadStore";
 import { AttachedComposer } from "./AttachedComposer";
 import { clearActiveSpark, useActiveSpark } from "../sparks/sparkContextStore";
 
@@ -88,6 +93,8 @@ export function Z0ShellComposer() {
     "Studio";
   const hermesChats = useHermesChats(environmentId, activeEnvLabel);
 
+  const providersByEnvironmentId = listEnvironments.providersByEnvironmentId;
+
   const liveAttached = useMemo(() => {
     if (!attachedRaw) return null;
     const match = threadShells.find(
@@ -95,10 +102,24 @@ export function Z0ShellComposer() {
         String(candidate.environmentId) === attachedRaw.environmentId &&
         String(candidate.id) === attachedRaw.threadId,
     );
-    return match ? { ...attachedRaw, title: match.title } : attachedRaw;
-  }, [attachedRaw, threadShells]);
-
-  const providersByEnvironmentId = listEnvironments.providersByEnvironmentId;
+    if (!match) return attachedRaw;
+    const envProviders = providersByEnvironmentId.get(match.environmentId);
+    const providerInstanceId = match.runtime?.providerInstanceId ?? match.modelSelection.instanceId;
+    const provider = envProviders?.find((candidate) => candidate.instanceId === providerInstanceId);
+    const projectMatch = projects.find(
+      (candidate) =>
+        candidate.environmentId === match.environmentId && candidate.id === match.projectId,
+    );
+    return {
+      ...attachedRaw,
+      title: match.title,
+      providerDriver: attachedRaw.providerDriver ?? provider?.driver ?? null,
+      providerIconUrl: attachedRaw.providerIconUrl ?? provider?.iconUrl ?? null,
+      providerName: attachedRaw.providerName ?? provider?.displayName ?? null,
+      projectTitle: attachedRaw.projectTitle ?? projectMatch?.title ?? null,
+      latestMessageText: match.latestMessageText ?? attachedRaw.latestMessageText ?? null,
+    };
+  }, [attachedRaw, projects, providersByEnvironmentId, threadShells]);
 
   const deviceOptions = useMemo<FilterFacetOption[]>(() => {
     const counts = new Map<string, number>();
@@ -308,12 +329,14 @@ export function Z0ShellComposer() {
         onOpenFilters={() => setHomeFilterSheetOpen(true)}
         onClearAllFilters={clearAllFilters}
         onOpenAttached={(target, origin) => {
+          closeThreadPreview();
           if (origin) recordThreadMorphOrigin(origin);
           selectDetail({
             name: "Thread",
             params: { environmentId: target.environmentId, threadId: target.threadId },
           });
         }}
+        onToggleAttachedPreview={toggleThreadPreview}
         onDetachAttached={clearAttachedThread}
         onOpenVoice={() =>
           navigation.navigate(

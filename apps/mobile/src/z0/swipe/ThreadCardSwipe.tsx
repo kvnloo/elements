@@ -1,3 +1,4 @@
+import { mirrorThumbOffset } from "@t3tools/z0-gestures/handedness";
 import {
   adaptiveSwipeGeometry,
   arbitrateCardSwipe,
@@ -28,6 +29,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { SwipeableScrollGateContext } from "../../features/home/thread-swipe-actions";
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import { flattenThemeColor, themeColorWithAlpha } from "../../lib/mobileTheme";
+import { useZ0Handedness } from "../gestures/useZ0Handedness";
 import { z0Haptics } from "../gestures/z0Haptics";
 import { criticalProgress } from "../nav/pagerMotion";
 
@@ -35,7 +37,10 @@ import { criticalProgress } from "../nav/pagerMotion";
 const MORPH_MS = 120;
 const RETURN_MS = 160;
 const ICON_SIZE = 18;
-const FAIL_OFFSET_X: [number, number] = [-10, 1e5];
+const ACTIVE_OFFSET_X_RIGHT: [number, number] = [-1e5, 14];
+const ACTIVE_OFFSET_X_LEFT: [number, number] = [-14, 1e5];
+const FAIL_OFFSET_X_RIGHT: [number, number] = [-10, 1e5];
+const FAIL_OFFSET_X_LEFT: [number, number] = [-1e5, 10];
 const FAIL_OFFSET_Y: [number, number] = [-12, 12];
 
 export type SwipeCommit = "snooze" | "settle";
@@ -79,6 +84,8 @@ export function ThreadCardSwipe({
   readonly onCommit: (action: SwipeCommit) => void;
 }) {
   const gt = useGT();
+  const handed = useZ0Handedness();
+  const isLeft = handed.layout.isLeft;
   const scrollGateEnabled = use(SwipeableScrollGateContext);
   const { width: screenWidth } = useWindowDimensions();
   const { themeVariables: theme, themeAppearance } = useAppearancePreferences();
@@ -105,20 +112,22 @@ export function ThreadCardSwipe({
 
   const pan = usePanGesture({
     enabled: scrollGateEnabled,
-    // Rightward only past 14dp; leftward drags immediately yield to GesturePager and vertical drags to scroll.
-    activeOffsetX: [-1e5, 14],
-    failOffsetX: FAIL_OFFSET_X,
+    // Right-handed claims rightward past 14dp; left-handed mirrors to leftward past 14dp.
+    activeOffsetX: isLeft ? ACTIVE_OFFSET_X_LEFT : ACTIVE_OFFSET_X_RIGHT,
+    failOffsetX: isLeft ? FAIL_OFFSET_X_LEFT : FAIL_OFFSET_X_RIGHT,
     failOffsetY: FAIL_OFFSET_Y,
     onBegin: (event) => {
       const width = cardWidth.get() > 0 ? cardWidth.get() : screenWidth;
-      swipeGeom.set(adaptiveSwipeGeometry(width, event.absoluteX, screenWidth));
-      blocked.set(arbitrateCardSwipe({ x: event.absoluteX }, { dx: 0, dy: 0 }) === "yield");
+      const effectiveStartX = isLeft ? screenWidth - event.absoluteX : event.absoluteX;
+      swipeGeom.set(adaptiveSwipeGeometry(width, effectiveStartX, screenWidth));
+      blocked.set(arbitrateCardSwipe({ x: effectiveStartX }, { dx: 0, dy: 0 }) === "yield");
     },
     onUpdate: (event) => {
       if (blocked.get()) return;
       const geom = swipeGeom.get();
       const previous = detent.get();
-      let next = nextDetent(previous, event.translationX, geom);
+      const dx = mirrorThumbOffset(event.translationX, isLeft);
+      let next = nextDetent(previous, dx, geom);
       if (next === "snooze" && !canSnooze) next = "none";
       if (next !== previous) {
         detent.set(next);
@@ -126,13 +135,13 @@ export function ThreadCardSwipe({
         if (haptic) runOnJS(fireHaptic)(haptic);
         mix.set(withTiming(next === "settle" ? 1 : 0, { duration: MORPH_MS }));
       }
-      x.set(trackOffset(event.translationX, geom));
+      x.set(trackOffset(dx, geom));
     },
     onDeactivate: (event) => {
       const geom = swipeGeom.get();
-      let action = blocked.get()
-        ? "cancel"
-        : commitAction(detent.get(), event.velocityX, event.translationX, geom);
+      const dx = mirrorThumbOffset(event.translationX, isLeft);
+      const vx = mirrorThumbOffset(event.velocityX, isLeft);
+      let action = blocked.get() ? "cancel" : commitAction(detent.get(), vx, dx, geom);
       if (event.canceled || (action === "snooze" && !canSnooze)) action = "cancel";
       detent.set("none");
       x.set(withTiming(0, { duration: RETURN_MS, easing: criticalProgress }));
@@ -141,7 +150,9 @@ export function ThreadCardSwipe({
     },
   });
 
-  const card = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
+  const card = useAnimatedStyle(() => ({
+    transform: [{ translateX: isLeft ? -x.get() : x.get() }],
+  }));
   const underlay = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(mix.get(), [0, 1], [snoozeFill, settleFill]),
     borderColor: interpolateColor(mix.get(), [0, 1], [snoozeBorder, settleBorder]),
@@ -162,8 +173,21 @@ export function ThreadCardSwipe({
         if (w > 0) cardWidth.set(w);
       }}
     >
-      <Animated.View pointerEvents="none" style={[styles.underlay, underlay]}>
-        <Animated.View style={[styles.actionRow, clock]}>
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.underlay,
+          isLeft ? styles.underlayRightEdge : styles.underlayLeftEdge,
+          underlay,
+        ]}
+      >
+        <Animated.View
+          style={[
+            styles.actionRow,
+            isLeft ? styles.actionRowRightEdge : styles.actionRowLeftEdge,
+            clock,
+          ]}
+        >
           <SymbolView name="clock" size={ICON_SIZE} tintColor={snoozeAccent} type="monochrome" />
           <Animated.View style={labelStyle}>
             <Text
@@ -175,7 +199,13 @@ export function ThreadCardSwipe({
             </Text>
           </Animated.View>
         </Animated.View>
-        <Animated.View style={[styles.actionRow, check]}>
+        <Animated.View
+          style={[
+            styles.actionRow,
+            isLeft ? styles.actionRowRightEdge : styles.actionRowLeftEdge,
+            check,
+          ]}
+        >
           <SymbolView
             name="checkmark"
             size={ICON_SIZE}
@@ -208,20 +238,31 @@ const styles = StyleSheet.create({
   },
   underlay: {
     bottom: 4,
-    left: 2,
     overflow: "hidden",
     position: "absolute",
     top: 4,
     borderRadius: 14,
     borderWidth: 1,
   },
+  underlayLeftEdge: {
+    left: 2,
+  },
+  underlayRightEdge: {
+    right: 2,
+  },
   actionRow: {
     position: "absolute",
     top: 0,
     bottom: 0,
-    left: 14,
-    flexDirection: "row",
     alignItems: "center",
     gap: 6,
+  },
+  actionRowLeftEdge: {
+    left: 14,
+    flexDirection: "row",
+  },
+  actionRowRightEdge: {
+    right: 14,
+    flexDirection: "row-reverse",
   },
 });

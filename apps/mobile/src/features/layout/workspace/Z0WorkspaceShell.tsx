@@ -8,6 +8,7 @@ import { NativeWorkspaceTabActivityContext } from "../../../native/v5-workspace-
 import { Z0ShellComposer } from "../../../z0/composer/Z0ShellComposer";
 import { ElementsIsland, type IslandStatusSummary } from "../../../z0/island/ElementsIsland";
 import { GesturePager, type GesturePagerRef } from "../../../z0/nav/GesturePager";
+import { Z0ThreadPreviewOverlay } from "../../../z0/thread/Z0ThreadPreviewOverlay";
 import { NAVIGATION_TAB_ICONS, WORKSPACE_TAB_LABELS } from "./navigation-tabs";
 import type { WorkspaceTab } from "./workspace-tabs-state";
 
@@ -51,35 +52,38 @@ export function Z0WorkspaceShell(props: {
 
   return (
     <View className="flex-1 bg-screen" testID="z0-workspace-shell">
-      <View className="bg-header">
-        <ElementsIsland
-          labels={labels}
-          icons={icons}
-          tab={index}
+      <View className="flex-1">
+        <View className="bg-header">
+          <ElementsIsland
+            labels={labels}
+            icons={icons}
+            tab={index}
+            progress={progress}
+            status={props.islandStatus}
+            onTab={(next) => pagerRef.current?.setPage(next)}
+          />
+          {props.headerBar}
+        </View>
+        <GesturePager
+          ref={pagerRef}
+          style={{ flex: 1 }}
+          page={index}
+          pageWidth={width}
           progress={progress}
-          status={props.islandStatus}
-          onTab={(next) => pagerRef.current?.setPage(next)}
-        />
-        {props.headerBar}
+          onPageSelected={(next) => {
+            const tab = props.tabs[next];
+            if (tab && tab !== props.selected) props.onSelect(tab);
+          }}
+        >
+          {props.tabs.map((tab) => (
+            <ShellPage key={tab} active={tab === props.selected}>
+              {props.renderTab(tab)}
+            </ShellPage>
+          ))}
+        </GesturePager>
+        {props.bottomOverlay}
+        <Z0ThreadPreviewOverlay />
       </View>
-      <GesturePager
-        ref={pagerRef}
-        style={{ flex: 1 }}
-        page={index}
-        pageWidth={width}
-        progress={progress}
-        onPageSelected={(next) => {
-          const tab = props.tabs[next];
-          if (tab && tab !== props.selected) props.onSelect(tab);
-        }}
-      >
-        {props.tabs.map((tab) => (
-          <ShellPage key={tab} active={tab === props.selected}>
-            {props.renderTab(tab)}
-          </ShellPage>
-        ))}
-      </GesturePager>
-      {props.bottomOverlay}
       <Z0ShellComposer />
     </View>
   );

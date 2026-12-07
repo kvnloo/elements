@@ -155,7 +155,12 @@ export const ComposerModelPickerSheet = memo(function ComposerModelPickerSheet({
             ) : null}
           </View>
           {active ? (
-            <SymbolView name="checkmark" size={14} tintColor={tokens.accentText} type="monochrome" />
+            <SymbolView
+              name="checkmark"
+              size={14}
+              tintColor={tokens.accentText}
+              type="monochrome"
+            />
           ) : null}
         </Pressable>
         <Pressable

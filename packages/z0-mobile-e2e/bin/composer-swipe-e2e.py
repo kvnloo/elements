@@ -269,15 +269,20 @@ def main():
                 cx, cy = home_cards[0].center
                 s.swipe(cx, cy, cx, cy, 900)
                 time.sleep(1.0)
-                attach_item = fsd.find(s.dump(), r"^Message here$")
+                hnodes = s.dump()
+                attach_item = fsd.find(hnodes, r"^Message here$")
                 if attach_item:
                     s.tap(*attach_item.center)
                     time.sleep(0.9)
                     hnodes = s.dump()
+            preview_win = [n for n in hnodes if has(n, "z0-thread-preview-window")]
             attached_bar = [n for n in hnodes if has(n, "attached-composer-target-bar")]
+            attached_icon = [n for n in hnodes if has(n, "attached-composer-icon")]
             composers_attached = [n for n in hnodes if has(n, "attached-composer") and not has(n, "attached-composer-")]
             shot("home-attached")
+            check("force-touch-preview-opened", bool(preview_win), [n.label for n in preview_win])
             check("attached-bar-after-thread", bool(attached_bar), [n.label for n in attached_bar])
+            check("attached-bar-icon-present", bool(attached_icon), [n.label for n in attached_icon])
             check(
                 "attached-bar-unified-in-card",
                 bool(attached_bar)
@@ -294,7 +299,11 @@ def main():
                 s.tap(*detach_btn.center)
                 time.sleep(0.8)
                 hnodes2 = s.dump()
-                check("detach-clears-attached-bar", not any(has(n, "attached-composer-target-bar") for n in hnodes2))
+                check(
+                    "detach-clears-attached-bar",
+                    not any(has(n, "attached-composer-target-bar") for n in hnodes2)
+                    and not any(has(n, "z0-thread-preview-window") for n in hnodes2),
+                )
         else:
             check("composer-in-thread", False, "no thread card to open")
             check("thread-messages-rendered", False, "no thread card to open")

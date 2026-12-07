@@ -89,7 +89,7 @@ export const ThumbZoneDock = memo(function ThumbZoneDock({
       style={[styles.host, { flexDirection: layout.flexDirection }]}
     >
       {selectedTab === "usage" && dock.usage.active ? (
-        <View style={styles.usageLeftGroup}>
+        <View style={[styles.usageLeftGroup, { flexDirection: layout.flexDirection }]}>
           <View style={[styles.segmentedCapsule, capsuleStyle]}>
             {USAGE_VIEWS.map((item) => {
               const selected = dock.usage.view === item.id;
@@ -148,7 +148,7 @@ export const ThumbZoneDock = memo(function ThumbZoneDock({
         <View />
       )}
 
-      <View style={[styles.utilityCapsule, capsuleStyle]}>
+      <View style={[styles.utilityCapsule, capsuleStyle, { flexDirection: layout.flexDirection }]}>
         <Pressable
           testID="z0-voice-button"
           accessibilityRole="button"

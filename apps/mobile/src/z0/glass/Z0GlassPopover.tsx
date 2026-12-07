@@ -3,6 +3,7 @@ import { useRef, useState, type ComponentRef, type ReactNode } from "react";
 import {
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -10,8 +11,16 @@ import {
   type LayoutRectangle,
 } from "react-native";
 
+import { useZ0Handedness } from "../gestures/useZ0Handedness";
 import { z0Haptics } from "../gestures/z0Haptics";
 import { GLASS_MODES, glassSurfaceStyle, useGlassColorMode } from "./glassV2";
+import {
+  placePopover,
+  POPOVER_ROW_HEIGHT as ROW_HEIGHT,
+  POPOVER_TAIL as TAIL,
+} from "./popoverPlacement";
+
+export { placePopover } from "./popoverPlacement";
 
 export interface Z0GlassPopoverItem {
   readonly id: string;
@@ -19,27 +28,6 @@ export interface Z0GlassPopoverItem {
   readonly checked?: boolean;
   readonly destructive?: boolean;
   readonly disabled?: boolean;
-}
-
-const MENU_WIDTH = 188;
-const ROW_HEIGHT = 48;
-const TAIL = 10;
-const GAP = 8;
-const EDGE = 12;
-
-/** Pure placement: opens above the trigger when it sits in the lower half, else below. */
-export function placePopover(
-  anchor: LayoutRectangle,
-  window: { readonly width: number; readonly height: number },
-  itemCount: number,
-): { left: number; top: number; above: boolean; tailLeft: number; height: number } {
-  const height = itemCount * ROW_HEIGHT + 8;
-  const above = anchor.y + anchor.height / 2 > window.height / 2;
-  const centerX = anchor.x + anchor.width / 2;
-  const left = Math.min(Math.max(centerX - MENU_WIDTH / 2, EDGE), window.width - MENU_WIDTH - EDGE);
-  const top = above ? anchor.y - GAP - TAIL - height : anchor.y + anchor.height + GAP + TAIL;
-  const tailLeft = Math.min(Math.max(centerX - left - TAIL, 16), MENU_WIDTH - 16 - TAIL * 2);
-  return { left, top, above, tailLeft, height };
 }
 
 /**
@@ -53,9 +41,11 @@ export function Z0GlassPopover(props: {
   readonly children: ReactNode;
   readonly accessibilityLabel?: string;
   readonly testID?: string;
+  readonly width?: number;
 }) {
   const mode = useGlassColorMode();
   const tokens = GLASS_MODES[mode];
+  const handed = useZ0Handedness();
   const window = useWindowDimensions();
   const triggerRef = useRef<ComponentRef<typeof Pressable>>(null);
   const [anchor, setAnchor] = useState<LayoutRectangle | null>(null);
@@ -67,7 +57,12 @@ export function Z0GlassPopover(props: {
     });
   };
   const close = () => setAnchor(null);
-  const placed = anchor ? placePopover(anchor, window, props.items.length) : null;
+  const placed = anchor
+    ? placePopover(anchor, window, props.items.length, {
+        width: props.width,
+        thumbSide: handed.side,
+      })
+    : null;
 
   return (
     <>
@@ -86,48 +81,57 @@ export function Z0GlassPopover(props: {
         {placed ? (
           <View
             pointerEvents="box-none"
-            style={{ position: "absolute", left: placed.left, top: placed.top, width: MENU_WIDTH }}
+            style={{
+              position: "absolute",
+              left: placed.left,
+              top: placed.top,
+              width: placed.width,
+            }}
           >
             <View
               accessibilityViewIsModal
               style={[
                 styles.card,
                 glassSurfaceStyle(mode),
-                { height: placed.height, width: MENU_WIDTH },
+                { height: placed.height, width: placed.width },
               ]}
             >
-              {props.items.map((item) => (
-                <Pressable
-                  key={item.id}
-                  accessibilityRole="menuitem"
-                  accessibilityLabel={item.title}
-                  accessibilityState={{ checked: item.checked, disabled: item.disabled }}
-                  disabled={item.disabled}
-                  onPress={() => {
-                    close();
-                    props.onSelect(item.id);
-                  }}
-                  style={({ pressed }) => [
-                    styles.row,
-                    item.checked && { backgroundColor: `${tokens.accent}26` },
-                    pressed && { backgroundColor: `${tokens.accent}40` },
-                  ]}
-                >
-                  <Text
-                    numberOfLines={1}
-                    style={[
-                      styles.label,
-                      { color: item.destructive ? "#ff8a80" : tokens.ink },
-                      item.checked && { color: tokens.accentText, fontWeight: "700" },
+              <ScrollView bounces={false} showsVerticalScrollIndicator={false}>
+                {props.items.map((item) => (
+                  <Pressable
+                    key={item.id}
+                    accessibilityRole="menuitem"
+                    accessibilityLabel={item.title}
+                    accessibilityState={{ checked: item.checked, disabled: item.disabled }}
+                    disabled={item.disabled}
+                    onPress={() => {
+                      close();
+                      props.onSelect(item.id);
+                    }}
+                    style={({ pressed }) => [
+                      styles.row,
+                      { flexDirection: handed.layout.flexDirection },
+                      item.disabled && { opacity: 0.45 },
+                      item.checked && { backgroundColor: `${tokens.accent}26` },
+                      pressed && { backgroundColor: `${tokens.accent}40` },
                     ]}
                   >
-                    {item.title}
-                  </Text>
-                  {item.checked ? (
-                    <Text style={{ color: tokens.accentText, fontSize: 16 }}>✓</Text>
-                  ) : null}
-                </Pressable>
-              ))}
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.label,
+                        { color: item.destructive ? "#ff8a80" : tokens.ink },
+                        item.checked && { color: tokens.accentText, fontWeight: "700" },
+                      ]}
+                    >
+                      {item.title}
+                    </Text>
+                    {item.checked ? (
+                      <Text style={{ color: tokens.accentText, fontSize: 16 }}>✓</Text>
+                    ) : null}
+                  </Pressable>
+                ))}
+              </ScrollView>
             </View>
             <View
               pointerEvents="none"
@@ -162,5 +166,10 @@ const styles = StyleSheet.create({
     marginHorizontal: 4,
   },
   label: { fontSize: 15, fontWeight: "500", flexShrink: 1 },
-  tail: { position: "absolute", width: TAIL * 2, height: TAIL * 2, transform: [{ rotate: "45deg" }] },
+  tail: {
+    position: "absolute",
+    width: TAIL * 2,
+    height: TAIL * 2,
+    transform: [{ rotate: "45deg" }],
+  },
 });

@@ -360,6 +360,8 @@ export interface ThreadDetailScreenProps {
     readonly inspectorMode: ThreadInspectorMode | null;
     readonly gitControls: ThreadGitControlsProps;
     readonly onOpenFilesInspector: () => void;
+    readonly onRegenerateTitle?: () => void;
+    readonly isRegeneratingTitle?: boolean;
   };
 }
 
@@ -2103,6 +2105,8 @@ function ThreadDetailBody(
                           inspectorMode={props.quickActions.inspectorMode}
                           gitControls={props.quickActions.gitControls}
                           onOpenFilesInspector={props.quickActions.onOpenFilesInspector}
+                          onRegenerateTitle={props.quickActions.onRegenerateTitle}
+                          isRegeneratingTitle={props.quickActions.isRegeneratingTitle}
                           keyboardVisible={isKeyboardVisible}
                         />
                       ) : null}

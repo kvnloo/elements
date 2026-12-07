@@ -8,12 +8,7 @@ import { SettingsSection } from "../../features/settings/components/SettingsSect
 import { SliderRow } from "../../components/ui/SliderRow";
 import { Z0LiquidGlassView } from "./Z0LiquidGlassView";
 import { PYWAL_PRESETS, desktopColorsToJson } from "./desktopColors";
-import {
-  GLASS_MODES,
-  GLASS_MODE_ORDER,
-  setGlassColorMode,
-  useGlassColorMode,
-} from "./glassV2";
+import { GLASS_MODES, GLASS_MODE_ORDER, setGlassColorMode, useGlassColorMode } from "./glassV2";
 import {
   clearBackdropPhotoUri,
   isSystemWallpaperSupported,

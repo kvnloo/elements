@@ -1,14 +1,12 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
 import { useGT, useMessages } from "gt-react-native";
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
+import type { AppBarMenuItem } from "../../components/ui/AppBar.types";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
-import { Menu } from "../../components/ui/Menu";
-import {
-  findAppBarMenuItem,
-  menuActionsFromAppBarItems,
-} from "../../components/ui/menuActionItems";
+import { findAppBarMenuItem } from "../../components/ui/menuActionItems";
 import {
   useAdaptiveWorkspaceLayout,
   useWorkspacePaneState,
@@ -21,27 +19,56 @@ import {
   type ThreadGitControlsProps,
 } from "../../features/threads/ThreadGitControls";
 import { flattenThemeColor, themeColorWithAlpha } from "../../lib/mobileTheme";
+import { useZ0Handedness } from "../gestures/useZ0Handedness";
 import { z0Haptics } from "../gestures/z0Haptics";
+import { Z0GlassPopover, type Z0GlassPopoverItem } from "../glass/Z0GlassPopover";
+
+function flattenAppBarMenuItems(
+  items: ReadonlyArray<AppBarMenuItem>,
+): ReadonlyArray<Z0GlassPopoverItem> {
+  const out: Z0GlassPopoverItem[] = [];
+  for (const item of items) {
+    if ("items" in item) {
+      out.push(...flattenAppBarMenuItems(item.items));
+    } else {
+      out.push({
+        id: item.id,
+        title: item.title,
+        checked: item.selected,
+        destructive: item.destructive,
+        disabled: item.disabled,
+      });
+    }
+  }
+  return out;
+}
 
 /**
  * Thumb-zone quick action pill strip rendered right above ThreadComposer under Z0LIVE.
- * Moves `[Files] [Git] [Terminal]` from unreachable top-right corner down to the user's thumb.
+ * Moves `[Files] [Git] [Run] [Auto-rename]` from unreachable top-right corner down to the user's
+ * thumb, mirroring cleanly for left-handed mode and replacing native Material menus with
+ * `Z0GlassPopover`.
  */
 export const ThreadQuickActionsBar = memo(function ThreadQuickActionsBar({
   hasThreadCwd,
   inspectorMode,
   gitControls,
   onOpenFilesInspector,
+  onRegenerateTitle,
+  isRegeneratingTitle,
   keyboardVisible,
 }: {
   readonly hasThreadCwd: boolean;
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly gitControls: ThreadGitControlsProps;
   readonly onOpenFilesInspector: () => void;
+  readonly onRegenerateTitle?: () => void;
+  readonly isRegeneratingTitle?: boolean;
   readonly keyboardVisible: boolean;
 }) {
   const gt = useGT();
   const m = useMessages();
+  const handed = useZ0Handedness();
   const { toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
   const { panes } = useWorkspacePaneState();
   const gitMenu = useThreadGitMenuDefinition(gitControls);
@@ -49,7 +76,13 @@ export const ThreadQuickActionsBar = memo(function ThreadQuickActionsBar({
   const { themeVariables: theme, themeAppearance } = useAppearancePreferences();
   const dark = themeAppearance === "dark";
 
-  if (keyboardVisible || (!hasThreadCwd && !gitMenu && !terminalMenu)) {
+  const gitItems = useMemo(() => (gitMenu ? flattenAppBarMenuItems(gitMenu.items) : []), [gitMenu]);
+  const terminalItems = useMemo(
+    () => (terminalMenu ? flattenAppBarMenuItems(terminalMenu.items) : []),
+    [terminalMenu],
+  );
+
+  if (keyboardVisible || (!hasThreadCwd && !gitMenu && !terminalMenu && !onRegenerateTitle)) {
     return null;
   }
 
@@ -62,7 +95,10 @@ export const ThreadQuickActionsBar = memo(function ThreadQuickActionsBar({
   const filesVisible = inspectorMode === "files" && panes.auxiliaryPaneVisible;
 
   return (
-    <View testID="z0-thread-quick-actions" style={styles.row}>
+    <View
+      testID="z0-thread-quick-actions"
+      style={[styles.row, { flexDirection: handed.layout.flexDirection }]}
+    >
       {hasThreadCwd ? (
         <Pressable
           testID="z0-thread-action-files"
@@ -96,18 +132,19 @@ export const ThreadQuickActionsBar = memo(function ThreadQuickActionsBar({
         </Pressable>
       ) : null}
 
-      {gitMenu ? (
-        <Menu
+      {gitMenu && gitItems.length > 0 ? (
+        <Z0GlassPopover
           title={gitMenu.title}
           accessibilityLabel={gitMenu.title}
-          actions={menuActionsFromAppBarItems(gitMenu.items)}
-          onPressAction={({ nativeEvent }) => {
+          testID="z0-thread-action-git"
+          width={224}
+          items={gitItems}
+          onSelect={(id) => {
             z0Haptics.tick();
-            findAppBarMenuItem(gitMenu.items, nativeEvent.event)?.onPress();
+            findAppBarMenuItem(gitMenu.items, id)?.onPress();
           }}
         >
           <View
-            testID="z0-thread-action-git"
             style={[
               styles.pill,
               {
@@ -122,21 +159,22 @@ export const ThreadQuickActionsBar = memo(function ThreadQuickActionsBar({
               {gitMenu.status ?? gt`Git`}
             </Text>
           </View>
-        </Menu>
+        </Z0GlassPopover>
       ) : null}
 
-      {terminalMenu ? (
-        <Menu
+      {terminalMenu && terminalItems.length > 0 ? (
+        <Z0GlassPopover
           title={terminalMenu.title}
           accessibilityLabel={terminalMenu.title}
-          actions={menuActionsFromAppBarItems(terminalMenu.items)}
-          onPressAction={({ nativeEvent }) => {
+          testID="z0-thread-action-terminal"
+          width={224}
+          items={terminalItems}
+          onSelect={(id) => {
             z0Haptics.tick();
-            findAppBarMenuItem(terminalMenu.items, nativeEvent.event)?.onPress();
+            findAppBarMenuItem(terminalMenu.items, id)?.onPress();
           }}
         >
           <View
-            testID="z0-thread-action-terminal"
             style={[
               styles.pill,
               {
@@ -151,7 +189,34 @@ export const ThreadQuickActionsBar = memo(function ThreadQuickActionsBar({
               {gt`Run`}
             </Text>
           </View>
-        </Menu>
+        </Z0GlassPopover>
+      ) : null}
+
+      {onRegenerateTitle ? (
+        <Pressable
+          testID="z0-thread-action-auto-rename"
+          accessibilityRole="button"
+          accessibilityLabel="Auto-rename with LLM"
+          disabled={isRegeneratingTitle}
+          onPress={() => {
+            z0Haptics.tick();
+            onRegenerateTitle();
+          }}
+          style={({ pressed }) => [
+            styles.pill,
+            {
+              backgroundColor: pillBg,
+              borderColor: border,
+              borderTopColor: rimHighlight,
+              opacity: isRegeneratingTitle ? 0.5 : pressed ? 0.78 : 1,
+            },
+          ]}
+        >
+          <SymbolView name="arrow.clockwise" size={14} tintColor={primary} type="monochrome" />
+          <Text className="text-xs font-t3-medium" style={{ color: fg }}>
+            {isRegeneratingTitle ? "Renaming…" : "Auto-rename"}
+          </Text>
+        </Pressable>
       ) : null}
     </View>
   );

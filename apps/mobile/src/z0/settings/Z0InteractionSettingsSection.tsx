@@ -14,8 +14,16 @@ const HAND_OPTIONS: ReadonlyArray<{
   readonly label: string;
   readonly description: string;
 }> = [
-  { id: "right", label: "Right hand", description: "Dock, composer and wheel sit under your right thumb." },
-  { id: "left", label: "Left hand", description: "Mirrors dock, FAB, mic, send and the radial wheel." },
+  {
+    id: "right",
+    label: "Right hand",
+    description: "Dock, composer and wheel sit under your right thumb.",
+  },
+  {
+    id: "left",
+    label: "Left hand",
+    description: "Mirrors dock, FAB, mic, send and the radial wheel.",
+  },
   { id: "auto", label: "Auto", description: "Follow the system layout direction." },
 ];
 
