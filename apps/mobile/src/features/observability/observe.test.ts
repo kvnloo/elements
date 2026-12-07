@@ -79,7 +79,8 @@ describe("observe crash reporting availability", () => {
     });
   });
 
-  it("compiles patched expo-observe from source instead of its prebuilt AAR", () => {
+  it("compiles patched expo-observe and its expo-app-metrics Gradle dep from source", () => {
     expect(mobilePackageJson.expo.autolinking.buildFromSource).toContain("expo-observe");
+    expect(mobilePackageJson.expo.autolinking.buildFromSource).toContain("expo-app-metrics");
   });
 });
