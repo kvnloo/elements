@@ -5,10 +5,13 @@ import defaultThemeVariables from "../../../generated-uniwind-default-theme-vari
 import { MOBILE_THEME_IDS, type MobileThemeVariables } from "../../lib/mobileTheme";
 import { getMobileThemeRuntimeVariables } from "../../lib/mobileThemeVariables";
 import {
+  applyElementsBrandAccent,
   normalizeWindowGlassBlurStrength,
+  parseWindowGlassMode,
   resolveReadableTheme,
   DEFAULT_WINDOW_GLASS_INTENSITY,
   ELEMENTAL_MATERIALS,
+  WINDOW_GLASS_LABELS,
   WINDOW_GLASS_MODES,
   applyWindowGlass,
   colorWithAlphaHex,
@@ -17,6 +20,7 @@ import {
   normalizeWindowGlassMode,
   readableWindowGlassPlan,
   resolveWindowGlassPlan,
+  windowGlassLabel,
   windowGlassRootColor,
 } from "./windowGlass";
 import { PYWAL_PRESETS, desktopColorsToPalettes, parseDesktopColors } from "./desktopColors";
@@ -124,10 +128,35 @@ describe("applyWindowGlass", () => {
     expect(alpha(glass["--color-sheet-solid"])).toBe(0);
     expect(alpha(glass["--color-thread-canvas"])).toBeCloseTo(0.25, 2);
     expect(alpha(glass["--color-card"])).toBeCloseTo(0.25, 2);
+    // Plane C overlay surface stays opaque so Compose menus and bottom sheets never bleed text.
+    expect(alpha(glass["--color-card-alt"])).toBe(1);
     expect(windowGlassRootColor(dark, plan)).toBe("#0a0a0a80");
     expect(windowGlassRootColor(dark, null)).toBeUndefined();
     // Text keeps its theme color.
     expect(glass["--color-foreground"]).toBe(dark["--color-foreground"]);
+  });
+
+  it("round-trips canonical glass UI labels and legacy enum aliases", () => {
+    for (const mode of WINDOW_GLASS_MODES) {
+      expect(parseWindowGlassMode(mode)).toBe(mode);
+      expect(parseWindowGlassMode(windowGlassLabel(mode))).toBe(mode);
+      expect(parseWindowGlassMode(WINDOW_GLASS_LABELS[mode].toLowerCase())).toBe(mode);
+    }
+    expect(parseWindowGlassMode("Blurry")).toBe("milk");
+    expect(parseWindowGlassMode("Liquid")).toBe("prism");
+    expect(parseWindowGlassMode("Frost")).toBe("frosted");
+    expect(parseWindowGlassMode("Solid")).toBe("off");
+    expect(parseWindowGlassMode("unknown-glass")).toBeNull();
+  });
+
+  it("applies brand gold accent for elements theme with readable contrast", () => {
+    const brandedDark = applyElementsBrandAccent(dark, "dark");
+    expect(brandedDark["--color-primary"]).toBe("#d7b986");
+    expect(brandedDark["--color-primary-foreground"]).toBe("#111111");
+    const light = (defaultThemeVariables as Record<string, MobileThemeVariables>).light!;
+    const brandedLight = applyElementsBrandAccent(light, "light");
+    expect(brandedLight["--color-primary"]).toBe("#7c5d1e");
+    expect(brandedLight["--color-primary-foreground"]).toBe("#ffffff");
   });
 });
 

@@ -17,6 +17,7 @@ import { Z0BottomThumbDock } from "./gestures/Z0BottomThumbDock";
 import { useZ0Handedness } from "./gestures/useZ0Handedness";
 import { z0Haptics } from "./gestures/z0Haptics";
 import { Z0LiquidGlassView } from "./glass/Z0LiquidGlassView";
+import { drivingMode } from "./actions/drivingMode";
 import { colorWithAlphaHex } from "./glass/windowGlass";
 import { OrbMotionProvider } from "./OrbMotion";
 import {
@@ -381,9 +382,18 @@ function Call({
 
   return (
     <View style={{ flex: 1, gap: 12 }}>
-      <View style={{ alignItems: "center", paddingTop: 4 }}>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 8,
+          paddingTop: 4,
+        }}
+      >
         <View
           style={{
+            flexShrink: 1,
             borderRadius: 999,
             borderWidth: 1,
             borderColor: border,
@@ -396,6 +406,23 @@ function Call({
             {attachmentLabel}
           </Text>
         </View>
+        <Pressable
+          testID="z0-driving-mode-button"
+          accessibilityRole="button"
+          accessibilityLabel="Enter Driving mode"
+          onPress={() => drivingMode.set(true)}
+          style={({ pressed }) => ({
+            borderRadius: 999,
+            borderWidth: 1,
+            borderColor: border,
+            backgroundColor: colorWithAlphaHex(cardBg, 0.85),
+            paddingHorizontal: 12,
+            paddingVertical: 5,
+            opacity: pressed ? 0.7 : 1,
+          })}
+        >
+          <Text style={{ color: foreground, fontSize: 12, fontWeight: "600" }}>Driving</Text>
+        </Pressable>
       </View>
 
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 14 }}>

@@ -80,6 +80,7 @@ export * from "./secretReference.ts";
 export * from "./settingsSecretValue.ts";
 export * from "./clientRpcPermissions.ts";
 export * from "./hermesCron.ts";
+export * from "./hermesChat.ts";
 export * from "./hermesSkills.ts";
 export * from "./hermesMemory.ts";
 export * from "./hermesRuns.ts";

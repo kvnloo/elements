@@ -17,6 +17,7 @@ import {
 import {
   blurStrengthToDp,
   colorWithAlphaHex,
+  WINDOW_GLASS_LABELS,
   type ElementalMaterial,
   type WindowGlassMode,
 } from "./windowGlass";
@@ -26,12 +27,12 @@ const GLASS_PRESETS: ReadonlyArray<{
   readonly label: string;
   readonly blur: string;
 }> = [
-  { mode: "off", label: "Solid", blur: "Theme surface" },
-  { mode: "clear", label: "Clear", blur: "Live wallpaper window" },
-  { mode: "frosted", label: "Frost", blur: "GPU frosted blur" },
-  { mode: "milk", label: "Blurry", blur: "Deep wallpaper blur" },
-  { mode: "smoke", label: "Smoke", blur: "Cinema dark veil" },
-  { mode: "prism", label: "Liquid", blur: "Animated refraction + blur" },
+  { mode: "off", label: WINDOW_GLASS_LABELS.off, blur: "Theme surface" },
+  { mode: "clear", label: WINDOW_GLASS_LABELS.clear, blur: "Live wallpaper window" },
+  { mode: "frosted", label: WINDOW_GLASS_LABELS.frosted, blur: "GPU frosted blur" },
+  { mode: "milk", label: WINDOW_GLASS_LABELS.milk, blur: "Deep wallpaper blur" },
+  { mode: "smoke", label: WINDOW_GLASS_LABELS.smoke, blur: "Cinema dark veil" },
+  { mode: "prism", label: WINDOW_GLASS_LABELS.prism, blur: "Animated refraction + blur" },
 ];
 
 const MATERIAL_OPTIONS: ReadonlyArray<{

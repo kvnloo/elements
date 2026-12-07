@@ -80,6 +80,7 @@ import { ThreadCardSwipe, type SwipeCommit } from "../../z0/swipe/ThreadCardSwip
 import { Z0LIVE_ENABLED } from "../../z0/flag";
 import { recordThreadMorphOrigin, rowPressOrigin } from "../../z0/motion/threadWindowMorph";
 import { buildThreadTitleRegenerationMenuItems } from "./thread-title-regeneration-menu";
+import { setAttachedThread } from "../../z0/composer/attachedThreadStore";
 import { useCanMoveThreadWorkspace } from "./useThreadWorkspace";
 import { canTurnThreadIntoProject, turnThreadIntoProject } from "./turnThreadIntoProject";
 import { threadCanArchive } from "../home/threadArchive";
@@ -1348,7 +1349,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         m,
       );
     }
-    return layoutThreadListV2RowMenuActions(
+    const all = layoutThreadListV2RowMenuActions(
       {
         nested,
         direct: [
@@ -1376,6 +1377,32 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       },
       m,
     );
+    if (Z0LIVE_ENABLED && Platform.OS === "android") {
+      // Focused 5-row top-level menu + More… submenu instead of a 12-row wall.
+      const primaryIds = new Set(["snooze", "settle", "pin", "unpin", "rename"]);
+      const primary: MenuAction[] = [
+        {
+          id: "z0-attach",
+          // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-only quick attach action.
+          title: "Message here",
+          image: "bubble.left.and.bubble.right",
+        },
+        ...all.filter((item) => item.id !== undefined && primaryIds.has(item.id)),
+      ];
+      const overflow = all.filter((item) => item.id === undefined || !primaryIds.has(item.id));
+      return overflow.length > 0
+        ? [
+            ...primary,
+            {
+              id: "z0-more",
+              title: gt`More…`,
+              image: "ellipsis.circle",
+              subactions: overflow,
+            },
+          ]
+        : primary;
+    }
+    return all;
   }, [
     autoSettleMenuItems,
     canShareWithGuest,
@@ -1396,6 +1423,14 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   ]);
   const handleMenuAction = useCallback(
     ({ nativeEvent }: { readonly nativeEvent: { readonly event: string } }) => {
+      if (nativeEvent.event === "z0-attach") {
+        setAttachedThread({
+          environmentId: String(thread.environmentId),
+          threadId: String(thread.id),
+          title: thread.title,
+        });
+        return;
+      }
       if (nativeEvent.event === "new-thread-on-branch") onNewThreadOnBranch(thread);
       if (nativeEvent.event === "settle") handleSettle();
       if (nativeEvent.event === "unsettle") handleUnsettle();

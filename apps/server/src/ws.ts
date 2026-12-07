@@ -217,6 +217,7 @@ import * as TerminalManager from "./terminal/Manager.ts";
 import { makePrepareTerminalLaunch } from "./workspace/restoreMissingWorktree.ts";
 import { terminalOutputStream, withOutputWindow } from "./terminal/OutputProtocol.ts";
 import { withSocketHeartbeat } from "./socketHeartbeat.ts";
+import * as HermesChatService from "./hermes/HermesChatService.ts";
 import * as HermesCronService from "./hermes/HermesCronService.ts";
 import * as HermesSkillsService from "./hermes/HermesSkillsService.ts";
 import * as HermesMemoryService from "./hermes/HermesMemoryService.ts";
@@ -1671,6 +1672,7 @@ export const layerWsRpc = (
       const hostResources = yield* HostResources.HostResources;
       const processResourceMonitor = yield* ProcessResourceMonitor.ProcessResourceMonitor;
       const resourceTelemetry = yield* ResourceTelemetry.ResourceTelemetry;
+      const hermesChat = yield* HermesChatService.HermesChatService;
       const hermesCron = yield* HermesCronService.HermesCronService;
       const hermesSkills = yield* HermesSkillsService.HermesSkillsService;
       const hermesMemory = yield* HermesMemoryService.HermesMemoryService;
@@ -3985,6 +3987,8 @@ export const layerWsRpc = (
         [WS_METHODS.hermesCronSetMuted]: (input) => hermesCron.setMuted(input),
         [WS_METHODS.hermesRunSourcesList]: (_input) => hermesRuns.listSources,
         [WS_METHODS.hermesRunSourceSet]: (input) => hermesRuns.setSource(input),
+        [WS_METHODS.hermesChatList]: (input) => hermesChat.list(input),
+        [WS_METHODS.hermesChatTranscript]: (input) => hermesChat.transcript(input),
         [WS_METHODS.subscribeHermesSkills]: (_input) => Stream.unwrap(hermesSkills.subscribe),
         [WS_METHODS.subscribeHermesMemory]: () => Stream.unwrap(hermesMemory.subscribe),
         [WS_METHODS.subscribeHermesCron]: (_input) => Stream.unwrap(hermesCron.subscribe),

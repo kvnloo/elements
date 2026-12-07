@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { resolveHomeComposerIntent } from "../composer/homeComposerIntent";
+import { getHomeExtraFilters, resetHomeExtraFilters } from "../filters/homeFilterStore";
 import { drivingMode } from "./drivingMode";
 import { speechBrief } from "./speechBrief";
 import {
@@ -16,6 +17,7 @@ import { isZ0VoiceTool, runZ0VoiceTool, z0ActionVoiceTools } from "./z0ActionVoi
 const calls: unknown[][] = [];
 const env: Z0ActionEnv = {
   setThemeMode: (mode) => calls.push(["theme", mode]),
+  setThemeId: (themeId) => calls.push(["palette", themeId]),
   setWindowGlass: (mode) => calls.push(["glass", mode]),
   setBlurStrength: (strength) => calls.push(["blur", strength]),
   navigate: (href) => calls.push(["go", href]),
@@ -26,6 +28,7 @@ beforeEach(() => {
   calls.length = 0;
   drivingMode.set(false);
   speechBrief.set({ cards: [], open: false });
+  resetHomeExtraFilters();
   unregister = registerZ0ActionEnv(env);
 });
 afterEach(() => unregister());
@@ -73,11 +76,23 @@ describe("Z0Action registry parity", () => {
 describe("Text surface", () => {
   it.each([
     ["/theme light", "set_theme", { mode: "light" }],
+    ["/scheme dark", "set_theme", { mode: "dark" }],
+    ["/theme ocean", "set_theme", { mode: "ocean" }],
+    ["switch to ember theme", "set_theme", { mode: "ember" }],
     ["dark mode", "set_theme", { mode: "dark" }],
     ["Switch to system theme.", "set_theme", { mode: "system" }],
     ["/glass prism", "set_glass", { mode: "prism" }],
+    ["/glass blurry", "set_glass", { mode: "blurry" }],
+    ["/glass liquid", "set_glass", { mode: "liquid" }],
+    ["blurry glass", "set_glass", { mode: "blurry" }],
     ["frosted glass", "set_glass", { mode: "frosted" }],
     ["blur 60%", "set_blur", { strength: "60" }],
+    ["/filter hermes", "set_filter", { value: "hermes" }],
+    ["/filter bot tek", "set_filter", { value: "bot tek" }],
+    ["show only hermes threads", "set_filter", { kind: "harness", value: "hermes" }],
+    ["clear filters", "set_filter", { value: "clear" }],
+    ["/search kyrios", "search_threads", { query: "kyrios" }],
+    ["/filters", "open_filters", {}],
     ["/driving", "set_driving_mode", {}],
     ["eyes-free mode", "set_driving_mode", { on: true }],
     ["stop driving mode", "set_driving_mode", { on: false }],
@@ -85,6 +100,43 @@ describe("Text surface", () => {
     ["hide the brief", "hide_brief", {}],
   ])("%s", (input, id, raw) => {
     expect(parseZ0ActionText(input)).toEqual({ id, raw });
+  });
+
+  it("supports slashOnly mode inside Threads without hijacking natural prompts", () => {
+    expect(parseZ0ActionText("/glass blurry", { slashOnly: true })).toEqual({
+      id: "set_glass",
+      raw: { mode: "blurry" },
+    });
+    expect(parseZ0ActionText("dark mode", { slashOnly: true })).toBeNull();
+  });
+
+  it("accepts canonical UI labels for glass and reads back canonical labels", () => {
+    const blurry = runZ0Action("set_glass", { mode: "Blurry" });
+    expect(blurry).toEqual({ ok: true, say: "Glass set to Blurry." });
+    const liquid = runZ0Action("set_glass", { mode: "Liquid" });
+    expect(liquid).toEqual({ ok: true, say: "Glass set to Liquid." });
+    const solid = runZ0Action("set_glass", { mode: "Solid" });
+    expect(solid).toEqual({ ok: true, say: "Glass set to Solid." });
+    expect(calls).toEqual([
+      ["glass", "milk"],
+      ["glass", "prism"],
+      ["glass", "off"],
+    ]);
+  });
+
+  it("switches named theme palettes and updates Home filters identically via Text and Voice", () => {
+    expect(runZ0Action("set_theme", { mode: "ocean" })).toEqual({
+      ok: true,
+      say: "Switched to Ocean theme.",
+    });
+    expect(calls).toContainEqual(["palette", "ocean"]);
+
+    const voiceFilter = runZ0VoiceTool("z0_set_filter", { kind: "bot", value: "tek" });
+    expect(voiceFilter).toEqual({ ok: true, say: "Showing tek Hermes chats." });
+    expect(getHomeExtraFilters()).toMatchObject({ harness: "hermes", bot: "tek" });
+
+    expect(runZ0Action("set_filter", { value: "clear" }).ok).toBe(true);
+    expect(getHomeExtraFilters()).toMatchObject({ harness: null, bot: null, status: "all" });
   });
 
   it("leaves real prompts alone", () => {

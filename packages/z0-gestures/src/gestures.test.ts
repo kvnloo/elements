@@ -8,6 +8,7 @@ import {
   thumbLayout,
 } from "./handedness.ts";
 import { resolveMicChord } from "./micChord.ts";
+import { adaptiveSwipeGeometry, nextDetent } from "./swipeDetents.ts";
 import {
   clampRadialCenter,
   isRadialActionCountValid,
@@ -117,6 +118,17 @@ describe("@t3tools/z0-gestures", () => {
     expect(
       resolveMicChord({ dx: 0, dy: 52, elapsedMs: 180, isLeft: false, released: false }).intent,
     ).toBe("slide_cancel");
+  });
+
+  it("adapts Settle swipe distance so right-thumb drags can reach Settle before the edge", () => {
+    // 412dp S25 Ultra screen, 384dp card, thumb starting at x=260 only has 128dp to edge-24.
+    const geom = adaptiveSwipeGeometry(384, 260, 412);
+    expect(geom.settleArm).toBeLessThanOrEqual(128);
+    expect(geom.settleArm).toBeGreaterThanOrEqual(100);
+    expect(nextDetent("snooze", geom.settleArm, geom)).toBe("settle");
+    // Left-origin drag on a wide tablet caps at 176dp default.
+    const wide = adaptiveSwipeGeometry(600, 60, 800);
+    expect(wide.settleArm).toBe(176);
   });
 
   it("grades bottom thumb-zone reachability vs top-bar trapped controls cleanly", () => {

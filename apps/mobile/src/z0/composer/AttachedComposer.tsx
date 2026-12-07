@@ -1,8 +1,17 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
 import { useGT } from "gt-react-native";
 import { useRef, useState } from "react";
-import { Pressable, View, type ViewInstance } from "react-native";
+import { Keyboard, Pressable, View, type ViewInstance } from "react-native";
 import Animated, { FadeInDown, FadeOutDown, ReduceMotion } from "react-native-reanimated";
-import { EnvironmentId, ThreadId, type UsageLimitsReport } from "@t3tools/contracts";
+import {
+  CommandId,
+  DEFAULT_PROVIDER_INTERACTION_MODE,
+  DEFAULT_RUNTIME_MODE,
+  EnvironmentId,
+  MessageId,
+  ThreadId,
+  type UsageLimitsReport,
+} from "@t3tools/contracts";
 import { collectProviderUsageLimits, hasProviderUsageLimits } from "@t3tools/shared/usageLimits";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 
@@ -18,13 +27,17 @@ import { ComposerUsageLimits } from "../../features/threads/ComposerUsageLimits"
 import { useComposerCommandMenu } from "../../features/threads/use-composer-command-menu";
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import { useComposerTextRole } from "../../features/settings/appearance/useScaledTextRole";
+import { useVoiceInputController } from "../../features/voice-input/useVoiceInputController";
 import {
   flattenThemeColor,
   themeColorWithAlpha,
   themeColorWithContrast,
 } from "../../lib/mobileTheme";
+import { buildModelOptions, resolveSelectableModelSelection } from "../../lib/modelOptions";
 import { scopedProjectKey, scopedThreadKey } from "../../lib/scopedEntities";
+import { uuidv4 } from "../../lib/uuid";
 import { useEnvironmentServerConfig, useVisibleThreadShells } from "../../state/entities";
+import { enqueueThreadOutboxMessage } from "../../state/thread-outbox";
 import {
   createNewTaskDraft,
   getComposerDraftSnapshot,
@@ -33,6 +46,15 @@ import {
   waitForComposerDraftsLoaded,
 } from "../../state/use-composer-drafts";
 import { runZ0ActionVisibly } from "../actions/notice";
+import { ActiveFilterStrip, type ActiveFilterPill } from "../filters/ActiveFilterStrip";
+import {
+  composerTextToSearchQuery,
+  normalizeHarnessId,
+  setHomeSearchQuery,
+} from "../filters/homeFilterStore";
+import { Z0LIVE_ENABLED } from "../flag";
+import { Z0ComposerMicButton } from "../gestures/Z0ComposerMicButton";
+import { z0Haptics } from "../gestures/z0Haptics";
 import { rowPressOrigin, type WindowOrigin } from "../motion/threadWindowMorph";
 import type { AttachedThreadTarget } from "./attachedThreadStore";
 import { KeyboardDock } from "./KeyboardDock";
@@ -57,14 +79,28 @@ export interface AttachedComposerProps {
   readonly environmentId: EnvironmentId | null;
   readonly projects: ReadonlyArray<EnvironmentProject>;
   readonly selectedProjectKey: string | null;
-  /** Opens the new-task draft the prompt was seeded into. */
+  /** Opens a draft screen when immediate send cannot resolve a model yet. */
   readonly onOpenNewTask: (draftKey: string, title: string, origin?: WindowOrigin) => void;
-  /** Last opened/selected thread attached to this bottom composer, Dash style. */
+  /** Opens a newly submitted thread directly after 1-tap enqueue. */
+  readonly onOpenSubmittedThread?: (
+    environmentId: string,
+    threadId: string,
+    origin?: WindowOrigin,
+  ) => void;
+  /** Explicitly attached thread (via row press-menu "Message here"). */
   readonly attachedThread?: AttachedThreadTarget | null;
   /** Re-opens the attached thread with an upward morph origin from this composer. */
   readonly onOpenAttached?: (target: AttachedThreadTarget, origin?: WindowOrigin) => void;
   readonly onDetachAttached?: () => void;
   readonly onOpenVoice?: () => void;
+  /** Active filter sheet toggle + count badge on the left slot. */
+  readonly activeFilterCount?: number;
+  readonly activeFilterPills?: ReadonlyArray<ActiveFilterPill>;
+  readonly onOpenFilters?: () => void;
+  readonly onClearAllFilters?: () => void;
+  /** Active harness/bot filter hint for dynamic placeholder + target provider selection. */
+  readonly activeHarnessLabel?: string | null;
+  readonly activeHarnessId?: string | null;
   /** The user's shell, offered first in the `$` menu. */
   readonly preferredShell?: ShellName | null;
 }
@@ -73,9 +109,8 @@ const EDITOR_MIN_HEIGHT = 40;
 const EDITOR_MAX_HEIGHT = 120;
 
 /**
- * Permanent composer docked under the home list (Dash AttachedComposer on KeyboardDock).
- * Matches `ThreadComposer`'s surface and spacing tokens, offers quick Voice access, and when
- * attached to a recent thread lets users Open, Reply, or Detach cleanly.
+ * Unified permanent Home bottom composer: Filter button, live Search/Message input,
+ * shared `Z0ComposerMicButton`, and 1-tap Send.
  */
 export function AttachedComposer(props: AttachedComposerProps) {
   const gt = useGT();
@@ -84,6 +119,7 @@ export function AttachedComposer(props: AttachedComposerProps) {
   const config = useEnvironmentServerConfig(props.environmentId);
   const draft = useComposerDraft(HOME_COMPOSER_DRAFT_KEY);
   const [usagePanel, setUsagePanel] = useState<UsageLimitsReport | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   // The native editor has no intrinsic height (minHeight 0), so the host must size it.
   const [editorHeight, setEditorHeight] = useState(EDITOR_MIN_HEIGHT);
   const { themeVariables: theme, themeAppearance } = useAppearancePreferences();
@@ -96,13 +132,15 @@ export function AttachedComposer(props: AttachedComposerProps) {
   const screenBg = flattenThemeColor(theme["--color-screen"], dark ? "#0c0c0a" : "#ffffff");
   const primary = flattenThemeColor(theme["--color-primary"], screenBg);
   const cardSurface = flattenThemeColor(theme["--color-card-alt"], screenBg);
+  const primaryFg = themeColorWithContrast(theme["--color-primary-foreground"], primary, 4.5);
   const primaryText = themeColorWithContrast(theme["--color-primary-text"], cardSurface, 4.5);
-  const barBg = themeColorWithAlpha(theme["--color-card-alt"], dark ? 0.92 : 0.96);
+  const mutedText = themeColorWithContrast(theme["--color-foreground-muted"], cardSurface, 3.2);
+  // Keep bar surface above ghost-text ceiling (>= 0.96 dark / 0.98 light).
+  const barBg = themeColorWithAlpha(theme["--color-card-alt"], dark ? 0.96 : 0.98);
   const barBorder = theme["--color-composer-border"] || theme["--color-border"];
 
   const providers = config?.providers ?? [];
   const sources = config?.usageLimitSources ?? [];
-  // Home has no thread, so no model selection: use the first provider that reports limits.
   const selectedProviderStatus =
     providers.find((provider) => hasProviderUsageLimits(provider.driver, providers, sources)) ??
     null;
@@ -115,7 +153,10 @@ export function AttachedComposer(props: AttachedComposerProps) {
     keyOf: (candidate) => scopedProjectKey(candidate.environmentId, candidate.id),
   });
 
-  const setText = (text: string) => setComposerDraftText(HOME_COMPOSER_DRAFT_KEY, text);
+  const setText = (text: string) => {
+    setComposerDraftText(HOME_COMPOSER_DRAFT_KEY, text);
+    setHomeSearchQuery(composerTextToSearchQuery(text));
+  };
 
   const measureDockOrigin = () => {
     dockRef.current?.measureInWindow((_x: number, y: number, _w: number, h: number) => {
@@ -165,11 +206,70 @@ export function AttachedComposer(props: AttachedComposerProps) {
     return true;
   };
 
+  const resolveDirectSendModel = () => {
+    if (!config || !project) return null;
+    if (props.activeHarnessId) {
+      const options = buildModelOptions(config, null, undefined, project.id);
+      const preferred = options.find((option) => {
+        const driver = config.providers.find(
+          (p) => p.instanceId === option.selection.instanceId,
+        )?.driver;
+        return normalizeHarnessId(driver) === normalizeHarnessId(props.activeHarnessId);
+      });
+      if (preferred) return preferred.selection;
+    }
+    return resolveSelectableModelSelection(config, null, project.id);
+  };
+
   const startNewTask = async (prompt: string, origin?: WindowOrigin) => {
     if (!project) {
       Dialog.alert(gt`No project`, gt`Add a project before starting a task.`);
       return;
     }
+    const trimmed = prompt.trim();
+    const directModel = trimmed.length > 0 ? resolveDirectSendModel() : null;
+
+    // 1-tap send directly into the outbox & live thread when a model is available.
+    if (directModel && props.onOpenSubmittedThread && trimmed.length > 0) {
+      if (submitting) return;
+      setSubmitting(true);
+      const threadId = ThreadId.make(uuidv4());
+      try {
+        await enqueueThreadOutboxMessage({
+          environmentId: project.environmentId,
+          threadId,
+          messageId: MessageId.make(uuidv4()),
+          commandId: CommandId.make(uuidv4()),
+          createdAt: new Date().toISOString(),
+          text: trimmed,
+          attachments: [],
+          modelSelection: directModel,
+          runtimeMode: DEFAULT_RUNTIME_MODE,
+          interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
+          creation: {
+            projectId: project.id,
+            projectTitle: project.title,
+            projectCwd: project.workspaceRoot,
+            workspaceMode: "local",
+            branch: null,
+            worktreePath: null,
+          },
+        });
+        setText("");
+        Keyboard.dismiss();
+        props.onOpenSubmittedThread(
+          String(project.environmentId),
+          String(threadId),
+          origin ?? dockOriginRef.current,
+        );
+        return;
+      } catch {
+        // Fall through to the draft screen if outbox enqueue fails.
+      } finally {
+        setSubmitting(false);
+      }
+    }
+
     try {
       await waitForComposerDraftsLoaded();
     } catch {
@@ -193,14 +293,22 @@ export function AttachedComposer(props: AttachedComposerProps) {
     threadShells,
     projectCwd: project?.workspaceRoot ?? null,
     selectedProviderStatus,
-    // `hasThread` gates provider commands that need a thread; `/usage-limits` is not one of them here.
     hasThread: true,
     hasCompactableConversation: false,
     onChangeDraftMessage: setText,
     offersUsageLimits: usageLimitsOffered,
     onUsageLimits: usageLimitsOffered ? openUsageLimits : undefined,
-    // Model choice lives in the new-task flow; `/model` hands over to it.
     onOpenModelPicker: () => void startNewTask(""),
+  });
+
+  const voiceInput = useVoiceInputController({
+    ownerKey: HOME_COMPOSER_DRAFT_KEY,
+    label: gt`Home`,
+    readDraftMessage: () => getComposerDraftSnapshot(HOME_COMPOSER_DRAFT_KEY).text,
+    selection: composerMenu.selection,
+    hidden: false,
+    onChangeDraftMessage: setText,
+    onChangeSelection: composerMenu.onSelectionChange,
   });
 
   const submit = () => {
@@ -208,7 +316,6 @@ export function AttachedComposer(props: AttachedComposerProps) {
     if (intent.kind === "usage") {
       if (openUsageLimits()) setText("");
     } else if (intent.kind === "z0-action") {
-      // A refused command stays in the box so a typo is fixable; a done one clears it.
       if (runZ0ActionVisibly(intent.action.id, intent.action.raw).ok) setText("");
     } else if (intent.kind === "shell") {
       const prompt = shellTaskPrompt(intent.shell, intent.command);
@@ -226,7 +333,6 @@ export function AttachedComposer(props: AttachedComposerProps) {
     }
   };
 
-  // A leading `$` is the shell menu; `$` after text stays the skill trigger of `composerMenu`.
   const shellTrigger = detectShellTrigger(draft.text);
   const shellItems: ComposerCommandItem[] = shellTrigger
     ? shellMenuShells(shellTrigger.query, props.preferredShell ?? null).map((shell) => ({
@@ -240,6 +346,20 @@ export function AttachedComposer(props: AttachedComposerProps) {
   const hasShellMenu = shellItems.length > 0;
   const hasMenu = !shellTrigger && composerMenu.trigger !== null && composerMenu.items.length > 0;
   const attached = props.attachedThread ?? null;
+  const trimmedText = draft.text.trim();
+  const liveIntent = resolveHomeComposerIntent(draft.text, props.preferredShell ?? null);
+  const showSendPreview =
+    !attached &&
+    !hasMenu &&
+    !hasShellMenu &&
+    liveIntent.kind === "new-task" &&
+    trimmedText.length > 0;
+  const filterCount = props.activeFilterCount ?? 0;
+  const placeholder = attached
+    ? gt`Reply to ${{ title: attached.title }}`
+    : props.activeHarnessLabel
+      ? `Search or message ${props.activeHarnessLabel}`
+      : "Search or message…";
 
   return (
     <KeyboardDock style={{ paddingHorizontal: 12, paddingTop: 6 }}>
@@ -282,6 +402,55 @@ export function AttachedComposer(props: AttachedComposerProps) {
               onSelect={composerMenu.onSelect}
             />
           </ComposerPopoverAnchor>
+        ) : null}
+        {props.activeFilterPills &&
+        props.activeFilterPills.length > 0 &&
+        props.onClearAllFilters ? (
+          <ActiveFilterStrip pills={props.activeFilterPills} onClearAll={props.onClearAllFilters} />
+        ) : null}
+        {showSendPreview ? (
+          <Animated.View
+            entering={ATTACHED_BAR_ENTERING}
+            exiting={ATTACHED_BAR_EXITING}
+            testID="home-send-preview-bar"
+            style={{
+              marginBottom: 6,
+              minHeight: 38,
+              borderRadius: 14,
+              borderWidth: 1,
+              borderColor: barBorder,
+              backgroundColor: barBg,
+              flexDirection: "row",
+              alignItems: "center",
+              paddingHorizontal: 12,
+              gap: 8,
+            }}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Start new chat: ${trimmedText}`}
+              disabled={submitting}
+              onPress={submit}
+              style={({ pressed }) => ({
+                flex: 1,
+                flexDirection: "row",
+                alignItems: "center",
+                gap: 8,
+                paddingVertical: 8,
+                opacity: pressed ? 0.72 : 1,
+              })}
+            >
+              <SymbolView name="arrow.up.circle" size={16} tintColor={primary} type="monochrome" />
+              <Text
+                numberOfLines={1}
+                ellipsizeMode="tail"
+                style={{ flex: 1, fontSize: 12, color: foregroundColor }}
+              >
+                {`New chat${props.activeHarnessLabel ? ` (${props.activeHarnessLabel})` : project ? ` in ${project.title}` : ""}: "${trimmedText}"`}
+              </Text>
+              <Text style={{ fontSize: 11, fontWeight: "700", color: primaryText }}>Send</Text>
+            </Pressable>
+          </Animated.View>
         ) : null}
         {attached ? (
           <Animated.View
@@ -386,11 +555,17 @@ export function AttachedComposer(props: AttachedComposerProps) {
           }}
         >
           <View style={{ flexDirection: "row", alignItems: "flex-end" }}>
-            {props.onOpenVoice ? (
+            {props.onOpenFilters ? (
               <Pressable
+                testID="home-filter-button"
                 accessibilityRole="button"
-                accessibilityLabel={gt`Live voice`}
-                onPress={props.onOpenVoice}
+                accessibilityLabel={
+                  filterCount > 0 ? `Filters (${filterCount} active)` : "Filter threads"
+                }
+                onPress={() => {
+                  z0Haptics.tick();
+                  props.onOpenFilters?.();
+                }}
                 style={({ pressed }) => ({
                   width: 44,
                   minHeight: 44,
@@ -401,12 +576,50 @@ export function AttachedComposer(props: AttachedComposerProps) {
                   opacity: pressed ? 0.65 : 1,
                 })}
               >
-                <SymbolView
-                  name="headphones"
-                  size={19}
-                  tintColor={theme["--color-icon-muted"]}
-                  type="monochrome"
-                />
+                <View
+                  style={{
+                    width: 34,
+                    height: 34,
+                    borderRadius: 17,
+                    alignItems: "center",
+                    justifyContent: "center",
+                    backgroundColor:
+                      filterCount > 0 ? themeColorWithAlpha(primary, 0.2) : "transparent",
+                    borderWidth: filterCount > 0 ? 1 : 0,
+                    borderColor: filterCount > 0 ? primary : "transparent",
+                  }}
+                >
+                  <SymbolView
+                    name={
+                      filterCount > 0
+                        ? "line.3.horizontal.decrease.circle.fill"
+                        : "line.3.horizontal.decrease"
+                    }
+                    size={18}
+                    tintColor={filterCount > 0 ? primary : theme["--color-icon-muted"]}
+                    type="monochrome"
+                  />
+                  {filterCount > 0 ? (
+                    <View
+                      style={{
+                        position: "absolute",
+                        top: -3,
+                        right: -3,
+                        minWidth: 16,
+                        height: 16,
+                        borderRadius: 8,
+                        paddingHorizontal: 3,
+                        backgroundColor: primary,
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      <Text style={{ fontSize: 10, fontWeight: "700", color: primaryFg }}>
+                        {filterCount}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
               </Pressable>
             ) : null}
             <View
@@ -414,8 +627,8 @@ export function AttachedComposer(props: AttachedComposerProps) {
               style={{
                 flex: 1,
                 minWidth: 0,
-                paddingLeft: props.onOpenVoice ? 4 : 14,
-                paddingRight: 10,
+                paddingLeft: props.onOpenFilters ? 4 : 14,
+                paddingRight: 4,
               }}
             >
               <ComposerEditor
@@ -435,22 +648,55 @@ export function AttachedComposer(props: AttachedComposerProps) {
                 environmentId={props.environmentId ?? undefined}
                 value={draft.text}
                 multiline
-                placeholder={
-                  attached
-                    ? gt`Reply to ${{ title: attached.title }}`
-                    : gt`Ask anything · @ · / · $`
-                }
+                placeholder={placeholder}
                 skills={composerMenu.skills}
                 selection={composerMenu.selection}
                 onChangeText={setText}
                 onSelectionChange={composerMenu.onSelectionChange}
               />
             </View>
+            {draft.text.length > 0 ? (
+              <Pressable
+                testID="home-composer-clear"
+                accessibilityRole="button"
+                accessibilityLabel={gt`Clear search`}
+                onPress={() => {
+                  z0Haptics.tick();
+                  setText("");
+                }}
+                style={({ pressed }) => ({
+                  width: 32,
+                  height: 44,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  opacity: pressed ? 0.6 : 1,
+                })}
+              >
+                <SymbolView
+                  name="xmark.circle.fill"
+                  size={16}
+                  tintColor={mutedText}
+                  type="monochrome"
+                />
+              </Pressable>
+            ) : null}
+            {props.onOpenVoice ? (
+              <Z0ComposerMicButton
+                size={usesLargeControls ? "large" : "regular"}
+                state={voiceInput.state}
+                isDictationAvailable={voiceInput.isAvailable}
+                liveVoiceEnabled={Z0LIVE_ENABLED}
+                disabled={submitting}
+                onStartDictation={voiceInput.start}
+                onCancelDictation={voiceInput.cancel}
+                onStartLiveVoice={props.onOpenVoice}
+              />
+            ) : null}
             <ComposerActionButton
               size={usesLargeControls ? "large" : "regular"}
               accessibilityLabel={gt`Send`}
               icon="arrow.up"
-              disabled={draft.text.trim() === ""}
+              disabled={trimmedText === "" || submitting}
               onPress={submit}
             />
           </View>

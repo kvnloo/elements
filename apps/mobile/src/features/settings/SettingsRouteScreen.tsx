@@ -42,6 +42,7 @@ import { MOBILE_THEME_OPTIONS } from "../../lib/mobileTheme";
 import { localVoiceTranscriberAtom } from "../voice-input/VoiceInputProvider";
 import { voiceGrantAtom } from "../voice-input/voiceDestination";
 import { useAppearancePreferences } from "./appearance/AppearancePreferencesProvider";
+import { windowGlassLabel } from "../../z0/glass/windowGlass";
 
 export function SettingsRouteScreen() {
   const list = useSettingsListPlacement();
@@ -261,7 +262,9 @@ function useSettingsIndexSections(): SettingsListSection[] {
   const themeLabel = MOBILE_THEME_OPTIONS.find((theme) => theme.id === themeId)?.label ?? themeId;
   const appearanceSummary = [
     themeLabel,
-    windowGlass === "off" ? null : `${windowGlass} ${Math.round(windowGlassBlurStrength * 100)}%`,
+    windowGlass === "off"
+      ? null
+      : `${windowGlassLabel(windowGlass)} ${Math.round(windowGlassBlurStrength * 100)}%`,
   ]
     .filter(Boolean)
     .join(" · ");

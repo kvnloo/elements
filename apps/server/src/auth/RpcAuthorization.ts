@@ -143,6 +143,8 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.hermesCronSetMuted]: AuthOrchestrationOperateScope,
   [WS_METHODS.hermesRunSourcesList]: AuthOrchestrationReadScope,
   [WS_METHODS.hermesRunSourceSet]: AuthOrchestrationOperateScope,
+  [WS_METHODS.hermesChatList]: AuthOrchestrationReadScope,
+  [WS_METHODS.hermesChatTranscript]: AuthOrchestrationReadScope,
   [WS_METHODS.serverRefreshUsageRates]: AuthDiagnosticsReadScope,
   [WS_METHODS.serverSignalProcess]: AuthEnvironmentMaintainScope,
   [WS_METHODS.serverReportClientActivity]: AuthOrchestrationReadScope,

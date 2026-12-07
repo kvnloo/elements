@@ -51,7 +51,7 @@ export const GelNavIconButton = memo(function GelNavIconButton({
   const primary = flattenThemeColor(theme["--color-primary"], screenBg);
   const surfaceColor = active
     ? primary
-    : themeColorWithAlpha(theme["--color-card-alt"], dark ? 0.9 : 0.94);
+    : themeColorWithAlpha(theme["--color-card-alt"], dark ? 0.96 : 0.98);
   const borderColor = active
     ? themeColorWithAlpha(theme["--color-foreground"], dark ? 0.24 : 0.14)
     : theme["--color-border"];
@@ -121,7 +121,7 @@ export const GelNav = memo(function GelNav({
 
   const screenBg = flattenThemeColor(theme["--color-screen"], dark ? "#0c0c0a" : "#ffffff");
   const primary = flattenThemeColor(theme["--color-primary"], screenBg);
-  const pagerBg = themeColorWithAlpha(theme["--color-card-alt"], dark ? 0.9 : 0.94);
+  const pagerBg = themeColorWithAlpha(theme["--color-card-alt"], dark ? 0.96 : 0.98);
   const pagerBorder = theme["--color-border"];
   const pagerHighlight = themeColorWithAlpha(theme["--color-foreground"], dark ? 0.16 : 0.1);
   const pillBorder = themeColorWithAlpha(theme["--color-foreground"], dark ? 0.22 : 0.14);

@@ -10,6 +10,7 @@ import { useDeviceType } from "../../../native/native-layout-metrics";
 import { useAdaptiveWorkspaceLayout } from "../../layout/adaptive-workspace-context";
 import { useCompactWorkspaceTabs } from "../../layout/workspace/useSystemWorkspaceTabBar";
 import { useSettingsPageBack } from "../useSettingsPageBack";
+import { flattenThemeColor } from "../../../lib/mobileTheme";
 import { getMobileThemeRuntimeVariables } from "../../../lib/mobileThemeVariables";
 import { Z0LIVE_ENABLED } from "../../../z0/flag";
 import { colorWithAlphaHex } from "../../../z0/glass/windowGlass";
@@ -44,18 +45,24 @@ export function SettingsScreen(
     Boolean(props.workspaceRoot) ||
     (!z0ShellCompact && workspace !== null && route.name === "Settings");
 
-  // Glass clears the page surface, so a pushed Settings route would show the screen beneath it
-  // through its text. Back pushed pages with the theme screen color at near-full opacity.
-  const { windowGlass, themeId, themeAppearance } = useAppearancePreferences();
+  // Keep one coherent ground across Home and Settings. In glass mode, pushed Settings backs
+  // itself with the flattened glass root tone at near-full opacity so underlying Home rows never
+  // bleed through Settings text while keeping the same hue/value as Home.
+  const { windowGlass, glassRootColor, themeId, themeAppearance } = useAppearancePreferences();
+  const baseScreen = getMobileThemeRuntimeVariables(themeId, themeAppearance, Platform.OS)[
+    "--color-screen"
+  ];
   const pushedGlassBacking =
     windowGlass !== "off" && !workspaceRoot && !cover
       ? colorWithAlphaHex(
-          getMobileThemeRuntimeVariables(themeId, themeAppearance, Platform.OS)["--color-screen"],
+          glassRootColor
+            ? flattenThemeColor(glassRootColor, themeAppearance === "dark" ? "#26262a" : "#e8e8ec")
+            : baseScreen,
           0.96,
         )
       : undefined;
 
-  const surfaceClassName = workspaceRoot || cover ? "bg-screen" : "bg-sheet";
+  const surfaceClassName = Z0LIVE_ENABLED || workspaceRoot || cover ? "bg-screen" : "bg-sheet";
 
   return (
     <View

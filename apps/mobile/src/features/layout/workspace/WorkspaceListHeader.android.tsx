@@ -60,6 +60,10 @@ export function WorkspaceListHeader(props: WorkspaceListHeaderProps) {
     return () => subscription.remove();
   }, [closeSearch, searching, listFocused, navigation, isTabActive]);
 
+  // In Z0LIVE phone shell, GelNav owns the top bar and the bottom composer owns search & filters.
+  // Rendering a second header row here duplicated the filter funnel and left an invisible search slot.
+  if (Z0LIVE_ENABLED && !sidebar) return null;
+
   return (
     <AppBar
       title={Z0_BRAND.name}

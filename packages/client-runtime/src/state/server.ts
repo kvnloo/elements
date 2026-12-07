@@ -1897,6 +1897,17 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:hermes-run-source-set",
       tag: WS_METHODS.hermesRunSourceSet,
     }),
+    /** Multi-profile Hermes conversations (`default`, `tek`, `poteto`, `pc`, `matt`, ...). */
+    hermesChatList: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:hermes-chat-list",
+      tag: WS_METHODS.hermesChatList,
+      staleTimeMs: 5_000,
+    }),
+    hermesChatTranscript: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:hermes-chat-transcript",
+      tag: WS_METHODS.hermesChatTranscript,
+      staleTimeMs: 3_000,
+    }),
     configProjection,
     welcome,
     updateOutcome: createEnvironmentRpcSubscriptionAtomFamily(runtime, {

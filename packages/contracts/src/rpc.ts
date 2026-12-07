@@ -526,6 +526,12 @@ import {
   HermesCronStreamEvent,
 } from "./hermesCron.ts";
 import {
+  HermesChatListInput,
+  HermesChatListResult,
+  HermesChatTranscript,
+  HermesChatTranscriptInput,
+} from "./hermesChat.ts";
+import {
   HermesRunError,
   HermesRunSourceSetInput,
   HermesRunSourcesListInput,
@@ -702,6 +708,8 @@ export const WS_METHODS = {
   hermesCronSetMuted: "hermes.cronSetMuted",
   hermesRunSourcesList: "hermes.runSourcesList",
   hermesRunSourceSet: "hermes.runSourceSet",
+  hermesChatList: "hermes.chatList",
+  hermesChatTranscript: "hermes.chatTranscript",
   serverRefreshUsageRates: "server.refreshUsageRates",
 
   workflowsSubscribe: "workflows.subscribe",
@@ -2715,6 +2723,18 @@ const WsHermesRunSourceSetRpc = Rpc.make(WS_METHODS.hermesRunSourceSet, {
   error: Schema.Union([EnvironmentAuthorizationError, HermesRunError]),
 });
 
+const WsHermesChatListRpc = Rpc.make(WS_METHODS.hermesChatList, {
+  payload: HermesChatListInput,
+  success: HermesChatListResult,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsHermesChatTranscriptRpc = Rpc.make(WS_METHODS.hermesChatTranscript, {
+  payload: HermesChatTranscriptInput,
+  success: HermesChatTranscript,
+  error: EnvironmentAuthorizationError,
+});
+
 const WsSubscribeHermesCronRpc = Rpc.make(WS_METHODS.subscribeHermesCron, {
   payload: Schema.Struct({}),
   success: HermesCronStreamEvent,
@@ -2744,6 +2764,8 @@ export const HermesWsRpcGroup = RpcGroup.make(
   WsHermesCronSetMutedRpc,
   WsHermesRunSourcesListRpc,
   WsHermesRunSourceSetRpc,
+  WsHermesChatListRpc,
+  WsHermesChatTranscriptRpc,
   WsSubscribeHermesCronRpc,
 ).middleware(RpcScopeAuthorization);
 

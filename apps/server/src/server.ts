@@ -234,6 +234,7 @@ import * as CursorAccountReader from "@t3tools/provider-cursor/server/CursorAcco
 import * as CursorUsageAccounts from "@t3tools/provider-cursor/server/CursorUsageAccounts";
 import * as UsageService from "./usage/UsageService.ts";
 import * as CodexUsageHistory from "./usage/CodexUsageHistory.ts";
+import * as HermesChatService from "./hermes/HermesChatService.ts";
 import * as HermesCronService from "./hermes/HermesCronService.ts";
 import * as HermesSkillsService from "./hermes/HermesSkillsService.ts";
 import * as HermesMemoryService from "./hermes/HermesMemoryService.ts";
@@ -350,6 +351,7 @@ const layerUsage = UsageService.layer.pipe(
 
 // Fork: Hermes panels (skills, tasks, memory). Reads of the Hermes home are inert until the `hermes`
 // driver is enabled.
+const layerHermesChat = HermesChatService.layer.pipe(Layer.provide(layerServerSettings));
 const layerHermesSkills = HermesSkillsService.layer.pipe(Layer.provide(layerServerSettings));
 const layerHermesMemory = HermesMemoryService.layer.pipe(Layer.provide(layerServerSettings));
 const layerHermesCron = HermesCronService.layer.pipe(Layer.provide(layerServerSettings));
@@ -921,6 +923,7 @@ const layerRuntimeDependencies = layerRuntimeCoreDependencies.pipe(
   // The same layer the event sink uses; memoized, subscriptions and batch ranking share it.
   Layer.provideMerge(ThreadViewers.layer),
   Layer.provideMerge(layerResourceDiagnostics),
+  Layer.provideMerge(layerHermesChat),
   Layer.provideMerge(layerHermesCron),
   Layer.provideMerge(layerHermesSkills),
   Layer.provideMerge(layerHermesMemory),
