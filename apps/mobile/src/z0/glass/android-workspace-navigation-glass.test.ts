@@ -2,7 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { flattenThemeColor, MOBILE_THEME_IDS } from "../../lib/mobileTheme";
 import { getMobileThemeRuntimeVariables } from "../../lib/mobileThemeVariables";
-import { TEXT_CONTRAST_MINIMUM } from "./themeContrastAudit";
+import { contrast as ratio, over, parse, TEXT_CONTRAST_MINIMUM } from "./themeContrastAudit";
 import { resolveReadableTheme, resolveWindowGlassPlan, type WindowGlassMode } from "./windowGlass";
 import { androidWorkspaceNavigationColors } from "../../features/layout/workspace/android-workspace-navigation-colors";
 import {
@@ -25,6 +25,18 @@ function contrast(first: string, second: string) {
   const b = luminance(second);
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
+
+// Every text and icon color a row can paint under the pill (J4 audit list).
+const CONTENT_ROLES = [
+  "--color-foreground",
+  "--color-foreground-secondary",
+  "--color-foreground-muted",
+  "--color-icon",
+  "--color-primary",
+  "--color-primary-text",
+  "--color-md-body",
+  "--color-md-link",
+] as const;
 
 const GLASS: ReadonlyArray<readonly [WindowGlassMode, boolean]> = [
   ["clear", false],
@@ -92,35 +104,35 @@ describe("Android floating navigation pill on window glass", () => {
       );
       const glass = { pane: plan.pane, rootColor: theme.glassRootColor! };
       const colors = androidWorkspaceNavigationColors(theme.variables, false, true, glass);
-      const fill = theme.variables["--color-secondary"];
-      const alpha = Number.parseInt(colors.containerColor.slice(7, 9), 16) / 255;
+      const fill = parse(colors.containerColor)!;
 
-      // Text and accents under the pill, over every backdrop it can sit on, stay a faint ghost.
-      const surfaces = ["#000000", "#ffffff"].flatMap((wallpaper) => {
-        const tinted = flattenThemeColor(glass.rootColor, wallpaper);
-        return [tinted, flattenThemeColor(theme.variables["--color-grouped-card"], tinted)];
+      // Text and icons under the pill, over every backdrop it can sit on, stay a faint ghost.
+      // Measured on the stored 8-bit alpha with unrounded blends, with no tolerance.
+      const root = parse(glass.rootColor)!;
+      const card = parse(theme.variables["--color-grouped-card"])!;
+      const surfaces = ([0, 255] as const).flatMap((level) => {
+        const tinted = over(root, [level, level, level]);
+        return [tinted, over(card, tinted)];
       });
       for (const surface of surfaces) {
-        for (const role of ["--color-foreground", "--color-primary"] as const) {
-          const pill = flattenThemeColor(colors.containerColor, surface);
-          const ghost = flattenThemeColor(
-            colors.containerColor,
-            flattenThemeColor(theme.variables[role], surface),
-          );
-          expect(contrast(ghost, pill), `${role} under the pill on ${surface}`).toBeLessThanOrEqual(
-            GLASS_PILL_CONTENT_GHOST_MAX + 0.02,
-          );
+        const pill = over(fill, surface);
+        for (const role of CONTENT_ROLES) {
+          const content = parse(theme.variables[role])!;
+          expect(
+            ratio(over(fill, over(content, surface)), pill),
+            `${role} under the pill on ${surface.join(",")}`,
+          ).toBeLessThanOrEqual(GLASS_PILL_CONTENT_GHOST_MAX);
         }
       }
-      // And no thicker than needed: one step thinner would let the text read again.
+      // The stored alpha is the solved one, and no thicker than needed: one 8-bit step thinner
+      // would let the content read again.
       const chosen = glassPillAlpha(theme.variables, glass);
-      expect(Math.abs(chosen - alpha)).toBeLessThan(1 / 255 + 1e-9);
-      if (chosen > plan.pane) {
-        expect(glassPillContentGhost(theme.variables, glass, chosen - 0.02)).toBeGreaterThan(
+      expect(chosen).toBe(fill[3]);
+      if (chosen > Math.round(plan.pane * 255) / 255) {
+        expect(glassPillContentGhost(theme.variables, glass, chosen - 1 / 255)).toBeGreaterThan(
           GLASS_PILL_CONTENT_GHOST_MAX,
         );
       }
-      expect(fill).toBeTruthy();
     },
   );
 

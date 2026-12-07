@@ -1,10 +1,9 @@
 import {
   flattenThemeColor,
-  themeColorContrastRatio,
   themeColorWithContrast,
   type MobileThemeVariables,
 } from "../../lib/mobileTheme";
-import { TEXT_CONTRAST_MINIMUM } from "./themeContrastAudit";
+import { contrast, over, parse, TEXT_CONTRAST_MINIMUM, type Rgb } from "./themeContrastAudit";
 import { colorWithAlphaHex } from "./windowGlass";
 
 /** A see-through window: the floating pill becomes a glass pane like the cards. */
@@ -25,49 +24,74 @@ function glassBackdrops(colors: MobileThemeVariables, glass: AndroidNavigationGl
 
 /**
  * Window blur skips app rows, so bare pane alpha lets scrolling labels collide with pill icons.
- * Cap foreground contrast through the pill at this ceiling so rows fade to a faint ghost.
+ * Cap content contrast through the pill at this ceiling so rows fade to a faint ghost.
  */
 export const GLASS_PILL_CONTENT_GHOST_MAX = 1.25;
 
-// The strongest content colors a row can paint under the pill.
-const CONTENT_ROLES = ["--color-foreground", "--color-primary"] as const;
+// Every text and icon color a row can paint under the pill.
+const CONTENT_ROLES = [
+  "--color-foreground",
+  "--color-foreground-secondary",
+  "--color-foreground-muted",
+  "--color-icon",
+  "--color-primary",
+  "--color-primary-text",
+  "--color-md-body",
+  "--color-md-link",
+] as const;
 
-/** Worst contrast of content text against the pill around it, seen through a pill of `alpha`. */
+const WALLPAPER_EXTREMES: ReadonlyArray<Rgb> = [
+  [0, 0, 0],
+  [255, 255, 255],
+];
+
+/**
+ * Worst contrast of row content against the pill around it, seen through a pill of `alpha`.
+ * Blends stay unrounded: rounding each layer to 8 bits hides up to 0.01 of the ratio.
+ */
 export function glassPillContentGhost(
   colors: MobileThemeVariables,
   glass: AndroidNavigationGlass,
   alpha: number,
 ): number {
-  const fill = colorWithAlphaHex(colors["--color-secondary"], alpha);
+  const secondary = parse(colors["--color-secondary"]);
+  const root = parse(glass.rootColor);
+  const card = parse(colors["--color-grouped-card"]);
+  if (!secondary || !root || !card) return 1;
+  const fill = [secondary[0], secondary[1], secondary[2], alpha] as const;
+  const contents = CONTENT_ROLES.flatMap((role) => {
+    const content = colors[role] && parse(colors[role]);
+    return content ? [content] : [];
+  });
   return Math.max(
-    ...glassBackdrops(colors, glass).flatMap((backdrop) => {
-      const around = flattenThemeColor(fill, backdrop);
-      return CONTENT_ROLES.filter((role) => colors[role]).map((role) =>
-        themeColorContrastRatio(
-          flattenThemeColor(fill, flattenThemeColor(colors[role], backdrop)),
-          around,
-        ),
-      );
+    1,
+    ...WALLPAPER_EXTREMES.flatMap((wallpaper) => {
+      const tinted = over(root, wallpaper);
+      return [tinted, over(card, tinted)].flatMap((backdrop) => {
+        const around = over(fill, backdrop);
+        return contents.map((content) => contrast(over(fill, over(content, backdrop)), around));
+      });
     }),
   );
 }
 
 /**
  * The pill's opacity: the pane alpha when that already hides content, otherwise the least alpha
- * (to 0.01) that does. The wallpaper still tints through whatever is left.
+ * that does. Alpha moves in 1/255 steps because that is what the color stores; solving finer and
+ * rounding afterwards can land below the answer. The wallpaper tints through whatever is left.
  */
 export function glassPillAlpha(colors: MobileThemeVariables, glass: AndroidNavigationGlass) {
-  const hides = (alpha: number) =>
-    glassPillContentGhost(colors, glass, alpha) <= GLASS_PILL_CONTENT_GHOST_MAX;
-  if (hides(glass.pane)) return glass.pane;
-  let low = glass.pane;
-  let high = 1;
-  for (let step = 0; step < 16; step += 1) {
-    const middle = (low + high) / 2;
+  const hides = (step: number) =>
+    glassPillContentGhost(colors, glass, step / 255) <= GLASS_PILL_CONTENT_GHOST_MAX;
+  let low = Math.round(glass.pane * 255);
+  if (hides(low)) return low / 255;
+  let high = 255;
+  while (high - low > 1) {
+    const middle = (low + high) >> 1;
     if (hides(middle)) high = middle;
     else low = middle;
   }
-  return Math.min(1, Math.ceil(high * 100) / 100);
+  return high / 255;
 }
 
 // Pill is a glass pane thick enough to hide scrolling rows; text stays >=4.5:1 over every backdrop.
