@@ -1,5 +1,6 @@
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- AES-256-GCM authenticated encryption at rest.
 import * as NodeCrypto from "node:crypto";
+import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -274,7 +275,11 @@ export const make = Effect.gen(function* () {
   const emptySecretRepair = yield* Semaphore.make(1);
   const masterKeyLock = yield* Semaphore.make(1);
   const masterKeyPath = path.join(serverConfig.secretsDir, MASTER_KEY_FILENAME);
-  const envKeyRaw = process.env[SECRET_STORE_KEY_ENV]?.trim();
+  const envKeyOption = yield* Config.String(SECRET_STORE_KEY_ENV).pipe(
+    Config.option,
+    Effect.orElseSucceed(() => Option.none<string>()),
+  );
+  const envKeyRaw = Option.getOrUndefined(envKeyOption)?.trim();
   let cachedMasterKey: Uint8Array | undefined = envKeyRaw
     ? deriveMasterKeyFromEnv(envKeyRaw)
     : undefined;
@@ -282,11 +287,13 @@ export const make = Effect.gen(function* () {
   const isMissingOrNonEmpty = (secret: Option.Option<Uint8Array>) =>
     Option.isNone(secret) || secret.value.byteLength > 0;
 
-  const readMasterKeyFile = (resource: string) =>
+  const readMasterKeyFile = (
+    resource: string,
+  ): Effect.Effect<Option.Option<Uint8Array>, SecretStoreDecodeError | SecretStoreReadError> =>
     fileSystem.readFile(masterKeyPath).pipe(
       Effect.flatMap((bytes) =>
         bytes.byteLength === MASTER_KEY_BYTES
-          ? Effect.succeed(Option.some(Uint8Array.from(bytes)))
+          ? Effect.succeedSome(Uint8Array.from(bytes))
           : Effect.fail(
               new SecretStoreDecodeError({
                 resource,
@@ -296,12 +303,18 @@ export const make = Effect.gen(function* () {
               }),
             ),
       ),
-      Effect.catch((cause) =>
-        isPlatformError(cause) && cause.reason._tag === "NotFound"
-          ? Effect.succeedNone
-          : Predicate.isTagged(cause, "SecretStoreDecodeError")
-            ? Effect.fail(cause)
-            : Effect.fail(new SecretStoreReadError({ resource, cause })),
+      Effect.catch(
+        (
+          cause,
+        ): Effect.Effect<
+          Option.Option<Uint8Array>,
+          SecretStoreDecodeError | SecretStoreReadError
+        > =>
+          isPlatformError(cause) && cause.reason._tag === "NotFound"
+            ? Effect.succeedNone
+            : Predicate.isTagged(cause, "SecretStoreDecodeError")
+              ? Effect.fail(cause)
+              : Effect.fail(new SecretStoreReadError({ resource, cause })),
       ),
     );
 
@@ -330,17 +343,17 @@ export const make = Effect.gen(function* () {
         const keyBytes = Uint8Array.from(generated);
         const storedKey = yield* createAt(resource, masterKeyPath, keyBytes).pipe(
           Effect.as(keyBytes),
-          Effect.catchIf(isSecretStoreError, (error) =>
-            isSecretAlreadyExistsError(error)
-              ? readMasterKeyFile(resource).pipe(
-                  Effect.flatMap(
-                    Option.match({
-                      onSome: Effect.succeed,
-                      onNone: () => Effect.fail(new SecretStoreConcurrentReadError({ resource })),
-                    }),
-                  ),
-                )
-              : Effect.fail(error),
+          Effect.catchIf(
+            isSecretAlreadyExistsError,
+            (): Effect.Effect<Uint8Array, SecretStoreError> =>
+              readMasterKeyFile(resource).pipe(
+                Effect.flatMap(
+                  Option.match({
+                    onSome: (bytes) => Effect.succeed(bytes),
+                    onNone: () => Effect.fail(new SecretStoreConcurrentReadError({ resource })),
+                  }),
+                ),
+              ),
           ),
         );
         cachedMasterKey = storedKey;
@@ -376,7 +389,7 @@ export const make = Effect.gen(function* () {
           Effect.flatMap((bytes) => {
             const raw = Uint8Array.from(bytes);
             if (!hasEncryptedSecretMagic(raw)) {
-              return Effect.succeed(Option.some(raw));
+              return Effect.succeedSome(raw);
             }
             if (!isEncryptedSecretPayload(raw)) {
               return Effect.fail(
@@ -397,7 +410,7 @@ export const make = Effect.gen(function* () {
                     }),
                 }),
               ),
-              Effect.map(Option.some),
+              Effect.asSome,
             );
           }),
           Effect.catch((cause) =>

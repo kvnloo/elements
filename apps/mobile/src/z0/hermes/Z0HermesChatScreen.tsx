@@ -55,7 +55,9 @@ export type HermesChatRouteParams = {
  * Native Hermes conversation transcript screen with Back navigation, compression-chain message
  * history, and a bottom reply box that continues the conversation in a live Hermes thread.
  */
-export function Z0HermesChatScreen({ route }: StaticScreenProps<HermesChatRouteParams | undefined>) {
+export function Z0HermesChatScreen({
+  route,
+}: StaticScreenProps<HermesChatRouteParams | undefined>) {
   const navigation = useNavigation();
   const selectDetail = useSelectWorkspaceDetail();
   const params = route.params ?? {};
@@ -133,6 +135,7 @@ export function Z0HermesChatScreen({ route }: StaticScreenProps<HermesChatRouteP
       z0Haptics.confirm();
       setReplyText("");
       Keyboard.dismiss();
+      setSending(false);
       selectDetail({
         name: "Thread",
         params: {
@@ -140,18 +143,15 @@ export function Z0HermesChatScreen({ route }: StaticScreenProps<HermesChatRouteP
           threadId: String(threadId),
         },
       });
-    } finally {
+    } catch (error) {
       setSending(false);
+      throw error;
     }
   };
 
   return (
     <View style={{ flex: 1, backgroundColor: screenBg }} testID="z0-hermes-chat-screen">
-      <AppBar
-        title={title}
-        onBack={() => navigation.goBack()}
-        hideBottomBorder={false}
-      />
+      <AppBar title={title} onBack={() => navigation.goBack()} hideBottomBorder={false} />
       <View
         style={{
           flexDirection: "row",
@@ -198,7 +198,9 @@ export function Z0HermesChatScreen({ route }: StaticScreenProps<HermesChatRouteP
         <ScrollView
           ref={scrollRef}
           onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
-          refreshControl={<RefreshControl refreshing={false} onRefresh={refresh} tintColor={primary} />}
+          refreshControl={
+            <RefreshControl refreshing={false} onRefresh={refresh} tintColor={primary} />
+          }
           contentContainerStyle={{ padding: 14, gap: 10 }}
         >
           {transcript?.truncated ? (

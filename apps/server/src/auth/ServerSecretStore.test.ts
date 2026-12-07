@@ -1,6 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -352,48 +353,43 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("ServerSecretStor
 
   it.effect("supports T3CODE_SECRET_STORE_KEY env override without writing .master.key", () =>
     Effect.gen(function* () {
-      const previous = process.env[ServerSecretStore.SECRET_STORE_KEY_ENV];
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const baseDir = yield* fs.realPath(
         yield* fs.makeTempDirectoryScoped({ prefix: "t3-secret-env-key-" }),
       );
-      process.env[ServerSecretStore.SECRET_STORE_KEY_ENV] = "ab".repeat(32);
-      try {
-        yield* Effect.gen(function* () {
-          const store = yield* ServerSecretStore.ServerSecretStore;
-          yield* store.set("env-secret", new TextEncoder().encode("vault-value"));
-          assert.isFalse(
-            yield* fs.exists(path.join(store.directory!, ServerSecretStore.MASTER_KEY_FILENAME)),
-          );
-          assert.equal(
-            new TextDecoder().decode(Option.getOrThrow(yield* store.get("env-secret"))),
-            "vault-value",
-          );
-        }).pipe(
-          Effect.provide(
-            Layer.provide(ServerSecretStore.layer, ServerConfig.layerTest(process.cwd(), baseDir)),
+      const makeEnvKeyLayer = (keyHex: string) =>
+        ServerSecretStore.layer.pipe(
+          Layer.provide(
+            Layer.merge(
+              ServerConfig.layerTest(process.cwd(), baseDir),
+              ConfigProvider.layer(
+                ConfigProvider.fromEnv({
+                  env: { [ServerSecretStore.SECRET_STORE_KEY_ENV]: keyHex },
+                }),
+              ),
+            ),
           ),
         );
 
-        // Switching to a different env key fails decryption instead of leaking bytes.
-        process.env[ServerSecretStore.SECRET_STORE_KEY_ENV] = "cd".repeat(32);
-        const wrongKeyError = yield* Effect.gen(function* () {
-          const store = yield* ServerSecretStore.ServerSecretStore;
-          return yield* Effect.flip(store.get("env-secret"));
-        }).pipe(
-          Effect.provide(
-            Layer.provide(ServerSecretStore.layer, ServerConfig.layerTest(process.cwd(), baseDir)),
-          ),
+      yield* Effect.gen(function* () {
+        const store = yield* ServerSecretStore.ServerSecretStore;
+        yield* store.set("env-secret", new TextEncoder().encode("vault-value"));
+        assert.isFalse(
+          yield* fs.exists(path.join(store.directory!, ServerSecretStore.MASTER_KEY_FILENAME)),
         );
-        assert.instanceOf(wrongKeyError, ServerSecretStore.SecretStoreDecodeError);
-      } finally {
-        if (previous === undefined) {
-          delete process.env[ServerSecretStore.SECRET_STORE_KEY_ENV];
-        } else {
-          process.env[ServerSecretStore.SECRET_STORE_KEY_ENV] = previous;
-        }
-      }
+        assert.equal(
+          new TextDecoder().decode(Option.getOrThrow(yield* store.get("env-secret"))),
+          "vault-value",
+        );
+      }).pipe(Effect.provide(makeEnvKeyLayer("ab".repeat(32))));
+
+      // Switching to a different env key fails decryption instead of leaking bytes.
+      const wrongKeyError = yield* Effect.gen(function* () {
+        const store = yield* ServerSecretStore.ServerSecretStore;
+        return yield* Effect.flip(store.get("env-secret"));
+      }).pipe(Effect.provide(makeEnvKeyLayer("cd".repeat(32))));
+      assert.instanceOf(wrongKeyError, ServerSecretStore.SecretStoreDecodeError);
     }),
   );
 });

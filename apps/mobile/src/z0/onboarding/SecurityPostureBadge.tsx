@@ -1,9 +1,5 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
-import type {
-  EnvironmentId,
-  SecurityCanaryProbe,
-  SecurityCanaryResult,
-} from "@t3tools/contracts";
+import type { EnvironmentId, SecurityCanaryProbe, SecurityCanaryResult } from "@t3tools/contracts";
 import { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -93,7 +89,14 @@ function ProbeRow({
         gap: 4,
       }}
     >
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 8,
+        }}
+      >
         <Text style={{ flex: 1, fontSize: 15, fontWeight: "600", color: foreground }}>
           {probe.label}
         </Text>
@@ -108,9 +111,7 @@ function ProbeRow({
  * Quiet tap-to-inspect mechanical Security Posture HUD backed by `security.canary`.
  * Gracefully hides on older servers that do not yet expose `security.canary`.
  */
-export function SecurityPostureBadge(props: {
-  readonly environmentId: EnvironmentId | null;
-}) {
+export function SecurityPostureBadge(props: { readonly environmentId: EnvironmentId | null }) {
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const insets = useSafeAreaInsets();
   const { themeVariables: theme, themeAppearance } = useAppearancePreferences();
@@ -165,7 +166,9 @@ export function SecurityPostureBadge(props: {
           minHeight: 48,
           borderRadius: 16,
           borderWidth: 1,
-          borderColor: healthy ? themeColorWithAlpha(gold, 0.55) : themeColorWithAlpha(warning, 0.6),
+          borderColor: healthy
+            ? themeColorWithAlpha(gold, 0.55)
+            : themeColorWithAlpha(warning, 0.6),
           backgroundColor: cardBg,
           paddingHorizontal: 14,
           paddingVertical: 10,
@@ -339,7 +342,9 @@ export function SecurityPostureBadge(props: {
                         paddingVertical: 6,
                       }}
                     >
-                      <Text style={{ fontSize: 12, fontWeight: "600", color: flag.ok ? gold : warning }}>
+                      <Text
+                        style={{ fontSize: 12, fontWeight: "600", color: flag.ok ? gold : warning }}
+                      >
                         {flag.label}
                       </Text>
                     </View>

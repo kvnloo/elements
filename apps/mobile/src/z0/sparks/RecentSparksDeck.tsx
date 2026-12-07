@@ -287,7 +287,12 @@ export function RecentSparksDeck(props: RecentSparksDeckProps) {
                       <Text
                         numberOfLines={2}
                         ellipsizeMode="tail"
-                        style={{ fontSize: 16, fontWeight: "700", lineHeight: 22, color: foreground }}
+                        style={{
+                          fontSize: 16,
+                          fontWeight: "700",
+                          lineHeight: 22,
+                          color: foreground,
+                        }}
                       >
                         {spark.title}
                       </Text>
@@ -335,7 +340,14 @@ export function RecentSparksDeck(props: RecentSparksDeckProps) {
                         ))}
                       </View>
 
-                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: 2 }}>
+                      <View
+                        style={{
+                          flexDirection: "row",
+                          alignItems: "center",
+                          gap: 8,
+                          paddingTop: 2,
+                        }}
+                      >
                         <Pressable
                           accessibilityRole="button"
                           accessibilityLabel={`Create from ${spark.title}`}

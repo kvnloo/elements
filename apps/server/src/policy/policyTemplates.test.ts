@@ -80,15 +80,15 @@ it.effect(
       const presets = listPersonalPrivacyPolicyPresets();
       assert.deepStrictEqual(
         presets.map((preset) => preset.posture),
-        SecurityPrivacyPosture.literals,
+        [...SecurityPrivacyPosture.literals],
       );
       const recommended = presets.filter((preset) => preset.recommended);
       assert.equal(recommended.length, 1);
       assert.equal(recommended[0]?.posture, "balanced-vaulted");
 
-      const decodeDocument = Schema.decodeUnknownSync(ManagedPolicyDocument);
+      const decodeDocument = Schema.decodeUnknownEffect(ManagedPolicyDocument);
       for (const preset of presets) {
-        const decoded = decodeDocument(preset.document);
+        const decoded = yield* decodeDocument(preset.document);
         assert.equal(decoded.limits?.browserCookieImport, false);
         assert.equal(decoded.limits?.telemetry, false);
         assert.isDefined(decoded.limits?.maxRuntimeMode);

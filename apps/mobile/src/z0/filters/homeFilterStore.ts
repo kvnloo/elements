@@ -153,10 +153,7 @@ export function normalizeHarnessId(raw: string | null | undefined): string {
 
 export function harnessDisplayLabel(harness: string): string {
   const normalized = normalizeHarnessId(harness);
-  return (
-    HARNESS_LABELS[normalized] ??
-    normalized.slice(0, 1).toUpperCase() + normalized.slice(1)
-  );
+  return HARNESS_LABELS[normalized] ?? normalized.slice(0, 1).toUpperCase() + normalized.slice(1);
 }
 
 export function resolveThreadHarness(
@@ -265,7 +262,12 @@ export function countActiveHomeFilters(input: {
 /** True when composer text should act as a live list filter (plain words, not `/cmd` or `$sh`). */
 export function composerTextToSearchQuery(text: string): string {
   const trimmed = text.trim();
-  if (trimmed === "" || trimmed.startsWith("/") || trimmed.startsWith("$") || trimmed.startsWith("@")) {
+  if (
+    trimmed === "" ||
+    trimmed.startsWith("/") ||
+    trimmed.startsWith("$") ||
+    trimmed.startsWith("@")
+  ) {
     return "";
   }
   return trimmed;

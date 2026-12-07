@@ -239,7 +239,7 @@ describe("sparksState", () => {
       assert.match(token, /^[0-9a-f]{64}$/);
       assert.isTrue(verifyCompanionTokenValue(baseDir, token));
       assert.isFalse(verifyCompanionTokenValue(baseDir, "0".repeat(64)));
-      if (NodeOS.platform() !== "win32") {
+      if (NodePath.sep !== "\\") {
         const mode =
           NodeFS.statSync(NodePath.join(baseDir, SPARKS_DIR_NAME, COMPANION_TOKEN_NAME)).mode &
           0o777;
@@ -287,7 +287,10 @@ describe("sparksState", () => {
       decodeListResult(snapshot);
 
       assert.equal(snapshot.availability, "ready");
-      assert.equal(snapshot.companionEndpointHint, "http://127.0.0.1:4123/api/local/sparks/capture");
+      assert.equal(
+        snapshot.companionEndpointHint,
+        "http://127.0.0.1:4123/api/local/sparks/capture",
+      );
       assert.notInclude(JSON.stringify(snapshot), token);
       assert.notInclude(JSON.stringify(snapshot), "leaked123");
       assert.notInclude(JSON.stringify(snapshot), "localhost:3773");

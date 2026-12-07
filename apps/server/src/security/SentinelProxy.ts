@@ -503,7 +503,10 @@ export async function startSentinelProxy(
   const server = NodeHttp.createServer((req, res) => {
     void (async () => {
       const targetUrl = parseProxyTargetUrl(req);
-      if (targetUrl === null || (targetUrl.protocol !== "http:" && targetUrl.protocol !== "https:")) {
+      if (
+        targetUrl === null ||
+        (targetUrl.protocol !== "http:" && targetUrl.protocol !== "https:")
+      ) {
         writeJsonError(res, 400, { error: "invalid_url" });
         return;
       }

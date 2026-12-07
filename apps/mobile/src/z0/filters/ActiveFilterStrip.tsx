@@ -63,7 +63,9 @@ export function ActiveFilterStrip(props: {
               opacity: pressed ? 0.72 : 1,
             })}
           >
-            <Text style={{ fontSize: 12, fontWeight: "600", color: primaryText }}>{pill.label}</Text>
+            <Text style={{ fontSize: 12, fontWeight: "600", color: primaryText }}>
+              {pill.label}
+            </Text>
             <SymbolView name="xmark" size={10} tintColor={primaryText} type="monochrome" />
           </Pressable>
         ))}

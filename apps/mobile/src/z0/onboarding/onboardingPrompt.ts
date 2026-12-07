@@ -49,9 +49,7 @@ function formatSparksSnapshot(input: VisualOnboardingPromptInput): string {
  * Builds the 4-beat LLM-guided visual onboarding orchestrator prompt with embedded
  * mobile craft rules and live mechanical security canary telemetry.
  */
-export function buildVisualOnboardingPrompt(
-  input: VisualOnboardingPromptInput = {},
-): string {
+export function buildVisualOnboardingPrompt(input: VisualOnboardingPromptInput = {}): string {
   return [
     "Guide the user through Elements' interactive 4-beat visual setup and personal Sparks onboarding. Move one beat at a time, waiting for each answer before advancing.",
     ELEMENTS_MOBILE_TASTE_SKILL,
