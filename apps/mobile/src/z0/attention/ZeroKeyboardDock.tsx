@@ -122,8 +122,8 @@ export function ZeroKeyboardDock(props: ZeroKeyboardDockProps) {
         onPress={props.onStop ?? tap}
         style={{
           flex: 1,
-          height: 40,
-          borderRadius: 20,
+          height: 44,
+          borderRadius: 22,
           paddingHorizontal: 16,
           flexDirection: "row",
           alignItems: "center",
@@ -151,8 +151,14 @@ export function ZeroKeyboardDock(props: ZeroKeyboardDockProps) {
           z0Haptics.tick(reducedMotion);
           props.onKeyboard();
         }}
-        hitSlop={10}
-        style={{ width: 32, height: 32, alignItems: "center", justifyContent: "center" }}
+        hitSlop={4}
+        style={{
+          width: 44,
+          height: 44,
+          borderRadius: 22,
+          alignItems: "center",
+          justifyContent: "center",
+        }}
       >
         <SymbolView name="keyboard" size={16} tintColor={muted} type="monochrome" />
       </Pressable>

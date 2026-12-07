@@ -6,6 +6,8 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 
+import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
 import {
   IsoDateTime,
   SPARKS_LIST_MAX,
@@ -87,8 +89,8 @@ function clipText(value: string, max: number): string {
 function normalizeIsoDateTime(value: unknown, fallbackIso: string): IsoDateTime {
   if (typeof value === "number" && Number.isFinite(value) && value > 0) {
     const ms = value < 1e12 ? value * 1000 : value;
-    const date = new Date(ms);
-    if (!Number.isNaN(date.getTime())) return IsoDateTime.make(date.toISOString());
+    const dt = DateTime.make(ms);
+    if (Option.isSome(dt)) return IsoDateTime.make(DateTime.formatIso(dt.value));
   }
   if (typeof value === "string") {
     const trimmed = value.trim();
@@ -98,7 +100,8 @@ function normalizeIsoDateTime(value: unknown, fallbackIso: string): IsoDateTime 
     if (trimmed.length > 0) {
       const parsed = Date.parse(trimmed);
       if (!Number.isNaN(parsed)) {
-        return IsoDateTime.make(new Date(parsed).toISOString());
+        const dt = DateTime.make(parsed);
+        if (Option.isSome(dt)) return IsoDateTime.make(DateTime.formatIso(dt.value));
       }
     }
   }
@@ -298,9 +301,7 @@ export function buildPromptSuggestions(
   }
 
   if (focus) {
-    suggestions.push(
-      clipText(`Connect "${shortTitle}" to your current focus: ${focus}.`, 110),
-    );
+    suggestions.push(clipText(`Connect "${shortTitle}" to your current focus: ${focus}.`, 110));
   }
   return suggestions.slice(0, 3);
 }
@@ -351,10 +352,7 @@ export function ensureCompanionToken(baseDir: string): string {
 }
 
 /** Constant-time verification of `x-elements-companion-token` against `<baseDir>/sparks/companion.token`. */
-export function verifyCompanionTokenValue(
-  baseDir: string,
-  candidate: string | undefined,
-): boolean {
+export function verifyCompanionTokenValue(baseDir: string, candidate: string | undefined): boolean {
   const trimmed = candidate?.trim();
   if (!trimmed) return false;
   const tokenPath = NodePath.join(baseDir, SPARKS_DIR_NAME, COMPANION_TOKEN_NAME);
@@ -378,7 +376,9 @@ export function readExcludedSparkIds(baseDir: string): ReadonlySet<string> {
     const parsed: unknown = JSON.parse(NodeFS.readFileSync(excludedPath, "utf8"));
     if (!Array.isArray(parsed)) return new Set();
     return new Set(
-      parsed.filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0),
+      parsed.filter(
+        (entry): entry is string => typeof entry === "string" && entry.trim().length > 0,
+      ),
     );
   } catch {
     return new Set();
@@ -465,7 +465,7 @@ export function appendCapturedSpark(
   nowMs: number,
   passportSummary: SparkPassportSummary | null,
 ): SparksIngestResult {
-  const nowIso = new Date(nowMs).toISOString();
+  const nowIso = DateTime.formatIso(DateTime.makeUnsafe(nowMs));
   const safeUrl = sanitizeSparkUrl(input.url);
   const source = normalizeSource(input.source, safeUrl, input.source);
   const mediaKind = normalizeMediaKind(input.mediaKind, source, safeUrl, "bookmark");
@@ -597,7 +597,9 @@ function readTasteAtlasSparks(dirs: readonly string[], nowIso: string): readonly
         const rawAuthor = row["author"];
         const author =
           nonEmptyString(rawAuthor) ??
-          (isRecord(rawAuthor) ? nonEmptyString(rawAuthor["screenName"] ?? rawAuthor["name"]) : null);
+          (isRecord(rawAuthor)
+            ? nonEmptyString(rawAuthor["screenName"] ?? rawAuthor["name"])
+            : null);
 
         const tags = normalizeTags([
           row["technique"],
@@ -655,7 +657,11 @@ function readGitHubSparks(ghPath: string, nowIso: string): readonly SparkItem[] 
     for (const item of value) {
       if (!isRecord(item)) continue;
       const timestampIso = normalizeIsoDateTime(
-        item["updatedAt"] ?? item["pushedAt"] ?? item["createdAt"] ?? item["updated_at"] ?? item["created_at"],
+        item["updatedAt"] ??
+          item["pushedAt"] ??
+          item["createdAt"] ??
+          item["updated_at"] ??
+          item["created_at"],
         nowIso,
       );
       candidates.push({ kind, row: item, timestampIso });
@@ -890,7 +896,7 @@ function scrubPassportHeadline(rawBullet: string): string | null {
   // Strip trailing `[hash | source | date | verbatim]` citation tag.
   const withoutCitation = rawBullet.replace(/\s*`\[[^\]]*\]`\s*$/, "").trim();
   // Prefer synthesized summary after em-dash when present.
-  const emDashIndex = withoutCitation.indexOf(" \u2014 ");
+  const emDashIndex = withoutCitation.indexOf(` ${String.fromCharCode(0x2014)} `);
   const preferred =
     emDashIndex >= 0 ? withoutCitation.slice(emDashIndex + 3).trim() : withoutCitation;
   const cleaned = preferred.replace(/^[“”"'\s]+|[“”"'\s]+$/g, "").trim();
@@ -980,16 +986,20 @@ export function loadSparksSnapshot(
   },
 ): SparksListResult {
   const homeDir = paths.homeDir ?? NodeOS.homedir();
-  const nowIso = new Date(options.nowMs).toISOString();
+  const nowIso = DateTime.formatIso(DateTime.makeUnsafe(options.nowMs));
   const tasteDirs = paths.tasteDirs ?? defaultTasteAtlasDirs(homeDir);
   const ghPath = paths.ghPath ?? NodePath.join(homeDir, ".local", "state", "recall", "gh.json");
   const agentsViewDbPath =
-    paths.agentsViewDbPath ?? NodePath.join(homeDir, ".local", "state", "agentsview", "sessions.db");
+    paths.agentsViewDbPath ??
+    NodePath.join(homeDir, ".local", "state", "agentsview", "sessions.db");
   const passportPath =
-    paths.passportPath ?? NodePath.join(homeDir, ".local", "state", "recall", "passport", "PASSPORT.md");
+    paths.passportPath ??
+    NodePath.join(homeDir, ".local", "state", "recall", "passport", "PASSPORT.md");
 
   const passportSummary = readPassportSummary(passportPath);
-  const excludedIds = options.includeExcluded ? new Set<string>() : readExcludedSparkIds(paths.baseDir);
+  const excludedIds = options.includeExcluded
+    ? new Set<string>()
+    : readExcludedSparkIds(paths.baseDir);
 
   const rawItems: SparkItem[] = [
     ...readCapturedSparks(paths.baseDir, nowIso),
@@ -1027,9 +1037,7 @@ export function loadSparksSnapshot(
 
   const sourceFilter =
     options.sources !== undefined && options.sources.length > 0 ? new Set(options.sources) : null;
-  const filtered = sourceFilter
-    ? deduped.filter((item) => sourceFilter.has(item.source))
-    : deduped;
+  const filtered = sourceFilter ? deduped.filter((item) => sourceFilter.has(item.source)) : deduped;
   const limit = Math.min(Math.max(1, options.limit ?? DEFAULT_LIST_LIMIT), SPARKS_LIST_MAX);
   const sparks = filtered.slice(0, limit);
 

@@ -22,6 +22,54 @@ export interface DesignSystemAuditReport {
 
 const ELEMENTAL_MATERIALS = ["water", "quartz", "slate", "basalt", "limestone"] as const;
 
+const JS_THEME_HELPER_IN_WORKLET_RE =
+  /\b(?:themeColorWithAlpha|flattenThemeColor|colorWithAlphaHex|themeColorWithContrast)\s*\(/;
+
+function extractUseAnimatedStyleBodies(source: string): string[] {
+  const bodies: string[] = [];
+  const callRe = /\buseAnimatedStyle\s*\(/g;
+  for (const match of source.matchAll(callRe)) {
+    const start = match.index + match[0].length;
+    let depth = 1;
+    let quote: string | null = null;
+    let lineComment = false;
+    let blockComment = false;
+    let i = start;
+    for (; i < source.length && depth > 0; i += 1) {
+      const ch = source[i]!;
+      const next = source[i + 1];
+      if (lineComment) {
+        if (ch === "\n") lineComment = false;
+      } else if (blockComment) {
+        if (ch === "*" && next === "/") {
+          blockComment = false;
+          i += 1;
+        }
+      } else if (quote) {
+        if (ch === "\\") {
+          i += 1;
+        } else if (ch === quote) {
+          quote = null;
+        }
+      } else if (ch === "/" && next === "/") {
+        lineComment = true;
+        i += 1;
+      } else if (ch === "/" && next === "*") {
+        blockComment = true;
+        i += 1;
+      } else if (ch === "'" || ch === '"' || ch === "`") {
+        quote = ch;
+      } else if (ch === "(") {
+        depth += 1;
+      } else if (ch === ")") {
+        depth -= 1;
+      }
+    }
+    bodies.push(source.slice(start, Math.max(start, i - 1)));
+  }
+  return bodies;
+}
+
 const FORBIDDEN_ESCAPE_HATCHES: ReadonlyArray<{
   readonly pattern: RegExp;
   readonly label: string;
@@ -231,6 +279,34 @@ export function runDesignSystemAudit(repoRoot: string): DesignSystemAuditReport 
     detail: sideBySideGuarded
       ? "app.config.test.ts stubs Z0LIVE_SIDE_BY_SIDE deterministically"
       : "Missing Z0LIVE_SIDE_BY_SIDE env guard",
+  });
+
+  // 7. Reanimated UI-thread worklets must never invoke JS-only theme color helpers synchronously.
+  const z0WorkletFiles = collectFiles(NodePath.join(repoRoot, "apps/mobile/src/z0"), [
+    ".ts",
+    ".tsx",
+  ]);
+  let workletThemeViolation = false;
+  for (const absFile of z0WorkletFiles) {
+    const src = NodeFS.readFileSync(absFile, "utf8");
+    const bodies = extractUseAnimatedStyleBodies(src);
+    const badBody = bodies.find((body) => JS_THEME_HELPER_IN_WORKLET_RE.test(body));
+    if (badBody) {
+      workletThemeViolation = true;
+      violations.push({
+        id: "worklet-js-theme-helper",
+        severity: "critical",
+        file: NodePath.relative(repoRoot, absFile),
+        detail: "useAnimatedStyle worklet calls non-worklet JS theme color helper",
+      });
+    }
+  }
+  checks.push({
+    id: "worklet_no_js_theme_helpers",
+    passed: !workletThemeViolation,
+    detail: workletThemeViolation
+      ? "Found JS-thread theme helper invoked inside useAnimatedStyle worklet"
+      : "All z0 useAnimatedStyle worklets capture precomputed color strings cleanly",
   });
 
   const criticalCount = violations.filter((v) => v.severity === "critical").length;

@@ -80,7 +80,10 @@ describe("SentinelProxy", () => {
       "",
     ];
     for (const host of blocked) {
-      assert.isTrue(isPrivateOrMetadataHost(host), `expected ${JSON.stringify(host)} to be blocked`);
+      assert.isTrue(
+        isPrivateOrMetadataHost(host),
+        `expected ${JSON.stringify(host)} to be blocked`,
+      );
     }
 
     const allowed = [

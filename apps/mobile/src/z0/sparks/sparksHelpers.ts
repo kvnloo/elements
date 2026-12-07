@@ -137,10 +137,7 @@ export function isSafeSparkUrl(url: string | null | undefined): url is string {
 }
 
 /** Formats a Spark's provenance, user creation intent, and concise phone craft hint. */
-export function buildSparkCreationPrompt(
-  spark: SparkItem,
-  customPrompt?: string | null,
-): string {
+export function buildSparkCreationPrompt(spark: SparkItem, customPrompt?: string | null): string {
   const sourceLabel = formatSparkSourceLabel(spark.source);
   const mediaBadge = formatSparkMediaBadge(spark.mediaKind, spark.durationLabel);
   const intent =

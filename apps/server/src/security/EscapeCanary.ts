@@ -20,6 +20,7 @@ import {
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -93,7 +94,8 @@ function probeMacOsSeatbelt(): SecurityCanaryProbe {
         label: "macOS Seatbelt Kernel Sandbox",
         category: "sandbox",
         status: "fail",
-        detail: "Seatbelt probe failed: sandboxed process unexpectedly read the denied canary file.",
+        detail:
+          "Seatbelt probe failed: sandboxed process unexpectedly read the denied canary file.",
       };
     }
 
@@ -278,7 +280,8 @@ function inferEffectivePosture(
   if (limits !== undefined) {
     if (
       limits.maxRuntimeMode === "approval-required" &&
-      (limits.connect === false || (limits.clients !== undefined && !limits.clients.includes("remote")))
+      (limits.connect === false ||
+        (limits.clients !== undefined && !limits.clients.includes("remote")))
     ) {
       return "local-vault";
     }
@@ -310,7 +313,8 @@ export function runSecurityCanary(options: RunSecurityCanaryOptions): SecurityCa
         label: "Browser Cookie Import Lock",
         category: "browser",
         status: "pass",
-        detail: "ManagedPolicy locks browserCookieImport=false; external browser cookies are blocked.",
+        detail:
+          "ManagedPolicy locks browserCookieImport=false; external browser cookies are blocked.",
       }
     : {
         id: "browser_cookie_import_locked",
@@ -359,7 +363,7 @@ export function runSecurityCanary(options: RunSecurityCanaryOptions): SecurityCa
   const passedCount = probes.filter((probe) => probe.status === "pass").length;
 
   return {
-    checkedAt: IsoDateTime.make(new Date(options.nowMs).toISOString()),
+    checkedAt: IsoDateTime.make(DateTime.formatIso(DateTime.makeUnsafe(options.nowMs))),
     platform,
     effectivePosture: inferEffectivePosture(options.input?.posture, policy, effectiveRuntimeMode),
     defaultRuntimeMode: effectiveRuntimeMode,
@@ -377,7 +381,7 @@ export class SecurityCanaryService extends Context.Service<
   {
     readonly run: (input: SecurityCanaryInput) => Effect.Effect<SecurityCanaryResult>;
   }
->()("t3/security/SecurityCanaryService") {}
+>()("t3/security/EscapeCanary/SecurityCanaryService") {}
 
 const make = Effect.gen(function* () {
   const secretStore = yield* ServerSecretStore.ServerSecretStore;

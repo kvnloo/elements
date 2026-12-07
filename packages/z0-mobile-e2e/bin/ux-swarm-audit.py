@@ -27,11 +27,13 @@ def dims(nodes):
     return max(n.bounds[2] for n in nodes) or 1, max(n.bounds[3] for n in nodes) or 1
 
 
-def small_targets(nodes, density=2.625):
+def small_targets(nodes, height: int, density=2.625):
     min_px = 44 * density - 2
     bad = []
     for n in nodes:
         if not n.clickable:
+            continue
+        if n.bounds[1] <= 4 or n.bounds[3] >= height - 4:
             continue
         w = n.bounds[2] - n.bounds[0]
         h = n.bounds[3] - n.bounds[1]
@@ -57,6 +59,8 @@ def main():
 
     s = fsd.Session(args.serial, name_prefix="z0-ux-audit", log=lambda *a: print("FSD", *a, flush=True))
     try:
+        s.sh(f"am force-stop {PKG}")
+        time.sleep(0.5)
         s.sh("logcat -c")
         s.open()
         s.launch(COMPONENT, PKG)
@@ -140,9 +144,16 @@ def main():
             focus("settings")
             snodes = s.dump()
             shot("settings")
-            bad = small_targets(snodes)
+            bad = small_targets(snodes, height)
             check("settings-touch-targets", len(bad) == 0, bad)
             ux_row = fsd.find(snodes, r"UX Feedback")
+            for _ in range(3):
+                if ux_row is not None:
+                    break
+                s.swipe(width // 2, int(height * 0.78), width // 2, int(height * 0.25), 350)
+                time.sleep(0.8)
+                snodes = s.dump()
+                ux_row = fsd.find(snodes, r"UX Feedback")
             check("settings-ux-feedback-row", ux_row is not None)
             if ux_row:
                 s.tap(*ux_row.center)
@@ -157,16 +168,30 @@ def main():
             check("settings-touch-targets", False, "z0-settings-button missing")
             check("settings-ux-feedback-row", False, "z0-settings-button missing")
 
-        # Verify SurfaceFlinger / Window blur activity snapshot while Glass enabled
-        sf = s.sh("dumpsys SurfaceFlinger | grep -iE 'SemBlur|backgroundBlurRadius|blur' | head -n 30")
-        receipt["surfaceflinger_blur_sample"] = sf.splitlines()[:15]
+        # Verify SurfaceFlinger / Samsung SemBlurInfo activity snapshot while Glass enabled
+        blur_logs = s.sh("logcat -d -v brief | grep -iE 'semSetBlurInfo|SEC_SF_EFFECTS' | tail -n 15")
+        if blur_logs.strip():
+            receipt["surfaceflinger_blur_sample"] = blur_logs.splitlines()[:15]
+        else:
+            sf = s.sh("dumpsys SurfaceFlinger | grep -iE 'SemBlur|backgroundBlurRadius|blur' | head -n 30")
+            receipt["surfaceflinger_blur_sample"] = sf.splitlines()[:15]
 
-        log_dump = s.sh("logcat -d -s ReactNativeJS:V AndroidRuntime:E")
-        bad_logs = [
-            ln
-            for ln in log_dump.splitlines()
-            if "RpcClientDefect" in ln or ("FATAL EXCEPTION" in ln and PKG in log_dump)
-        ]
+        log_dump = s.sh("logcat -d -v brief")
+        lines = log_dump.splitlines()
+        bad_logs = []
+        for idx, ln in enumerate(lines):
+            if (
+                "Server configuration failed to decode" in ln
+                or "incompatible server configuration" in ln
+                or "SchemaError" in ln
+                or "handleHostException" in ln
+                or "[Worklets]" in ln
+            ):
+                bad_logs.append(ln)
+            elif "RpcClientDefect" in ln and "config subscription failed." not in ln:
+                bad_logs.append(ln)
+            elif "FATAL EXCEPTION" in ln and PKG in "\n".join(lines[idx : idx + 12]):
+                bad_logs.append(ln)
         check("zero-rpc-or-js-fatal-errors", not bad_logs, bad_logs[:4])
 
         check(

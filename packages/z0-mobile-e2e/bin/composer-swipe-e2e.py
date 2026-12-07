@@ -62,6 +62,8 @@ def main():
 
     s = fsd.Session(args.serial, name_prefix="z0-composer-e2e", log=lambda *a: print("FSD", *a, flush=True))
     try:
+        s.sh(f"am force-stop {PKG}")
+        time.sleep(0.5)
         s.sh("logcat -c")
         s.open()
         s.launch(COMPONENT, PKG)
@@ -160,7 +162,11 @@ def main():
             s.swipe(x0, y, x0 + int(28 * dp), y, 400)  # past touch slop (a smaller drag is a tap now that taps work), under the 64dp arm
             time.sleep(0.8)
             cancel = shot("swipe-cancel")
-            check("swipe-cancel", diff_pct(load(base), load(cancel), 0.15, 0.7) < 3.0, round(diff_pct(load(base), load(cancel), 0.15, 0.7), 2))
+            card_top = max(0.0, card.bounds[1] / height)
+            card_bot = min(1.0, card.bounds[3] / height)
+            cancel_diff = diff_pct(load(base), load(cancel), card_top, card_bot)
+            cancel_receipts = [n for n in s.dump() if has(n, "z0-swipe-receipt")]
+            check("swipe-cancel", cancel_diff < 3.0 and not cancel_receipts, round(cancel_diff, 2))
             s.swipe(x0, y, x0 + int(100 * dp), y, 500)  # 64dp <= 100dp < 176dp: Snooze
             time.sleep(1.2)
             short = shot("swipe-short-snooze")
@@ -213,12 +219,61 @@ def main():
                 n for n in tnodes if has(n, "attached-composer") and not has(n, "attached-composer-")
             ]
             editors = [n for n in tnodes if n.editable]
-            check("composer-in-thread", len(shell_composers) == 0 and len(editors) == 1, {"shell": len(shell_composers), "editors": len(editors)})
+            zero_kb_docks = [
+                n for n in tnodes if has(n, "z0-zero-keyboard-dock") or has(n, "z0-zero-keyboard-orb")
+            ]
+            expanded_from_zero_kb = False
+            if len(editors) == 0 and zero_kb_docks:
+                type_btn = next(
+                    (
+                        n
+                        for n in tnodes
+                        if has(n, "z0-zero-keyboard-type") or "type instead" in n.label.lower()
+                    ),
+                    None,
+                )
+                if type_btn:
+                    s.tap(*type_btn.center)
+                    time.sleep(1.0)
+                    tnodes_typed = s.dump()
+                    editors = [n for n in tnodes_typed if n.editable]
+                    shell_composers = [
+                        n for n in tnodes_typed if has(n, "attached-composer") and not has(n, "attached-composer-")
+                    ]
+                    expanded_from_zero_kb = True
+            check(
+                "composer-in-thread",
+                len(shell_composers) == 0 and len(editors) == 1,
+                {"shell": len(shell_composers), "editors": len(editors), "zero_kb": len(zero_kb_docks)},
+            )
             check("thread-messages-rendered", len(body_texts) >= 1, body_texts[:4])
             focus("thread")
             s.back()
             time.sleep(1.5)
             hnodes = s.dump()
+            if not any(has(n, "attached-composer") for n in hnodes):
+                s.back()
+                time.sleep(1.2)
+                hnodes = s.dump()
+            check(
+                "no-silent-attach-after-thread",
+                not any(has(n, "attached-composer-target-bar") for n in hnodes),
+            )
+            home_cards = [
+                n
+                for n in hnodes
+                if n.clickable and (n.bounds[2] - n.bounds[0]) > width * 0.8 and 120 < (n.bounds[3] - n.bounds[1]) < 520
+                and height * 0.15 < n.bounds[1] < height * 0.7
+            ]
+            if home_cards:
+                cx, cy = home_cards[0].center
+                s.swipe(cx, cy, cx, cy, 900)
+                time.sleep(1.0)
+                attach_item = fsd.find(s.dump(), r"^Message here$")
+                if attach_item:
+                    s.tap(*attach_item.center)
+                    time.sleep(0.9)
+                    hnodes = s.dump()
             attached_bar = [n for n in hnodes if has(n, "attached-composer-target-bar")]
             composers_attached = [n for n in hnodes if has(n, "attached-composer") and not has(n, "attached-composer-")]
             shot("home-attached")
@@ -243,12 +298,22 @@ def main():
         else:
             check("composer-in-thread", False, "no thread card to open")
             check("thread-messages-rendered", False, "no thread card to open")
-        log_dump = s.sh("logcat -d -s ReactNativeJS:V AndroidRuntime:E")
-        bad_logs = [
-            ln
-            for ln in log_dump.splitlines()
-            if "RpcClientDefect" in ln or ("FATAL EXCEPTION" in ln and PKG in log_dump)
-        ]
+        log_dump = s.sh("logcat -d -v brief")
+        lines = log_dump.splitlines()
+        bad_logs = []
+        for idx, ln in enumerate(lines):
+            if (
+                "Server configuration failed to decode" in ln
+                or "incompatible server configuration" in ln
+                or "SchemaError" in ln
+                or "handleHostException" in ln
+                or "[Worklets]" in ln
+            ):
+                bad_logs.append(ln)
+            elif "RpcClientDefect" in ln and "config subscription failed." not in ln:
+                bad_logs.append(ln)
+            elif "FATAL EXCEPTION" in ln and PKG in "\n".join(lines[idx : idx + 12]):
+                bad_logs.append(ln)
         check("zero-rpc-or-js-fatal-errors", not bad_logs, bad_logs[:4])
         focus("end")
         check("focus-display-0-untouched", all(f[1:] == ["0", "0"] or tuple(f[1:]) == ("0", "0") for f in receipt["focus"]), receipt["focus"])

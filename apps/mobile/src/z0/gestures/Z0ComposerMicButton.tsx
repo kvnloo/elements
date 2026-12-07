@@ -82,7 +82,7 @@ export function Z0ComposerMicButton({ ref, ...props }: Z0ComposerMicButtonProps)
   const dark = themeAppearance === "dark";
   const screenBg = flattenThemeColor(
     themeVariables["--color-screen"],
-    dark ? "#0c0c0a" : "#ffffff",
+    dark ? "#0c0c0a" : "#fafaf8",
   );
   const primary = flattenThemeColor(themeVariables["--color-primary"], screenBg);
   const primaryFg = themeColorWithContrast(
@@ -342,7 +342,7 @@ export function Z0ComposerMicButton({ ref, ...props }: Z0ComposerMicButtonProps)
                 backgroundColor: overlayBg,
                 padding: 8,
                 gap: 6,
-                shadowColor: "#000",
+                shadowColor: dark ? "#0c0c0a" : "#18181b",
                 shadowOpacity: 0.28,
                 shadowRadius: 16,
                 shadowOffset: { width: 0, height: 8 },

@@ -126,6 +126,7 @@ export function useLaunchVisualOnboarding(
         });
         z0Haptics.confirm();
         Keyboard.dismiss();
+        setLaunching(false);
         selectDetail({
           name: "Thread",
           params: {
@@ -143,14 +144,14 @@ export function useLaunchVisualOnboarding(
       });
       setComposerDraftText(draftId, prompt);
       z0Haptics.tick();
+      setLaunching(false);
       selectDetail({
         name: "Thread",
         params: { draft: { draftId, title: "Guided setup" } },
       });
     } catch {
-      Dialog.alert("Could not launch setup", "Reconnect to your environment and try again.");
-    } finally {
       setLaunching(false);
+      Dialog.alert("Could not launch setup", "Reconnect to your environment and try again.");
     }
   };
 

@@ -21,10 +21,7 @@ export interface ScopedHermesConversation extends HermesChatConversation {
  * Gracefully returns an empty list against older T3 servers (such as stock 0.1.11) that do not
  * yet expose `hermes.chatList`.
  */
-export function useHermesChats(
-  environmentId: EnvironmentId | null,
-  environmentLabel = "Studio",
-) {
+export function useHermesChats(environmentId: EnvironmentId | null, environmentLabel = "Studio") {
   const query = useEnvironmentQuery(
     environmentId === null
       ? null

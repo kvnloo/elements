@@ -244,7 +244,7 @@ class Run:
             self.tap_node(r"^Ember( theme)?")
             self.glass()
             self.hygiene()
-            self.persistence(["Ember", "milk", "100%"])
+            self.persistence(["Ember", "Blurry", "100%"])
             self.check("focus-after", self.focus_ok("after") and all(f[1:] == ["0", "0"] for f in self.focus_log),
                        self.focus_log[-3:])
         # logcat after teardown (display closed) so the window is complete

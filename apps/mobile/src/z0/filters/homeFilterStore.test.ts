@@ -32,7 +32,11 @@ function mockThread(overrides: Partial<EnvironmentThreadShell> = {}): Environmen
     interactionMode: "default",
     branch: null,
     worktreePath: null,
-    lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: ThreadId.make("thread-1") } as EnvironmentThreadShell["lineage"],
+    lineage: {
+      parentThreadId: null,
+      relationshipToParent: null,
+      rootThreadId: ThreadId.make("thread-1"),
+    } as EnvironmentThreadShell["lineage"],
     forkedFrom: null,
     linkOrigin: null,
     delegatedFrom: null,
@@ -40,7 +44,10 @@ function mockThread(overrides: Partial<EnvironmentThreadShell> = {}): Environmen
     workflowRun: null,
     activeProviderThreadId: null,
     latestRun: null,
-    runtime: { status: "idle", providerInstanceId: ProviderInstanceId.make("claude-ultra") } as EnvironmentThreadShell["runtime"],
+    runtime: {
+      status: "idle",
+      providerInstanceId: ProviderInstanceId.make("claude-ultra"),
+    } as EnvironmentThreadShell["runtime"],
     latestUserMessageAt: null,
     hasPendingApprovals: false,
     hasPendingUserInput: false,
@@ -91,7 +98,10 @@ describe("homeFilterStore", () => {
 
   it("filters threads by harness and status accurately", () => {
     const claudeWorking = mockThread({
-      runtime: { status: "running", providerInstanceId: ProviderInstanceId.make("claude-ultra") } as EnvironmentThreadShell["runtime"],
+      runtime: {
+        status: "running",
+        providerInstanceId: ProviderInstanceId.make("claude-ultra"),
+      } as EnvironmentThreadShell["runtime"],
     });
     const hermesNeedsYou = mockThread({
       id: ThreadId.make("thread-2"),
@@ -111,10 +121,18 @@ describe("homeFilterStore", () => {
       matchesThreadExtraFilters(claudeWorking, { harness: "hermes", bot: null, status: "all" }),
     ).toBe(false);
     expect(
-      matchesThreadExtraFilters(hermesNeedsYou, { harness: "hermes", bot: "tek", status: "needs_you" }),
+      matchesThreadExtraFilters(hermesNeedsYou, {
+        harness: "hermes",
+        bot: "tek",
+        status: "needs_you",
+      }),
     ).toBe(true);
     expect(
-      matchesThreadExtraFilters(hermesNeedsYou, { harness: "hermes", bot: "poteto", status: "all" }),
+      matchesThreadExtraFilters(hermesNeedsYou, {
+        harness: "hermes",
+        bot: "poteto",
+        status: "all",
+      }),
     ).toBe(false);
   });
 

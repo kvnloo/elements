@@ -14,10 +14,7 @@ import {
   themeColorWithContrast,
 } from "../../lib/mobileTheme";
 import { z0Haptics } from "../gestures/z0Haptics";
-import {
-  HOME_STATUS_FILTERS,
-  type HomeStatusFilter,
-} from "./homeFilterStore";
+import { HOME_STATUS_FILTERS, type HomeStatusFilter } from "./homeFilterStore";
 
 export interface FilterFacetOption {
   readonly id: string;

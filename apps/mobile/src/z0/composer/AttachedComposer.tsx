@@ -288,6 +288,8 @@ export function AttachedComposer(props: AttachedComposerProps) {
       if (submitting) return;
       setSubmitting(true);
       const threadId = ThreadId.make(uuidv4());
+      const resolvedOrigin = origin ?? dockOriginRef.current;
+      let submitted = false;
       try {
         await enqueueThreadOutboxMessage({
           environmentId: project.environmentId,
@@ -309,18 +311,20 @@ export function AttachedComposer(props: AttachedComposerProps) {
             worktreePath: null,
           },
         });
+        submitted = true;
+      } catch {
+        // Fall through to the draft screen if outbox enqueue fails.
+      }
+      setSubmitting(false);
+      if (submitted) {
         setText("");
         Keyboard.dismiss();
         props.onOpenSubmittedThread(
           String(project.environmentId),
           String(threadId),
-          origin ?? dockOriginRef.current,
+          resolvedOrigin,
         );
         return;
-      } catch {
-        // Fall through to the draft screen if outbox enqueue fails.
-      } finally {
-        setSubmitting(false);
       }
     }
 
