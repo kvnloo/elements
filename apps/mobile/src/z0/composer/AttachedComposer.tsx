@@ -77,6 +77,10 @@ import {
 import { SparkContextChip } from "../sparks/SparkContextChip";
 import { clearActiveSpark, useActiveSpark } from "../sparks/sparkContextStore";
 import { buildSparkCreationPrompt } from "../sparks/sparksHelpers";
+import {
+  openMobileTopicInsights,
+  triggerMobileAskAiSearch,
+} from "../threadIntel/mobileThreadIntelStore";
 import type { ComposerCommandItem } from "../../features/threads/ComposerCommandPopover";
 
 export { HOME_COMPOSER_DRAFT_KEY } from "./homeComposerIntent";
@@ -486,41 +490,127 @@ export function AttachedComposer(props: AttachedComposerProps) {
             testID="home-send-preview-bar"
             style={{
               marginBottom: 6,
-              minHeight: 38,
-              borderRadius: 14,
-              borderWidth: 1,
-              borderColor: barBorder,
-              backgroundColor: barBg,
-              flexDirection: "row",
-              alignItems: "center",
-              paddingHorizontal: 12,
-              gap: 8,
+              gap: 6,
             }}
           >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Start new chat: ${trimmedText}`}
-              disabled={submitting}
-              onPress={submit}
-              style={({ pressed }) => ({
-                flex: 1,
+            {trimmedText.length >= 2 && props.environmentId ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <Pressable
+                  testID="home-composer-ask-ai"
+                  accessibilityRole="button"
+                  accessibilityLabel={`Ask AI to find thread: ${trimmedText}`}
+                  onPress={() => {
+                    z0Haptics.tick();
+                    Keyboard.dismiss();
+                    triggerMobileAskAiSearch(trimmedText);
+                  }}
+                  style={({ pressed }) => ({
+                    flex: 1,
+                    minHeight: 40,
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: themeColorWithAlpha(primary, 0.55),
+                    backgroundColor: barBg,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 6,
+                    paddingHorizontal: 10,
+                    opacity: pressed ? 0.75 : 1,
+                  })}
+                >
+                  <SymbolView name="star.fill" size={13} tintColor={primary} type="monochrome" />
+                  <Text
+                    numberOfLines={1}
+                    style={{ fontSize: 12, fontWeight: "700", color: foregroundColor }}
+                  >
+                    Ask AI to find
+                  </Text>
+                </Pressable>
+                <Pressable
+                  testID="home-composer-topic-pm"
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open Topic PM insights for ${trimmedText}`}
+                  onPress={() => {
+                    z0Haptics.tick();
+                    Keyboard.dismiss();
+                    openMobileTopicInsights({
+                      topic: trimmedText,
+                      environmentId: props.environmentId,
+                    });
+                  }}
+                  style={({ pressed }) => ({
+                    minHeight: 40,
+                    borderRadius: 12,
+                    borderWidth: 1,
+                    borderColor: barBorder,
+                    backgroundColor: barBg,
+                    flexDirection: "row",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 6,
+                    paddingHorizontal: 12,
+                    opacity: pressed ? 0.75 : 1,
+                  })}
+                >
+                  <SymbolView
+                    name="target"
+                    size={13}
+                    tintColor={foregroundColor}
+                    type="monochrome"
+                  />
+                  <Text
+                    numberOfLines={1}
+                    style={{ fontSize: 12, fontWeight: "700", color: foregroundColor }}
+                  >
+                    Topic PM
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
+            <View
+              style={{
+                minHeight: 38,
+                borderRadius: 14,
+                borderWidth: 1,
+                borderColor: barBorder,
+                backgroundColor: barBg,
                 flexDirection: "row",
                 alignItems: "center",
+                paddingHorizontal: 12,
                 gap: 8,
-                paddingVertical: 8,
-                opacity: pressed ? 0.72 : 1,
-              })}
+              }}
             >
-              <SymbolView name="arrow.up.circle" size={16} tintColor={primary} type="monochrome" />
-              <Text
-                numberOfLines={1}
-                ellipsizeMode="tail"
-                style={{ flex: 1, fontSize: 12, color: foregroundColor }}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Start new chat: ${trimmedText}`}
+                disabled={submitting}
+                onPress={submit}
+                style={({ pressed }) => ({
+                  flex: 1,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 8,
+                  paddingVertical: 8,
+                  opacity: pressed ? 0.72 : 1,
+                })}
               >
-                {`New chat${props.activeHarnessLabel ? ` (${props.activeHarnessLabel})` : project ? ` in ${project.title}` : ""}: "${trimmedText}"`}
-              </Text>
-              <Text style={{ fontSize: 11, fontWeight: "700", color: primaryText }}>Send</Text>
-            </Pressable>
+                <SymbolView
+                  name="arrow.up.circle"
+                  size={16}
+                  tintColor={primary}
+                  type="monochrome"
+                />
+                <Text
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                  style={{ flex: 1, fontSize: 12, color: foregroundColor }}
+                >
+                  {`New chat${props.activeHarnessLabel ? ` (${props.activeHarnessLabel})` : project ? ` in ${project.title}` : ""}: "${trimmedText}"`}
+                </Text>
+                <Text style={{ fontSize: 11, fontWeight: "700", color: primaryText }}>Send</Text>
+              </Pressable>
+            </View>
           </Animated.View>
         ) : null}
         {activeSpark ? (

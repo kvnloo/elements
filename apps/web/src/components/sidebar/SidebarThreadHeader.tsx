@@ -29,6 +29,7 @@ export interface SidebarThreadHeaderProps {
   searchResultCount: number;
   activeSearchResultIndex: number;
   onClearSearch: () => void;
+  searchTrailingAccessory?: ReactNode;
 }
 
 export function SidebarThreadHeader({
@@ -47,6 +48,7 @@ export function SidebarThreadHeader({
   searchResultCount,
   activeSearchResultIndex,
   onClearSearch,
+  searchTrailingAccessory,
 }: SidebarThreadHeaderProps) {
   const gt = useGT();
   const resultsVisible = isSearching && searchResultCount > 0;
@@ -80,6 +82,7 @@ export function SidebarThreadHeader({
           }
           className="min-w-0 flex-1"
         />
+        {searchTrailingAccessory}
         {isSearching ? (
           <Button
             type="button"

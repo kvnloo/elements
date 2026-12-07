@@ -303,6 +303,10 @@
       "types": "./src/paletteSearch.ts",
       "import": "./src/paletteSearch.ts"
     },
+    "./fuzzyThreadSearch": {
+      "types": "./src/fuzzyThreadSearch.ts",
+      "import": "./src/fuzzyThreadSearch.ts"
+    },
     "./threadPullRequests": {
       "types": "./src/threadPullRequests.ts",
       "import": "./src/threadPullRequests.ts"

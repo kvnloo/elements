@@ -1,0 +1,373 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
+import {
+  isAtomCommandInterrupted,
+  squashAtomCommandFailure,
+} from "@t3tools/client-runtime/state/runtime";
+import type {
+  EnvironmentId,
+  MessageId,
+  ProjectId,
+  ThreadId,
+  ThreadIntelAskSearchMatch,
+  ThreadIntelAskSearchResult,
+} from "@t3tools/contracts";
+import { looksLikeNaturalLanguageQuery } from "@t3tools/shared/fuzzyThreadSearch";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { Pressable, View } from "react-native";
+
+import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
+import { SymbolView } from "../../components/ui/AppSymbol";
+import { AppText as Text } from "../../components/ui/AppText";
+import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
+import {
+  flattenThemeColor,
+  themeColorWithAlpha,
+  themeColorWithContrast,
+} from "../../lib/mobileTheme";
+import { serverEnvironment } from "../../state/server";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { z0Haptics } from "../gestures/z0Haptics";
+import { SPARK_GOLD_DARK, SPARK_GOLD_LIGHT } from "../sparks/sparksHelpers";
+import { openMobileTopicInsights, useMobileThreadIntelStore } from "./mobileThreadIntelStore";
+
+export interface HomeAiSearchCardProps {
+  readonly query: string;
+  readonly environmentId: EnvironmentId | null;
+  readonly projectIds?: ReadonlyArray<ProjectId> | undefined;
+  readonly instantResultCount: number;
+  readonly onOpenMatch: (input: {
+    readonly environmentId: EnvironmentId;
+    readonly threadId: ThreadId;
+    readonly messageId: MessageId | null;
+  }) => void;
+}
+
+/**
+ * Inline AI Thread Finder + Topic PM bridge mounted inside Home search results & empty states.
+ * Built to Plane C contrast and >= 44dp touch-target standards.
+ */
+export function HomeAiSearchCard(props: HomeAiSearchCardProps) {
+  const trimmed = props.query.trim();
+  const store = useMobileThreadIntelStore();
+  const askCommand = useAtomCommand(serverEnvironment.threadIntelAskSearch, {
+    reportFailure: false,
+  });
+  const { themeVariables: theme, themeAppearance } = useAppearancePreferences();
+
+  const [pendingQuery, setPendingQuery] = useState<string | null>(null);
+  const [errorState, setErrorState] = useState<{
+    readonly query: string;
+    readonly message: string;
+  } | null>(null);
+  const [result, setResult] = useState<ThreadIntelAskSearchResult | null>(null);
+  const lastNonceRef = useRef(store.askAiNonce);
+  const requestSeqRef = useRef(0);
+
+  const loading = pendingQuery !== null && pendingQuery === trimmed.toLowerCase();
+  const visibleResult =
+    result && result.query.trim().toLowerCase() === trimmed.toLowerCase() ? result : null;
+  const visibleError =
+    errorState && errorState.query === trimmed.toLowerCase() ? errorState.message : null;
+
+  const runAskAi = async (queryText = trimmed) => {
+    if (!props.environmentId || queryText.length < 2) return;
+    const seq = ++requestSeqRef.current;
+    const lower = queryText.toLowerCase();
+    setPendingQuery(lower);
+    setErrorState(null);
+    const outcome = await askCommand({
+      environmentId: props.environmentId,
+      input: {
+        query: queryText,
+        ...(props.projectIds && props.projectIds.length > 0
+          ? { projectIds: [...props.projectIds] }
+          : {}),
+        includeSettled: true,
+        limit: 8,
+      },
+    });
+    if (seq !== requestSeqRef.current) return;
+    setPendingQuery(null);
+    if (outcome._tag === "Failure") {
+      if (!isAtomCommandInterrupted(outcome)) {
+        const failure = squashAtomCommandFailure(outcome);
+        const msg =
+          failure instanceof Error
+            ? failure.message
+            : typeof failure === "object" && failure !== null && "message" in failure
+              ? String((failure as { message: unknown }).message)
+              : "AI search failed.";
+        setErrorState({ query: lower, message: msg });
+      }
+      return;
+    }
+    setResult(outcome.value);
+  };
+
+  const triggerExternalAskAi = useEffectEvent((queryText: string) => {
+    queueMicrotask(() => {
+      void runAskAi(queryText);
+    });
+  });
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- handles external trigger from the bottom AttachedComposer Ask AI chip
+  useEffect(() => {
+    if (store.askAiNonce === lastNonceRef.current) return;
+    lastNonceRef.current = store.askAiNonce;
+    if (store.askAiQuery.length >= 2 && props.environmentId) {
+      triggerExternalAskAi(store.askAiQuery);
+    }
+  }, [store.askAiNonce, store.askAiQuery, props.environmentId]);
+
+  if (trimmed.length < 2 || !props.environmentId) return null;
+
+  const dark = themeAppearance === "dark";
+  const screenBg = flattenThemeColor(theme["--color-screen"], dark ? "#0c0c0a" : "#ffffff");
+  const cardBg = flattenThemeColor(theme["--color-card-alt"], dark ? "#161816" : "#f4f3ee");
+  const rowBg = flattenThemeColor(theme["--color-secondary"], cardBg);
+  const border = theme["--color-border"];
+  const fg = themeColorWithContrast(theme["--color-foreground"], cardBg, 4.5);
+  const muted = themeColorWithContrast(theme["--color-foreground-muted"], cardBg, 3.2);
+  const primary = flattenThemeColor(theme["--color-primary"], screenBg);
+  const primaryFg = themeColorWithContrast(theme["--color-primary-foreground"], primary, 4.5);
+  const gold = dark ? SPARK_GOLD_DARK : SPARK_GOLD_LIGHT;
+  const emphasizeAi = props.instantResultCount === 0 || looksLikeNaturalLanguageQuery(trimmed);
+
+  const openPm = (topicOverride?: string | null) => {
+    z0Haptics.tick();
+    openMobileTopicInsights({
+      topic: topicOverride?.trim() || trimmed,
+      environmentId: props.environmentId,
+      projectIds: props.projectIds,
+      includeThreadIds: visibleResult?.matches.map((m) => m.threadId),
+    });
+  };
+
+  const handleOpenMatch = (match: ThreadIntelAskSearchMatch) => {
+    if (!props.environmentId) return;
+    z0Haptics.tick();
+    props.onOpenMatch({
+      environmentId: props.environmentId,
+      threadId: match.threadId,
+      messageId: match.messageId,
+    });
+  };
+
+  return (
+    <View
+      testID="home-ai-search-card"
+      style={{
+        marginHorizontal: 14,
+        marginTop: 8,
+        marginBottom: 6,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: emphasizeAi ? themeColorWithAlpha(gold, 0.55) : border,
+        backgroundColor: cardBg,
+        padding: 12,
+        gap: 10,
+      }}
+    >
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <Pressable
+          testID="home-ask-ai-button"
+          accessibilityRole="button"
+          accessibilityLabel={`Ask AI to find threads matching ${trimmed}`}
+          disabled={loading}
+          onPress={() => {
+            z0Haptics.tick();
+            void runAskAi();
+          }}
+          style={({ pressed }) => ({
+            flex: 1,
+            minHeight: 44,
+            borderRadius: 12,
+            paddingHorizontal: 12,
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 6,
+            backgroundColor: emphasizeAi ? primary : rowBg,
+            borderWidth: emphasizeAi ? 0 : 1,
+            borderColor: border,
+            opacity: loading ? 0.65 : pressed ? 0.8 : 1,
+          })}
+        >
+          {loading ? (
+            <AppActivityIndicator size="small" />
+          ) : (
+            <SymbolView
+              name="star.fill"
+              size={14}
+              tintColor={emphasizeAi ? primaryFg : gold}
+              type="monochrome"
+            />
+          )}
+          <Text
+            numberOfLines={1}
+            style={{
+              fontSize: 13,
+              fontWeight: "600",
+              color: emphasizeAi ? primaryFg : fg,
+            }}
+          >
+            {loading ? "Asking AI…" : "Ask AI to find"}
+          </Text>
+        </Pressable>
+
+        <Pressable
+          testID="home-topic-pm-button"
+          accessibilityRole="button"
+          accessibilityLabel={`Open Topic PM insights for ${trimmed}`}
+          onPress={() => openPm()}
+          style={({ pressed }) => ({
+            minHeight: 44,
+            borderRadius: 12,
+            paddingHorizontal: 12,
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 6,
+            backgroundColor: rowBg,
+            borderWidth: 1,
+            borderColor: border,
+            opacity: pressed ? 0.8 : 1,
+          })}
+        >
+          <SymbolView name="target" size={14} tintColor={fg} type="monochrome" />
+          <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: "600", color: fg }}>
+            Topic PM
+          </Text>
+        </Pressable>
+      </View>
+
+      {visibleError ? (
+        <View
+          style={{
+            borderRadius: 10,
+            padding: 10,
+            backgroundColor: themeColorWithAlpha("#ef4444", 0.14),
+          }}
+        >
+          <Text style={{ fontSize: 12, color: "#f87171" }}>{visibleError}</Text>
+        </View>
+      ) : null}
+
+      {visibleResult ? (
+        <View style={{ gap: 8 }} testID="home-ask-ai-results">
+          <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={{ fontSize: 11, fontWeight: "600", color: muted }}>
+                {`${visibleResult.mode === "llm" ? "AI Match" : "Fuzzy Fallback"}${visibleResult.modelLabel ? ` · ${visibleResult.modelLabel}` : ""} · ${visibleResult.totalThreadsScanned} scanned · ${(visibleResult.durationMs / 1000).toFixed(1)}s`}
+              </Text>
+              <Text style={{ fontSize: 13, lineHeight: 18, color: fg }}>
+                {visibleResult.answerSummary}
+              </Text>
+              {visibleResult.fallbackReason ? (
+                <Text style={{ fontSize: 11, color: muted }}>{visibleResult.fallbackReason}</Text>
+              ) : null}
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss AI results"
+              onPress={() => setResult(null)}
+              style={({ pressed }) => ({
+                width: 36,
+                height: 36,
+                borderRadius: 18,
+                alignItems: "center",
+                justifyContent: "center",
+                opacity: pressed ? 0.65 : 1,
+              })}
+            >
+              <SymbolView name="xmark" size={14} tintColor={muted} type="monochrome" />
+            </Pressable>
+          </View>
+
+          {visibleResult.matches.map((match) => (
+            <Pressable
+              key={match.threadId}
+              accessibilityRole="button"
+              accessibilityLabel={`Open thread ${match.title}`}
+              onPress={() => handleOpenMatch(match)}
+              style={({ pressed }) => ({
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: border,
+                backgroundColor: rowBg,
+                padding: 10,
+                gap: 4,
+                opacity: pressed ? 0.78 : 1,
+              })}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <Text
+                  numberOfLines={1}
+                  style={{ flex: 1, fontSize: 14, fontWeight: "600", color: fg }}
+                >
+                  {match.title}
+                </Text>
+                <View
+                  style={{
+                    borderRadius: 999,
+                    paddingHorizontal: 7,
+                    paddingVertical: 2,
+                    backgroundColor: themeColorWithAlpha(
+                      match.confidence >= 0.8 ? "#34d399" : primary,
+                      0.18,
+                    ),
+                  }}
+                >
+                  <Text
+                    style={{
+                      fontSize: 11,
+                      fontWeight: "700",
+                      color: match.confidence >= 0.8 ? "#34d399" : fg,
+                    }}
+                  >
+                    {`${Math.round(match.confidence * 100)}%`}
+                  </Text>
+                </View>
+              </View>
+              <Text numberOfLines={2} style={{ fontSize: 12, lineHeight: 16, color: muted }}>
+                {match.why}
+              </Text>
+              <Text style={{ fontSize: 11, color: muted }}>
+                {`${match.projectTitle} · ${match.status}${match.linkedPrCount > 0 ? ` · ${match.linkedPrCount} PR` : ""}`}
+              </Text>
+            </Pressable>
+          ))}
+
+          {visibleResult.suggestedTopic || visibleResult.matches.length >= 2 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Consolidate topic ${visibleResult.suggestedTopic || trimmed}`}
+              onPress={() => openPm(visibleResult.suggestedTopic)}
+              style={({ pressed }) => ({
+                minHeight: 44,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: themeColorWithAlpha(gold, 0.55),
+                backgroundColor: themeColorWithAlpha(gold, 0.12),
+                paddingHorizontal: 12,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+                opacity: pressed ? 0.78 : 1,
+              })}
+            >
+              <Text
+                numberOfLines={1}
+                style={{ flex: 1, fontSize: 12, fontWeight: "600", color: fg }}
+              >
+                {`Run Topic PM & Diamonds on “${visibleResult.suggestedTopic || trimmed}”`}
+              </Text>
+              <SymbolView name="arrow.up.right" size={14} tintColor={gold} type="monochrome" />
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}

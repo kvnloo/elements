@@ -539,6 +539,13 @@ import {
   SparksListInput,
   SparksListResult,
 } from "./sparks.ts";
+import {
+  ThreadIntelAskSearchInput,
+  ThreadIntelAskSearchResult,
+  ThreadIntelError,
+  ThreadIntelTopicInsightsInput,
+  ThreadIntelTopicInsightsResult,
+} from "./threadIntel.ts";
 import { SecurityCanaryInput, SecurityCanaryResult } from "./securityCanary.ts";
 import {
   HermesRunError,
@@ -722,6 +729,8 @@ export const WS_METHODS = {
   sparksList: "sparks.list",
   sparksExclude: "sparks.exclude",
   sparksIngest: "sparks.ingest",
+  threadIntelAskSearch: "threadIntel.askSearch",
+  threadIntelTopicInsights: "threadIntel.topicInsights",
   securityCanary: "security.canary",
   serverRefreshUsageRates: "server.refreshUsageRates",
 
@@ -2806,11 +2815,25 @@ const WsSecurityCanaryRpc = Rpc.make(WS_METHODS.securityCanary, {
   error: EnvironmentAuthorizationError,
 });
 
-/** Fork: Zer0 Sparks + live mechanical enforcement canary RPCs in their own group. */
+const WsThreadIntelAskSearchRpc = Rpc.make(WS_METHODS.threadIntelAskSearch, {
+  payload: ThreadIntelAskSearchInput,
+  success: ThreadIntelAskSearchResult,
+  error: Schema.Union([ThreadIntelError, EnvironmentAuthorizationError]),
+});
+
+const WsThreadIntelTopicInsightsRpc = Rpc.make(WS_METHODS.threadIntelTopicInsights, {
+  payload: ThreadIntelTopicInsightsInput,
+  success: ThreadIntelTopicInsightsResult,
+  error: Schema.Union([ThreadIntelError, EnvironmentAuthorizationError]),
+});
+
+/** Fork: Zer0 Sparks + Thread Intelligence + live mechanical enforcement canary RPCs. */
 export const Zer0WsRpcGroup = RpcGroup.make(
   WsSparksListRpc,
   WsSparksExcludeRpc,
   WsSparksIngestRpc,
+  WsThreadIntelAskSearchRpc,
+  WsThreadIntelTopicInsightsRpc,
   WsSecurityCanaryRpc,
 ).middleware(RpcScopeAuthorization);
 
