@@ -35,7 +35,9 @@ class Z0AppWidgetView(context: Context, appContext: AppContext) : ExpoView(conte
     hostView?.let { removeView(it) }
     hostView = null
     val info = AppWidgetManager.getInstance(context).getAppWidgetInfo(id) ?: return
-    hostView = Z0WidgetHost.get(context).createView(context, id, info).also {
+    // The application context on purpose: the activity's LayoutInflater carries AppCompat's view
+    // factory, which reads this app's theme attributes and fails on the provider's layouts.
+    hostView = Z0WidgetHost.get(context).createView(context.applicationContext, id, info).also {
       it.setPadding(0, 0, 0, 0)
       addView(it)
     }

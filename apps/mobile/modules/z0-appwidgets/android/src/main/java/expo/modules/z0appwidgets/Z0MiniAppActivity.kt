@@ -1,5 +1,6 @@
 package expo.modules.z0appwidgets
 
+import android.os.Build
 import android.os.Bundle
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
@@ -20,5 +21,18 @@ class Z0MiniAppActivity : ReactActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     // RN screens cannot restore from a saved state bundle.
     super.onCreate(null)
+  }
+
+  /**
+   * Back is handled here, never in JS: the runtime is shared, so a JS back handler would pop the
+   * main window's navigation instead of closing this one. A bubble collapses; a window closes.
+   */
+  @Deprecated("Deprecated in Java")
+  override fun onBackPressed() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && isLaunchedFromBubble) {
+      moveTaskToBack(true)
+    } else {
+      finishAndRemoveTask()
+    }
   }
 }
