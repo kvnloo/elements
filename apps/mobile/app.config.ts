@@ -106,26 +106,24 @@ const RELEASE_ASSETS = {
 const VARIANT_CONFIG = {
   development: {
     appName: Z0_BRAND.mobile.development,
-    scheme: "t3code-dev",
-    iosBundleIdentifier: "com.t3tools.t3code.dev",
-    androidPackage: "com.t3tools.t3code.dev",
-    relyingParty: "clerk.t3.codes",
+    schemes: ["t3code-dev", "elements-dev"],
+    iosBundleIdentifier: "com.z0.elements.dev",
+    androidPackage: "com.z0.elements.dev",
     assets: DEVELOPMENT_ASSETS,
   },
   preview: {
     appName: Z0_BRAND.mobile.preview,
-    scheme: "t3code-preview",
-    iosBundleIdentifier: "com.t3tools.t3code.preview",
-    androidPackage: "com.t3tools.t3code.preview",
-    relyingParty: "clerk.t3.codes",
+    schemes: ["t3code-preview", "elements-preview"],
+    iosBundleIdentifier: "com.z0.elements.preview",
+    androidPackage: "com.z0.elements.preview",
     assets: PREVIEW_ASSETS,
   },
   production: {
     appName: Z0_BRAND.mobile.production,
-    scheme: "t3code",
-    iosBundleIdentifier: "com.t3tools.t3code",
-    androidPackage: "com.t3tools.t3code",
-    relyingParty: "clerk.t3.codes",
+    // First entry names the app in notifications; `t3code` keeps old pairing links working.
+    schemes: ["elements", "t3code"],
+    iosBundleIdentifier: "com.z0.elements",
+    androidPackage: "com.z0.elements",
     assets: RELEASE_ASSETS,
   },
 } as const;
@@ -144,31 +142,25 @@ function resolveAppVariant(value: string | undefined): AppVariant {
 }
 
 const variant = VARIANT_CONFIG[APP_VARIANT];
-// Copied thread links open the app. app.t3.codes/.well-known lists every variant's identifiers.
-const HOSTED_APP_HOST = "app.t3.codes";
+// Release identity is ours or absent: upstream's Apple team, Expo owner, EAS project and
+// app.t3.codes links belong to T3 Tools and never apply to elements. Set Z0CODE_* to opt in.
 const iosBundleIdentifier = isIosPersonalTeamBuild
   ? personalTeamBundleIdentifier!
   : customIosBundleId
     ? customIosBundleId
     : isZ0liveSideBySideBuild
-      ? "com.t3tools.t3code.z0live"
+      ? "com.z0.elements.z0live"
       : variant.iosBundleIdentifier;
-const appleTeamId = customAppleTeamId || "ARK85ZXQ4Z";
-const easProjectId = customEasProjectId || "d763fcb8-d37c-41ea-a773-b54a0ab4a454";
-const expoOwner = customExpoOwner || "pingdotgg";
-const associatedDomains =
-  customAssociatedDomainsRaw !== undefined
-    ? customAssociatedDomainsRaw
-        .split(",")
-        .map((domain: string) => domain.trim())
-        .filter((domain: string) => domain.length > 0)
-    : customIosBundleId || isIosPersonalTeamBuild
-      ? []
-      : [
-          `applinks:${variant.relyingParty}`,
-          `webcredentials:${variant.relyingParty}`,
-          `applinks:${HOSTED_APP_HOST}`,
-        ];
+const appleTeamId = customAppleTeamId || undefined;
+const easProjectId = customEasProjectId || undefined;
+const expoOwner = customExpoOwner || undefined;
+const associatedDomains = (customAssociatedDomainsRaw ?? "")
+  .split(",")
+  .map((domain: string) => domain.trim())
+  .filter((domain: string) => domain.length > 0);
+const hostedLinkHosts = associatedDomains
+  .filter((domain: string) => domain.startsWith("applinks:"))
+  .map((domain: string) => domain.slice("applinks:".length));
 
 const dmSansFonts = {
   regular: "@expo-google-fonts/dm-sans/400Regular/DMSans_400Regular.ttf",
@@ -309,14 +301,14 @@ const config: ExpoConfig = {
       : isZ0liveSideBySideBuild
         ? Z0_BRAND.name
         : variant.appName,
-  slug: "t3-code",
+  slug: "elements",
   platforms: ["ios", "android"],
   scheme:
     process.env.T3_OPENUI_LAB_BUILD === "1"
       ? "t3code-openui"
       : isZ0liveSideBySideBuild
         ? "t3code-z0live"
-        : variant.scheme,
+        : [...variant.schemes],
   version: repoEnv.T3CODE_MOBILE_VERSION ?? "2.4.0",
   runtimeVersion: {
     // Skip costly fingerprinting on dev launches; preview and production OTAs require matching native projects.
@@ -325,12 +317,16 @@ const config: ExpoConfig = {
   orientation: "portrait",
   icon: variant.assets.appIcon,
   userInterfaceStyle: "automatic",
-  updates: {
-    enabled: repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0",
-    url: `https://u.expo.dev/${easProjectId}`,
-    checkAutomatically: "ON_LOAD",
-    fallbackToCacheTimeout: 0,
-  },
+  // OTA needs our own EAS project; without one the build ships its embedded bundle only.
+  updates:
+    easProjectId && repoEnv.T3CODE_MOBILE_UPDATES_ENABLED !== "0"
+      ? {
+          enabled: true,
+          url: `https://u.expo.dev/${easProjectId}`,
+          checkAutomatically: "ON_LOAD",
+          fallbackToCacheTimeout: 0,
+        }
+      : { enabled: false },
   ios: {
     icon: variant.assets.iosIcon,
     supportsTablet: true,
@@ -375,9 +371,9 @@ const config: ExpoConfig = {
     icon: variant.assets.appIcon,
     package:
       process.env.T3_OPENUI_LAB_BUILD === "1"
-        ? "com.t3tools.t3code.openui"
+        ? "com.z0.elements.openui"
         : isZ0liveSideBySideBuild
-          ? "com.t3tools.t3code.z0live"
+          ? "com.z0.elements.z0live"
           : variant.androidPackage,
     ...(androidVersionCode !== undefined ? { versionCode: androidVersionCode } : {}),
     ...(repoEnv.T3CODE_ANDROID_GOOGLE_SERVICES_FILE
@@ -395,14 +391,12 @@ const config: ExpoConfig = {
     predictiveBackGestureEnabled: true,
     // expo-sensors declares this for its pedometer, which the app does not use.
     blockedPermissions: ["android.permission.ACTIVITY_RECOGNITION"],
-    intentFilters: [
-      {
-        action: "VIEW",
-        autoVerify: true,
-        data: [{ scheme: "https", host: HOSTED_APP_HOST, pathPrefix: "/threads/" }],
-        category: ["BROWSABLE", "DEFAULT"],
-      },
-    ],
+    intentFilters: hostedLinkHosts.map((host: string) => ({
+      action: "VIEW",
+      autoVerify: true,
+      data: [{ scheme: "https", host, pathPrefix: "/threads/" }],
+      category: ["BROWSABLE", "DEFAULT"],
+    })),
   },
   web: {
     favicon: variant.assets.appIcon,
@@ -595,11 +589,11 @@ const config: ExpoConfig = {
       tracesToken: repoEnv.EXPO_PUBLIC_OTLP_TRACES_TOKEN ?? null,
     },
     eas: {
-      projectId: easProjectId,
+      ...(easProjectId ? { projectId: easProjectId } : {}),
       observe: { endpointUrl: observeEndpointUrl },
     },
   },
-  owner: expoOwner,
+  ...(expoOwner ? { owner: expoOwner } : {}),
   experiments: {
     // Metro only runs babel-plugin-react-compiler when this is set; see src/reactCompilerCoverage.test.ts.
     reactCompiler: true,

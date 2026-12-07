@@ -15,7 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path.home() / "workspace/repos/chatgpt-driver"))
 import fsd  # noqa: E402
 
-PKG = "com.t3tools.t3code.z0live"
+PKG = "com.z0.elements.z0live"
 COMPONENT = f"{PKG}/.MainActivity"
 
 

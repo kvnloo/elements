@@ -1,8 +1,4 @@
-import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { afterEach, expect, it, vi } from "vite-plus/test";
-
-import appleAppSiteAssociation from "../web/public/.well-known/apple-app-site-association.json";
-import assetLinks from "../web/public/.well-known/assetlinks.json";
 
 // Keep config parsing independent of local env files and build credentials.
 vi.mock("../../scripts/lib/public-config.ts", () => ({
@@ -35,32 +31,52 @@ it.each(["prod", ""])("rejects APP_VARIANT=%j before selecting production IDs", 
 });
 
 it.each([
-  [undefined, "com.t3tools.t3code"],
-  ["development", "com.t3tools.t3code.dev"],
-  ["preview", "com.t3tools.t3code.preview"],
-  ["production", "com.t3tools.t3code"],
-])("keeps the iOS and Android identifiers for APP_VARIANT=%j", async (value, identifier) => {
+  [undefined, "com.z0.elements"],
+  ["development", "com.z0.elements.dev"],
+  ["preview", "com.z0.elements.preview"],
+  ["production", "com.z0.elements"],
+])("uses the elements iOS and Android identifiers for APP_VARIANT=%j", async (value, identifier) => {
   const config = await loadConfig(value);
   expect(config.ios?.bundleIdentifier).toBe(identifier);
   expect(config.android?.package).toBe(identifier);
-  // Copied thread links open this app only while app.t3.codes lists it.
-  const host = new URL(DEFAULT_HOSTED_APP_URL).host;
-  expect(config.ios?.associatedDomains).toContain(`applinks:${host}`);
-  expect(appleAppSiteAssociation.applinks.details[0]?.appIDs).toContain(
-    `${config.ios?.appleTeamId}.${identifier}`,
-  );
-  expect(config.android?.intentFilters?.[0]?.data).toEqual([
-    { scheme: "https", host, pathPrefix: "/threads/" },
+});
+
+it("ships no upstream T3 release identity unless Z0CODE_* opts in", async () => {
+  const config = await loadConfig("production");
+  expect(config.owner).toBeUndefined();
+  expect(config.ios?.appleTeamId).toBeUndefined();
+  expect(config.ios?.associatedDomains).toEqual([]);
+  expect(config.android?.intentFilters).toEqual([]);
+  expect(config.updates).toEqual({ enabled: false });
+  expect((config.extra as { eas?: { projectId?: string } }).eas?.projectId).toBeUndefined();
+  expect(JSON.stringify(config)).not.toMatch(/t3\.codes|ARK85ZXQ4Z|pingdotgg|d763fcb8/);
+});
+
+it("keeps t3code deep links alongside the elements scheme", async () => {
+  expect((await loadConfig("production")).scheme).toEqual(["elements", "t3code"]);
+  expect((await loadConfig("development")).scheme).toEqual(["t3code-dev", "elements-dev"]);
+  expect((await loadConfig("preview")).scheme).toEqual(["t3code-preview", "elements-preview"]);
+});
+
+it("verifies hosted thread links only for domains set through Z0CODE_ASSOCIATED_DOMAINS", async () => {
+  const config = await loadConfig("production", {
+    Z0CODE_ASSOCIATED_DOMAINS: "applinks:app.example.com, webcredentials:app.example.com",
+  });
+  expect(config.ios?.associatedDomains).toEqual([
+    "applinks:app.example.com",
+    "webcredentials:app.example.com",
   ]);
-  expect(assetLinks.map((link) => link.target.package_name)).toContain(identifier);
+  expect(config.android?.intentFilters?.[0]?.data).toEqual([
+    { scheme: "https", host: "app.example.com", pathPrefix: "/threads/" },
+  ]);
 });
 
 it("uses the z0live side-by-side iOS, Android, and keychain IDs when Z0LIVE_SIDE_BY_SIDE=1", async () => {
   const config = await loadConfig(undefined, { Z0LIVE_SIDE_BY_SIDE: "1" });
-  expect(config.android?.package).toBe("com.t3tools.t3code.z0live");
-  expect(config.ios?.bundleIdentifier).toBe("com.t3tools.t3code.z0live");
+  expect(config.android?.package).toBe("com.z0.elements.z0live");
+  expect(config.ios?.bundleIdentifier).toBe("com.z0.elements.z0live");
   expect(config.ios?.entitlements?.["keychain-access-groups"]).toEqual([
-    "$(AppIdentifierPrefix)com.t3tools.t3code.z0live",
+    "$(AppIdentifierPrefix)com.z0.elements.z0live",
   ]);
   expect(config.scheme).toBe("t3code-z0live");
 });
@@ -74,7 +90,6 @@ it("supports custom Apple Team, iOS bundle ID, and EAS project overrides for for
   });
   expect(config.ios?.bundleIdentifier).toBe("com.kvnloo.z0code");
   expect(config.ios?.appleTeamId).toBe("TEAM123456");
-  expect(config.ios?.associatedDomains).toEqual([]);
   expect(config.ios?.entitlements?.["keychain-access-groups"]).toEqual([
     "$(AppIdentifierPrefix)com.kvnloo.z0code",
   ]);

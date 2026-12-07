@@ -220,7 +220,7 @@ export function runPlatformParityAudit(repoRoot: string): PlatformParityAuditRep
   const packagingReady =
     appConfig.includes("Z0CODE_IOS_BUNDLE_ID") &&
     appConfig.includes("Z0CODE_APPLE_TEAM_ID") &&
-    appConfig.includes('isZ0liveSideBySideBuild\n      ? "com.t3tools.t3code.z0live"');
+    appConfig.includes('isZ0liveSideBySideBuild\n      ? "com.z0.elements.z0live"');
   if (!packagingReady) {
     violations.push({
       id: "ios-side-by-side-testflight-config",
