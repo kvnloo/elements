@@ -16,6 +16,7 @@ import {
   type SwipeApproval,
 } from "./attentionActions";
 import { attentionCardVisible, deriveAttention } from "./attentionModel";
+import { useZ0ThreadSurfaceSync } from "../ripple/surfaceSyncBridge";
 import { Z0AttentionCard } from "./Z0AttentionCard";
 
 const DEVICE_LOCK_GATE = { canAuthenticate, authenticate };
@@ -29,9 +30,14 @@ export function Z0ThreadAttention(props: {
 }) {
   const castReady = useSyncExternalStore(subscribeCastHandler, castAvailable, castAvailable);
   const summary = deriveAttention(props.thread, props.approvals.length);
-  if (!attentionCardVisible(summary)) return null;
   const first = props.approvals[0] ?? null;
   const pr = summary.pullRequest;
+  useZ0ThreadSurfaceSync({
+    thread_id: String(props.thread.id),
+    ...(pr ? { pr_url: pr.url, repo: pr.repository } : {}),
+    ...(props.thread.title ? { title: props.thread.title } : {}),
+  });
+  if (!attentionCardVisible(summary)) return null;
 
   return (
     <Z0AttentionCard
