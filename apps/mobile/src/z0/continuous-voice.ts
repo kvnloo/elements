@@ -24,10 +24,23 @@ export interface VoiceRoute {
   ms: number;
 }
 
+/**
+ * `bidi` is Codex Frameless Bidi (gpt-live-1-codex over the ChatGPT subscription): the broker
+ * signals the provider and owns delegation, phone tools and spoken results over its sideband.
+ * `realtime` is the public Realtime API: the phone signals with a minted secret and runs the turn loop.
+ */
+export type VoiceTransport = "bidi" | "realtime";
+
+export type VoiceMint =
+  | { transport: "bidi"; sessionId: string; model: string }
+  | { transport: "realtime"; sessionId: string; secret: string; model: string };
+
 export interface VoiceState {
   phase: "idle" | "connecting" | "listening" | "hearing" | "thinking" | "speaking" | "error";
   /** The minted broker session, for scoping any read-only lane projection to this call. */
   brokerSessionId?: string;
+  transport?: VoiceTransport;
+  model?: string;
   muted: boolean;
   note?: string;
   lines: { role: "user" | "assistant"; text: string; lane?: string }[];
@@ -56,6 +69,10 @@ export const REALTIME_VOICE_MODEL = Object.freeze({
   preferred: "gpt-realtime-2.1",
   fallback: "gpt-realtime",
 });
+export const BIDI_VOICE_MODEL = "gpt-live-1-codex";
+/** Preference order sent to the broker; it picks Bidi when its host runs Bidi, else Realtime. */
+export const VOICE_TRANSPORTS: readonly VoiceTransport[] = ["bidi", "realtime"];
+export const UNATTACHED_NOTE = "That thread isn't on the desktop yet, so this call is unattached.";
 
 const LANE_ID = /^[A-Za-z0-9][\w.:-]{0,63}$/;
 const NO_TRANSCRIPT_NOTE = "Speech heard but no transcript - voice setup issue";
@@ -93,12 +110,35 @@ class VoiceAskFailed extends Schema.TaggedError<VoiceAskFailed>()("VoiceAskFaile
 const isAccessDenied = Schema.is(VoiceAccessDenied);
 const isAskFailed = Schema.is(VoiceAskFailed);
 
+/** The broker answers HTTP 400 "attached T3 thread not found" when the desktop has no such thread. */
+const threadNotFound = (error: unknown): boolean =>
+  isAccessDenied(error) && /thread not found/i.test(error.message);
+
+/** Parse the broker's `/v1/realtime/session` reply. Bidi needs no provider secret. */
+export function parseMint(value: unknown): VoiceMint | undefined {
+  if (!object(value) || typeof value.session_id !== "string" || !value.session_id) return undefined;
+  const model = typeof value.model === "string" && value.model ? value.model : undefined;
+  if (value.transport === "bidi")
+    return { transport: "bidi", sessionId: value.session_id, model: model ?? BIDI_VOICE_MODEL };
+  if (value.transport === "realtime" && typeof value.value === "string" && value.value)
+    return {
+      transport: "realtime",
+      sessionId: value.session_id,
+      secret: value.value,
+      model: model ?? REALTIME_VOICE_MODEL.preferred,
+    };
+  return undefined;
+}
+
 export class ContinuousVoice {
   state: VoiceState = { phase: "idle", muted: false, lines: [] };
   private generation = 0;
   private peer?: VoicePeer;
   private acquiring?: Promise<VoicePeer>;
   private sid?: string;
+  private transport?: VoiceTransport;
+  /** Bidi delegations the voice handed off whose result has not been appended yet. */
+  private delegations = new Set<string>();
   private timer?: ReturnType<typeof setInterval>;
   private timeout?: ReturnType<typeof setTimeout>;
   private transcriptTimeout?: ReturnType<typeof setTimeout>;
@@ -151,6 +191,8 @@ export class ContinuousVoice {
       lines: [],
       routes: [],
       brokerSessionId: undefined,
+      transport: undefined,
+      model: undefined,
     });
     // Covers mint, cursor recovery, microphone acquisition, SDP and ICE, not just the final handshake.
     let finishDeadline: () => void = () => {};
@@ -165,34 +207,42 @@ export class ContinuousVoice {
     }, 20_000);
     const connecting = (async () => {
       try {
-        const mint = await this.io.request("/v1/realtime/session", {
-          client: BROKER_CLIENT,
-          transports: ["realtime"],
-          model: REALTIME_VOICE_MODEL.preferred,
-          fallback_model: REALTIME_VOICE_MODEL.fallback,
-          context: {
-            app: BROKER_APP,
-            ...context,
-            ...(drivingMode.get() ? { driving: true } : {}),
-            ...laneContext(turboLane.get()),
-          },
-          tools: [...z0ActionVoiceTools()],
-        });
-        if (
-          !object(mint) ||
-          typeof mint.session_id !== "string" ||
-          typeof mint.value !== "string" ||
-          mint.transport !== "realtime"
-        ) {
-          throw new Error("Unsupported voice session; no transport/model fallback was attempted.");
+        const mintFor = (callContext: Record<string, unknown>) =>
+          this.io.request("/v1/realtime/session", {
+            client: BROKER_CLIENT,
+            transports: VOICE_TRANSPORTS,
+            model: REALTIME_VOICE_MODEL.preferred,
+            fallback_model: REALTIME_VOICE_MODEL.fallback,
+            context: {
+              app: BROKER_APP,
+              ...callContext,
+              ...(drivingMode.get() ? { driving: true } : {}),
+              ...laneContext(turboLane.get()),
+            },
+            tools: [...z0ActionVoiceTools()],
+          });
+        let raw: unknown;
+        let note: string | undefined;
+        try {
+          raw = await mintFor(context);
+        } catch (error) {
+          // A thread the desktop doesn't know yet must not cost the call: keep the rest of the context.
+          if (!("t3_target" in context) || !threadNotFound(error)) throw error;
+          const { t3_target: _unknownThread, ...unattached } = context;
+          raw = await mintFor(unattached);
+          note = UNATTACHED_NOTE;
         }
-        const sid = mint.session_id;
+        const mint = parseMint(raw);
+        if (!mint)
+          throw new Error("Unsupported voice session; no transport/model fallback was attempted.");
+        const sid = mint.sessionId;
         if (!this.live(generation)) {
           await this.io.request(`/v1/sessions/${encodeURIComponent(sid)}/end`, {});
           return;
         }
         this.sid = sid;
-        this.update({ brokerSessionId: sid });
+        this.transport = mint.transport;
+        this.update({ brokerSessionId: sid, transport: mint.transport, model: mint.model, note });
         const saved = await this.io.cursor?.read();
         if (typeof saved === "number" && Number.isSafeInteger(saved) && saved >= 0)
           this.cursor = saved;
@@ -221,23 +271,25 @@ export class ContinuousVoice {
           },
           () => {
             if (!this.live(generation)) return;
-            this.send({
-              type: "session.update",
-              session: {
-                type: "realtime",
-                audio: {
-                  input: {
-                    noise_reduction: { type: "far_field" },
-                    turn_detection: {
-                      type: "semantic_vad",
-                      eagerness: "high",
-                      interrupt_response: false,
-                      create_response: false,
+            // Bidi's session is configured by the broker at signaling; it has no session.update.
+            if (mint.transport === "realtime")
+              this.send({
+                type: "session.update",
+                session: {
+                  type: "realtime",
+                  audio: {
+                    input: {
+                      noise_reduction: { type: "far_field" },
+                      turn_detection: {
+                        type: "semantic_vad",
+                        eagerness: "high",
+                        interrupt_response: false,
+                        create_response: false,
+                      },
                     },
                   },
                 },
-              },
-            });
+              });
             if (!this.live(generation)) return; // A closed/backpressured channel can synchronously signal loss.
             this.peer?.mute(this.state.muted);
             clearTimeout(this.timeout);
@@ -259,8 +311,13 @@ export class ContinuousVoice {
         this.peer = peer;
         const sdp = await peer.offer();
         if (!this.live(generation)) return;
-        // The provider token is short-lived and used only for this signaling request, never persisted or logged.
-        const answer = await this.io.request("provider:answer", { sdp, secret: mint.value });
+        const answer =
+          mint.transport === "bidi"
+            ? await this.io
+                .request("/v1/live/calls", { session_id: sid, sdp })
+                .then((reply) => (object(reply) ? reply.sdp : undefined))
+            : // The provider token is short-lived and used only for this signaling request, never persisted or logged.
+              await this.io.request("provider:answer", { sdp, secret: mint.secret });
         if (!this.live(generation)) return;
         if (typeof answer !== "string" || !answer.startsWith("v=0"))
           throw new Error("Invalid WebRTC answer");
@@ -336,6 +393,10 @@ export class ContinuousVoice {
     const id = typeof event.event_id === "string" ? event.event_id : undefined;
     if (id && this.seen.has(id)) return;
     if (id) this.seen.add(id);
+    if (this.transport === "bidi") {
+      this.bidiEvent(event);
+      return;
+    }
     if (event.type === "input_audio_buffer.speech_started") {
       this.userPartial = "";
       this.clearTranscriptWatchdog();
@@ -530,6 +591,95 @@ export class ContinuousVoice {
       await this.stop("Realtime reported an error. Mic stopped; no automatic resend.");
   }
 
+  /**
+   * Frameless Bidi turn events. The provider owns turn-taking and barge-in, and the broker owns
+   * delegation, transcripts history and spoken results over its sideband, so the phone only renders.
+   */
+  private bidiEvent(event: Record<string, unknown>): void {
+    const turn = object(event.turn) ? event.turn : {};
+    const item = object(event.item) ? event.item : {};
+    const text = typeof item.text === "string" ? item.text : "";
+    const settled = (): VoiceState["phase"] =>
+      this.user ? "hearing" : this.delegations.size > 0 ? "thinking" : "listening";
+    // gpt-live-1-codex opens a turn after its first transcript chunk and repeats that text here.
+    const opened = typeof turn.transcript === "string" ? turn.transcript : "";
+    switch (event.type) {
+      case "turn.created":
+        if (turn.role === "user") {
+          this.user = true;
+          this.userPartial = opened;
+          this.floor("user");
+          this.update({ phase: "hearing" });
+        } else if (turn.role === "assistant") {
+          this.user = false;
+          this.response = true;
+          this.assistantPartial = opened;
+          this.floor("assistant");
+          this.update({ phase: "speaking" });
+        }
+        return;
+      case "input_transcript.added":
+        if (!text || this.state.muted) return;
+        this.userPartial += text;
+        this.io.caption?.("user", this.userPartial, false);
+        if (this.state.phase === "listening") this.update({ phase: "hearing" });
+        return;
+      case "output_transcript.added":
+        if (!text) return;
+        this.assistantPartial += text;
+        this.io.caption?.("assistant", this.assistantPartial, false);
+        if (this.state.phase !== "speaking") this.update({ phase: "speaking" });
+        return;
+      case "delegation.created":
+        if (typeof item.id === "string") this.delegations.add(item.id);
+        if (!this.response) this.update({ phase: "thinking" });
+        return;
+      case "delegation.context.appended": {
+        const done =
+          typeof event.delegation_item_id === "string" ? event.delegation_item_id : item.id;
+        if (typeof done === "string") this.delegations.delete(done);
+        return;
+      }
+      case "turn.done": {
+        const said = typeof turn.transcript === "string" ? turn.transcript.trim() : "";
+        if (turn.role === "user") {
+          this.user = false;
+          this.userPartial = "";
+          if (this.state.muted || !realWords(said)) {
+            this.io.caption?.("user", "", true);
+            this.update({ phase: this.response ? "speaking" : settled() });
+            return;
+          }
+          this.io.caption?.("user", said, true);
+          this.update({
+            phase: this.response ? "speaking" : "thinking",
+            lines: this.line("user", said),
+          });
+        } else if (turn.role === "assistant") {
+          this.response = false;
+          this.assistantPartial = "";
+          const spoken = said ? { lines: this.line("assistant", said) } : {};
+          if (said) this.io.caption?.("assistant", said, true);
+          this.update({ phase: settled(), ...spoken });
+          this.floor(this.user ? "user" : "quiet");
+        }
+        return;
+      }
+      case "error": {
+        // Provider errors can be non-fatal (e.g. a rejected context append); a dead call closes the channel.
+        const error = object(event.error) ? event.error : {};
+        const message =
+          typeof event.message === "string"
+            ? event.message
+            : typeof error.message === "string"
+              ? error.message
+              : "unknown";
+        this.update({ note: `Voice reported: ${message.slice(0, 160)}` });
+        return;
+      }
+    }
+  }
+
   private interrupt(): void {
     if (!this.response && !this.creating && !this.playing) return;
     if (this.response) this.send({ type: "response.cancel" });
@@ -543,7 +693,8 @@ export class ContinuousVoice {
     this.peer?.mute(muted || this.state.phase === "connecting");
     this.user = false;
     if (muted) this.clearTranscriptWatchdog();
-    if (this.state.phase !== "connecting") this.send({ type: "input_audio_buffer.clear" });
+    if (this.state.phase !== "connecting" && this.transport === "realtime")
+      this.send({ type: "input_audio_buffer.clear" });
     this.update({ muted });
     this.floor(this.response ? "assistant" : "quiet");
   }
@@ -605,13 +756,18 @@ export class ContinuousVoice {
         )
           continue;
         if (typeof item.action === "string") {
-          // v1 declares no phone tools, so every action is refused honestly.
+          // Only the Z0Action tools this phone declared at mint run here; anything else is refused honestly.
+          const result = isZ0VoiceTool(item.action)
+            ? runZ0VoiceTool(item.action, item.params)
+            : { ok: false, error: "t3code did not declare this phone action" };
           await this.observation("tool_result", "", {
             id: item.id,
-            success: false,
-            result: { error: "t3code did not declare this phone action" },
+            success: result.ok !== false,
+            result,
           });
         } else if (
+          // Bidi results are spoken by the broker over its sideband; speaking them here would double them.
+          this.transport === "realtime" &&
           typeof item.say === "string" &&
           item.say.trim() &&
           !(typeof item.source === "string" && /progress|partial/.test(item.source))
@@ -687,6 +843,8 @@ export class ContinuousVoice {
     const acquiring = this.acquiring;
     const sid = this.sid;
     this.sid = undefined;
+    this.transport = undefined;
+    this.delegations.clear();
     this.response = this.creating = this.user = this.playing = this.continuation = false;
     this.toolPending = 0;
     this.inbox = [];
