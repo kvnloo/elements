@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { useMessages } from "gt-react-native";
@@ -13,8 +13,6 @@ import type { WorkspaceTab } from "./workspace-tabs-state";
 
 /** ElementsIsland shows exactly three pages; the shell is offered only when three tabs are enabled. */
 export const Z0_SHELL_PAGES = 3;
-
-const OFFSCREEN_PAGE_MOUNT_DELAY_MS = 2500;
 
 export function z0ShellTabs(enabled: readonly WorkspaceTab[]): readonly WorkspaceTab[] | null {
   return enabled.length >= Z0_SHELL_PAGES ? enabled.slice(0, Z0_SHELL_PAGES) : null;
@@ -93,18 +91,11 @@ function ShellPage(props: { readonly active: boolean; readonly children: ReactNo
   useLayoutEffect(() => {
     activeRef.current = props.active;
   }, [props.active]);
-  // Off-screen pages mount after the visible one has painted, so cold start renders one page
-  // instead of three.
-  const [offscreenReady, setOffscreenReady] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setOffscreenReady(true), OFFSCREEN_PAGE_MOUNT_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, []);
   return (
     <NativeWorkspaceTabActivityContext
       value={{ active: props.active, isActive: () => activeRef.current }}
     >
-      <View className="flex-1">{props.active || offscreenReady ? props.children : null}</View>
+      <View className="flex-1">{props.children}</View>
     </NativeWorkspaceTabActivityContext>
   );
 }
