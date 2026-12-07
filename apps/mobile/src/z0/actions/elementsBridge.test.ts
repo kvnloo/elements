@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 
+import { materialYouPaletteToMobileThemeVariables } from "../../lib/materialYouTheme";
+import {
+  getMobileThemeVariables,
+  isDarkThemeColor,
+  themeColorContrastRatio,
+} from "../../lib/mobileTheme";
+import { desktopColorsToPalette } from "../glass/desktopColors";
+import { resolveReadableTheme, resolveWindowGlassPlan } from "../glass/windowGlass";
 import {
   ELEMENTS_BRIDGE_CALL_METHOD,
   ELEMENTS_BRIDGE_GET_STATE_METHOD,
@@ -15,7 +23,11 @@ import {
   ephemeralPaletteStore,
   parseEphemeralPalette,
 } from "./ephemeralPalette";
-import { dismissEphemeralSurface, ephemeralSurfaceStore } from "./ephemeralSurface";
+import {
+  dismissEphemeralSurface,
+  ephemeralSurfaceStore,
+  resolveEphemeralOverlayColors,
+} from "./ephemeralSurface";
 import { environmentThemeToEphemeralPalette } from "./serverThemeSync";
 import { registerZ0ActionEnv, type Z0ActionEnv } from "./z0Action";
 
@@ -252,5 +264,66 @@ describe("window.elements ephemeral bridge", () => {
         outline: "#54546d",
       },
     });
+  });
+
+  it("resolves opaque light and dark overlay surfaces with WCAG contrast under frosted glass", () => {
+    const frosted = resolveWindowGlassPlan("frosted", true);
+    expect(frosted).not.toBeNull();
+
+    for (const sample of [
+      {
+        name: "Akaito",
+        ground: "#f3e4cb",
+        lift: "#fbf3e4",
+        ink: "#3e2723",
+        accent: "#b23131",
+        mute: "#c5b093",
+        expectDark: false,
+      },
+      {
+        name: "Barbie Malibu",
+        ground: "#ffdceb",
+        lift: "#fff0f6",
+        ink: "#4a1230",
+        accent: "#e0218a",
+        mute: "#e2b2c8",
+        expectDark: false,
+      },
+      {
+        name: "Kanagawa",
+        ground: "#1f1f28",
+        lift: "#2a2a37",
+        ink: "#dcd7ba",
+        accent: "#7e9cd8",
+        mute: "#54546d",
+        expectDark: true,
+      },
+    ] as const) {
+      const parsed = parseEphemeralPalette(sample)!;
+      const base = getMobileThemeVariables("t3-code", parsed.appearance);
+      const vars = materialYouPaletteToMobileThemeVariables(
+        desktopColorsToPalette(parsed.colors),
+        parsed.appearance,
+        base,
+      );
+      const readable = resolveReadableTheme(vars, frosted);
+      // Confirm glass mode zeroed out --color-screen alpha and made --color-card translucent.
+      expect(readable.variables["--color-screen"]).toMatch(/00$/iu);
+      const colors = resolveEphemeralOverlayColors(readable.variables);
+      expect(colors.cardBg).toMatch(/^#[\da-f]{6}$/iu);
+      expect(isDarkThemeColor(colors.cardBg), sample.name).toBe(sample.expectDark);
+      expect(
+        themeColorContrastRatio(colors.foreground, colors.cardBg),
+        `${sample.name} foreground`,
+      ).toBeGreaterThanOrEqual(4.5);
+      expect(
+        themeColorContrastRatio(colors.muted, colors.cardBg),
+        `${sample.name} muted`,
+      ).toBeGreaterThanOrEqual(3.5);
+      expect(
+        themeColorContrastRatio(colors.primaryFg, colors.primary),
+        `${sample.name} primaryFg`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

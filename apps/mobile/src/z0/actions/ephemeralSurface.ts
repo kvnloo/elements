@@ -1,5 +1,50 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
+import {
+  colorToHexAlpha,
+  flattenThemeColor,
+  themeColorWithAlpha,
+  themeColorWithContrast,
+  type MobileThemeVariables,
+} from "../../lib/mobileTheme";
 import { createStore } from "../store";
+
+export interface EphemeralOverlayColors {
+  readonly cardBg: string;
+  readonly border: string;
+  readonly foreground: string;
+  readonly muted: string;
+  readonly primary: string;
+  readonly primaryFg: string;
+}
+
+/** Resolves opaque Plane-C overlay tokens with WCAG contrast even under translucent window glass. */
+export function resolveEphemeralOverlayColors(
+  variables: MobileThemeVariables,
+): EphemeralOverlayColors {
+  const opaqueScreen = colorToHexAlpha(themeColorWithAlpha(variables["--color-screen"], 1));
+  const cardAlt = colorToHexAlpha(themeColorWithAlpha(variables["--color-card-alt"], 1));
+  const cardBg = /^#[\da-f]{6}$/iu.test(cardAlt)
+    ? cardAlt
+    : flattenThemeColor(variables["--color-card"], opaqueScreen);
+  const border = flattenThemeColor(variables["--color-border"], cardBg);
+  const foreground = themeColorWithContrast(
+    flattenThemeColor(variables["--color-foreground"], cardBg),
+    cardBg,
+    4.5,
+  );
+  const muted = themeColorWithContrast(
+    flattenThemeColor(variables["--color-foreground-muted"], cardBg),
+    cardBg,
+    3.5,
+  );
+  const primary = flattenThemeColor(variables["--color-primary"], cardBg);
+  const primaryFg = themeColorWithContrast(
+    flattenThemeColor(variables["--color-primary-foreground"], primary),
+    primary,
+    4.5,
+  );
+  return { cardBg, border, foreground, muted, primary, primaryFg };
+}
 
 export type EphemeralSurfacePlacement = "floating" | "sheet" | "dock";
 

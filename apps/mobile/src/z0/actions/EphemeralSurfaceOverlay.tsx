@@ -12,7 +12,6 @@ import { WebView, type WebViewMessageEvent } from "react-native-webview";
 
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import { mobileHtmlRenderTheme } from "../../lib/htmlRenderTheme";
-import { flattenThemeColor, themeColorWithAlpha } from "../../lib/mobileTheme";
 import { drivingMode } from "./drivingMode";
 import {
   ELEMENTS_BRIDGE_INJECTED_SCRIPT,
@@ -26,6 +25,7 @@ import { clearEphemeralPalette, ephemeralPaletteStore } from "./ephemeralPalette
 import {
   dismissEphemeralSurface,
   ephemeralSurfaceStore,
+  resolveEphemeralOverlayColors,
   toggleEphemeralSurfaceCollapsed,
   type EphemeralSurface,
 } from "./ephemeralSurface";
@@ -150,14 +150,11 @@ export function EphemeralSurfaceOverlay() {
   const { themeId, themeAppearance, themeVariables, paletteThemeActive } =
     useAppearancePreferences();
 
-  const rawScreen = themeColorWithAlpha(themeVariables["--color-screen"], 1);
-  const opaqueCardBg = themeColorWithAlpha(
-    flattenThemeColor(themeVariables["--color-card"], rawScreen),
-    1,
+  const overlayColors = useMemo(
+    () => resolveEphemeralOverlayColors(themeVariables),
+    [themeVariables],
   );
   const htmlTheme = useMemo(() => {
-    const screen = themeColorWithAlpha(themeVariables["--color-screen"], 1);
-    const card = themeColorWithAlpha(flattenThemeColor(themeVariables["--color-card"], screen), 1);
     const base = mobileHtmlRenderTheme({
       themeId,
       appearance: themeAppearance,
@@ -169,27 +166,26 @@ export function EphemeralSurfaceOverlay() {
       ...base,
       variables: {
         ...base.variables,
-        "--background": card,
-        "--card": card,
+        "--background": overlayColors.cardBg,
+        "--card": overlayColors.cardBg,
+        "--card-foreground": overlayColors.foreground,
+        "--foreground": overlayColors.foreground,
+        "--muted-foreground": overlayColors.muted,
+        "--border": overlayColors.border,
+        "--primary": overlayColors.primary,
+        "--primary-foreground": overlayColors.primaryFg,
+        "--accent": overlayColors.primary,
       },
     };
-  }, [themeId, themeAppearance, themeVariables, paletteThemeActive]);
+  }, [themeId, themeAppearance, themeVariables, paletteThemeActive, overlayColors]);
 
   if (!surface || driving) return null;
 
-  const cardBg = opaqueCardBg;
-  const border = themeColorWithAlpha(
-    flattenThemeColor(themeVariables["--color-border"], rawScreen),
-    1,
-  );
-  const foreground = themeVariables["--color-foreground"];
-  const muted = themeVariables["--color-foreground-muted"];
-  const primary = themeVariables["--color-primary"];
-  const primaryFg = themeVariables["--color-primary-foreground"];
+  const { cardBg, border, foreground, muted, primary, primaryFg } = overlayColors;
 
   const isSheet = surface.placement === "sheet";
   const isDock = surface.placement === "dock";
-  const bottomOffset = isSheet ? 0 : isDock ? insets.bottom + 8 : insets.bottom + 148;
+  const bottomOffset = isSheet ? 0 : isDock ? insets.bottom + 8 : insets.bottom + 188;
 
   return (
     <View

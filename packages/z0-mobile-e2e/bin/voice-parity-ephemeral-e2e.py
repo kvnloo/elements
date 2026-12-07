@@ -514,7 +514,7 @@ def main():
 
         # --- 2. Ephemeral Omarchy Button Cycler (NO built-in theme cycler!) ---
         submit_command(
-            f"/surface http://127.0.0.1:{PORT}/omarchy-cycler.html?title=Omarchy+Cycler&height=188"
+            f"/surface http://127.0.0.1:{PORT}/omarchy-cycler.html?title=Omarchy+Cycler&height=168"
         )
         time.sleep(2.5)
         cycler_nodes = s.dump()
@@ -564,7 +564,7 @@ def main():
             time.sleep(1.0)
 
         submit_command(
-            f"/surface http://127.0.0.1:{PORT}/omarchy-100-auto.html?title=Omarchy+100&height=198"
+            f"/surface http://127.0.0.1:{PORT}/omarchy-100-auto.html?title=Omarchy+100&height=176"
         )
         time.sleep(1.4)
         auto_shots = [shot("04-auto100-t0")]
@@ -601,11 +601,15 @@ def main():
         check("focus-safe-display-0", all_focus_ok, {"samples": len(receipt["focus"])})
 
         logs = adb(args.serial, "logcat", "-d", "-v", "brief")
-        crashes = [
-            line
-            for line in logs.splitlines()
-            if ("FATAL EXCEPTION" in line or "ANR in " in line) and PKG in logs
-        ]
+        log_lines = logs.splitlines()
+        crashes: list[str] = []
+        for idx, line in enumerate(log_lines):
+            if "ANR in " in line and PKG in line:
+                crashes.append(line)
+            elif "FATAL EXCEPTION" in line:
+                window = "\n".join(log_lines[idx : idx + 6])
+                if f"Process: {PKG}" in window:
+                    crashes.append(window.splitlines()[0] + " | " + next((l for l in log_lines[idx : idx + 6] if PKG in l), ""))
         check("zero-crash-anr", len(crashes) == 0, {"crashes": crashes[:5]})
 
         receipt["ok"] = len(receipt["failures"]) == 0
