@@ -473,7 +473,11 @@ it.effect("a used value that cannot be deleted is not handed out", () =>
   ),
 );
 
-const SECRET_FILE_TTL_MS = 24 * 60 * 60 * 1000;
+const SECRET_FILE_TTL_MS = SecretRequests.SECRET_FILE_TTL_MS;
+
+it("expires delivered secret files after 10 minutes", () => {
+  assert.equal(SECRET_FILE_TTL_MS, 10 * 60 * 1000);
+});
 
 it.effect("a file request moves its value to an owner-only file, once", () =>
   Effect.gen(function* () {

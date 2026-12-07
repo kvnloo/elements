@@ -137,6 +137,8 @@ import * as RelayClient from "@t3tools/shared/relayClient";
 import * as RemoteOpenTargets from "./environment/RemoteOpenTargets.ts";
 import * as RepositoryIdentityResolver from "./project/RepositoryIdentityResolver.ts";
 import * as HermesChatService from "./hermes/HermesChatService.ts";
+import * as EscapeCanary from "./security/EscapeCanary.ts";
+import * as SparksService from "./sparks/SparksService.ts";
 import * as HermesCronService from "./hermes/HermesCronService.ts";
 import * as HermesMemoryService from "./hermes/HermesMemoryService.ts";
 import * as HermesRunService from "./hermes/HermesRunService.ts";
@@ -958,6 +960,8 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(RepositoryIdentityResolver.RepositoryIdentityResolver)({}),
   // Ws.layer also serves the fork's Hermes RPCs.
   Layer.mock(HermesChatService.HermesChatService)({}),
+  Layer.mock(SparksService.SparksService)({}),
+  Layer.mock(EscapeCanary.SecurityCanaryService)({}),
   Layer.mock(HermesCronService.HermesCronService)({}),
   Layer.mock(HermesMemoryService.HermesMemoryService)({}),
   Layer.mock(HermesRunService.HermesRunService)({}),

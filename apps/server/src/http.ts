@@ -3,6 +3,7 @@ import {
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
   EnvironmentHttpApi,
+  SparksIngestInput,
 } from "@t3tools/contracts";
 import { isDevProxiedPath } from "@t3tools/shared/devProxy";
 import {
@@ -63,6 +64,7 @@ import {
   failEnvironmentInternal,
 } from "./auth/http.ts";
 import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
+import * as SparksService from "./sparks/SparksService.ts";
 import {
   browserApiCorsAllowedHeaders,
   browserApiCorsAllowedMethods,
@@ -404,6 +406,51 @@ export const layerServerEnvironmentHttpApi = HttpApiBuilder.group(
         return yield* serverEnvironment.getDescriptor;
       }, traceRelayRequest),
     );
+  }),
+);
+
+const LOCAL_SPARKS_CAPTURE_PATH = "/api/local/sparks/capture";
+const COMPANION_TOKEN_HEADER = "x-elements-companion-token";
+const decodeSparksIngestInput = Schema.decodeUnknownEffect(SparksIngestInput);
+
+function isDirectLoopbackRequest(request: HttpServerRequest.HttpServerRequest): boolean {
+  if (request.headers["x-forwarded-for"] !== undefined) return false;
+  const source = request.source as
+    | {
+        readonly remoteAddress?: string | null;
+        readonly socket?: { readonly remoteAddress?: string | null };
+      }
+    | undefined;
+  const raw = (source?.socket?.remoteAddress ?? source?.remoteAddress ?? "").trim();
+  const ip = raw.startsWith("::ffff:") ? raw.slice(7) : raw;
+  return ip === "::1" || ip.startsWith("127.");
+}
+
+// Localhost-only browser companion capture endpoint; rejects proxied or non-loopback peers.
+export const layerLocalSparksCaptureRoute = HttpRouter.add(
+  "POST",
+  LOCAL_SPARKS_CAPTURE_PATH,
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    if (!isDirectLoopbackRequest(request)) {
+      return HttpServerResponse.jsonUnsafe({ error: "Loopback access required" }, { status: 403 });
+    }
+    const sparks = yield* SparksService.SparksService;
+    const token = request.headers[COMPANION_TOKEN_HEADER];
+    const authorized = yield* sparks.verifyCompanionToken(token);
+    if (!authorized) {
+      return HttpServerResponse.jsonUnsafe({ error: "Invalid companion token" }, { status: 401 });
+    }
+    const rawBody = yield* request.json.pipe(Effect.orElseSucceed(() => null));
+    const parsed = yield* decodeSparksIngestInput(rawBody).pipe(Effect.orElseSucceed(() => null));
+    if (parsed === null) {
+      return HttpServerResponse.jsonUnsafe(
+        { error: "Invalid spark capture payload" },
+        { status: 400 },
+      );
+    }
+    const result = yield* sparks.ingest(parsed);
+    return HttpServerResponse.jsonUnsafe(result, { status: 200 });
   }),
 );
 

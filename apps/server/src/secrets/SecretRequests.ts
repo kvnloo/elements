@@ -35,6 +35,8 @@ const SECRET_REF_PREFIX = "secret-ref:";
 const storeName = (ref: SecretRef) => `secret-request-${ref.slice(SECRET_REF_PREFIX.length)}`;
 const REF_PATTERN = /^secret-ref:[0-9a-f]{32}$/;
 const SECRET_REF_TTL_MS = 24 * 60 * 60 * 1000;
+/** Owner-only `delivery: "file"` secret files expire after 10 minutes. */
+export const SECRET_FILE_TTL_MS = 10 * 60 * 1000;
 const STORE_NAME_PATTERN = /^(secret-request-[0-9a-f]{32})\.bin$/;
 const FILE_NAME_PATTERN = /^[0-9a-f]{32}(\.partial)?$/;
 
@@ -427,7 +429,7 @@ const make = Effect.gen(function* () {
       if (!FILE_NAME_PATTERN.test(name)) continue;
       const file = path.join(filesDir, name);
       const { mtime } = yield* fileSystem.stat(file);
-      if (Option.exists(mtime, (time) => now - time.getTime() <= SECRET_REF_TTL_MS)) continue;
+      if (Option.exists(mtime, (time) => now - time.getTime() <= SECRET_FILE_TTL_MS)) continue;
       yield* fileSystem.remove(file);
       removed += 1;
     }
@@ -436,11 +438,15 @@ const make = Effect.gen(function* () {
     Effect.catchCause((cause) => Effect.logWarning("Could not sweep expired secret files", cause)),
     Effect.withSpan("SecretRequests.sweepExpiredFiles"),
   );
-  const sweep = Effect.andThen(sweepExpired, sweepExpiredFiles);
-  yield* sweep;
-  yield* sweep.pipe(
+  yield* Effect.andThen(sweepExpired, sweepExpiredFiles);
+  yield* sweepExpired.pipe(
     Effect.delay("1 hour"),
     Effect.repeat(Schedule.spaced("1 hour")),
+    Effect.forkScoped,
+  );
+  yield* sweepExpiredFiles.pipe(
+    Effect.delay("5 minutes"),
+    Effect.repeat(Schedule.spaced("5 minutes")),
     Effect.forkScoped,
   );
 

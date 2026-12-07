@@ -97,9 +97,7 @@ export function NeedsYouHeroDock({
         accessibilityLiveRegion="polite"
         className="mx-3.5 my-2 gap-2 rounded-[20px] border border-border bg-card-alt p-4"
       >
-        <AppText className="font-t3-bold text-2xs uppercase tracking-[1.1px] text-foreground-secondary">
-          {dock.label}
-        </AppText>
+        <AppText className="font-t3-medium text-xs text-foreground-secondary">{dock.label}</AppText>
         {dock.hero && heroEntry ? (
           <View className="gap-1">
             <AppText className="font-t3-bold text-lg text-foreground">{dock.hero.title}</AppText>

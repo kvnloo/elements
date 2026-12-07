@@ -2,10 +2,13 @@ import * as NodeAssert from "node:assert/strict";
 import { it as test } from "vite-plus/test";
 
 import {
+  APP_BRANDS,
   brandForServer,
+  brandForSparkSource,
   normalizeServerName,
   resolveAppActivity,
   splitToolName,
+  type SparkSourceBrandId,
 } from "./appConnectors.ts";
 
 test("server names resolve through harness renames", () => {
@@ -80,4 +83,30 @@ test("only a finished merge plays the merged transition", () => {
   );
   NodeAssert.equal(resolveAppActivity("github.merge_pull_request", {}, "failed")!.merged, false);
   NodeAssert.equal(resolveAppActivity("github.search_issues", {}, "completed")!.merged, false);
+});
+
+test("personal Spark and Vault sources expose brand metadata without violet accents", () => {
+  const sources: ReadonlyArray<SparkSourceBrandId> = [
+    "x",
+    "youtube",
+    "github",
+    "browser",
+    "agent",
+    "passport",
+    "obsidian",
+    "web",
+    "vault",
+  ];
+  const forbiddenViolet = new Set(["#9333ea", "#c084fc", "#a78bfa", "#a15fb5"]);
+  for (const source of sources) {
+    const brand = brandForSparkSource(source);
+    NodeAssert.equal(brand.id, source);
+    NodeAssert.ok(brand.name.length > 0);
+    NodeAssert.ok(brand.mark.length > 0);
+    NodeAssert.ok(!forbiddenViolet.has(brand.color.toLowerCase()));
+    NodeAssert.equal(APP_BRANDS[source].id, source);
+  }
+  NodeAssert.equal(brandForServer("kvault")?.id, "vault");
+  NodeAssert.equal(brandForServer("youtube")?.id, "youtube");
+  NodeAssert.equal(brandForServer("obsidian")?.id, "obsidian");
 });

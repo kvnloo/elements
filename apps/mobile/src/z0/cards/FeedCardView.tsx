@@ -21,10 +21,13 @@ const TONE_DOT: Readonly<Record<Tone, string>> = {
   bad: "bg-danger",
 };
 
+const formatCardKind = (kind: string) => {
+  const spaced = kind.replace(/-/g, " ").trim();
+  return spaced.length === 0 ? spaced : `${spaced[0]!.toUpperCase()}${spaced.slice(1)}`;
+};
+
 const Label = ({ children }: { readonly children: string }) => (
-  <AppText className="font-t3-bold text-2xs uppercase tracking-[1.1px] text-foreground-secondary">
-    {children}
-  </AppText>
+  <AppText className="font-t3-medium text-xs text-foreground-secondary">{children}</AppText>
 );
 
 function Metric({ card }: { readonly card: Extract<FeedCard, { kind: "metric" }> }) {
@@ -253,7 +256,9 @@ export function FeedCardView({
       exiting={FadeOut.duration(160)}
       className="gap-2 rounded-[20px] border border-border bg-card-alt p-4"
     >
-      <Label>{card.app ? `${card.app} · ${card.kind}` : card.kind}</Label>
+      <Label>
+        {card.app ? `${card.app} · ${formatCardKind(card.kind)}` : formatCardKind(card.kind)}
+      </Label>
       <AppText className="font-t3-bold text-base text-foreground">{card.title}</AppText>
       <Body card={card} actions={actions} />
     </Animated.View>

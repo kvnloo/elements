@@ -9,6 +9,7 @@ import {
   DEFAULT_RUNTIME_MODE,
   EnvironmentId,
   MessageId,
+  type SparkItem,
   ThreadId,
   type UsageLimitsReport,
 } from "@t3tools/contracts";
@@ -60,16 +61,19 @@ import type { AttachedThreadTarget } from "./attachedThreadStore";
 import { KeyboardDock } from "./KeyboardDock";
 import {
   detectShellTrigger,
+  HOME_COMPOSER_DRAFT_KEY,
   pickHomeComposerProject,
   resolveHomeComposerIntent,
   shellMenuShells,
   shellTaskPrompt,
   type ShellName,
 } from "./homeComposerIntent";
+import { SparkContextChip } from "../sparks/SparkContextChip";
+import { clearActiveSpark, useActiveSpark } from "../sparks/sparkContextStore";
+import { buildSparkCreationPrompt } from "../sparks/sparksHelpers";
 import type { ComposerCommandItem } from "../../features/threads/ComposerCommandPopover";
 
-/** The home composer's own draft; a new task gets its own draft key when a prompt is sent. */
-export const HOME_COMPOSER_DRAFT_KEY = "z0-home-composer";
+export { HOME_COMPOSER_DRAFT_KEY } from "./homeComposerIntent";
 
 const USAGE_PANEL_MAX_HEIGHT = 320;
 const ATTACHED_BAR_ENTERING = FadeInDown.duration(140).reduceMotion(ReduceMotion.System);
@@ -89,6 +93,9 @@ export interface AttachedComposerProps {
   ) => void;
   /** Explicitly attached thread (via row press-menu "Message here"). */
   readonly attachedThread?: AttachedThreadTarget | null;
+  /** Active Spark attached from Recent Sparks Rail / Deck. */
+  readonly activeSpark?: SparkItem | null;
+  readonly onClearActiveSpark?: () => void;
   /** Re-opens the attached thread with an upward morph origin from this composer. */
   readonly onOpenAttached?: (target: AttachedThreadTarget, origin?: WindowOrigin) => void;
   readonly onDetachAttached?: () => void;
@@ -114,6 +121,9 @@ const EDITOR_MAX_HEIGHT = 120;
  */
 export function AttachedComposer(props: AttachedComposerProps) {
   const gt = useGT();
+  const storeSpark = useActiveSpark();
+  const activeSpark = props.activeSpark !== undefined ? props.activeSpark : storeSpark;
+  const clearSpark = props.onClearActiveSpark ?? clearActiveSpark;
   const { usesLargeControls, paddingVertical } = useComposerChrome();
   const threadShells = useVisibleThreadShells();
   const config = useEnvironmentServerConfig(props.environmentId);
@@ -155,7 +165,7 @@ export function AttachedComposer(props: AttachedComposerProps) {
 
   const setText = (text: string) => {
     setComposerDraftText(HOME_COMPOSER_DRAFT_KEY, text);
-    setHomeSearchQuery(composerTextToSearchQuery(text));
+    setHomeSearchQuery(activeSpark ? "" : composerTextToSearchQuery(text));
   };
 
   const measureDockOrigin = () => {
@@ -324,6 +334,14 @@ export function AttachedComposer(props: AttachedComposerProps) {
       } else {
         void startNewTask(prompt);
       }
+    } else if (activeSpark) {
+      const sparkPrompt = buildSparkCreationPrompt(activeSpark, draft.text);
+      clearSpark();
+      if (props.attachedThread && props.onOpenAttached) {
+        void stageReplyIntoAttached(props.attachedThread, sparkPrompt);
+      } else {
+        void startNewTask(sparkPrompt);
+      }
     } else if (intent.kind === "new-task") {
       if (props.attachedThread && props.onOpenAttached) {
         void stageReplyIntoAttached(props.attachedThread, intent.prompt);
@@ -350,16 +368,19 @@ export function AttachedComposer(props: AttachedComposerProps) {
   const liveIntent = resolveHomeComposerIntent(draft.text, props.preferredShell ?? null);
   const showSendPreview =
     !attached &&
+    !activeSpark &&
     !hasMenu &&
     !hasShellMenu &&
     liveIntent.kind === "new-task" &&
     trimmedText.length > 0;
   const filterCount = props.activeFilterCount ?? 0;
-  const placeholder = attached
-    ? gt`Reply to ${{ title: attached.title }}`
-    : props.activeHarnessLabel
-      ? `Search or message ${props.activeHarnessLabel}`
-      : "Search or message…";
+  const placeholder = activeSpark
+    ? "What does this inspire you to create?"
+    : attached
+      ? gt`Reply to ${{ title: attached.title }}`
+      : props.activeHarnessLabel
+        ? `Search or message ${props.activeHarnessLabel}`
+        : "Search or message…";
 
   return (
     <KeyboardDock style={{ paddingHorizontal: 12, paddingTop: 6 }}>
@@ -545,6 +566,15 @@ export function AttachedComposer(props: AttachedComposerProps) {
             </Pressable>
           </Animated.View>
         ) : null}
+        {activeSpark ? (
+          <SparkContextChip
+            spark={activeSpark}
+            onClear={() => {
+              clearSpark();
+              setHomeSearchQuery(composerTextToSearchQuery(draft.text));
+            }}
+          />
+        ) : null}
         <ComposerSurface
           animateLayout={false}
           style={{
@@ -696,7 +726,7 @@ export function AttachedComposer(props: AttachedComposerProps) {
               size={usesLargeControls ? "large" : "regular"}
               accessibilityLabel={gt`Send`}
               icon="arrow.up"
-              disabled={trimmedText === "" || submitting}
+              disabled={(trimmedText === "" && !activeSpark) || submitting}
               onPress={submit}
             />
           </View>

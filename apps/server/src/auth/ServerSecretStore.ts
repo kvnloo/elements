@@ -1,3 +1,5 @@
+// @effect-diagnostics-next-line nodeBuiltinImport:off -- AES-256-GCM authenticated encryption at rest.
+import * as NodeCrypto from "node:crypto";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -149,10 +151,92 @@ const isPlatformError = (value: unknown): value is PlatformError.PlatformError =
 export const isSecretAlreadyExistsError = (error: SecretStoreError): boolean =>
   "cause" in error && isPlatformError(error.cause) && error.cause.reason._tag === "AlreadyExists";
 
+/** 8-byte file header marking AES-256-GCM encrypted `.bin` secret payloads (`T3ENC1\0\0`). */
+export const ENCRYPTED_SECRET_MAGIC = Uint8Array.from([
+  0x54, 0x33, 0x45, 0x4e, 0x43, 0x31, 0x00, 0x00,
+]);
+const ENCRYPTED_IV_BYTES = 12;
+const ENCRYPTED_TAG_BYTES = 16;
+const ENCRYPTED_HEADER_BYTES =
+  ENCRYPTED_SECRET_MAGIC.byteLength + ENCRYPTED_IV_BYTES + ENCRYPTED_TAG_BYTES;
+const MASTER_KEY_BYTES = 32;
+export const MASTER_KEY_FILENAME = ".master.key";
+export const SECRET_STORE_KEY_ENV = "T3CODE_SECRET_STORE_KEY";
+
+const hasEncryptedSecretMagic = (bytes: Uint8Array): boolean => {
+  if (bytes.byteLength < ENCRYPTED_SECRET_MAGIC.byteLength) return false;
+  for (let i = 0; i < ENCRYPTED_SECRET_MAGIC.byteLength; i += 1) {
+    if (bytes[i] !== ENCRYPTED_SECRET_MAGIC[i]) return false;
+  }
+  return true;
+};
+
+/** Returns true when `bytes` starts with `T3ENC1\0\0` and has room for IV and auth tag. */
+export const isEncryptedSecretPayload = (bytes: Uint8Array): boolean =>
+  hasEncryptedSecretMagic(bytes) && bytes.byteLength >= ENCRYPTED_HEADER_BYTES;
+
+/** Parses a 32-byte key from hex, base64, or SHA-256 of an env passphrase. */
+export function deriveMasterKeyFromEnv(rawValue: string): Uint8Array {
+  const trimmed = rawValue.trim();
+  if (/^[0-9a-f]{64}$/i.test(trimmed)) {
+    return Uint8Array.from(Buffer.from(trimmed, "hex"));
+  }
+  if (/^[A-Za-z0-9+/]+={0,2}$/.test(trimmed)) {
+    const decoded = Buffer.from(trimmed, "base64");
+    if (decoded.byteLength === MASTER_KEY_BYTES) {
+      return Uint8Array.from(decoded);
+    }
+  }
+  return Uint8Array.from(NodeCrypto.createHash("sha256").update(trimmed, "utf8").digest());
+}
+
+/** Encrypts `plaintext` with AES-256-GCM under a 32-byte `key` and 12-byte `iv`. */
+export function encryptSecretBytes(
+  plaintext: Uint8Array,
+  key: Uint8Array,
+  iv?: Uint8Array,
+): Uint8Array {
+  if (key.byteLength !== MASTER_KEY_BYTES) {
+    throw new Error(`Expected a ${MASTER_KEY_BYTES}-byte secret store master key.`);
+  }
+  const nonce = iv ?? Uint8Array.from(NodeCrypto.randomBytes(ENCRYPTED_IV_BYTES));
+  if (nonce.byteLength !== ENCRYPTED_IV_BYTES) {
+    throw new Error(`Expected a ${ENCRYPTED_IV_BYTES}-byte AES-GCM IV.`);
+  }
+  const cipher = NodeCrypto.createCipheriv("aes-256-gcm", key, nonce);
+  const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  const envelope = new Uint8Array(ENCRYPTED_HEADER_BYTES + ciphertext.byteLength);
+  envelope.set(ENCRYPTED_SECRET_MAGIC, 0);
+  envelope.set(nonce, ENCRYPTED_SECRET_MAGIC.byteLength);
+  envelope.set(authTag, ENCRYPTED_SECRET_MAGIC.byteLength + ENCRYPTED_IV_BYTES);
+  envelope.set(ciphertext, ENCRYPTED_HEADER_BYTES);
+  return envelope;
+}
+
+/** Decrypts and authenticates a `T3ENC1\0\0` AES-256-GCM envelope under `key`. */
+export function decryptSecretBytes(payload: Uint8Array, key: Uint8Array): Uint8Array {
+  if (key.byteLength !== MASTER_KEY_BYTES) {
+    throw new Error(`Expected a ${MASTER_KEY_BYTES}-byte secret store master key.`);
+  }
+  if (!isEncryptedSecretPayload(payload)) {
+    throw new Error("Invalid encrypted secret envelope.");
+  }
+  const ivStart = ENCRYPTED_SECRET_MAGIC.byteLength;
+  const tagStart = ivStart + ENCRYPTED_IV_BYTES;
+  const nonce = payload.subarray(ivStart, tagStart);
+  const authTag = payload.subarray(tagStart, ENCRYPTED_HEADER_BYTES);
+  const ciphertext = payload.subarray(ENCRYPTED_HEADER_BYTES);
+  const decipher = NodeCrypto.createDecipheriv("aes-256-gcm", key, nonce);
+  decipher.setAuthTag(authTag);
+  return Uint8Array.from(Buffer.concat([decipher.update(ciphertext), decipher.final()]));
+}
+
 export class ServerSecretStore extends Context.Service<
   ServerSecretStore,
   {
     readonly directory?: string;
+    readonly isEncryptedAtRest?: boolean;
     readonly get: (name: string) => Effect.Effect<Option.Option<Uint8Array>, SecretStoreError>;
     readonly set: (name: string, value: Uint8Array) => Effect.Effect<void, SecretStoreError>;
     readonly create: (name: string, value: Uint8Array) => Effect.Effect<void, SecretStoreError>;
@@ -188,23 +272,145 @@ export const make = Effect.gen(function* () {
       ? Effect.fail(new SecretStoreNameError({ resource: `secret ${JSON.stringify(name)}` }))
       : Effect.succeed(path.join(serverConfig.secretsDir, `${name}.bin`));
   const emptySecretRepair = yield* Semaphore.make(1);
+  const masterKeyLock = yield* Semaphore.make(1);
+  const masterKeyPath = path.join(serverConfig.secretsDir, MASTER_KEY_FILENAME);
+  const envKeyRaw = process.env[SECRET_STORE_KEY_ENV]?.trim();
+  let cachedMasterKey: Uint8Array | undefined = envKeyRaw
+    ? deriveMasterKeyFromEnv(envKeyRaw)
+    : undefined;
+
   const isMissingOrNonEmpty = (secret: Option.Option<Uint8Array>) =>
     Option.isNone(secret) || secret.value.byteLength > 0;
+
+  const readMasterKeyFile = (resource: string) =>
+    fileSystem.readFile(masterKeyPath).pipe(
+      Effect.flatMap((bytes) =>
+        bytes.byteLength === MASTER_KEY_BYTES
+          ? Effect.succeed(Option.some(Uint8Array.from(bytes)))
+          : Effect.fail(
+              new SecretStoreDecodeError({
+                resource,
+                cause: new Error(
+                  `Expected ${MASTER_KEY_BYTES} bytes in ${MASTER_KEY_FILENAME}, found ${bytes.byteLength}.`,
+                ),
+              }),
+            ),
+      ),
+      Effect.catch((cause) =>
+        isPlatformError(cause) && cause.reason._tag === "NotFound"
+          ? Effect.succeedNone
+          : Predicate.isTagged(cause, "SecretStoreDecodeError")
+            ? Effect.fail(cause)
+            : Effect.fail(new SecretStoreReadError({ resource, cause })),
+      ),
+    );
+
+  const loadMasterKey = (createIfMissing: boolean): Effect.Effect<Uint8Array, SecretStoreError> => {
+    if (cachedMasterKey !== undefined) return Effect.succeed(cachedMasterKey);
+    return masterKeyLock.withPermits(1)(
+      Effect.gen(function* () {
+        if (cachedMasterKey !== undefined) return cachedMasterKey;
+        const resource = `secret store master key ${MASTER_KEY_FILENAME}`;
+        const existing = yield* readMasterKeyFile(resource);
+        if (Option.isSome(existing)) {
+          cachedMasterKey = existing.value;
+          return existing.value;
+        }
+        if (!createIfMissing) {
+          return yield* new SecretStoreReadError({
+            resource,
+            cause: new Error(`Master key ${MASTER_KEY_FILENAME} is missing.`),
+          });
+        }
+        const generated = yield* crypto
+          .randomBytes(MASTER_KEY_BYTES)
+          .pipe(
+            Effect.mapError((cause) => new SecretStoreRandomGenerationError({ resource, cause })),
+          );
+        const keyBytes = Uint8Array.from(generated);
+        const storedKey = yield* createAt(resource, masterKeyPath, keyBytes).pipe(
+          Effect.as(keyBytes),
+          Effect.catchIf(isSecretStoreError, (error) =>
+            isSecretAlreadyExistsError(error)
+              ? readMasterKeyFile(resource).pipe(
+                  Effect.flatMap(
+                    Option.match({
+                      onSome: Effect.succeed,
+                      onNone: () => Effect.fail(new SecretStoreConcurrentReadError({ resource })),
+                    }),
+                  ),
+                )
+              : Effect.fail(error),
+          ),
+        );
+        cachedMasterKey = storedKey;
+        return storedKey;
+      }),
+    );
+  };
+
+  const encryptForWrite = Effect.fn("ServerSecretStore.encryptForWrite")(function* (
+    name: string,
+    plaintext: Uint8Array,
+  ) {
+    const masterKey = yield* loadMasterKey(true);
+    const iv = yield* crypto.randomBytes(ENCRYPTED_IV_BYTES).pipe(
+      Effect.mapError(
+        (cause) =>
+          new SecretStoreRandomGenerationError({
+            resource: `secret ${name}`,
+            cause,
+          }),
+      ),
+    );
+    return yield* Effect.try({
+      try: () => encryptSecretBytes(plaintext, masterKey, Uint8Array.from(iv)),
+      catch: (cause) => new SecretStoreEncodeError({ resource: `secret ${name}`, cause }),
+    });
+  });
 
   const get: ServerSecretStore["Service"]["get"] = (name) =>
     resolveSecretPath(name).pipe(
       Effect.flatMap((secretPath) =>
         fileSystem.readFile(secretPath).pipe(
-          Effect.map((bytes) => Option.some(Uint8Array.from(bytes))),
+          Effect.flatMap((bytes) => {
+            const raw = Uint8Array.from(bytes);
+            if (!hasEncryptedSecretMagic(raw)) {
+              return Effect.succeed(Option.some(raw));
+            }
+            if (!isEncryptedSecretPayload(raw)) {
+              return Effect.fail(
+                new SecretStoreDecodeError({
+                  resource: `secret ${name}`,
+                  cause: new Error("Encrypted secret payload is truncated."),
+                }),
+              );
+            }
+            return loadMasterKey(false).pipe(
+              Effect.flatMap((masterKey) =>
+                Effect.try({
+                  try: () => decryptSecretBytes(raw, masterKey),
+                  catch: (cause) =>
+                    new SecretStoreDecodeError({
+                      resource: `secret ${name}`,
+                      cause,
+                    }),
+                }),
+              ),
+              Effect.map(Option.some),
+            );
+          }),
           Effect.catch((cause) =>
-            cause.reason._tag === "NotFound"
+            isPlatformError(cause) && cause.reason._tag === "NotFound"
               ? Effect.succeedNone
-              : Effect.fail(
-                  new SecretStoreReadError({
-                    resource: `secret ${name}`,
-                    cause,
-                  }),
-                ),
+              : isSecretStoreError(cause)
+                ? Effect.fail(cause)
+                : Effect.fail(
+                    new SecretStoreReadError({
+                      resource: `secret ${name}`,
+                      cause,
+                    }),
+                  ),
           ),
         ),
       ),
@@ -213,7 +419,11 @@ export const make = Effect.gen(function* () {
 
   const set: ServerSecretStore["Service"]["set"] = (name, value) =>
     resolveSecretPath(name).pipe(
-      Effect.flatMap((secretPath) => setAt(name, secretPath, value)),
+      Effect.flatMap((secretPath) =>
+        encryptForWrite(name, value).pipe(
+          Effect.flatMap((encrypted) => setAt(name, secretPath, encrypted)),
+        ),
+      ),
       Effect.withSpan("ServerSecretStore.set"),
     );
 
@@ -254,7 +464,13 @@ export const make = Effect.gen(function* () {
   // `link` publishes the fully written temp file under the final name, or fails with
   // AlreadyExists, so a concurrent reader never observes a partially written secret.
   const create: ServerSecretStore["Service"]["create"] = (name, value) =>
-    resolveSecretPath(name).pipe(Effect.flatMap((secretPath) => createAt(name, secretPath, value)));
+    resolveSecretPath(name).pipe(
+      Effect.flatMap((secretPath) =>
+        encryptForWrite(name, value).pipe(
+          Effect.flatMap((encrypted) => createAt(name, secretPath, encrypted)),
+        ),
+      ),
+    );
 
   const createAt = (name: string, secretPath: string, value: Uint8Array) =>
     crypto.uuidV4().pipe(
@@ -366,6 +582,7 @@ export const make = Effect.gen(function* () {
 
   return ServerSecretStore.of({
     directory: serverConfig.secretsDir,
+    isEncryptedAtRest: true,
     get,
     set,
     create,

@@ -11,6 +11,8 @@ import { useAppearancePreferences } from "../features/settings/appearance/Appear
 import { AgentOrb } from "./AgentOrb";
 import { fetchBrokerLanes } from "./broker-io";
 import { buildCallContextPayload, type Z0CallThreadContext } from "./call-context";
+import { useActiveSpark } from "./sparks/sparkContextStore";
+import { buildSparkVoiceContext } from "./sparks/sparksHelpers";
 import { callCaption, callState, hangUp, setMuted, startCall } from "./call-controller";
 import { setVoiceHighRefreshRate } from "./call-service";
 import { Z0BottomThumbDock } from "./gestures/Z0BottomThumbDock";
@@ -299,12 +301,14 @@ function Call({
   const { side, toggleSide } = useZ0Handedness();
   const [surfaceFailed, setSurfaceFailed] = useState(false);
   const [laneSample, setLaneSample] = useState<Z0LiveLanes | undefined>(undefined);
+  const activeSpark = useActiveSpark();
   const callPayload = useMemo(() => {
     const t3Payload = isDraft ? undefined : buildT3CallContext(threadTarget);
     const richPayload = buildCallContextPayload(callContext);
-    if (!t3Payload && !richPayload) return undefined;
-    return { ...richPayload, ...t3Payload };
-  }, [threadTarget, callContext, isDraft]);
+    const sparkPayload = activeSpark ? buildSparkVoiceContext(activeSpark) : undefined;
+    if (!t3Payload && !richPayload && !sparkPayload) return undefined;
+    return { ...richPayload, ...t3Payload, ...sparkPayload };
+  }, [threadTarget, callContext, isDraft, activeSpark]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the WebRTC call (native mic + broker session) when the screen shows.
   useEffect(() => {

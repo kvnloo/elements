@@ -1908,6 +1908,26 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.hermesChatTranscript,
       staleTimeMs: 3_000,
     }),
+    /** Local personal sparks projected from taste-atlas, AgentsView, GitHub, and companion captures. */
+    sparksList: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:sparks-list",
+      tag: WS_METHODS.sparksList,
+      staleTimeMs: 10_000,
+    }),
+    sparksExclude: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:sparks-exclude",
+      tag: WS_METHODS.sparksExclude,
+    }),
+    sparksIngest: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:sparks-ingest",
+      tag: WS_METHODS.sparksIngest,
+    }),
+    /** Live mechanical enforcement canary (sandbox, encrypted vault, cookie lock, egress proxy). */
+    securityCanary: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:security-canary",
+      tag: WS_METHODS.securityCanary,
+      staleTimeMs: 30_000,
+    }),
     configProjection,
     welcome,
     updateOutcome: createEnvironmentRpcSubscriptionAtomFamily(runtime, {

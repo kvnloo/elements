@@ -532,6 +532,15 @@ import {
   HermesChatTranscriptInput,
 } from "./hermesChat.ts";
 import {
+  SparksExcludeInput,
+  SparksExcludeResult,
+  SparksIngestInput,
+  SparksIngestResult,
+  SparksListInput,
+  SparksListResult,
+} from "./sparks.ts";
+import { SecurityCanaryInput, SecurityCanaryResult } from "./securityCanary.ts";
+import {
   HermesRunError,
   HermesRunSourceSetInput,
   HermesRunSourcesListInput,
@@ -710,6 +719,10 @@ export const WS_METHODS = {
   hermesRunSourceSet: "hermes.runSourceSet",
   hermesChatList: "hermes.chatList",
   hermesChatTranscript: "hermes.chatTranscript",
+  sparksList: "sparks.list",
+  sparksExclude: "sparks.exclude",
+  sparksIngest: "sparks.ingest",
+  securityCanary: "security.canary",
   serverRefreshUsageRates: "server.refreshUsageRates",
 
   workflowsSubscribe: "workflows.subscribe",
@@ -2769,7 +2782,39 @@ export const HermesWsRpcGroup = RpcGroup.make(
   WsSubscribeHermesCronRpc,
 ).middleware(RpcScopeAuthorization);
 
-/** Every RPC upstream T3 Code serves; the fork's own are in `HermesWsRpcGroup`. */
+const WsSparksListRpc = Rpc.make(WS_METHODS.sparksList, {
+  payload: SparksListInput,
+  success: SparksListResult,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsSparksExcludeRpc = Rpc.make(WS_METHODS.sparksExclude, {
+  payload: SparksExcludeInput,
+  success: SparksExcludeResult,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsSparksIngestRpc = Rpc.make(WS_METHODS.sparksIngest, {
+  payload: SparksIngestInput,
+  success: SparksIngestResult,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsSecurityCanaryRpc = Rpc.make(WS_METHODS.securityCanary, {
+  payload: SecurityCanaryInput,
+  success: SecurityCanaryResult,
+  error: EnvironmentAuthorizationError,
+});
+
+/** Fork: Zer0 Sparks + live mechanical enforcement canary RPCs in their own group. */
+export const Zer0WsRpcGroup = RpcGroup.make(
+  WsSparksListRpc,
+  WsSparksExcludeRpc,
+  WsSparksIngestRpc,
+  WsSecurityCanaryRpc,
+).middleware(RpcScopeAuthorization);
+
+/** Every RPC upstream T3 Code serves; the fork's own are in `HermesWsRpcGroup` & `Zer0WsRpcGroup`. */
 export const CoreWsRpcGroup = RpcGroup.make(
   WsIssuesListRpc,
   WsIssuesDetailRpc,
@@ -3041,4 +3086,4 @@ export const CoreWsRpcGroup = RpcGroup.make(
   WsOrchestrationV2SubscribePromptSuggestionRpc,
 ).middleware(RpcScopeAuthorization);
 
-export const WsRpcGroup = CoreWsRpcGroup.merge(HermesWsRpcGroup);
+export const WsRpcGroup = CoreWsRpcGroup.merge(HermesWsRpcGroup).merge(Zer0WsRpcGroup);

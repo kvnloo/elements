@@ -81,3 +81,25 @@ test("a board rejects unsafe slides with a reason", () => {
     /link must be an http/,
   );
 });
+
+test("gallery palette avoids violet and accepts optional Spark slide metadata", () => {
+  for (const color of GALLERY_ACCENTS) {
+    NodeAssert.ok(!["#9333ea", "#c084fc", "#a78bfa", "#a15fb5"].includes(color.toLowerCase()));
+  }
+  const sparkSlide: GallerySlide = {
+    image: "https://example.com/clip.jpg",
+    title: "Spatial audio study",
+    source: "youtube",
+    mediaKind: "video",
+    duration: "14:20",
+    savedAt: "2026-12-07T05:00:00.000Z",
+    promptSuggestions: ["Extract key techniques", "Build a prototype inspired by this"],
+  };
+  NodeAssert.equal(
+    chartPanelProblem({
+      typeName: "Gallery",
+      props: { title: "Recent sparks", slides: [sparkSlide] },
+    }),
+    null,
+  );
+});

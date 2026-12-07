@@ -5,6 +5,7 @@ import {
   T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
   T3_CODE_ORCHESTRATION_INSTRUCTIONS,
   t3AcpPromptWithInstructions,
+  t3CodeOrchestrationSections,
   t3OrchestrationPrompt,
   t3OrchestrationSystemPrompt,
 } from "./orchestrationInstructions.ts";
@@ -132,5 +133,16 @@ describe("T3 visual instructions", () => {
     assert.equal(new Set(kinds).size, 50);
     assert.include(line, "sample data");
     assert.include(T3_CODE_ORCHESTRATION_INSTRUCTIONS, "openui-v2");
+  });
+
+  it("includes mobile visual craft guidance while staying below Codex's 4,000-byte section cap", () => {
+    for (const nativeSubagents of [true, false]) {
+      for (const section of t3CodeOrchestrationSections(nativeSubagents)) {
+        assert.isBelow(Buffer.byteLength(section, "utf8"), 4_000);
+      }
+    }
+    assert.include(T3_CODE_ORCHESTRATION_INSTRUCTIONS, "#d7b986");
+    assert.include(T3_CODE_ORCHESTRATION_INSTRUCTIONS, "no violet");
+    assert.include(T3_CODE_ORCHESTRATION_INSTRUCTIONS, "html_preview");
   });
 });

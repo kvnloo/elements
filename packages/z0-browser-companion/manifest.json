@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Elements Local Sparks Companion",
+  "version": "0.1.0",
+  "description": "Opt-in local-only capture of allowlisted pages to your localhost Elements Sparks inbox.",
+  "permissions": ["activeTab", "storage", "tabs"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Elements Sparks (Local Only)",
+    "default_popup": "popup.html"
+  }
+}

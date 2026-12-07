@@ -53,6 +53,14 @@ export const galleryProps = z.object({
           .url({ protocol: /^https?$/ })
           .max(LIMITS.source)
           .optional(),
+        source: short(LIMITS.sourceLabel).optional(),
+        mediaKind: short(LIMITS.mediaKind).optional(),
+        duration: short(LIMITS.duration).optional(),
+        savedAt: short(LIMITS.savedAt).optional(),
+        promptSuggestions: z
+          .array(z.string().min(1).max(LIMITS.promptSuggestion))
+          .max(LIMITS.promptSuggestions)
+          .optional(),
       }),
     )
     .min(1)

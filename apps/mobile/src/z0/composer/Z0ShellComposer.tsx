@@ -35,6 +35,7 @@ import { filterHermesConversations, useHermesChats } from "../hermes/useHermesCh
 import { recordThreadMorphOrigin } from "../motion/threadWindowMorph";
 import { clearAttachedThread, useAttachedThread } from "./attachedThreadStore";
 import { AttachedComposer } from "./AttachedComposer";
+import { clearActiveSpark, useActiveSpark } from "../sparks/sparkContextStore";
 
 /**
  * The one permanent composer under every shell page (Dash MainScreen).
@@ -49,6 +50,7 @@ export function Z0ShellComposer() {
   const threadShells = useVisibleThreadShells();
   const listEnvironments = useAtomValue(threadListEnvironmentsAtom);
   const attachedRaw = useAttachedThread();
+  const activeSpark = useActiveSpark();
   const extraFilters = useHomeExtraFilters();
   const { environments: workspaceEnvironments } = useWorkspaceState();
   const selectDetail = useSelectWorkspaceDetail();
@@ -297,6 +299,8 @@ export function Z0ShellComposer() {
         projects={projects}
         selectedProjectKey={selectedProjectKey}
         attachedThread={liveAttached}
+        activeSpark={activeSpark}
+        onClearActiveSpark={clearActiveSpark}
         activeFilterCount={activeFilterCount}
         activeFilterPills={activeFilterPills}
         activeHarnessId={extraFilters.harness}

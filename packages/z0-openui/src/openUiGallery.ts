@@ -15,6 +15,12 @@ export const GALLERY_LIMITS = {
   tag: 40,
   tags: 6,
   source: 2_000,
+  sourceLabel: 40,
+  mediaKind: 24,
+  duration: 24,
+  savedAt: 64,
+  promptSuggestion: 160,
+  promptSuggestions: 4,
 } as const;
 
 export const GALLERY_TONES = ["ok", "warn", "bad", "info"] as const;
@@ -42,6 +48,11 @@ export interface GallerySlide {
   readonly tags?: ReadonlyArray<GalleryTag> | undefined;
   readonly note?: string | undefined;
   readonly link?: string | undefined;
+  readonly source?: string | undefined;
+  readonly mediaKind?: string | undefined;
+  readonly duration?: string | undefined;
+  readonly savedAt?: string | undefined;
+  readonly promptSuggestions?: ReadonlyArray<string> | undefined;
 }
 
 export interface GalleryPanel {
@@ -53,7 +64,7 @@ export interface GalleryPanel {
 export const GALLERY_ACCENTS = [
   "#f5a524",
   "#22d3ee",
-  "#a78bfa",
+  "#d7b986",
   "#34d399",
   "#60a5fa",
   "#fb7185",

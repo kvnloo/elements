@@ -72,6 +72,7 @@ import { SwipeReceiptBar } from "../../z0/swipe/SwipeReceiptBar";
 import { matchesThreadExtraFilters, useHomeExtraFilters } from "../../z0/filters/homeFilterStore";
 import { HermesHomeSection } from "../../z0/hermes/HermesHomeSection";
 import { filterHermesConversations, useHermesChats } from "../../z0/hermes/useHermesChats";
+import { RecentSparksRail } from "../../z0/sparks/RecentSparksRail";
 
 /** Home is page 0 of the workspace shell; later pages mount their own context with false. */
 const HOME_SWIPE_PAGE = { onFirstPage: true } as const;
@@ -752,6 +753,13 @@ export function HomeScreen(props: HomeScreenProps) {
   const v2ListHeader = (
     <>
       {listHeader}
+      <RecentSparksRail
+        environmentId={hermesEnvironment?.environmentId ?? null}
+        searchQuery={props.searchQuery}
+        hasNarrowedFilters={
+          props.selectedProjectKey !== null || props.selectedEnvironmentId !== null
+        }
+      />
       <NeedsYouHeroDock
         onOpenThread={(environmentId, threadId) => {
           const thread = props.threads.find(

@@ -408,7 +408,7 @@ export const OPENUI_SERIES_COLORS = [
   "#4b9c8b",
   "#5c83cf",
   "#c98a3a",
-  "#a15fb5",
+  "#38bdf8",
   "#c4566a",
   "#6f8f3d",
   "#3f8fb5",

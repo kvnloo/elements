@@ -1,6 +1,9 @@
 import { parseZ0ActionText, type Z0TextAction } from "../actions/z0ActionText";
 import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
 
+/** Shared draft key for the permanent Home bottom composer. */
+export const HOME_COMPOSER_DRAFT_KEY = "z0-home-composer";
+
 /** What pressing Send on the home composer does. The home surface has no thread, so a prompt starts a new task. */
 export type HomeComposerIntent =
   | { readonly kind: "empty" }

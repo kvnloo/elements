@@ -14,7 +14,26 @@ export type AppBrandId =
   | "github"
   | "slack"
   | "spotify"
-  | "doordash";
+  | "doordash"
+  | "x"
+  | "youtube"
+  | "browser"
+  | "agent"
+  | "passport"
+  | "obsidian"
+  | "web"
+  | "vault";
+
+export type SparkSourceBrandId =
+  | "x"
+  | "youtube"
+  | "github"
+  | "browser"
+  | "agent"
+  | "passport"
+  | "obsidian"
+  | "web"
+  | "vault";
 
 export interface AppBrand {
   readonly id: AppBrandId;
@@ -49,6 +68,14 @@ export const APP_BRANDS: Readonly<Record<AppBrandId, AppBrand>> = {
   slack: { id: "slack", name: "Slack", mark: "#", color: "#4A154B", onColor: "#FFFFFF" },
   spotify: { id: "spotify", name: "Spotify", mark: "♪", color: "#1DB954", onColor: "#000000" },
   doordash: { id: "doordash", name: "DoorDash", mark: "D", color: "#FF3008", onColor: "#FFFFFF" },
+  x: { id: "x", name: "X", mark: "X", color: "#18181B", onColor: "#FFFFFF" },
+  youtube: { id: "youtube", name: "YouTube", mark: "▶", color: "#DC2626", onColor: "#FFFFFF" },
+  browser: { id: "browser", name: "Browser", mark: "◎", color: "#0284C7", onColor: "#FFFFFF" },
+  agent: { id: "agent", name: "Recent ask", mark: "✦", color: "#D7B986", onColor: "#111111" },
+  passport: { id: "passport", name: "Passport", mark: "P", color: "#B48A3E", onColor: "#111111" },
+  obsidian: { id: "obsidian", name: "Obsidian", mark: "◆", color: "#2C2F36", onColor: "#FFFFFF" },
+  web: { id: "web", name: "Web", mark: "W", color: "#0D9488", onColor: "#FFFFFF" },
+  vault: { id: "vault", name: "Local Vault", mark: "V", color: "#7C5D1E", onColor: "#FFFFFF" },
 };
 
 /** Server-name aliases after normalization (lowercase, no separators). */
@@ -62,7 +89,20 @@ const SERVER_ALIASES: ReadonlyArray<readonly [AppBrandId, ReadonlyArray<string>]
   ["slack", ["slack"]],
   ["spotify", ["spotify"]],
   ["doordash", ["doordash"]],
+  ["x", ["x", "twitter", "xbookmarks"]],
+  ["youtube", ["youtube", "yt"]],
+  ["browser", ["browser", "browsercompanion", "companion"]],
+  ["agent", ["agent", "agentsview"]],
+  ["passport", ["passport"]],
+  ["obsidian", ["obsidian"]],
+  ["web", ["web"]],
+  ["vault", ["vault", "kvault", "localvault"]],
 ];
+
+/** Brand metadata lookup for personal Spark and Vault sources. */
+export function brandForSparkSource(source: SparkSourceBrandId): AppBrand {
+  return APP_BRANDS[source];
+}
 
 /**
  * Normalize an MCP server name, undoing harness renames: Hermes registers editor-supplied
