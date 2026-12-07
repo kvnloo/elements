@@ -479,7 +479,7 @@ def main():
                 inp = find_composer_input() or inp
                 s.tap(*inp.center)
                 time.sleep(0.4)
-            s.text(cmd)
+            s.type(cmd)
             time.sleep(0.8)
             # Tap Send button (or send key)
             cur = s.dump()

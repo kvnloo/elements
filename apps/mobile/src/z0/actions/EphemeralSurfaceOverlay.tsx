@@ -12,6 +12,7 @@ import { WebView, type WebViewMessageEvent } from "react-native-webview";
 
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import { mobileHtmlRenderTheme } from "../../lib/htmlRenderTheme";
+import { flattenThemeColor, themeColorWithAlpha } from "../../lib/mobileTheme";
 import { drivingMode } from "./drivingMode";
 import {
   ELEMENTS_BRIDGE_INJECTED_SCRIPT,
@@ -92,7 +93,7 @@ function EphemeralSurfaceWebView(props: {
         ref={webViewRef}
         source={source}
         accessibilityLabel={surface.title}
-        style={{ flex: 1, backgroundColor: "transparent" }}
+        style={{ flex: 1, backgroundColor: cardBg }}
         originWhitelist={["https://elements.local*", "https://*", "http://*", "about:*"]}
         onShouldStartLoadWithRequest={(request) => {
           if (request.isTopFrame === false) return true;
@@ -149,22 +150,36 @@ export function EphemeralSurfaceOverlay() {
   const { themeId, themeAppearance, themeVariables, paletteThemeActive } =
     useAppearancePreferences();
 
-  const htmlTheme = useMemo(
-    () =>
-      mobileHtmlRenderTheme({
-        themeId,
-        appearance: themeAppearance,
-        variables: themeVariables,
-        systemColors: paletteThemeActive,
-        platform: Platform.OS,
-      }),
-    [themeId, themeAppearance, themeVariables, paletteThemeActive],
+  const rawScreen = themeColorWithAlpha(themeVariables["--color-screen"], 1);
+  const opaqueCardBg = themeColorWithAlpha(
+    flattenThemeColor(themeVariables["--color-card"], rawScreen),
+    1,
   );
+  const htmlTheme = useMemo(() => {
+    const base = mobileHtmlRenderTheme({
+      themeId,
+      appearance: themeAppearance,
+      variables: themeVariables,
+      systemColors: paletteThemeActive,
+      platform: Platform.OS,
+    });
+    return {
+      ...base,
+      variables: {
+        ...base.variables,
+        "--background": opaqueCardBg,
+        "--card": opaqueCardBg,
+      },
+    };
+  }, [themeId, themeAppearance, themeVariables, paletteThemeActive, opaqueCardBg]);
 
   if (!surface || driving) return null;
 
-  const cardBg = themeVariables["--color-card"];
-  const border = themeVariables["--color-border"];
+  const cardBg = opaqueCardBg;
+  const border = themeColorWithAlpha(
+    flattenThemeColor(themeVariables["--color-border"], rawScreen),
+    1,
+  );
   const foreground = themeVariables["--color-foreground"];
   const muted = themeVariables["--color-foreground-muted"];
   const primary = themeVariables["--color-primary"];
@@ -172,7 +187,7 @@ export function EphemeralSurfaceOverlay() {
 
   const isSheet = surface.placement === "sheet";
   const isDock = surface.placement === "dock";
-  const bottomOffset = isSheet ? 0 : isDock ? insets.bottom + 8 : insets.bottom + 76;
+  const bottomOffset = isSheet ? 0 : isDock ? insets.bottom + 8 : insets.bottom + 148;
 
   return (
     <View
@@ -210,7 +225,8 @@ export function EphemeralSurfaceOverlay() {
             justifyContent: "space-between",
             paddingLeft: 14,
             paddingRight: 6,
-            minHeight: 44,
+            paddingVertical: 4,
+            minHeight: 48,
             borderBottomWidth: surface.collapsed ? 0 : 1,
             borderBottomColor: border,
             gap: 8,
@@ -237,17 +253,19 @@ export function EphemeralSurfaceOverlay() {
               testID="z0-ephemeral-surface-keep"
               accessibilityRole="button"
               accessibilityLabel={`Keep ${ephemeralPalette.name} theme`}
+              hitSlop={6}
               onPress={() => void runZ0ActionVisibly("save_palette", {})}
               style={{
-                minHeight: 44,
+                minHeight: 34,
                 paddingHorizontal: 14,
+                paddingVertical: 6,
                 borderRadius: 999,
                 backgroundColor: primary,
                 alignItems: "center",
                 justifyContent: "center",
               }}
             >
-              <Text style={{ color: primaryFg, fontSize: 12, fontWeight: "700" }}>Keep</Text>
+              <Text style={{ color: primaryFg, fontSize: 13, fontWeight: "700" }}>Keep</Text>
             </Pressable>
           ) : null}
           <Pressable
