@@ -1,7 +1,9 @@
-import { createRequire } from "node:module";
+import * as NodeModule from "node:module";
 import { expect, it } from "vite-plus/test";
 
-const { applyReleaseSigning } = createRequire(import.meta.url)("./withAndroidReleaseSigning.cjs");
+const { applyReleaseSigning } = NodeModule.createRequire(import.meta.url)(
+  "./withAndroidReleaseSigning.cjs",
+);
 
 const GRADLE = `android {
     signingConfigs {
@@ -25,7 +27,9 @@ const GRADLE = `android {
 it("signs release with env-provided upload key and leaves debug alone", () => {
   const out: string = applyReleaseSigning(GRADLE);
   expect(out).toContain('storeFile file(System.getenv("Z0CODE_ANDROID_KEYSTORE"))');
-  expect(out).toMatch(/release \{\n\s*\/\/ Caution[^\n]*\n\s*signingConfig signingConfigs\.release/);
+  expect(out).toMatch(
+    /release \{\n\s*\/\/ Caution[^\n]*\n\s*signingConfig signingConfigs\.release/,
+  );
   expect(out).toContain("signingConfig signingConfigs.debug\n        }\n        release");
   expect(applyReleaseSigning(out)).toBe(out);
 });

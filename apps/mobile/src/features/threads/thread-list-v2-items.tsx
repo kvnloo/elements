@@ -12,7 +12,7 @@ import { RowPressable } from "../../components/ui/RowPressable";
 import { CustomSnoozeSheet } from "./CustomSnoozeSheet";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { threadArrangementOpenAtom } from "../../state/thread-order";
-import { threadEnvironment } from "../../state/threads";
+import { startOpeningEnvironmentThread, threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
 import type { ThreadMoveDestination } from "./threadOrder";
@@ -33,7 +33,15 @@ import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useNavigation } from "@react-navigation/native";
 import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react-native";
-import { memo, useCallback, useMemo, useState, type ComponentProps, type ReactNode } from "react";
+import {
+  memo,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import {
   Platform,
   Pressable,
@@ -78,9 +86,11 @@ import { rememberSnoozePreset, pickSnoozePreset, showReceipt } from "../../z0/sw
 import { useRowSwipeMode } from "../../z0/swipe/swipeMode";
 import { ThreadCardSwipe, type SwipeCommit } from "../../z0/swipe/ThreadCardSwipe";
 import { Z0LIVE_ENABLED } from "../../z0/flag";
+import { z0Haptics } from "../../z0/gestures/z0Haptics";
 import { recordThreadMorphOrigin, rowPressOrigin } from "../../z0/motion/threadWindowMorph";
 import { buildThreadTitleRegenerationMenuItems } from "./thread-title-regeneration-menu";
-import { setAttachedThread } from "../../z0/composer/attachedThreadStore";
+import { openThreadPreview, setAttachedThread } from "../../z0/composer/attachedThreadStore";
+import { FORCE_TOUCH_HOLD_MS, shouldTriggerForceTouch } from "../../z0/thread/threadPreviewLogic";
 import { useCanMoveThreadWorkspace } from "./useThreadWorkspace";
 import { canTurnThreadIntoProject, turnThreadIntoProject } from "./turnThreadIntoProject";
 import { threadCanArchive } from "../home/threadArchive";
@@ -100,7 +110,7 @@ import {
   type ThreadListV2Status,
 } from "./threadListV2";
 import { QueuedMessageIcon } from "./queued-message-icon";
-import { shouldRecedeThreadRow } from "./thread-row-emphasis";
+import { threadRowDescription } from "./thread-row-description";
 import { ThreadSearchMatchExcerpt } from "./thread-search-match";
 import {
   ThreadHostPressureIcon,
@@ -1034,7 +1044,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     ...statusEntry,
     label: statusEntry.label === null ? null : m(statusEntry.label),
   };
-  const recede = shouldRecedeThreadRow({ status, selected });
   const pendingSync = useAtomValue(
     threadEnvironment.pendingSyncAtom(thread.environmentId),
     (threads) => threads.has(thread.id),
@@ -1385,8 +1394,15 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       m,
     );
     if (Z0LIVE_ENABLED && Platform.OS === "android") {
-      // Focused 5-row top-level menu + More… submenu instead of a 12-row wall.
-      const primaryIds = new Set(["snooze", "settle", "pin", "unpin", "rename"]);
+      // Focused top-level menu + More… submenu instead of a 12-row wall.
+      const primaryIds = new Set([
+        "regenerate-title",
+        "snooze",
+        "settle",
+        "pin",
+        "unpin",
+        "rename",
+      ]);
       const primary: MenuAction[] = [
         {
           id: "z0-attach",
@@ -1648,11 +1664,14 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     environmentId: thread.environmentId,
     title: thread.title,
     titleClassName: cn(
-      "text-base",
-      !recede && "font-t3-medium",
+      "text-base font-t3-medium",
       selected ? selectedThreadRowColors.foregroundClassName : rowAppearance.foregroundClassName,
       isRegeneratingTitle && "opacity-55",
     ),
+    description: threadRowDescription({
+      latestMessageText: thread.latestMessageText ?? null,
+      branch: thread.branch,
+    }),
     project: props.project,
     branch: thread.branch,
     issues: thread.issues,
@@ -1763,11 +1782,82 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     />
   );
 
-  const fadedCardContent = recede ? (
-    <View style={{ opacity: 0.55 }}>{cardContent}</View>
-  ) : (
-    cardContent
-  );
+  const useForceTouchPreview =
+    Z0LIVE_ENABLED && Platform.OS === "android" && !sidebarPane && !triageOnly;
+  const forceTouchRef = useRef<{
+    baselineForce: number | null;
+    startX: number;
+    startY: number;
+    triggered: boolean;
+  }>({ baselineForce: null, startX: 0, startY: 0, triggered: false });
+
+  const openForceTouchPreview = (originY?: number) => {
+    z0Haptics.confirm();
+    startOpeningEnvironmentThread(thread.environmentId, thread.id);
+    openThreadPreview({
+      environmentId: String(thread.environmentId),
+      threadId: String(thread.id),
+      title: thread.title,
+      providerDriver: providerInstance?.driverKind ?? null,
+      providerIconUrl: providerIconUrl ?? null,
+      providerName: providerNameLabel ?? null,
+      projectTitle: props.project?.title ?? null,
+      latestMessageText: thread.latestMessageText ?? null,
+      ...(typeof originY === "number" && Number.isFinite(originY) ? { originY } : {}),
+    });
+  };
+
+  const forceTouchHandlers = useForceTouchPreview
+    ? {
+        delayLongPress: FORCE_TOUCH_HOLD_MS,
+        onPressIn: (event: {
+          readonly nativeEvent: {
+            readonly pageX?: number;
+            readonly pageY?: number;
+            readonly force?: number;
+          };
+        }) => {
+          const pageX = event.nativeEvent.pageX ?? 0;
+          const pageY = event.nativeEvent.pageY ?? 0;
+          const force = event.nativeEvent.force;
+          forceTouchRef.current = {
+            baselineForce: typeof force === "number" && Number.isFinite(force) ? force : null,
+            startX: pageX,
+            startY: pageY,
+            triggered: false,
+          };
+        },
+        onTouchMove: (event: {
+          readonly nativeEvent: {
+            readonly pageX?: number;
+            readonly pageY?: number;
+            readonly force?: number;
+          };
+        }) => {
+          const state = forceTouchRef.current;
+          if (state.triggered) return;
+          const pageX = event.nativeEvent.pageX ?? state.startX;
+          const pageY = event.nativeEvent.pageY ?? state.startY;
+          const force = event.nativeEvent.force;
+          const movedPx = Math.hypot(pageX - state.startX, pageY - state.startY);
+          if (
+            shouldTriggerForceTouch({
+              baselineForce: state.baselineForce,
+              currentForce: force,
+              movedPx,
+            })
+          ) {
+            state.triggered = true;
+            openForceTouchPreview(pageY);
+          }
+        },
+        onLongPress: (event: { readonly nativeEvent: { readonly pageY?: number } }) => {
+          if (forceTouchRef.current.triggered) return;
+          forceTouchRef.current.triggered = true;
+          openForceTouchPreview(event.nativeEvent.pageY);
+        },
+      }
+    : undefined;
 
   const rowContent = (close: () => void) =>
     variant === "card" ? (
@@ -1776,6 +1866,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         interactionClassName={rowAppearance.interactionClassName}
         interactionOpacity={rowAppearance.interactionOpacity}
         {...rowAppearance.pressFeedback}
+        {...forceTouchHandlers}
         className={rowAppearance.className}
         accessibilityHint={swipeAccessibilityHint}
         accessibilityLabel={rowAccessibilityLabel}
@@ -1790,6 +1881,10 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           }
         }}
         onPress={(event) => {
+          if (forceTouchRef.current.triggered) {
+            forceTouchRef.current.triggered = false;
+            return;
+          }
           close();
           if (Z0LIVE_ENABLED) recordThreadMorphOrigin(rowPressOrigin(event.nativeEvent));
           selectThread();
@@ -1797,10 +1892,10 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         style={rowAppearance.cardStyle}
       >
         {sidebarPane ? (
-          fadedCardContent
+          cardContent
         ) : (
           <View>
-            <View className={THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME}>{fadedCardContent}</View>
+            <View className={THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME}>{cardContent}</View>
             {THREAD_LIST_V2_ROW_DIVIDERS && props.showTrailingDivider !== false ? (
               <View className="ml-5 h-px bg-border-subtle" />
             ) : null}
@@ -1813,12 +1908,17 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         interactionClassName={rowAppearance.interactionClassName}
         interactionOpacity={rowAppearance.interactionOpacity}
         {...rowAppearance.pressFeedback}
+        {...forceTouchHandlers}
         accessibilityHint={swipeAccessibilityHint}
         accessibilityLabel={rowAccessibilityLabel}
         accessibilityRole="button"
         accessibilityState={{ selected }}
         className={rowAppearance.className}
         onPress={(event) => {
+          if (forceTouchRef.current.triggered) {
+            forceTouchRef.current.triggered = false;
+            return;
+          }
           close();
           if (Z0LIVE_ENABLED) recordThreadMorphOrigin(rowPressOrigin(event.nativeEvent, 56));
           selectThread();
@@ -1899,20 +1999,23 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       </RowPressable>
     );
 
-  const menuRow = (close: () => void) => (
-    <Menu
-      accessibilityLabel={rowAccessibilityLabel}
-      actions={
-        triageOnly
-          ? menuActions.filter((action) => TRIAGE_MENU_ACTION_IDS.has(action.id ?? ""))
-          : menuActions
-      }
-      onPressAction={handleMenuAction}
-      shouldOpenOnLongPress
-    >
-      {rowContent(close)}
-    </Menu>
-  );
+  const menuRow = (close: () => void) =>
+    useForceTouchPreview ? (
+      rowContent(close)
+    ) : (
+      <Menu
+        accessibilityLabel={rowAccessibilityLabel}
+        actions={
+          triageOnly
+            ? menuActions.filter((action) => TRIAGE_MENU_ACTION_IDS.has(action.id ?? ""))
+            : menuActions
+        }
+        onPressAction={handleMenuAction}
+        shouldOpenOnLongPress
+      >
+        {rowContent(close)}
+      </Menu>
+    );
 
   if (!canSwipe)
     return <View style={rowAppearance.swipeContainerStyle}>{rowContent(() => {})}</View>;
@@ -2018,6 +2121,8 @@ export interface ThreadRowItemContent {
   readonly environmentId: EnvironmentId;
   readonly title: string;
   readonly titleClassName: string;
+  /** One-line preview under the title; null hides it. */
+  readonly description?: string | null;
   readonly project:
     | (Pick<
         ComponentProps<typeof ProjectFavicon>,
@@ -2060,8 +2165,8 @@ export function threadRowItemNode(
 ): ReactNode {
   const { metrics, tone, project, pr, agents } = content;
   switch (token.id) {
-    case "title":
-      return (
+    case "title": {
+      const title = (
         <Text
           className={content.titleClassName}
           numberOfLines={token.form === "truncate" ? 1 : 2}
@@ -2070,6 +2175,21 @@ export function threadRowItemNode(
           {content.title}
         </Text>
       );
+      return content.description ? (
+        <View className="min-w-0 shrink">
+          {title}
+          <Text
+            testID="thread-row-description"
+            className={cn("text-xs", tone.text)}
+            numberOfLines={1}
+          >
+            {content.description}
+          </Text>
+        </View>
+      ) : (
+        title
+      );
+    }
     case "projectIcon":
       return project ? (
         <View className="justify-center" style={{ height: metrics.titleLineHeight }}>

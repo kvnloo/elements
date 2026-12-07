@@ -38,6 +38,8 @@ export function ThreadHeader(props: {
   readonly cwd: string | null;
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onOpenFilesInspector: () => void;
+  readonly onRegenerateTitle?: () => void;
+  readonly isRegeneratingTitle?: boolean;
   readonly projectTitle?: string | null;
   readonly threadFeed?: ReadonlyArray<ThreadFeedEntry>;
   readonly callContext?: Z0CallThreadContext;
@@ -68,6 +70,16 @@ export function ThreadHeader(props: {
           },
         ]
       : [];
+  if (props.onRegenerateTitle) {
+    actions.push({
+      accessibilityLabel: props.isRegeneratingTitle ? gt`Regenerating…` : gt`Regenerate title`,
+      icon: "arrow.clockwise",
+      overflowOnly: true,
+      disabled: !canOperate || props.isRegeneratingTitle === true,
+      loading: props.isRegeneratingTitle === true,
+      onPress: props.onRegenerateTitle,
+    });
+  }
   if (props.cwd && serverConfig?.availableEditors.includes("devin")) {
     actions.push({
       accessibilityLabel: gt`Open in ${{ editor: "Devin" }}`,

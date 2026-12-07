@@ -660,6 +660,11 @@ function ThreadRouteContent(
     label: "load earlier thread history",
     reportFailure: false,
   });
+  const regenerateThreadTitle = useAtomCommand(threadEnvironment.regenerateTitle, {
+    label: "regenerate thread title",
+    reportFailure: false,
+  });
+  const [regeneratingTitleLocal, setRegeneratingTitleLocal] = useState(false);
   const historyControls = (() => {
     const history = selectedThreadDetailState.history;
     if (!selectedThread) {
@@ -1306,6 +1311,30 @@ function ThreadRouteContent(
     selectedThreadDetail.runs.findLast((run) => run.workspacePreparation !== undefined)
       ?.workspacePreparation?.type === "worktree";
   const serverConfig = routeEnvironmentRuntime?.serverConfig ?? null;
+  const isRegeneratingTitle = regeneratingTitleLocal || selectedThread.titleRegeneration != null;
+  const canRegenerateTitle = serverConfig !== null && canOperateThread;
+  const handleRegenerateTitle = () => {
+    if (!canRegenerateTitle || isRegeneratingTitle) return;
+    setRegeneratingTitleLocal(true);
+    void regenerateThreadTitle({
+      environmentId: selectedThread.environmentId,
+      input: { threadId: selectedThread.id },
+    }).then((result) => {
+      setRegeneratingTitleLocal(false);
+      if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
+        const error = squashAtomCommandFailure(result);
+        Dialog.alert(
+          gt`Could not regenerate title`,
+          errorDisplayMessage(error, m) ?? gt`The thread title could not be regenerated.`,
+        );
+      } else if (result._tag === "Success" && result.value?.status === "failed") {
+        Dialog.alert(
+          gt`Could not regenerate title`,
+          result.value.message ?? gt`The thread title could not be regenerated.`,
+        );
+      }
+    });
+  };
   return (
     <>
       {inspectorHeader}
@@ -1334,6 +1363,12 @@ function ThreadRouteContent(
                 inspectorMode,
                 gitControls: threadGitControlProps,
                 onOpenFilesInspector: handleOpenFilesInspector,
+                ...(canRegenerateTitle
+                  ? {
+                      onRegenerateTitle: handleRegenerateTitle,
+                      isRegeneratingTitle,
+                    }
+                  : {}),
               }
         }
         header={
@@ -1346,6 +1381,8 @@ function ThreadRouteContent(
               cwd={requiresWorktreePath ? selectedThreadWorktreePath : selectedThreadCwd}
               inspectorMode={inspectorMode}
               onOpenFilesInspector={handleOpenFilesInspector}
+              onRegenerateTitle={canRegenerateTitle ? handleRegenerateTitle : undefined}
+              isRegeneratingTitle={isRegeneratingTitle}
               onReturnToThread={props.onReturnToThread}
               projectTitle={selectedThreadProject?.title}
               threadFeed={composer.selectedThreadFeed}

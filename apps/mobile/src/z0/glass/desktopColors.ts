@@ -214,6 +214,67 @@ export const PYWAL_PRESETS: ReadonlyArray<PywalPreset> = [
       error: "#e75e78",
     },
   },
+  // `.files` themes (LOOK-SPEC-V2 §A3): bg -> surface, surface -> surfaceVariant, accent -> primary.
+  {
+    id: "liquidglass-clouds",
+    name: "LiquidGlass Clouds",
+    colors: {
+      surface: "#130412",
+      onSurface: "#dccddd",
+      primary: "#fee5b8",
+      surfaceVariant: "#281821",
+    },
+  },
+  {
+    id: "blackgold",
+    name: "Blackgold",
+    colors: {
+      surface: "#0d0d0d",
+      onSurface: "#ebdbb2",
+      primary: "#bfa75d",
+      surfaceVariant: "#1f1a12",
+    },
+  },
+  {
+    id: "cobalt2",
+    name: "Cobalt2",
+    colors: {
+      surface: "#122738",
+      onSurface: "#ffffff",
+      primary: "#ffc600",
+      surfaceVariant: "#193549",
+    },
+  },
+  {
+    id: "crimson-gold",
+    name: "Crimson Gold",
+    colors: {
+      surface: "#300808",
+      onSurface: "#eaeaea",
+      primary: "#d8b22d",
+      surfaceVariant: "#411010",
+    },
+  },
+  {
+    id: "cpunk",
+    name: "Cpunk",
+    colors: {
+      surface: "#040303",
+      onSurface: "#ffffff",
+      primary: "#f76e78",
+      surfaceVariant: "#161515",
+    },
+  },
+  {
+    id: "aura",
+    name: "Aura",
+    colors: {
+      surface: "#282a36",
+      onSurface: "#f8f8f2",
+      primary: "#8be9fd",
+      surfaceVariant: "#44475a",
+    },
+  },
 ];
 
 export function desktopColorsToJson(colors: DesktopColors): string {

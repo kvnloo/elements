@@ -35,11 +35,14 @@ it.each([
   ["development", "com.z0.elements.dev"],
   ["preview", "com.z0.elements.preview"],
   ["production", "com.z0.elements"],
-])("uses the elements iOS and Android identifiers for APP_VARIANT=%j", async (value, identifier) => {
-  const config = await loadConfig(value);
-  expect(config.ios?.bundleIdentifier).toBe(identifier);
-  expect(config.android?.package).toBe(identifier);
-});
+])(
+  "uses the elements iOS and Android identifiers for APP_VARIANT=%j",
+  async (value, identifier) => {
+    const config = await loadConfig(value);
+    expect(config.ios?.bundleIdentifier).toBe(identifier);
+    expect(config.android?.package).toBe(identifier);
+  },
+);
 
 it("ships no upstream T3 release identity unless Z0CODE_* opts in", async () => {
   const config = await loadConfig("production");

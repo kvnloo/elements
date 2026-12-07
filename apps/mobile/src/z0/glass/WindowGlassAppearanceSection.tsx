@@ -8,6 +8,7 @@ import { SettingsSection } from "../../features/settings/components/SettingsSect
 import { SliderRow } from "../../components/ui/SliderRow";
 import { Z0LiquidGlassView } from "./Z0LiquidGlassView";
 import { PYWAL_PRESETS, desktopColorsToJson } from "./desktopColors";
+import { GLASS_MODES, GLASS_MODE_ORDER, setGlassColorMode, useGlassColorMode } from "./glassV2";
 import {
   clearBackdropPhotoUri,
   isSystemWallpaperSupported,
@@ -149,6 +150,7 @@ export function WindowGlassAppearanceSection() {
     setMatchMyScreenOptIn,
   } = useAppearancePreferences();
   const reducedMotion = useReduceMotionEnabled();
+  const colorMode = useGlassColorMode();
   const [pywalNote, setPywalNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [textureOpen, setTextureOpen] = useState(false);
@@ -287,6 +289,26 @@ export function WindowGlassAppearanceSection() {
                   borderColor={border}
                   textColor={foreground}
                   onPress={() => setWindowGlass(item.mode)}
+                />
+              </View>
+            ))}
+          </View>
+        </View>
+
+        {/* Hyprland-style ink modes for popovers, sheets and the composer (LOOK-SPEC-V2 §A3) */}
+        <View className="gap-2" testID="z0-glass-color-mode">
+          <Text style={{ color: muted, fontSize: 12, fontWeight: "600" }}>COLOR MODE</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {GLASS_MODE_ORDER.map((mode) => (
+              <View key={mode} style={{ flexBasis: "47%", flexGrow: 1 }}>
+                <PillOption
+                  label={GLASS_MODES[mode].label}
+                  selected={colorMode === mode}
+                  disabled={!isReady}
+                  accent={GLASS_MODES[mode].accent}
+                  borderColor={border}
+                  textColor={foreground}
+                  onPress={() => setGlassColorMode(mode)}
                 />
               </View>
             ))}

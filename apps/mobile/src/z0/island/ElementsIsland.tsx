@@ -25,6 +25,7 @@ import {
   themeColorWithContrast,
 } from "../../lib/mobileTheme";
 import { useReduceMotionEnabled } from "../../lib/appState";
+import { useZ0Handedness } from "../gestures/useZ0Handedness";
 import { z0Haptics } from "../gestures/z0Haptics";
 import { useDisplayCutout } from "./useDisplayCutout";
 
@@ -70,6 +71,7 @@ export const ElementsIsland = memo(function ElementsIsland({
   readonly status?: IslandStatusSummary;
 }) {
   const gt = useGT();
+  const handed = useZ0Handedness();
   const reduceMotion = useReduceMotionEnabled();
   const [expanded, setExpanded] = useState(false);
   const { themeVariables: theme, themeAppearance } = useAppearancePreferences();
@@ -145,6 +147,7 @@ export const ElementsIsland = memo(function ElementsIsland({
             onPress={toggleExpand}
             style={({ pressed }) => [
               styles.wingPill,
+              handed.layout.isLeft ? styles.wingPillRight : styles.wingPillLeft,
               {
                 backgroundColor: islandBg,
                 borderColor: islandBorder,
@@ -274,7 +277,7 @@ export const ElementsIsland = memo(function ElementsIsland({
             },
           ]}
         >
-          <View style={styles.expandedHeader}>
+          <View style={[styles.expandedHeader, { flexDirection: handed.layout.flexDirection }]}>
             <View style={styles.dotMatrixStrip}>
               {[0, 1, 2, 3, 4].map((dot) => (
                 <View
@@ -309,7 +312,7 @@ export const ElementsIsland = memo(function ElementsIsland({
               <SymbolView name="xmark" size={13} tintColor={mutedInk} type="monochrome" />
             </Pressable>
           </View>
-          <View style={styles.expandedActions}>
+          <View style={[styles.expandedActions, { flexDirection: handed.layout.flexDirection }]}>
             {status?.onOpenVoice ? (
               <Pressable
                 accessibilityRole="button"
@@ -370,7 +373,6 @@ const styles = StyleSheet.create({
   },
   wingPill: {
     position: "absolute",
-    left: 16,
     minHeight: 46,
     minWidth: 46,
     paddingHorizontal: 10,
@@ -380,6 +382,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
+  },
+  wingPillLeft: {
+    left: 16,
+  },
+  wingPillRight: {
+    right: 16,
   },
   liveDot: {
     width: 7,
