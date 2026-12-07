@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import mobilePackageJson from "../../../package.json";
+
 const configureMock = vi.fn();
 const dispatchEventsMock = vi.fn(async () => {});
 const reportErrorMock = vi.fn();
@@ -75,5 +77,9 @@ describe("observe crash reporting availability", () => {
       dispatchingEnabled: true,
       environment: "production",
     });
+  });
+
+  it("compiles patched expo-observe from source instead of its prebuilt AAR", () => {
+    expect(mobilePackageJson.expo.autolinking.buildFromSource).toContain("expo-observe");
   });
 });
