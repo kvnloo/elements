@@ -6,11 +6,6 @@ import { useKeyboardState } from "react-native-keyboard-controller";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
-import { Menu } from "../../components/ui/Menu";
-import {
-  findAppBarMenuItem,
-  menuActionsFromAppBarItems,
-} from "../../components/ui/menuActionItems";
 import type { WorkspaceTab } from "../../features/layout/workspace/workspace-tabs-state";
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import {
@@ -18,7 +13,9 @@ import {
   themeColorWithAlpha,
   themeColorWithContrast,
 } from "../../lib/mobileTheme";
+import { useZ0Handedness } from "../gestures/useZ0Handedness";
 import { z0Haptics } from "../gestures/z0Haptics";
+import { Z0GlassPopover, type Z0GlassPopoverItem } from "../glass/Z0GlassPopover";
 import { z0ShellDockStore, type UsageDockView, type UsageDockWindow } from "./z0ShellDockStore";
 
 const USAGE_VIEWS: ReadonlyArray<{ readonly id: UsageDockView; readonly label: string }> = [
@@ -56,20 +53,14 @@ export const ThumbZoneDock = memo(function ThumbZoneDock({
   const { themeVariables: theme, themeAppearance } = useAppearancePreferences();
   const dark = themeAppearance === "dark";
 
-  const filterActions = useMemo(
-    () =>
-      dock.homeFilter.hasConnections && dock.homeFilter.items.length > 0
-        ? menuActionsFromAppBarItems(dock.homeFilter.items)
-        : [],
-    [dock.homeFilter.hasConnections, dock.homeFilter.items],
-  );
+  const { layout } = useZ0Handedness();
 
-  const windowActions = useMemo(
+  const windowActions = useMemo<ReadonlyArray<Z0GlassPopoverItem>>(
     () =>
       USAGE_WINDOWS.map((option) => ({
         id: option.id,
         title: option.label,
-        state: dock.usage.window === option.id ? ("on" as const) : undefined,
+        checked: dock.usage.window === option.id,
       })),
     [dock.usage.window],
   );
@@ -92,7 +83,11 @@ export const ThumbZoneDock = memo(function ThumbZoneDock({
   };
 
   return (
-    <View testID="z0-thumb-dock" pointerEvents="box-none" style={styles.host}>
+    <View
+      testID="z0-thumb-dock"
+      pointerEvents="box-none"
+      style={[styles.host, { flexDirection: layout.flexDirection }]}
+    >
       {selectedTab === "usage" && dock.usage.active ? (
         <View style={styles.usageLeftGroup}>
           <View style={[styles.segmentedCapsule, capsuleStyle]}>
@@ -127,12 +122,13 @@ export const ThumbZoneDock = memo(function ThumbZoneDock({
             })}
           </View>
           {dock.usage.view !== "limits" ? (
-            <Menu
+            <Z0GlassPopover
               title={gt`Usage window`}
               accessibilityLabel={gt`Select usage window`}
-              actions={windowActions}
-              onPressAction={({ nativeEvent }) => {
-                const next = USAGE_WINDOWS.find((w) => w.id === nativeEvent.event);
+              testID="z0-usage-window-popover"
+              items={windowActions}
+              onSelect={(id) => {
+                const next = USAGE_WINDOWS.find((w) => w.id === id);
                 if (next) {
                   z0Haptics.tick();
                   dock.usage.onSelectWindow?.(next.id);
@@ -145,35 +141,9 @@ export const ThumbZoneDock = memo(function ThumbZoneDock({
                 </Text>
                 <SymbolView name="chevron.down" size={11} tintColor={muted} type="monochrome" />
               </View>
-            </Menu>
+            </Z0GlassPopover>
           ) : null}
         </View>
-      ) : selectedTab === "threads" && filterActions.length > 0 ? (
-        <Menu
-          title={gt`Filter conversations`}
-          accessibilityLabel={gt`Filter list`}
-          actions={filterActions}
-          onPressAction={({ nativeEvent }) => {
-            z0Haptics.tick();
-            findAppBarMenuItem(dock.homeFilter.items, nativeEvent.event)?.onPress();
-          }}
-        >
-          <View testID="z0-dock-filter-button" style={[styles.iconCapsule, capsuleStyle]}>
-            <SymbolView
-              name={
-                dock.homeFilter.customized
-                  ? "line.3.horizontal.decrease.circle.fill"
-                  : "line.3.horizontal.decrease"
-              }
-              size={18}
-              tintColor={dock.homeFilter.customized ? primary : fg}
-              type="monochrome"
-            />
-            {dock.homeFilter.customized ? (
-              <View style={[styles.activeDot, { backgroundColor: primary }]} />
-            ) : null}
-          </View>
-        </Menu>
       ) : (
         <View />
       )}

@@ -1,24 +1,29 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
 import type { ModelSelection } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
-import { memo, useMemo } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { memo, useMemo, useState } from "react";
+import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ProviderIcon, ProviderInstanceIcon } from "../../components/ProviderIcon";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
-import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import { groupByProvider, type ModelOption } from "../../lib/modelOptions";
-import {
-  flattenThemeColor,
-  themeColorWithAlpha,
-  themeColorWithContrast,
-} from "../../lib/mobileTheme";
 import { z0Haptics } from "../gestures/z0Haptics";
+import { GLASS_MODES, glassSurfaceStyle, tintRgba, useGlassColorMode } from "../glass/glassV2";
+import {
+  favoriteKey,
+  isGroupExpanded,
+  MODEL_FAMILY_CHIPS,
+  modelFamily,
+  modelMatchesQuery,
+  type ModelFamily,
+} from "./modelPickerLogic";
+import { toggleZ0FavoriteModel, useZ0FavoriteModels } from "./z0FavoriteModelsStore";
 
 /**
- * Opaque Plane C thumb-zone sheet to inspect and switch the global default (or attached thread)
- * agent harness and model in one tap.
+ * Glass thumb-zone sheet to switch the global default (or attached thread) agent harness and
+ * model: sticky search, harness-family chips, pinned favorites and collapsible provider groups.
  */
 export const ComposerModelPickerSheet = memo(function ComposerModelPickerSheet({
   visible,
@@ -37,21 +42,141 @@ export const ComposerModelPickerSheet = memo(function ComposerModelPickerSheet({
 }) {
   const gt = useGT();
   const insets = useSafeAreaInsets();
-  const { themeVariables: theme, themeAppearance } = useAppearancePreferences();
-  const dark = themeAppearance === "dark";
+  const mode = useGlassColorMode();
+  const tokens = GLASS_MODES[mode];
+  const favorites = useZ0FavoriteModels();
+  const [query, setQuery] = useState("");
+  const [family, setFamily] = useState<ModelFamily>("all");
+  const [toggled, setToggled] = useState<ReadonlySet<string>>(() => new Set());
 
-  const sheetBg = flattenThemeColor(theme["--color-card-alt"], dark ? "#161816" : "#f7f6f2");
-  const cardBg = flattenThemeColor(theme["--color-grouped-card"], dark ? "#1f221e" : "#ffffff");
-  const primary = flattenThemeColor(theme["--color-primary"], sheetBg);
-  const fg = theme["--color-foreground"];
-  const muted = theme["--color-foreground-muted"];
-  const border = themeColorWithAlpha(fg, dark ? 0.14 : 0.1);
-  const checkInk = themeColorWithContrast(theme["--color-primary-foreground"], primary, 4.5);
+  const fg = tokens.ink;
+  const muted = tintRgba(tokens.ink, 0.72);
+  const border = tintRgba(tokens.rimA, 0.32);
+  const searching = query.trim().length > 0 || family !== "all";
 
-  const groups = useMemo(
-    () => groupByProvider(options.filter((option) => !option.isHidden)),
-    [options],
+  const visibleOptions = useMemo(() => options.filter((option) => !option.isHidden), [options]);
+
+  const groups = useMemo(() => {
+    return groupByProvider(visibleOptions)
+      .filter(
+        (group) =>
+          family === "all" ||
+          modelFamily({
+            providerDriver: group.models[0]?.providerDriver,
+            providerKey: group.providerKey,
+            providerLabel: group.providerLabel,
+          }) === family,
+      )
+      .map((group) => ({
+        ...group,
+        models: group.models.filter((option) =>
+          modelMatchesQuery(query, option, group.providerLabel),
+        ),
+      }))
+      .filter((group) => group.models.length > 0);
+  }, [visibleOptions, family, query]);
+
+  const favoriteOptions = useMemo(
+    () =>
+      groups
+        .flatMap((group) => group.models)
+        .filter((option) => favorites.includes(favoriteKey(option.selection))),
+    [groups, favorites],
   );
+
+  const activeProviderKey =
+    selected === null
+      ? null
+      : (visibleOptions.find((option) => option.selection.instanceId === selected.instanceId)
+          ?.providerKey ?? null);
+
+  const renderRow = (option: ModelOption, idx: number, keyPrefix: string) => {
+    const active =
+      selected !== null &&
+      option.selection.instanceId === selected.instanceId &&
+      option.selection.model === selected.model;
+    const starred = favorites.includes(favoriteKey(option.selection));
+    const badge = option.providerBadge;
+    return (
+      <View
+        key={`${keyPrefix}${option.key}`}
+        style={[
+          styles.row,
+          idx > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: border },
+          active && { backgroundColor: tintRgba(tokens.accent, 0.16) },
+          { opacity: option.isUnavailable ? 0.5 : 1 },
+        ]}
+      >
+        <Pressable
+          testID={`z0-model-option-${keyPrefix}${option.key}`}
+          accessibilityRole="button"
+          accessibilityState={{ selected: active, disabled: option.isUnavailable }}
+          disabled={option.isUnavailable}
+          onPress={() => {
+            z0Haptics.tick();
+            onSelect(option);
+            onClose();
+          }}
+          style={styles.rowMain}
+        >
+          <View style={styles.rowIcon}>
+            {badge?.showBadge ? (
+              <ProviderInstanceIcon
+                iconUrl={option.providerIconUrl}
+                provider={option.providerDriver}
+                displayName={badge.displayName}
+                accentColor={badge.accentColor}
+                showBadge
+                surfaceColor={tokens.tint}
+                size={18}
+              />
+            ) : (
+              <ProviderIcon
+                iconUrl={option.providerIconUrl}
+                provider={option.providerDriver}
+                size={18}
+              />
+            )}
+          </View>
+          <View style={styles.rowBody}>
+            <Text
+              numberOfLines={1}
+              className="text-sm font-t3-medium"
+              style={{ color: active ? tokens.accentText : fg }}
+            >
+              {option.label}
+            </Text>
+            {option.subtitle || option.isDefault ? (
+              <Text numberOfLines={1} className="text-xs" style={{ color: muted }}>
+                {[option.isDefault ? "Default" : null, option.subtitle || null]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </Text>
+            ) : null}
+          </View>
+          {active ? (
+            <SymbolView name="checkmark" size={14} tintColor={tokens.accentText} type="monochrome" />
+          ) : null}
+        </Pressable>
+        <Pressable
+          testID={`z0-model-star-${keyPrefix}${option.key}`}
+          accessibilityRole="button"
+          accessibilityLabel={starred ? "Remove favorite" : "Add favorite"}
+          accessibilityState={{ selected: starred }}
+          hitSlop={4}
+          onPress={() => {
+            z0Haptics.tick();
+            toggleZ0FavoriteModel(favoriteKey(option.selection));
+          }}
+          style={styles.star}
+        >
+          <Text style={{ color: starred ? tokens.accentText : muted, fontSize: 20 }}>
+            {starred ? "★" : "☆"}
+          </Text>
+        </Pressable>
+      </View>
+    );
+  };
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -65,15 +190,12 @@ export const ComposerModelPickerSheet = memo(function ComposerModelPickerSheet({
           testID="z0-model-picker-sheet"
           style={[
             styles.sheet,
-            {
-              backgroundColor: sheetBg,
-              borderColor: border,
-              paddingBottom: Math.max(insets.bottom, 16) + 8,
-            },
+            glassSurfaceStyle(mode, 0.94),
+            { paddingBottom: Math.max(insets.bottom, 16) + 8 },
           ]}
         >
           <View style={styles.handleWrap}>
-            <View style={[styles.handle, { backgroundColor: themeColorWithAlpha(fg, 0.22) }]} />
+            <View style={[styles.handle, { backgroundColor: tintRgba(tokens.ink, 0.3) }]} />
           </View>
           <View style={styles.header}>
             <View style={styles.headerText}>
@@ -94,105 +216,130 @@ export const ComposerModelPickerSheet = memo(function ComposerModelPickerSheet({
             </Pressable>
           </View>
 
+          <TextInput
+            testID="z0-model-search"
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Search models"
+            placeholderTextColor={muted}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="search"
+            clearButtonMode="while-editing"
+            accessibilityLabel="Search models"
+            style={[
+              styles.search,
+              { color: fg, borderColor: border, backgroundColor: tintRgba("#000000", 0.28) },
+            ]}
+          />
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            style={styles.chipScroll}
+            contentContainerStyle={styles.chips}
+            keyboardShouldPersistTaps="handled"
+          >
+            {MODEL_FAMILY_CHIPS.map((chip) => {
+              const on = family === chip.id;
+              return (
+                <Pressable
+                  key={chip.id}
+                  testID={`z0-model-chip-${chip.id}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  onPress={() => {
+                    z0Haptics.tick();
+                    setFamily(chip.id);
+                  }}
+                  style={[
+                    styles.chip,
+                    { borderColor: on ? tokens.accent : border },
+                    on && { backgroundColor: tokens.accent },
+                  ]}
+                >
+                  <Text
+                    className="text-xs font-t3-semibold"
+                    style={{ color: on ? tokens.onAccent : fg }}
+                  >
+                    {chip.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
           <ScrollView
             showsVerticalScrollIndicator={false}
             style={styles.scroll}
             contentContainerStyle={styles.scrollContent}
+            keyboardShouldPersistTaps="handled"
           >
             {groups.length === 0 ? (
               <Text className="py-8 text-center text-sm" style={{ color: muted }}>
-                {gt`Connect an environment to choose a harness and model.`}
+                {searching
+                  ? "No models match."
+                  : gt`Connect an environment to choose a harness and model.`}
               </Text>
             ) : (
-              groups.map((group) => (
-                <View key={group.providerKey} style={styles.group}>
-                  <Text
-                    className="px-1 text-xs font-t3-semibold uppercase tracking-wide"
-                    style={{ color: muted }}
-                  >
-                    {group.providerLabel}
-                  </Text>
-                  <View
-                    style={[styles.groupCard, { backgroundColor: cardBg, borderColor: border }]}
-                  >
-                    {group.models.map((option, idx) => {
-                      const active =
-                        selected !== null &&
-                        option.selection.instanceId === selected.instanceId &&
-                        option.selection.model === selected.model;
-                      const badge = option.providerBadge;
-                      return (
-                        <Pressable
-                          key={option.key}
-                          testID={`z0-model-option-${option.key}`}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: active, disabled: option.isUnavailable }}
-                          disabled={option.isUnavailable}
-                          onPress={() => {
-                            z0Haptics.tick();
-                            onSelect(option);
-                            onClose();
-                          }}
-                          style={({ pressed }) => [
-                            styles.row,
-                            idx > 0 && {
-                              borderTopWidth: StyleSheet.hairlineWidth,
-                              borderTopColor: border,
-                            },
-                            { opacity: option.isUnavailable ? 0.42 : pressed ? 0.76 : 1 },
-                          ]}
-                        >
-                          <View style={styles.rowIcon}>
-                            {badge?.showBadge ? (
-                              <ProviderInstanceIcon
-                                iconUrl={option.providerIconUrl}
-                                provider={option.providerDriver}
-                                displayName={badge.displayName}
-                                accentColor={badge.accentColor}
-                                showBadge
-                                surfaceColor={cardBg}
-                                size={18}
-                              />
-                            ) : (
-                              <ProviderIcon
-                                iconUrl={option.providerIconUrl}
-                                provider={option.providerDriver}
-                                size={18}
-                              />
-                            )}
-                          </View>
-                          <View style={styles.rowBody}>
-                            <Text
-                              numberOfLines={1}
-                              className="text-sm font-t3-medium"
-                              style={{ color: fg }}
-                            >
-                              {option.label}
-                            </Text>
-                            {option.subtitle || option.isDefault ? (
-                              <Text numberOfLines={1} className="text-xs" style={{ color: muted }}>
-                                {[option.isDefault ? "Default" : null, option.subtitle || null]
-                                  .filter(Boolean)
-                                  .join(" · ")}
-                              </Text>
-                            ) : null}
-                          </View>
-                          {active ? (
-                            <View style={[styles.activeBadge, { backgroundColor: primary }]}>
-                              <SymbolView
-                                name="checkmark"
-                                size={12}
-                                tintColor={checkInk}
-                                type="monochrome"
-                              />
-                            </View>
-                          ) : null}
-                        </Pressable>
-                      );
-                    })}
+              <>
+                {favoriteOptions.length > 0 ? (
+                  <View style={styles.group}>
+                    <Text
+                      className="px-1 text-xs font-t3-semibold uppercase tracking-wide"
+                      style={{ color: tokens.accentText }}
+                    >
+                      ★ Favorites
+                    </Text>
+                    <View style={[styles.groupCard, { borderColor: border }]}>
+                      {favoriteOptions.map((option, idx) => renderRow(option, idx, "fav:"))}
+                    </View>
                   </View>
-                </View>
-              ))
+                ) : null}
+                {groups.map((group) => {
+                  const expanded = isGroupExpanded({
+                    providerKey: group.providerKey,
+                    activeProviderKey,
+                    toggled,
+                    searching,
+                  });
+                  return (
+                    <View key={group.providerKey} style={styles.group}>
+                      <Pressable
+                        testID={`z0-model-group-${group.providerKey}`}
+                        accessibilityRole="button"
+                        accessibilityState={{ expanded }}
+                        onPress={() => {
+                          z0Haptics.tick();
+                          setToggled((prev) => {
+                            const next = new Set(prev);
+                            if (!next.delete(group.providerKey)) next.add(group.providerKey);
+                            return next;
+                          });
+                        }}
+                        style={styles.groupHeader}
+                      >
+                        <Text
+                          className="px-1 text-xs font-t3-semibold uppercase tracking-wide"
+                          style={{ color: muted }}
+                        >
+                          {group.providerLabel} · {group.models.length}
+                        </Text>
+                        <SymbolView
+                          name={expanded ? "chevron.up" : "chevron.down"}
+                          size={12}
+                          tintColor={muted}
+                          type="monochrome"
+                        />
+                      </Pressable>
+                      {expanded ? (
+                        <View style={[styles.groupCard, { borderColor: border }]}>
+                          {group.models.map((option, idx) => renderRow(option, idx, ""))}
+                        </View>
+                      ) : null}
+                    </View>
+                  );
+                })}
+              </>
             )}
           </ScrollView>
         </View>
@@ -202,86 +349,63 @@ export const ComposerModelPickerSheet = memo(function ComposerModelPickerSheet({
 });
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    justifyContent: "flex-end",
-  },
-  scrim: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(0,0,0,0.45)",
-  },
+  backdrop: { flex: 1, justifyContent: "flex-end" },
+  scrim: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.5)" },
   sheet: {
-    maxHeight: "74%",
+    maxHeight: "80%",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    borderWidth: 1,
     paddingHorizontal: 16,
   },
-  handleWrap: {
-    alignItems: "center",
-    paddingTop: 10,
-    paddingBottom: 6,
-  },
-  handle: {
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-  },
+  handleWrap: { alignItems: "center", paddingTop: 10, paddingBottom: 6 },
+  handle: { width: 36, height: 4, borderRadius: 2 },
   header: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingBottom: 10,
+    paddingBottom: 6,
   },
-  headerText: {
-    flex: 1,
-    gap: 2,
-  },
-  closeBtn: {
-    width: 44,
+  headerText: { flex: 1, gap: 2 },
+  closeBtn: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  search: {
     height: 44,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    fontSize: 15,
+  },
+  chipScroll: { flexGrow: 0, marginTop: 10 },
+  chips: { gap: 8, paddingBottom: 10 },
+  chip: {
+    minHeight: 36,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
   },
-  scroll: {
-    flexGrow: 0,
+  scroll: { flexGrow: 0 },
+  scrollContent: { gap: 12, paddingBottom: 8 },
+  group: { gap: 6 },
+  groupHeader: {
+    minHeight: 40,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingRight: 8,
   },
-  scrollContent: {
-    gap: 14,
-    paddingBottom: 8,
-  },
-  group: {
-    gap: 6,
-  },
-  groupCard: {
-    borderRadius: 16,
-    borderWidth: 1,
-    overflow: "hidden",
-  },
-  row: {
-    minHeight: 50,
-    paddingHorizontal: 12,
+  groupCard: { borderRadius: 16, borderWidth: 1, overflow: "hidden" },
+  row: { minHeight: 52, flexDirection: "row", alignItems: "center" },
+  rowMain: {
+    flex: 1,
+    minWidth: 0,
+    paddingLeft: 12,
     paddingVertical: 10,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
   },
-  rowIcon: {
-    width: 24,
-    height: 24,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  rowBody: {
-    flex: 1,
-    minWidth: 0,
-    gap: 2,
-  },
-  activeBadge: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  rowIcon: { width: 24, height: 24, alignItems: "center", justifyContent: "center" },
+  rowBody: { flex: 1, minWidth: 0, gap: 2 },
+  star: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
 });

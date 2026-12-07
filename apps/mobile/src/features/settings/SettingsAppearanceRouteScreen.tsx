@@ -11,6 +11,7 @@ import { TextAppearanceSection } from "./appearance/sections/TextAppearanceSecti
 import { ThemeAppearanceSection } from "./appearance/sections/ThemeAppearanceSection";
 import { ToolCallsAppearanceSection } from "./appearance/sections/ToolCallsAppearanceSection";
 import { WindowGlassAppearanceSection } from "../../z0/glass/WindowGlassAppearanceSection";
+import { Z0InteractionSettingsSection } from "../../z0/settings/Z0InteractionSettingsSection";
 
 export function SettingsAppearanceRouteScreen() {
   const gt = useGT();
@@ -29,6 +30,7 @@ export function SettingsAppearanceRouteScreen() {
       >
         <ThemeAppearanceSection />
         <WindowGlassAppearanceSection />
+        <Z0InteractionSettingsSection />
         {Platform.OS === "android" ? <AndroidNavigationAppearanceSection /> : null}
         <TextAppearanceSection />
         <TerminalAppearanceSection />

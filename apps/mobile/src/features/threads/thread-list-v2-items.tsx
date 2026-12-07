@@ -100,7 +100,7 @@ import {
   type ThreadListV2Status,
 } from "./threadListV2";
 import { QueuedMessageIcon } from "./queued-message-icon";
-import { shouldRecedeThreadRow } from "./thread-row-emphasis";
+import { threadRowDescription } from "./thread-row-description";
 import { ThreadSearchMatchExcerpt } from "./thread-search-match";
 import {
   ThreadHostPressureIcon,
@@ -1034,7 +1034,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     ...statusEntry,
     label: statusEntry.label === null ? null : m(statusEntry.label),
   };
-  const recede = shouldRecedeThreadRow({ status, selected });
   const pendingSync = useAtomValue(
     threadEnvironment.pendingSyncAtom(thread.environmentId),
     (threads) => threads.has(thread.id),
@@ -1648,11 +1647,14 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     environmentId: thread.environmentId,
     title: thread.title,
     titleClassName: cn(
-      "text-base",
-      !recede && "font-t3-medium",
+      "text-base font-t3-medium",
       selected ? selectedThreadRowColors.foregroundClassName : rowAppearance.foregroundClassName,
       isRegeneratingTitle && "opacity-55",
     ),
+    description: threadRowDescription({
+      latestMessageText: thread.latestMessageText ?? null,
+      branch: thread.branch,
+    }),
     project: props.project,
     branch: thread.branch,
     issues: thread.issues,
@@ -1763,11 +1765,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     />
   );
 
-  const fadedCardContent = recede ? (
-    <View style={{ opacity: 0.55 }}>{cardContent}</View>
-  ) : (
-    cardContent
-  );
 
   const rowContent = (close: () => void) =>
     variant === "card" ? (
@@ -1797,10 +1794,10 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         style={rowAppearance.cardStyle}
       >
         {sidebarPane ? (
-          fadedCardContent
+          cardContent
         ) : (
           <View>
-            <View className={THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME}>{fadedCardContent}</View>
+            <View className={THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME}>{cardContent}</View>
             {THREAD_LIST_V2_ROW_DIVIDERS && props.showTrailingDivider !== false ? (
               <View className="ml-5 h-px bg-border-subtle" />
             ) : null}
@@ -2018,6 +2015,8 @@ export interface ThreadRowItemContent {
   readonly environmentId: EnvironmentId;
   readonly title: string;
   readonly titleClassName: string;
+  /** One-line preview under the title; null hides it. */
+  readonly description?: string | null;
   readonly project:
     | (Pick<
         ComponentProps<typeof ProjectFavicon>,
@@ -2060,8 +2059,8 @@ export function threadRowItemNode(
 ): ReactNode {
   const { metrics, tone, project, pr, agents } = content;
   switch (token.id) {
-    case "title":
-      return (
+    case "title": {
+      const title = (
         <Text
           className={content.titleClassName}
           numberOfLines={token.form === "truncate" ? 1 : 2}
@@ -2070,6 +2069,21 @@ export function threadRowItemNode(
           {content.title}
         </Text>
       );
+      return content.description ? (
+        <View className="min-w-0 shrink">
+          {title}
+          <Text
+            testID="thread-row-description"
+            className={cn("text-xs", tone.text)}
+            numberOfLines={1}
+          >
+            {content.description}
+          </Text>
+        </View>
+      ) : (
+        title
+      );
+    }
     case "projectIcon":
       return project ? (
         <View className="justify-center" style={{ height: metrics.titleLineHeight }}>
