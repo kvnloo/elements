@@ -5,12 +5,12 @@ import { themeColorToNativeColor, type MobileThemeVariables } from "../../lib/mo
  * compositing translucent layers over screen or worst-case black/white wallpapers.
  */
 
-type Rgb = readonly [number, number, number];
+export type Rgb = readonly [number, number, number];
 type Rgba = readonly [number, number, number, number];
 
 export const TEXT_CONTRAST_MINIMUM = 4.5;
 
-function parse(color: string): Rgba | null {
+export function parse(color: string): Rgba | null {
   const native = themeColorToNativeColor(color).trim();
   const hex = /^#([\da-f]{6})([\da-f]{2})?$/iu.exec(native);
   if (hex?.[1]) {
@@ -32,7 +32,7 @@ function parse(color: string): Rgba | null {
   return null;
 }
 
-function over(top: Rgba, bottom: Rgb): Rgb {
+export function over(top: Rgba, bottom: Rgb): Rgb {
   const a = top[3];
   return [0, 1, 2].map((index) => top[index]! * a + bottom[index]! * (1 - a)) as unknown as Rgb;
 }
