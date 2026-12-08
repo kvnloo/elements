@@ -903,27 +903,27 @@ export function AttachedComposer(props: AttachedComposerProps) {
         </ComposerSurface>
       </View>
       {modelPickerMounted ? (
-      <ComposerModelPickerSheet
-        visible={modelPickerOpen}
-        options={modelOptions}
-        selected={effectiveModelSelection}
-        targetLabel={
-          attached
-            ? gt`Updating: ${{ title: attached.title }}`
-            : project
-              ? gt`Default for new chats in ${{ project: project.title }}`
-              : gt`Default harness & model`
-        }
-        onSelect={(option) => {
-          if (attachedDraftKey) {
-            updateComposerDraftSettings(attachedDraftKey, { modelSelection: option.selection });
-          } else {
-            setZ0DefaultModelSelection(option.selection);
-            setStickyComposerModelSelection(option.selection);
+        <ComposerModelPickerSheet
+          visible={modelPickerOpen}
+          options={modelOptions}
+          selected={effectiveModelSelection}
+          targetLabel={
+            attached
+              ? gt`Updating: ${{ title: attached.title }}`
+              : project
+                ? gt`Default for new chats in ${{ project: project.title }}`
+                : gt`Default harness & model`
           }
-        }}
-        onClose={() => setModelPickerOpen(false)}
-      />
+          onSelect={(option) => {
+            if (attachedDraftKey) {
+              updateComposerDraftSettings(attachedDraftKey, { modelSelection: option.selection });
+            } else {
+              setZ0DefaultModelSelection(option.selection);
+              setStickyComposerModelSelection(option.selection);
+            }
+          }}
+          onClose={() => setModelPickerOpen(false)}
+        />
       ) : null}
     </KeyboardDock>
   );

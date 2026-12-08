@@ -365,26 +365,26 @@ export function Z0ShellComposer() {
         }}
       />
       {filterSheetMounted ? (
-      <HomeFilterSheet
-        open={extraFilters.sheetOpen}
-        totalMatchingCount={totalMatchingCount}
-        devices={deviceOptions}
-        harnesses={harnessOptions}
-        bots={botOptions}
-        projects={projectOptions}
-        selectedDeviceId={options.selectedEnvironmentId}
-        selectedHarness={extraFilters.harness}
-        selectedBot={extraFilters.bot}
-        selectedStatus={extraFilters.status}
-        selectedProjectKey={selectedProjectKey}
-        onSelectDevice={setSelectedEnvironmentId}
-        onSelectHarness={setHomeHarnessFilter}
-        onSelectBot={setHomeBotFilter}
-        onSelectStatus={setHomeStatusFilter}
-        onSelectProject={setSelectedProjectKey}
-        onResetAll={clearAllFilters}
-        onClose={() => setHomeFilterSheetOpen(false)}
-      />
+        <HomeFilterSheet
+          open={extraFilters.sheetOpen}
+          totalMatchingCount={totalMatchingCount}
+          devices={deviceOptions}
+          harnesses={harnessOptions}
+          bots={botOptions}
+          projects={projectOptions}
+          selectedDeviceId={options.selectedEnvironmentId}
+          selectedHarness={extraFilters.harness}
+          selectedBot={extraFilters.bot}
+          selectedStatus={extraFilters.status}
+          selectedProjectKey={selectedProjectKey}
+          onSelectDevice={setSelectedEnvironmentId}
+          onSelectHarness={setHomeHarnessFilter}
+          onSelectBot={setHomeBotFilter}
+          onSelectStatus={setHomeStatusFilter}
+          onSelectProject={setSelectedProjectKey}
+          onResetAll={clearAllFilters}
+          onClose={() => setHomeFilterSheetOpen(false)}
+        />
       ) : null}
     </>
   );

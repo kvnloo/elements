@@ -19,7 +19,10 @@ describe("findOnboardingDraftKey", () => {
   it("returns null when no onboarding draft exists", () => {
     expect(findOnboardingDraftKey({}, target)).toBeNull();
     expect(
-      findOnboardingDraftKey({ "new-task:a": { text: "hello", project: stamp("2026-01-01") } }, target),
+      findOnboardingDraftKey(
+        { "new-task:a": { text: "hello", project: stamp("2026-01-01") } },
+        target,
+      ),
     ).toBeNull();
   });
 
