@@ -8,6 +8,7 @@ import { NativeWorkspaceTabActivityContext } from "../../../native/v5-workspace-
 import { Z0ShellComposer } from "../../../z0/composer/Z0ShellComposer";
 import { ElementsIsland, type IslandStatusSummary } from "../../../z0/island/ElementsIsland";
 import { GesturePager, type GesturePagerRef } from "../../../z0/nav/GesturePager";
+import { Z0RowWheelOverlay } from "../../../z0/gestures/Z0RowWheelOverlay";
 import { Z0ThreadPreviewOverlay } from "../../../z0/thread/Z0ThreadPreviewOverlay";
 import { NAVIGATION_TAB_ICONS, WORKSPACE_TAB_LABELS } from "./navigation-tabs";
 import type { WorkspaceTab } from "./workspace-tabs-state";
@@ -83,6 +84,7 @@ export function Z0WorkspaceShell(props: {
         </GesturePager>
         {props.bottomOverlay}
         <Z0ThreadPreviewOverlay />
+        <Z0RowWheelOverlay />
       </View>
       <Z0ShellComposer />
     </View>

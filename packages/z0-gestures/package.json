@@ -11,6 +11,14 @@
       "types": "./src/handedness.ts",
       "default": "./src/handedness.ts"
     },
+    "./haptic-vocabulary": {
+      "types": "./src/hapticVocabulary.ts",
+      "default": "./src/hapticVocabulary.ts"
+    },
+    "./press-ring": {
+      "types": "./src/pressRing.ts",
+      "default": "./src/pressRing.ts"
+    },
     "./radial-wheel": {
       "types": "./src/radialWheel.ts",
       "default": "./src/radialWheel.ts"
