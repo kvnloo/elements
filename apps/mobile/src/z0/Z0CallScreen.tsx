@@ -1,5 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-owned, flag-gated dogfood surface; English-only until it graduates. */
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import * as Clipboard from "expo-clipboard";
 import { resolveVelocityScrub } from "@t3tools/z0-gestures/velocity-scrub";
 import { useEffect, useMemo, useState } from "react";
 import { AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -9,7 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText as Text, AppTextInput } from "../components/ui/AppText";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { AgentOrb } from "./AgentOrb";
-import { fetchBrokerLanes } from "./broker-io";
+import { checkBroker, fetchBrokerLanes } from "./broker-io";
 import { buildCallContextPayload, type Z0CallThreadContext } from "./call-context";
 import { useActiveSpark } from "./sparks/sparkContextStore";
 import { buildSparkVoiceContext } from "./sparks/sparksHelpers";
@@ -195,13 +196,29 @@ function PairingForm({
   const { themeVariables } = useAppearancePreferences();
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const submit = () => {
-    const parsed = parsePairingLink(text);
+  const [checking, setChecking] = useState(false);
+  // Saves only a link whose broker answers with this token, so a typo never becomes a dead pairing.
+  const pair = async (input: string) => {
+    const parsed = parsePairingLink(input);
     if (!parsed) {
-      setError("That is not a z0live pairing link for a tailnet (https, .ts.net).");
+      setError("No z0live://pair link for a tailnet (https, .ts.net) found.");
       return;
     }
-    void savePairing(parsed).then(() => onPaired(parsed));
+    setChecking(true);
+    setError(null);
+    const check = await checkBroker(parsed);
+    setChecking(false);
+    if (!check.ok) {
+      setError(check.reason);
+      return;
+    }
+    await savePairing(parsed);
+    onPaired(parsed);
+  };
+  const pasteAndPair = async () => {
+    const clip = await Clipboard.getStringAsync().catch(() => "");
+    setText(clip);
+    await pair(clip);
   };
 
   const foreground = themeVariables["--color-foreground"];
@@ -218,9 +235,27 @@ function PairingForm({
         Pair z0live
       </Text>
       <Text style={{ color: muted }}>
-        Run `z0live pair t3code` on the desktop and paste the z0live://pair link. It is stored
-        encrypted on this device.
+        Run `z0live pair t3code` on the desktop, copy its output, then tap Paste & pair. The link is
+        checked against the desktop and stored encrypted on this device.
       </Text>
+      <Pressable
+        accessibilityRole="button"
+        disabled={checking}
+        onPress={() => void pasteAndPair()}
+        style={{
+          minHeight: 56,
+          borderRadius: 999,
+          backgroundColor: primary,
+          justifyContent: "center",
+          paddingHorizontal: 20,
+          paddingVertical: 16,
+          opacity: checking ? 0.6 : 1,
+        }}
+      >
+        <Text className="text-center font-t3-bold" style={{ color: primaryFg }}>
+          {checking ? "Checking z0live…" : "Paste & pair"}
+        </Text>
+      </Pressable>
       <AppTextInput
         value={text}
         onChangeText={(value) => {
@@ -242,18 +277,21 @@ function PairingForm({
       {error ? <Text style={{ color: dangerFg }}>{error}</Text> : null}
       <Pressable
         accessibilityRole="button"
-        onPress={submit}
+        disabled={checking || !text}
+        onPress={() => void pair(text)}
         style={{
           minHeight: 48,
           borderRadius: 999,
-          backgroundColor: primary,
+          borderWidth: 1,
+          borderColor: border,
           justifyContent: "center",
           paddingHorizontal: 20,
           paddingVertical: 14,
+          opacity: checking || !text ? 0.5 : 1,
         }}
       >
-        <Text className="text-center font-t3-bold" style={{ color: primaryFg }}>
-          Pair
+        <Text className="text-center font-t3-bold" style={{ color: foreground }}>
+          Pair pasted link
         </Text>
       </Pressable>
       <Pressable
@@ -341,6 +379,9 @@ function Call({
   }, [callLive, pairing, sessionId]);
 
   const label = CAPTIONS[state.phase];
+  // Which brain answers: "gpt-live-1-codex · bidi" (subscription) or the Realtime fallback.
+  const route =
+    callLive && state.model && state.transport ? `${state.model} · ${state.transport}` : "";
   const frame = voiceLanesFrame(state, sessionId, callLive ? laneSample : undefined);
   const lanes = Object.entries(frame.board.lanes);
   const ended = state.phase === "error" || state.phase === "idle";
@@ -454,10 +495,24 @@ function Call({
           {state.muted ? " · Muted" : ""}
         </Text>
 
-        {lanes.length > 0 ? (
+        {lanes.length > 0 || route ? (
           <View
             style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, justifyContent: "center" }}
           >
+            {route ? (
+              <View
+                accessibilityLabel={`Voice route ${route}`}
+                style={{
+                  borderRadius: 999,
+                  borderWidth: 1,
+                  borderColor: border,
+                  paddingHorizontal: 10,
+                  paddingVertical: 4,
+                }}
+              >
+                <Text style={{ color: muted, fontSize: 12 }}>{route}</Text>
+              </View>
+            ) : null}
             {lanes.map(([lane, status]) => (
               <View
                 key={lane}

@@ -87,6 +87,32 @@ export function createBrokerIO(
   };
 }
 
+export type BrokerCheck = { ok: true } | { ok: false; reason: string };
+
+/** `GET /v1/health` with the pairing's bearer: proves the origin is reachable and the token is accepted. */
+export async function checkBroker(
+  pairing: Z0Pairing,
+  fetcher: Fetch = fetch,
+): Promise<BrokerCheck> {
+  let response: Response;
+  try {
+    response = await fetcher(`${pairing.origin}/v1/health`, {
+      method: "GET",
+      headers: { authorization: `Bearer ${pairing.token}` },
+      signal: AbortSignal.timeout(8_000),
+      redirect: "error",
+    });
+  } catch {
+    return { ok: false, reason: "Can't reach z0live. Is Tailscale on and the desktop awake?" };
+  }
+  if (response.status === 401 || response.status === 403)
+    return { ok: false, reason: "z0live rejected this link. Run `z0live pair t3code` again." };
+  const body: unknown = await response.json().catch(() => null);
+  return response.ok && object(body) && body.ok === true
+    ? { ok: true }
+    : { ok: false, reason: `z0live answered but is not healthy (${response.status}).` };
+}
+
 /** Polls the broker's read-only lane telemetry for the active session; never throws to callers. */
 export async function fetchBrokerLanes(
   pairing: Z0Pairing,

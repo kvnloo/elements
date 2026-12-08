@@ -9,15 +9,21 @@ export interface Z0Pairing {
 
 const PAIRING_KEY = "t3code.z0live.pairing.v1";
 
+/** The first `z0live://pair?...` link in pasted text, e.g. the whole `z0live pair` CLI output. */
+const PAIR_LINK = /(?<![\w.+-])z0live:\/\/pair\?[^\s"'<>`]+/;
+
 /**
- * Parse `z0live://pair?url=<origin>&token=<token>` (the broker's QR/deeplink) or a bare
- * `https://...?token=` link. Only canonical HTTPS tailnet origins are accepted: a pairing link
- * is a bearer credential and must not be redirected to an arbitrary host.
+ * Parse `z0live://pair?url=<origin>&token=<token>` (the broker's QR/deeplink), alone or inside
+ * pasted `z0live pair` output. Only canonical HTTPS tailnet origins are accepted, and a bare
+ * `https://...?token=` link never is: a pairing link is a bearer credential and must not be
+ * redirected to an arbitrary host.
  */
 export function parsePairingLink(input: string): Z0Pairing | null {
+  const found = PAIR_LINK.exec(input)?.[0];
+  if (!found) return null;
   let link: URL;
   try {
-    link = new URL(input.trim());
+    link = new URL(found);
   } catch {
     return null;
   }

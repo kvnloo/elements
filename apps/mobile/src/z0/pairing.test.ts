@@ -32,6 +32,27 @@ describe("parsePairingLink", () => {
     expect(parsePairingLink("not a url")).toBeNull();
   });
 
+  it("finds the link inside pasted multi-line `z0live pair` output", () => {
+    const output = [
+      "Paired t3code.",
+      `Pairing link: ${link(origin)}`,
+      "Keep the link private. It grants device access until revoked.",
+      "",
+    ].join("\n");
+    expect(parsePairingLink(output)).toEqual({ origin, token: "tok_abcdefgh1234" });
+    expect(parsePairingLink(`  "${link(origin)}"\r\n`)).toEqual({
+      origin,
+      token: "tok_abcdefgh1234",
+    });
+  });
+
+  it("never pairs a bare https link, even inside pasted output", () => {
+    const bare = `${origin}/?token=tok_abcdefgh1234`;
+    expect(parsePairingLink(`Pairing link: ${bare}\n`)).toBeNull();
+    expect(parsePairingLink(`evil+${link(origin)}`)).toBeNull();
+    expect(parsePairingLink(`${link("https://evil.example.com:8791")}\n${bare}`)).toBeNull();
+  });
+
   it("scopes the inbox cursor to the paired token without embedding it", () => {
     const a = cursorKey({ origin, token: "tok_abcdefgh1234" });
     expect(a).not.toContain("tok_abcdefgh1234");
