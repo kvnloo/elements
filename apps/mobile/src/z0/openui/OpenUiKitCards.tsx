@@ -1,10 +1,10 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fork-owned OpenUI ephemeral-cards surface; English-only until it graduates. */
 import { defineComponent } from "@openuidev/react-lang";
-import { memo, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { useColorScheme, View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { z } from "zod/v4";
 
-import { KIT_REVISION, kitCardsDocument } from "@t3tools/z0-openui/openui-kit-card-document";
 import {
   KIT_CARD_KINDS,
   KIT_CARD_LIMITS as LIMITS,
@@ -40,12 +40,59 @@ export const kitCardsProps = z.object({
 });
 type KitCardsProps = z.infer<typeof kitCardsProps>;
 
-// The document is the kit's own offline page: no network, no navigation, no file access.
+type KitDocumentModule = typeof import("@t3tools/z0-openui/openui-kit-card-document");
+
+// The generated kit is 1.6 MB of string, so it loads on the first board with kit cards, not at launch.
+let kitDocumentRequest: Promise<KitDocumentModule> | null = null;
+export function loadKitDocument(): Promise<KitDocumentModule> {
+  kitDocumentRequest ??= import("@t3tools/z0-openui/openui-kit-card-document").catch((error) => {
+    kitDocumentRequest = null;
+    throw error;
+  });
+  return kitDocumentRequest;
+}
+
+function useKitDocument(): KitDocumentModule | "failed" | null {
+  const [kit, setKit] = useState<KitDocumentModule | "failed" | null>(null);
+  useEffect(() => {
+    let live = true;
+    loadKitDocument().then(
+      (loaded) => live && setKit(loaded),
+      () => live && setKit("failed"),
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  return kit;
+}
+
+function KitCardsPlaceholder({ title, message }: { title: string; message?: string }) {
+  return (
+    <View accessibilityLabel={title} style={{ gap: 8, minHeight: 120 }}>
+      <AppText accessibilityRole="header" className="text-base font-semibold">
+        {title}
+      </AppText>
+      {message ? <AppText className="text-xs text-foreground-muted">{message}</AppText> : null}
+    </View>
+  );
+}
+
 const KitCardsPanel = memo(function KitCardsPanel({ props }: { props: KitCardsProps }) {
+  const kit = useKitDocument();
+  if (kit === "failed") {
+    return <KitCardsPlaceholder title={props.title} message="Cards could not be loaded." />;
+  }
+  if (!kit) return <KitCardsPlaceholder title={props.title} />;
+  return <KitCardsLoaded props={props} kit={kit} />;
+});
+
+// The document is the kit's own offline page: no network, no navigation, no file access.
+function KitCardsLoaded({ props, kit }: { props: KitCardsProps; kit: KitDocumentModule }) {
   const scheme = useColorScheme() === "light" ? "light" : "dark";
   // Rebuild the document only when the cards themselves change, not on every parent render.
   const cards = JSON.stringify(props.cards);
-  const html = useMemo(() => kitCardsDocument(JSON.parse(cards), scheme), [cards, scheme]);
+  const html = useMemo(() => kit.kitCardsDocument(JSON.parse(cards), scheme), [kit, cards, scheme]);
   const [height, setHeight] = useState(320);
   const [intent, setIntent] = useState<KitCardIntent | null>(null);
   const [errors, setErrors] = useState<ReadonlyArray<string>>([]);
@@ -96,12 +143,12 @@ const KitCardsPanel = memo(function KitCardsPanel({ props }: { props: KitCardsPr
           </AppText>
         ))}
         <AppText className="text-xs text-foreground-muted">
-          ephemeral-ui {KIT_REVISION.slice(0, 7)}
+          ephemeral-ui {kit.KIT_REVISION.slice(0, 7)}
         </AppText>
       </View>
     </View>
   );
-});
+}
 
 export const EphemeralCards = defineComponent({
   name: "EphemeralCards",
