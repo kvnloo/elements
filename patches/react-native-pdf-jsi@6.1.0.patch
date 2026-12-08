@@ -69,3 +69,101 @@ index c51515507544fb7a56f029fff8ea2b1ee35cbe9d..2de8b3ecfa0b75d55f0868c700a0a56b
      }
  
      private fun linksFor(docPage: Int): List<PageLinkHit> = links.getOrPut(docPage) {
+diff --git a/android/src/main/java/org/wonday/pdf/RNPDFLoaderModule.java b/android/src/main/java/org/wonday/pdf/RNPDFLoaderModule.java
+new file mode 100644
+index 0000000..9e27441
+--- /dev/null
++++ b/android/src/main/java/org/wonday/pdf/RNPDFLoaderModule.java
+@@ -0,0 +1,30 @@
++package org.wonday.pdf;
++
++import com.facebook.react.bridge.ReactApplicationContext;
++import com.facebook.react.bridge.ReactContextBaseJavaModule;
++import com.facebook.react.bridge.ReactMethod;
++
++/**
++ * Loads libNitroPdfJsi on demand. Its JNI_OnLoad registers PdfLibrary, PdfDocument and PdfCache
++ * with Nitro, so JS must call ensurePdfJsiLoaded() before the first createHybridObject.
++ */
++public class RNPDFLoaderModule extends ReactContextBaseJavaModule {
++
++    public static final String NAME = "RNPDFLoader";
++
++    public RNPDFLoaderModule(ReactApplicationContext reactContext) {
++        super(reactContext);
++    }
++
++    @Override
++    public String getName() {
++        return NAME;
++    }
++
++    /** Blocking so the next createHybridObject sees the registered constructors. Idempotent. */
++    @ReactMethod(isBlockingSynchronousMethod = true)
++    public boolean ensurePdfJsiLoaded() {
++        System.loadLibrary("NitroPdfJsi");
++        return true;
++    }
++}
+diff --git a/android/src/main/java/org/wonday/pdf/RNPDFPackage.java b/android/src/main/java/org/wonday/pdf/RNPDFPackage.java
+index d64b304..f3f7b04 100644
+--- a/android/src/main/java/org/wonday/pdf/RNPDFPackage.java
++++ b/android/src/main/java/org/wonday/pdf/RNPDFPackage.java
+@@ -11,15 +11,11 @@ import com.facebook.react.uimanager.ViewManager;
+ 
+ public class RNPDFPackage implements ReactPackage {
+ 
+-    static {
+-        // JNI_OnLoad in libNitroPdfJsi registers PdfLibrary/PdfDocument with Nitro,
+-        // so it must be loaded before JS calls createHybridObject.
+-        System.loadLibrary("NitroPdfJsi");
+-    }
++    // libNitroPdfJsi (8 MB with pdfium) is loaded by RNPDFLoaderModule on the first PDF, not here.
+ 
+     @Override
+     public List<NativeModule> createNativeModules(ReactApplicationContext reactContext) {
+-        return Collections.emptyList();
++        return Collections.<NativeModule>singletonList(new RNPDFLoaderModule(reactContext));
+     }
+ 
+     @Override
+diff --git a/src/PDFJSI.ts b/src/PDFJSI.ts
+index 70193cd..dfcb885 100644
+--- a/src/PDFJSI.ts
++++ b/src/PDFJSI.ts
+@@ -7,7 +7,7 @@
+  * when the file is replaced (invalidatePdf), or on a memory warning.
+  */
+ 
+-import { AppState } from 'react-native';
++import { AppState, NativeModules } from 'react-native';
+ import { NitroModules } from 'react-native-nitro-modules';
+ 
+ import { PdfError, toPdfError } from './errors';
+@@ -35,8 +35,18 @@ const staleEntries = new Set<Entry>();
+ /** released, unpinned entries kept open for fast reopen; oldest first */
+ const warmPool: Entry[] = [];
+ 
++let nativeLoaded = false;
++
++/** libNitroPdfJsi registers the hybrid objects in JNI_OnLoad, so it must load before the first createHybridObject. */
++function ensureNativeLoaded(): void {
++  if (nativeLoaded) return;
++  NativeModules.RNPDFLoader?.ensurePdfJsiLoaded();
++  nativeLoaded = true;
++}
++
+ export function getPdfLibrary(): PdfLibrary {
+   if (library === undefined) {
++    ensureNativeLoaded();
+     library = NitroModules.createHybridObject<PdfLibrary>('PdfLibrary');
+   }
+   return library;
+@@ -44,6 +54,7 @@ export function getPdfLibrary(): PdfLibrary {
+ 
+ export function getPdfCache(): PdfCache {
+   if (cache === undefined) {
++    ensureNativeLoaded();
+     cache = NitroModules.createHybridObject<PdfCache>('PdfCache');
+   }
+   return cache;
