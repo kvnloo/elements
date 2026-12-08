@@ -111,7 +111,7 @@ import {
 } from "./lib/rootNavigation";
 import { pruneNewTaskFlowStates } from "./features/threads/new-task-flow-state";
 import { pruneNewTaskBranchCheckouts } from "./features/threads/NewTaskDraftRouteScreen";
-import { installAppUpdateChecks } from "./features/updates/app-updates";
+import { installAppUpdateChecksAfterFirstPaint } from "./features/updates/app-updates";
 import { perfProbe } from "./features/development/perf-probe-hooks";
 
 import { consumeWindowGlassRestorePath } from "./z0/glass/native-window-glass";
@@ -233,7 +233,7 @@ const appServiceDisposers = [
   startIncomingShareInbox(),
   installAgentNotificationNavigation(linkToAppPath),
   installAppShortcuts(linkToAppPath),
-  installAppUpdateChecks(),
+  installAppUpdateChecksAfterFirstPaint(),
   installShowcaseCapture(rootPathnameFromState),
 ];
 disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.hot, () => {
