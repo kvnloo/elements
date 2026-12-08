@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import {
   createAppUpdateDeferral,
   installAppUpdateChecks,
+  installAppUpdateChecksAfterFirstPaint,
   runAppUpdateCheck,
   type AppUpdateCheckState,
   type AppUpdateClient,
@@ -300,6 +301,37 @@ describe("runAppUpdateCheck", () => {
 
     expect(client.checkForUpdateAsync).toHaveBeenCalledOnce();
     expect(reentrantStates).toEqual(["checking", "current"]);
+  });
+});
+
+describe("installAppUpdateChecksAfterFirstPaint", () => {
+  it("does not install until the scheduler fires, then disposes the installed checks", () => {
+    const disposeChecks = vi.fn();
+    const install = vi.fn(() => disposeChecks);
+    let fire = () => {};
+    const cancel = vi.fn();
+
+    const dispose = installAppUpdateChecksAfterFirstPaint(install, (run) => {
+      fire = run;
+      return cancel;
+    });
+    expect(install).not.toHaveBeenCalled();
+    fire();
+    expect(install).toHaveBeenCalledOnce();
+    dispose();
+
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(disposeChecks).toHaveBeenCalledOnce();
+  });
+
+  it("cancels a pending start when disposed before it runs", () => {
+    const install = vi.fn(() => () => {});
+    const cancel = vi.fn();
+
+    installAppUpdateChecksAfterFirstPaint(install, () => cancel)();
+
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(install).not.toHaveBeenCalled();
   });
 });
 

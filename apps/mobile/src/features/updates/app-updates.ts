@@ -519,3 +519,32 @@ export function installAppUpdateChecks(
   });
   return () => subscription.remove();
 }
+
+/**
+ * Same as `installAppUpdateChecks`, started one frame after module load so the launch check
+ * and listener setup stay off the first-paint path. The disposer cancels a pending start.
+ */
+export function installAppUpdateChecksAfterFirstPaint(
+  install: () => () => void = installAppUpdateChecks,
+  schedule: (run: () => void) => () => void = scheduleAfterNextFrame,
+): () => void {
+  let disposeChecks: (() => void) | undefined;
+  const cancel = schedule(() => {
+    disposeChecks = install();
+  });
+  return () => {
+    cancel();
+    disposeChecks?.();
+  };
+}
+
+function scheduleAfterNextFrame(run: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const frame = requestAnimationFrame(() => {
+    timer = setTimeout(run, 0);
+  });
+  return () => {
+    cancelAnimationFrame(frame);
+    clearTimeout(timer);
+  };
+}

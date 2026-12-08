@@ -38,6 +38,20 @@ config.resolver = {
   },
 };
 
+async function applyClerkZ0liveStub() {
+  const { loadRepoEnv } = await import(
+    pathToFileURL(path.join(workspaceRoot, "scripts", "lib", "public-config.ts")).href
+  );
+  const { shouldStubClerk, withClerkStub } = require("./scripts/clerk-z0live-stub.cjs");
+  const repoEnv = loadRepoEnv();
+  if (!shouldStubClerk(repoEnv)) return;
+  // Keyless z0live builds can never activate an account; keep @clerk/clerk-js out of the bundle.
+  config.resolver = {
+    ...config.resolver,
+    resolveRequest: withClerkStub(config.resolver.resolveRequest, repoEnv),
+  };
+}
+
 async function writeFileIfChanged(filePath, contents) {
   try {
     if ((await fs.promises.readFile(filePath, "utf8")) === contents) return;
@@ -110,11 +124,14 @@ async function prepareStreamScripts() {
   }
 }
 
-module.exports = Promise.all([generateMobileThirdPartyLicenses(), prepareStreamScripts()]).then(
-  () =>
-    withUniwindConfig(config, {
-      cssEntryFile: "./global.css",
-      extraThemes,
-      polyfills: { rem: 14 },
-    }),
+module.exports = Promise.all([
+  generateMobileThirdPartyLicenses(),
+  prepareStreamScripts(),
+  applyClerkZ0liveStub(),
+]).then(() =>
+  withUniwindConfig(config, {
+    cssEntryFile: "./global.css",
+    extraThemes,
+    polyfills: { rem: 14 },
+  }),
 );
