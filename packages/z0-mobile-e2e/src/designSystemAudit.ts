@@ -167,18 +167,22 @@ export function runDesignSystemAudit(repoRoot: string): DesignSystemAuditReport 
       : "Missing blur-behind configuration",
   });
 
-  // 3. Z0LiquidGlassView.kt implements all 5 ElementalUI materials in BOTH BACKDROP_AGSL and LENS_AGSL + transition throttle.
+  // 3. Z0GlassShaders.kt implements all 5 ElementalUI materials in BOTH BACKDROP_AGSL and LENS_AGSL; Z0LiquidGlassView.kt keeps the transition throttle.
   const glassKt = readUtf8(
     repoRoot,
     "apps/mobile/modules/z0-window-glass/android/src/main/java/expo/modules/z0windowglass/Z0LiquidGlassView.kt",
   );
-  const backdropIdx = glassKt?.indexOf("private const val BACKDROP_AGSL") ?? -1;
-  const lensIdx = glassKt?.indexOf("private const val LENS_AGSL") ?? -1;
+  const shadersKt = readUtf8(
+    repoRoot,
+    "apps/mobile/modules/z0-window-glass/android/src/main/java/expo/modules/z0windowglass/Z0GlassShaders.kt",
+  );
+  const backdropIdx = shadersKt?.indexOf("const val BACKDROP_AGSL") ?? -1;
+  const lensIdx = shadersKt?.indexOf("const val LENS_AGSL") ?? -1;
   const backdropSlice =
-    glassKt && backdropIdx >= 0 && lensIdx > backdropIdx
-      ? glassKt.slice(backdropIdx, lensIdx).toLowerCase()
+    shadersKt && backdropIdx >= 0 && lensIdx > backdropIdx
+      ? shadersKt.slice(backdropIdx, lensIdx).toLowerCase()
       : "";
-  const lensSlice = glassKt && lensIdx >= 0 ? glassKt.slice(lensIdx).toLowerCase() : "";
+  const lensSlice = shadersKt && lensIdx >= 0 ? shadersKt.slice(lensIdx).toLowerCase() : "";
   const missingBackdropMats = ELEMENTAL_MATERIALS.filter((m) => !backdropSlice.includes(m));
   const missingLensMats = ELEMENTAL_MATERIALS.filter((m) => !lensSlice.includes(m));
   const hasThrottle = Boolean(
