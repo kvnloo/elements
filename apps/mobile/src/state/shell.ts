@@ -1,4 +1,3 @@
-import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
 import {
   createEnvironmentShellAtoms,
   createEnvironmentShellSummaryAtom,
@@ -14,6 +13,7 @@ import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
+import { allShellCachesRead } from "./shell-caches-read";
 
 export const shellEnvironment = createShellEnvironmentAtoms(connectionAtomRuntime);
 export const environmentShell = createEnvironmentShellAtoms(connectionAtomRuntime);
@@ -38,16 +38,11 @@ const shellCacheReadAtom = Atom.family((environmentId: EnvironmentId) =>
  * True once every enabled environment has read its cached shell. A list that paints before
  * then gets the cached rows of one environment at a time.
  */
-export const shellCachesReadAtom = Atom.make((get) => {
-  const catalog = get(environmentCatalog.catalogValueAtom);
-  if (!catalog.isReady) return false;
-  // Reads every environment, so each one loads its cache now and not after the one before it.
-  let allRead = true;
-  for (const environmentId of enabledEnvironmentIds(catalog)) {
-    if (!get(shellCacheReadAtom(environmentId))) allRead = false;
-  }
-  return allRead;
-}).pipe(Atom.withLabel("mobile-shell-caches-read"));
+export const shellCachesReadAtom = Atom.make((get) =>
+  allShellCachesRead(get(environmentCatalog.catalogValueAtom), (environmentId) =>
+    get(shellCacheReadAtom(environmentId)),
+  ),
+).pipe(Atom.withLabel("mobile-shell-caches-read"));
 
 export function useEnvironmentShellReadiness(environmentId: EnvironmentId | null) {
   const atom =
