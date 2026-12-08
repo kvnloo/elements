@@ -45,6 +45,23 @@ def has(n, needle):
     return needle in (n.rid or "") or needle in n.label
 
 
+SKIP_ROWS = ("draft", "unsent", "set up your sparks")
+
+
+def thread_cards(nodes, width, height):
+    """Persisted thread rows only: Draft, Unsent and onboarding banner rows are not threads."""
+    def skipped(n):
+        inside = [m for m in nodes if m.bounds[0] >= n.bounds[0] and m.bounds[1] >= n.bounds[1] and m.bounds[2] <= n.bounds[2] and m.bounds[3] <= n.bounds[3]]
+        return any(k in f"{m.label} {getattr(m, 'text', '')}".lower() for m in inside for k in SKIP_ROWS)
+
+    return [
+        n
+        for n in nodes
+        if n.clickable and (n.bounds[2] - n.bounds[0]) > width * 0.8 and 120 < (n.bounds[3] - n.bounds[1]) < 520
+        and height * 0.15 < n.bounds[1] < height * 0.7 and not skipped(n)
+    ]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--serial", required=True)
@@ -146,12 +163,7 @@ def main():
         # Card swipes. Edge guard is 36dp, so start at 22% of the width. S22+ is 2.625 px/dp.
         nodes = s.dump()
         width, height = dims(nodes)
-        cards = [
-            n
-            for n in nodes
-            if n.clickable and (n.bounds[2] - n.bounds[0]) > width * 0.8 and 120 < (n.bounds[3] - n.bounds[1]) < 520
-            and height * 0.15 < n.bounds[1] < height * 0.7
-        ]
+        cards = thread_cards(nodes, width, height)
         check("thread-card-found", bool(cards), [list(c.bounds) for c in cards[:2]])
         if cards:
             card = cards[0]
@@ -174,12 +186,7 @@ def main():
             check("swipe-short", diff_pct(load(base), load(short), 0.15, 0.7) > 1.0 or bool(receipt_nodes), len(receipt_nodes))
             focus("after-short")
             nodes = s.dump()
-            cards = [
-                n
-                for n in nodes
-                if n.clickable and (n.bounds[2] - n.bounds[0]) > width * 0.8 and 120 < (n.bounds[3] - n.bounds[1]) < 520
-                and height * 0.15 < n.bounds[1] < height * 0.7
-            ]
+            cards = thread_cards(nodes, width, height)
             if cards:
                 y = (cards[0].bounds[1] + cards[0].bounds[3]) // 2
             s.swipe(x0, y, x0 + int(220 * dp), y, 700)  # >= 176dp: Settle
@@ -192,12 +199,7 @@ def main():
 
         # Thread: exactly one composer.
         nodes = s.dump()
-        cards = [
-            n
-            for n in nodes
-            if n.clickable and (n.bounds[2] - n.bounds[0]) > width * 0.8 and 120 < (n.bounds[3] - n.bounds[1]) < 520
-            and height * 0.15 < n.bounds[1] < height * 0.7
-        ]
+        cards = thread_cards(nodes, width, height)
         if cards:
             s.tap(*cards[0].center)
             tnodes = []
