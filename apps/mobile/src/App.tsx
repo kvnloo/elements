@@ -6,7 +6,8 @@ import * as SplashScreen from "expo-splash-screen";
 import { requireNativeModule } from "expo";
 import { useLocale } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
-import { InteractionManager, Platform, StatusBar } from "react-native";
+import { Platform, StatusBar } from "react-native";
+import { markLaunchSettled, useLaunchSettled, whenLaunchSettled } from "./lib/launch-settled";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -232,10 +233,9 @@ const appServiceDisposers = [
   installAppShortcuts(linkToAppPath),
   installShowcaseCapture(rootPathnameFromState),
 ];
-// Nothing here is needed to draw or answer the first touch, so it waits for the launch
-// interactions to finish.
+// Nothing here is needed to draw or answer the first touch, so it waits for the splash to hide.
 const deferredServiceDisposers: Array<() => void> = [];
-const deferredServices = InteractionManager.runAfterInteractions(() => {
+const cancelDeferredServices = whenLaunchSettled(() => {
   deferredServiceDisposers.push(
     installSubscriptionUsageRefresh(),
     installPermissionUpdateNotice(),
@@ -244,20 +244,9 @@ const deferredServices = InteractionManager.runAfterInteractions(() => {
   );
 });
 disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.hot, () => {
-  deferredServices.cancel();
+  cancelDeferredServices();
   for (const dispose of [...appServiceDisposers, ...deferredServiceDisposers]) dispose();
 });
-
-/** True once the launch interactions are done; mounts the first frame does not need wait for it. */
-function useAfterLaunchInteractions(): boolean {
-  const [done, setDone] = useState(false);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- one-shot gate that mounts non-first-frame hosts after the launch interactions
-  useEffect(() => {
-    const handle = InteractionManager.runAfterInteractions(() => setDone(true));
-    return () => handle.cancel();
-  }, []);
-  return done;
-}
 
 // Cached shells are local reads that end in a fraction of this time; the limit keeps a failed
 // read, or a list that does not lay out, from holding the splash screen.
@@ -290,6 +279,7 @@ function SplashScreenCoordinator() {
     hidden.current = true;
     settleLaunchSplashHomeRows();
     void SplashScreen.hide();
+    markLaunchSettled();
   }, [isReady, shellCachesRead, homeRowsPending, waitEnded]);
 
   return null;
@@ -334,7 +324,7 @@ function AppContent() {
     ).setNavigationBarStyle(themeAppearance === "light");
   }, [themeAppearance]);
 
-  const launchDone = useAfterLaunchInteractions();
+  const launchDone = useLaunchSettled();
 
   return (
     <>
