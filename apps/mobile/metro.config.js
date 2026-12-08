@@ -23,6 +23,12 @@ const generatedPreviewStreamRoot = path.join(__dirname, ".generated", "preview-s
 // first frame. Inlining defers each module until first use. Z0_INLINE_REQUIRES=0 restores the old
 // behaviour for A/B measurement.
 if (process.env.Z0_INLINE_REQUIRES !== "0") {
+  // Inlined imports are plain require() calls, and our workspace packages export only the
+  // "import" condition, so require resolution must accept it too.
+  config.resolver = {
+    ...config.resolver,
+    unstable_conditionNames: ["require", "import", "default"],
+  };
   config.transformer = {
     ...config.transformer,
     getTransformOptions: async () => ({
