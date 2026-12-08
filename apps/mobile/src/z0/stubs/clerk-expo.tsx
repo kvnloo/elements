@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 
 /**
  * Signed-out stand-in for `@clerk/expo`. metro.config.js aliases it only for keyless
@@ -25,9 +25,9 @@ export function getClerkInstance(_options?: unknown) {
 }
 
 export function useAuth(_options?: unknown) {
-  return SIGNED_OUT_AUTH;
+  return useMemo(() => SIGNED_OUT_AUTH, []);
 }
 
 export function useUser() {
-  return SIGNED_OUT_USER;
+  return useMemo(() => SIGNED_OUT_USER, []);
 }

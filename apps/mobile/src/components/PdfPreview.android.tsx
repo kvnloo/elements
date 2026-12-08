@@ -5,14 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { Atom, AsyncResult } from "effect/reactivity";
 import { msg, useGT } from "gt-react-native";
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useState,
-  type ComponentProps,
-  type ComponentType,
-} from "react";
+import { lazy, Suspense, useState, type ComponentProps, type ComponentType } from "react";
 import { View } from "react-native";
 
 import { FilePreviewLoading, FilePreviewNotice } from "../features/files/FilePreviewFeedback";
@@ -32,13 +25,13 @@ const Pdf = lazy(async (): Promise<{ default: ComponentType<PdfProps> }> =>
   ),
 );
 
-function PdfModuleFailed(props: PdfProps) {
-  // PdfPreviewSession's onError ignores its argument, so the loose type is safe here.
-  const onError = props.onError as ((error: unknown) => void) | undefined;
-  useEffect(() => {
-    onError?.(new Error("react-native-pdf-jsi failed to load"));
-  }, [onError]);
-  return null;
+function PdfModuleFailed() {
+  const gt = useGT();
+  return (
+    <FilePreviewNotice title={gt`Could not load PDF`}>
+      {gt`The PDF could not be rendered. It may be damaged.`}
+    </FilePreviewNotice>
+  );
 }
 
 const preparedPdfAtom = Atom.family((uri: string) =>

@@ -1,5 +1,8 @@
-import { readdirSync, readFileSync } from "node:fs";
-import { describe, expect, it } from "vite-plus/test";
+import * as NodeFS from "node:fs";
+import { describe, expect, it, vi } from "vite-plus/test";
+
+// The stub hooks call useMemo, which needs a render; run the factory directly.
+vi.mock("react", () => ({ useMemo: (factory: () => unknown) => factory() }));
 
 import * as nativeComponents from "./clerk-native-components";
 import * as clerkExpo from "./clerk-expo";
@@ -34,12 +37,12 @@ describe("keyless z0live Clerk stubs", () => {
   });
 
   it("import nothing from the real SDK, so the stubbed closure cannot reach @clerk/clerk-js", () => {
-    const sources = readdirSync(import.meta.dirname).filter(
+    const sources = NodeFS.readdirSync(import.meta.dirname).filter(
       (file) => file.startsWith("clerk-") && !file.endsWith(".test.ts"),
     );
     expect(sources).toHaveLength(3);
     for (const file of sources) {
-      expect(readFileSync(`${import.meta.dirname}/${file}`, "utf8")).not.toMatch(
+      expect(NodeFS.readFileSync(`${import.meta.dirname}/${file}`, "utf8")).not.toMatch(
         /from\s+["']@clerk|require\(["']@clerk/,
       );
     }

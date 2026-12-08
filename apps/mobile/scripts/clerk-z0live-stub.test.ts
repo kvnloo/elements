@@ -1,8 +1,8 @@
-import { createRequire } from "node:module";
-import path from "node:path";
+import * as NodeModule from "node:module";
+import * as NodePath from "node:path";
 import { describe, expect, it, vi } from "vite-plus/test";
 
-const require = createRequire(import.meta.url);
+const require = NodeModule.createRequire(import.meta.url);
 const { CLERK_STUBS, shouldStubClerk, withClerkStub } = require("./clerk-z0live-stub.cjs") as {
   CLERK_STUBS: Record<string, string>;
   shouldStubClerk: (env: Record<string, string | undefined>) => boolean;
@@ -12,7 +12,7 @@ const { CLERK_STUBS, shouldStubClerk, withClerkStub } = require("./clerk-z0live-
   ) => (context: any, name: string, platform: string | null) => any;
 };
 
-const mobileRoot = path.resolve(import.meta.dirname, "..");
+const mobileRoot = NodePath.resolve(import.meta.dirname, "..");
 
 describe("shouldStubClerk", () => {
   it("stubs only keyless z0live builds", () => {
@@ -40,7 +40,7 @@ describe("withClerkStub", () => {
     for (const [specifier, file] of Object.entries(CLERK_STUBS)) {
       expect(resolve({}, specifier, "android")).toEqual({
         type: "sourceFile",
-        filePath: path.join(mobileRoot, "src", "z0", "stubs", file),
+        filePath: NodePath.join(mobileRoot, "src", "z0", "stubs", file),
       });
     }
     expect(base).not.toHaveBeenCalled();
