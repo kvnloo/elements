@@ -169,6 +169,7 @@ const dmSansFonts = {
 } as const;
 
 // OpenUI app cards draw each app in its own typeface (Google Sans, Inter Tight, Mona Sans; all OFL).
+// iOS embeds them; Android registers them at runtime (openUiCardFontSources.android.ts mirrors these paths).
 const appCardFonts = [
   ["GoogleSans-Regular", "google-sans/400Regular/GoogleSans_400Regular.ttf", 400],
   ["GoogleSans-Medium", "google-sans/500Medium/GoogleSans_500Medium.ttf", 500],
@@ -443,10 +444,7 @@ const config: ExpoConfig = {
                 { path: mesloFonts.bold, weight: 700 },
               ],
             },
-            ...appCardFonts.map(({ fontFamily, path, weight }) => ({
-              fontFamily,
-              fontDefinitions: [{ path, weight }],
-            })),
+            // appCardFonts (7.6 MB) load on first card via useOpenUiCardFonts, not at onCreate.
           ],
         },
       },
