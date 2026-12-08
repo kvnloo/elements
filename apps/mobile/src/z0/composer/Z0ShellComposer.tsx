@@ -2,7 +2,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import { useMessages } from "gt-react-native";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
 
 import {
@@ -57,6 +57,9 @@ export function Z0ShellComposer() {
   const attachedRaw = useAttachedThread();
   const activeSpark = useActiveSpark();
   const extraFilters = useHomeExtraFilters();
+  // Mount the filter sheet on first open only: keeps the close animation, skips cold-Home work.
+  const [filterSheetMounted, setFilterSheetMounted] = useState(false);
+  if (extraFilters.sheetOpen && !filterSheetMounted) setFilterSheetMounted(true);
   const { environments: workspaceEnvironments } = useWorkspaceState();
   const selectDetail = useSelectWorkspaceDetail();
   const environments = homeListFilterEnvironments(workspaceEnvironments);
@@ -361,26 +364,28 @@ export function Z0ShellComposer() {
           selectDetail({ name: "Thread", params: { draft: { draftId, title } } });
         }}
       />
-      <HomeFilterSheet
-        open={extraFilters.sheetOpen}
-        totalMatchingCount={totalMatchingCount}
-        devices={deviceOptions}
-        harnesses={harnessOptions}
-        bots={botOptions}
-        projects={projectOptions}
-        selectedDeviceId={options.selectedEnvironmentId}
-        selectedHarness={extraFilters.harness}
-        selectedBot={extraFilters.bot}
-        selectedStatus={extraFilters.status}
-        selectedProjectKey={selectedProjectKey}
-        onSelectDevice={setSelectedEnvironmentId}
-        onSelectHarness={setHomeHarnessFilter}
-        onSelectBot={setHomeBotFilter}
-        onSelectStatus={setHomeStatusFilter}
-        onSelectProject={setSelectedProjectKey}
-        onResetAll={clearAllFilters}
-        onClose={() => setHomeFilterSheetOpen(false)}
-      />
+      {filterSheetMounted ? (
+        <HomeFilterSheet
+          open={extraFilters.sheetOpen}
+          totalMatchingCount={totalMatchingCount}
+          devices={deviceOptions}
+          harnesses={harnessOptions}
+          bots={botOptions}
+          projects={projectOptions}
+          selectedDeviceId={options.selectedEnvironmentId}
+          selectedHarness={extraFilters.harness}
+          selectedBot={extraFilters.bot}
+          selectedStatus={extraFilters.status}
+          selectedProjectKey={selectedProjectKey}
+          onSelectDevice={setSelectedEnvironmentId}
+          onSelectHarness={setHomeHarnessFilter}
+          onSelectBot={setHomeBotFilter}
+          onSelectStatus={setHomeStatusFilter}
+          onSelectProject={setSelectedProjectKey}
+          onResetAll={clearAllFilters}
+          onClose={() => setHomeFilterSheetOpen(false)}
+        />
+      ) : null}
     </>
   );
 }

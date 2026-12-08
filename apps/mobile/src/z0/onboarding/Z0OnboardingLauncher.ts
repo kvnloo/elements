@@ -23,7 +23,9 @@ import {
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { enqueueThreadOutboxMessage } from "../../state/thread-outbox";
+import { appAtomRegistry } from "../../state/atom-registry";
 import {
+  composerDraftsAtom,
   createNewTaskDraft,
   setComposerDraftText,
   waitForComposerDraftsLoaded,
@@ -31,6 +33,7 @@ import {
 import { useWorkspaceState } from "../../state/workspace";
 import { pickHomeComposerProject } from "../composer/homeComposerIntent";
 import { z0Haptics } from "../gestures/z0Haptics";
+import { openOnboardingDraft } from "./onboardingDraft";
 import { buildVisualOnboardingPrompt } from "./onboardingPrompt";
 
 export interface VisualOnboardingLauncher {
@@ -138,11 +141,12 @@ export function useLaunchVisualOnboarding(
       }
 
       await waitForComposerDraftsLoaded();
-      const draftId = createNewTaskDraft({
-        environmentId: project.environmentId,
-        projectId: project.id,
-      });
-      setComposerDraftText(draftId, prompt);
+      const draftId = openOnboardingDraft(
+        appAtomRegistry.get(composerDraftsAtom),
+        { environmentId: project.environmentId, projectId: project.id },
+        () => createNewTaskDraft({ environmentId: project.environmentId, projectId: project.id }),
+        (id) => setComposerDraftText(id, prompt),
+      );
       z0Haptics.tick();
       setLaunching(false);
       selectDetail({

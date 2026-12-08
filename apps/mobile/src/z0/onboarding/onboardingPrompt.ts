@@ -45,13 +45,17 @@ function formatSparksSnapshot(input: VisualOnboardingPromptInput): string {
     : "No Spark sources connected yet. Help the user connect local exports and read-only sources safely.";
 }
 
+/** Stable first line of every onboarding prompt; identifies an unsent onboarding draft. */
+export const ONBOARDING_PROMPT_OPENING =
+  "Guide the user through Elements' interactive 4-beat visual setup and personal Sparks onboarding. Move one beat at a time, waiting for each answer before advancing.";
+
 /**
  * Builds the 4-beat LLM-guided visual onboarding orchestrator prompt with embedded
  * mobile craft rules and live mechanical security canary telemetry.
  */
 export function buildVisualOnboardingPrompt(input: VisualOnboardingPromptInput = {}): string {
   return [
-    "Guide the user through Elements' interactive 4-beat visual setup and personal Sparks onboarding. Move one beat at a time, waiting for each answer before advancing.",
+    ONBOARDING_PROMPT_OPENING,
     ELEMENTS_MOBILE_TASTE_SKILL,
     formatCanarySnapshot(input.canary),
     formatSparksSnapshot(input),

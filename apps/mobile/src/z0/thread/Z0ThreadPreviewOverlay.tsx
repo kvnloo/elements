@@ -55,7 +55,17 @@ const WINDOW_OUT = FadeOutDown.duration(120).reduceMotion(ReduceMotion.System);
  * permanent bottom input bar so the user can inspect recent turns, fire quick actions (including
  * 1-tap LLM auto-rename), or reply inline without leaving Home.
  */
+/**
+ * Thin gate: the overlay body subscribes to thread shells, the outbox, a thread entity and five
+ * atom commands. None of that is needed while no preview is open, so mount it only when one is.
+ */
 export function Z0ThreadPreviewOverlay() {
+  const attached = useAttachedThread();
+  if (!attached?.previewOpen) return null;
+  return <Z0ThreadPreviewOverlayBody />;
+}
+
+function Z0ThreadPreviewOverlayBody() {
   const attached = useAttachedThread();
   const visible = Boolean(attached && attached.previewOpen);
   const { height: windowHeight } = useWindowDimensions();

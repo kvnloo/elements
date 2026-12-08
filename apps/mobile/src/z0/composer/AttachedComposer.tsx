@@ -1,6 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
 import { useGT } from "gt-react-native";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Keyboard, Pressable, StyleSheet, View, type ViewInstance } from "react-native";
 import Animated, { FadeInDown, FadeOutDown, ReduceMotion } from "react-native-reanimated";
 import {
@@ -141,7 +141,22 @@ export function AttachedComposer(props: AttachedComposerProps) {
   const draft = useComposerDraft(HOME_COMPOSER_DRAFT_KEY);
   const [usagePanel, setUsagePanel] = useState<UsageLimitsReport | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [editorTouched, setEditorTouched] = useState(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to the keyboard to clear touch tint
+  useEffect(() => {
+    const sub = Keyboard.addListener("keyboardDidHide", () => setEditorTouched(false));
+    return () => sub.remove();
+  }, []);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- timer clears the touch tint when no keyboard follows (unfocused display)
+  useEffect(() => {
+    if (!editorTouched) return;
+    const id = setTimeout(() => setEditorTouched(false), 600);
+    return () => clearTimeout(id);
+  }, [editorTouched]);
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
+  // Mount the sheet on first open only: keeps the close animation, skips cold-Home work.
+  const [modelPickerMounted, setModelPickerMounted] = useState(false);
+  if (modelPickerOpen && !modelPickerMounted) setModelPickerMounted(true);
   const z0DefaultModel = useZ0DefaultModelSelection();
   // The native editor has no intrinsic height (minHeight 0), so the host must size it.
   const [editorHeight, setEditorHeight] = useState(EDITOR_MIN_HEIGHT);
@@ -786,9 +801,14 @@ export function AttachedComposer(props: AttachedComposerProps) {
             ) : null}
             <View
               testID="attached-composer-editor"
+              // Touch-down feedback: tint the field the instant a finger lands, before the native
+              // editor takes focus and the keyboard animates in. Cleared when the keyboard hides.
+              onTouchStartCapture={() => setEditorTouched(true)}
               style={{
                 flex: 1,
                 minWidth: 0,
+                borderRadius: 18,
+                backgroundColor: editorTouched ? themeColorWithAlpha(primary, 0.12) : "transparent",
                 paddingLeft: props.onOpenFilters ? 4 : 14,
                 paddingRight: 4,
               }}
@@ -882,27 +902,29 @@ export function AttachedComposer(props: AttachedComposerProps) {
           ) : null}
         </ComposerSurface>
       </View>
-      <ComposerModelPickerSheet
-        visible={modelPickerOpen}
-        options={modelOptions}
-        selected={effectiveModelSelection}
-        targetLabel={
-          attached
-            ? gt`Updating: ${{ title: attached.title }}`
-            : project
-              ? gt`Default for new chats in ${{ project: project.title }}`
-              : gt`Default harness & model`
-        }
-        onSelect={(option) => {
-          if (attachedDraftKey) {
-            updateComposerDraftSettings(attachedDraftKey, { modelSelection: option.selection });
-          } else {
-            setZ0DefaultModelSelection(option.selection);
-            setStickyComposerModelSelection(option.selection);
+      {modelPickerMounted ? (
+        <ComposerModelPickerSheet
+          visible={modelPickerOpen}
+          options={modelOptions}
+          selected={effectiveModelSelection}
+          targetLabel={
+            attached
+              ? gt`Updating: ${{ title: attached.title }}`
+              : project
+                ? gt`Default for new chats in ${{ project: project.title }}`
+                : gt`Default harness & model`
           }
-        }}
-        onClose={() => setModelPickerOpen(false)}
-      />
+          onSelect={(option) => {
+            if (attachedDraftKey) {
+              updateComposerDraftSettings(attachedDraftKey, { modelSelection: option.selection });
+            } else {
+              setZ0DefaultModelSelection(option.selection);
+              setStickyComposerModelSelection(option.selection);
+            }
+          }}
+          onClose={() => setModelPickerOpen(false)}
+        />
+      ) : null}
     </KeyboardDock>
   );
 }
