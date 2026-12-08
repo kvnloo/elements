@@ -5,7 +5,6 @@ import {
   DEFAULT_RUNTIME_MODE,
   type EnvironmentId,
   MessageId,
-  type ProjectId,
   ThreadId,
 } from "@t3tools/contracts";
 import { useState } from "react";
