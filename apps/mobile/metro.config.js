@@ -19,6 +19,18 @@ const escapedWorkspaceRoot = workspaceRoot.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"
 const generatedDeviceStreamRoot = path.join(__dirname, ".generated", "device-stream");
 const generatedPreviewStreamRoot = path.join(__dirname, ".generated", "preview-stream");
 
+// Expo defaults inlineRequires to false, so Hermes evaluates every module in the bundle before the
+// first frame. Inlining defers each module until first use. Z0_INLINE_REQUIRES=0 restores the old
+// behaviour for A/B measurement.
+if (process.env.Z0_INLINE_REQUIRES !== "0") {
+  config.transformer = {
+    ...config.transformer,
+    getTransformOptions: async () => ({
+      transform: { experimentalImportSupport: true, inlineRequires: true },
+    }),
+  };
+}
+
 config.watchFolders = [...new Set([...(config.watchFolders ?? []), workspaceRoot])];
 config.resolver = {
   ...config.resolver,

@@ -6,7 +6,7 @@ import * as SplashScreen from "expo-splash-screen";
 import { requireNativeModule } from "expo";
 import { useLocale } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
-import { Platform, StatusBar } from "react-native";
+import { InteractionManager, Platform, StatusBar } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -226,19 +226,38 @@ const appServiceDisposers = [
     pendingThreadIdsAtom: threadEnvironment.pendingThreadIdsAtom,
   }),
   installAppearanceRuntime(),
-  installSubscriptionUsageRefresh(),
-  installPermissionUpdateNotice(),
   installThreadOutboxDelivery(),
-  installComposerAttachmentUploads(),
   startIncomingShareInbox(),
   installAgentNotificationNavigation(linkToAppPath),
   installAppShortcuts(linkToAppPath),
-  installAppUpdateChecks(),
   installShowcaseCapture(rootPathnameFromState),
 ];
-disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.hot, () => {
-  for (const dispose of appServiceDisposers) dispose();
+// Nothing here is needed to draw or answer the first touch, so it waits for the launch
+// interactions to finish.
+const deferredServiceDisposers: Array<() => void> = [];
+const deferredServices = InteractionManager.runAfterInteractions(() => {
+  deferredServiceDisposers.push(
+    installSubscriptionUsageRefresh(),
+    installPermissionUpdateNotice(),
+    installComposerAttachmentUploads(),
+    installAppUpdateChecks(),
+  );
 });
+disposeOnFoundationReplace(typeof module === "undefined" ? undefined : module.hot, () => {
+  deferredServices.cancel();
+  for (const dispose of [...appServiceDisposers, ...deferredServiceDisposers]) dispose();
+});
+
+/** True once the launch interactions are done; mounts the first frame does not need wait for it. */
+function useAfterLaunchInteractions(): boolean {
+  const [done, setDone] = useState(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- one-shot gate that mounts non-first-frame hosts after the launch interactions
+  useEffect(() => {
+    const handle = InteractionManager.runAfterInteractions(() => setDone(true));
+    return () => handle.cancel();
+  }, []);
+  return done;
+}
 
 // Cached shells are local reads that end in a fraction of this time; the limit keeps a failed
 // read, or a list that does not lay out, from holding the splash screen.
@@ -315,12 +334,14 @@ function AppContent() {
     ).setNavigationBarStyle(themeAppearance === "light");
   }, [themeAppearance]);
 
+  const launchDone = useAfterLaunchInteractions();
+
   return (
     <>
       <SplashScreenCoordinator />
       <QuickActionsLanguage />
-      <SubscriptionUsageCoordinator />
-      <ConnectDeviceApprovalCoordinator />
+      {launchDone ? <SubscriptionUsageCoordinator /> : null}
+      {launchDone ? <ConnectDeviceApprovalCoordinator /> : null}
       <GestureHandlerRootView
         className="flex-1"
         onTouchStartCapture={perfProbe?.touchStart}
@@ -341,7 +362,7 @@ function AppContent() {
                   onStateChange={handleNavigationStateChange}
                 />
                 <Dialog.Host />
-                <ThreadArrangementHost />
+                {launchDone ? <ThreadArrangementHost /> : null}
                 <ProjectChipIconRasterizer />
                 <ResumeLockHost />
                 <Z0ActionHost navigate={linkToAppPath} />
