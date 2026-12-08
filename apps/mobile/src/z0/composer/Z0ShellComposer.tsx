@@ -2,7 +2,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import { useMessages } from "gt-react-native";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
 
 import {
@@ -57,6 +57,9 @@ export function Z0ShellComposer() {
   const attachedRaw = useAttachedThread();
   const activeSpark = useActiveSpark();
   const extraFilters = useHomeExtraFilters();
+  // Mount the filter sheet on first open only: keeps the close animation, skips cold-Home work.
+  const [filterSheetMounted, setFilterSheetMounted] = useState(false);
+  if (extraFilters.sheetOpen && !filterSheetMounted) setFilterSheetMounted(true);
   const { environments: workspaceEnvironments } = useWorkspaceState();
   const selectDetail = useSelectWorkspaceDetail();
   const environments = homeListFilterEnvironments(workspaceEnvironments);
@@ -361,6 +364,7 @@ export function Z0ShellComposer() {
           selectDetail({ name: "Thread", params: { draft: { draftId, title } } });
         }}
       />
+      {filterSheetMounted ? (
       <HomeFilterSheet
         open={extraFilters.sheetOpen}
         totalMatchingCount={totalMatchingCount}
@@ -381,6 +385,7 @@ export function Z0ShellComposer() {
         onResetAll={clearAllFilters}
         onClose={() => setHomeFilterSheetOpen(false)}
       />
+      ) : null}
     </>
   );
 }

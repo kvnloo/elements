@@ -147,7 +147,16 @@ export function AttachedComposer(props: AttachedComposerProps) {
     const sub = Keyboard.addListener("keyboardDidHide", () => setEditorTouched(false));
     return () => sub.remove();
   }, []);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- timer clears the touch tint when no keyboard follows (unfocused display)
+  useEffect(() => {
+    if (!editorTouched) return;
+    const id = setTimeout(() => setEditorTouched(false), 600);
+    return () => clearTimeout(id);
+  }, [editorTouched]);
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
+  // Mount the sheet on first open only: keeps the close animation, skips cold-Home work.
+  const [modelPickerMounted, setModelPickerMounted] = useState(false);
+  if (modelPickerOpen && !modelPickerMounted) setModelPickerMounted(true);
   const z0DefaultModel = useZ0DefaultModelSelection();
   // The native editor has no intrinsic height (minHeight 0), so the host must size it.
   const [editorHeight, setEditorHeight] = useState(EDITOR_MIN_HEIGHT);
@@ -794,7 +803,7 @@ export function AttachedComposer(props: AttachedComposerProps) {
               testID="attached-composer-editor"
               // Touch-down feedback: tint the field the instant a finger lands, before the native
               // editor takes focus and the keyboard animates in. Cleared when the keyboard hides.
-              onTouchStart={() => setEditorTouched(true)}
+              onTouchStartCapture={() => setEditorTouched(true)}
               style={{
                 flex: 1,
                 minWidth: 0,
@@ -893,6 +902,7 @@ export function AttachedComposer(props: AttachedComposerProps) {
           ) : null}
         </ComposerSurface>
       </View>
+      {modelPickerMounted ? (
       <ComposerModelPickerSheet
         visible={modelPickerOpen}
         options={modelOptions}
@@ -914,6 +924,7 @@ export function AttachedComposer(props: AttachedComposerProps) {
         }}
         onClose={() => setModelPickerOpen(false)}
       />
+      ) : null}
     </KeyboardDock>
   );
 }
