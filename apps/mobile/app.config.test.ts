@@ -102,3 +102,18 @@ it("supports custom Apple Team, iOS bundle ID, and EAS project overrides for for
     "11111111-2222-3333-4444-555555555555",
   );
 });
+
+it("registers only DM Sans and Meslo eagerly on Android; app-card faces load on demand", async () => {
+  const config = await loadConfig("production");
+  const fontPlugin = config.plugins?.find((p) => Array.isArray(p) && p[0] === "expo-font") as
+    | [string, { android: { fonts: Array<{ fontFamily: string }> }; ios: { fonts: string[] } }]
+    | undefined;
+  expect(fontPlugin?.[1].android.fonts.map((font) => font.fontFamily)).toEqual([
+    "DMSans-Regular",
+    "DMSans-Medium",
+    "DMSans-Bold",
+    "MesloLGS-NF-Regular",
+  ]);
+  // iOS resolves embedded faces lazily, so the plist keeps the app-card files.
+  expect(fontPlugin?.[1].ios.fonts.some((path) => path.includes("google-sans"))).toBe(true);
+});

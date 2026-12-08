@@ -12,7 +12,6 @@ import {
   MAP_PAINT,
   appCardTheme,
   projectPath,
-  type AppCardFont,
   type AppCardTheme,
 } from "@t3tools/z0-openui/app-card-themes";
 import { OCTICONS, type OcticonName } from "@t3tools/z0-openui/octicons";
@@ -29,6 +28,8 @@ import {
   rideReadout,
   type CarClass,
 } from "@t3tools/z0-openui/openui-app-cards";
+
+import { useOpenUiCardFontStyle } from "./useOpenUiCardFonts";
 
 const text = z.string().max(LIMITS.text);
 const name = z.string().min(1).max(LIMITS.text);
@@ -127,20 +128,6 @@ export const pullRequestProps = z.object({
     .optional(),
 });
 
-// Embedded by the expo-font plugin in app.config.ts; Android needs one family per weight.
-const FONTS: Record<AppCardFont, Record<"regular" | "medium" | "bold", string>> = {
-  "google-sans": {
-    regular: "GoogleSans-Regular",
-    medium: "GoogleSans-Medium",
-    bold: "GoogleSans-Bold",
-  },
-  "inter-tight": {
-    regular: "InterTight-Regular",
-    medium: "InterTight-SemiBold",
-    bold: "InterTight-Bold",
-  },
-  "mona-sans": { regular: "MonaSans-Regular", medium: "MonaSans-SemiBold", bold: "MonaSans-Bold" },
-};
 const MONO = "monospace";
 
 type Weight = "regular" | "medium" | "bold";
@@ -167,12 +154,13 @@ function T({
   lines?: number;
   children: ReactNode;
 }) {
+  const fontStyle = useOpenUiCardFontStyle(theme.font, weight);
   return (
     <Text
       numberOfLines={lines}
       style={[
         {
-          fontFamily: FONTS[theme.font][weight],
+          ...fontStyle,
           fontSize: size,
           lineHeight: Math.round(size * 1.35),
           color: color ?? theme.onSurface,
