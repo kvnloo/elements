@@ -16,7 +16,9 @@ class Z0HapticsModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("Z0Haptics")
 
-    Function("play") { descriptorJson: String -> engine()?.playJson(descriptorJson) }
+    Function("play") { descriptorJson: String ->
+      engine()?.playJson(descriptorJson, appContext.currentActivity?.window?.decorView)
+    }
 
     Function("capabilities") { engine()?.capabilitiesJson() ?: "{}" }
 

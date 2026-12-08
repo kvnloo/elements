@@ -83,12 +83,17 @@ export const rowPress = {
     store.set({ ...state, activeIndex: next });
     return next >= 0;
   },
-  /** Finger lifted. Runs the picked action, else leaves the wheel tappable. Returns the pick. */
-  release(): RowWheelAction | null {
+  /**
+   * Finger lifted. Runs the picked action; when `stickyOnMiss` is false (default when releasing
+   * without a drag opens the thread preview), returns cleanly to idle so no scrim overlaps it.
+   */
+  release(options?: { readonly stickyOnMiss?: boolean }): RowWheelAction | null {
     const state = store.get();
     if (state.phase === "wheel") {
       const picked = state.activeIndex >= 0 ? (state.actions[state.activeIndex] ?? null) : null;
-      store.set(picked ? IDLE : { ...state, phase: "sticky", activeIndex: -1 });
+      store.set(
+        picked || !options?.stickyOnMiss ? IDLE : { ...state, phase: "sticky", activeIndex: -1 },
+      );
       return picked;
     }
     if (state.phase === "arming" || state.phase === "fired") store.set(IDLE);

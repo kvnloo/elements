@@ -8,6 +8,7 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.view.HapticFeedbackConstants
 import android.view.View
+import org.json.JSONArray
 import org.json.JSONObject
 import java.lang.ref.WeakReference
 
@@ -28,11 +29,11 @@ class S25HapticEngine(
     context: Context,
     hostView: View? = null,
 ) {
-    private val vibrator: Vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        context.getSystemService(VibratorManager::class.java).defaultVibrator
+    private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        context.getSystemService(VibratorManager::class.java)?.defaultVibrator
     } else {
         @Suppress("DEPRECATION")
-        context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+        context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
     }
 
     private val viewRef = WeakReference(hostView)
@@ -48,6 +49,7 @@ class S25HapticEngine(
 
     private val supportedPrimitives: Map<String, Int> by lazy {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return@lazy emptyMap()
+        val vib = vibrator ?: return@lazy emptyMap()
         val candidates = buildMap {
             put("CLICK", VibrationEffect.Composition.PRIMITIVE_CLICK)
             put("TICK", VibrationEffect.Composition.PRIMITIVE_TICK)
@@ -62,7 +64,7 @@ class S25HapticEngine(
         }
         val keys = candidates.keys.toList()
         val ids = keys.map { candidates.getValue(it) }.toIntArray()
-        val mask = vibrator.arePrimitivesSupported(*ids)
+        val mask = vib.arePrimitivesSupported(*ids)
         buildMap {
             for (i in keys.indices) {
                 if (mask.getOrNull(i) == true) put(keys[i], ids[i])
@@ -82,16 +84,16 @@ class S25HapticEngine(
      * Play a structured tactile descriptor:
      * `{"kind":"press","androidConstant":<int>,"composition":[{"primitive":"THUD","scale":0.8,"delayMs":0}],"intensity":0.6}`
      */
-    fun playJson(rawJson: String) {
+    fun playJson(rawJson: String, hostView: View? = null) {
         val obj = runCatching { JSONObject(rawJson) }.getOrNull() ?: return
         val kind = obj.optString("kind", "touch")
         val androidConst = obj.optInt("androidConstant", HapticFeedbackConstants.CLOCK_TICK)
         val compArr = obj.optJSONArray("composition")
+        val activeView = hostView ?: viewRef.get()
 
         if (kind in VIEW_FASTPATH_KINDS && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            val view = viewRef.get()
-            if (view != null && view.isAttachedToWindow && isAllowedConstant(androidConst)) {
-                view.post { if (view.isAttachedToWindow) view.performHapticFeedback(androidConst) }
+            if (activeView != null && activeView.isAttachedToWindow && isAllowedConstant(androidConst)) {
+                activeView.post { if (activeView.isAttachedToWindow) activeView.performHapticFeedback(androidConst) }
                 return
             }
         }
@@ -114,14 +116,14 @@ class S25HapticEngine(
             }
         }
 
-        val view = viewRef.get()
-        if (view != null && view.isAttachedToWindow && isAllowedConstant(androidConst)) {
-            view.post { if (view.isAttachedToWindow) view.performHapticFeedback(androidConst) }
+        if (activeView != null && activeView.isAttachedToWindow && isAllowedConstant(androidConst)) {
+            activeView.post { if (activeView.isAttachedToWindow) activeView.performHapticFeedback(androidConst) }
             return
         }
+        val vib = vibrator ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val intensity = obj.optDouble("intensity", 0.6).coerceIn(0.1, 1.0)
-            val amp = if (vibrator.hasAmplitudeControl()) (intensity * 255).toInt().coerceIn(20, 255) else VibrationEffect.DEFAULT_AMPLITUDE
+            val amp = if (vib.hasAmplitudeControl()) (intensity * 255).toInt().coerceIn(20, 255) else VibrationEffect.DEFAULT_AMPLITUDE
             vibrateEffect(VibrationEffect.createOneShot(14L, amp))
         }
     }
@@ -136,14 +138,16 @@ class S25HapticEngine(
             }
 
     private fun vibrateEffect(effect: VibrationEffect) {
+        val vib = vibrator ?: return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val attrs = touchAttrs
             if (attrs != null) {
-                vibrator.vibrate(effect, attrs)
+                vib.vibrate(effect, attrs)
                 return
             }
         }
-        vibrator.vibrate(effect)
+        @Suppress("DEPRECATION")
+        vib.vibrate(effect)
     }
 
     private fun isAllowedConstant(constant: Int): Boolean = when (constant) {
@@ -167,8 +171,8 @@ class S25HapticEngine(
     /** Live hardware diagnostics for Settings. */
     fun capabilitiesJson(): String = JSONObject().apply {
         put("sdk", Build.VERSION.SDK_INT)
-        put("hasAmplitudeControl", Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vibrator.hasAmplitudeControl())
+        put("hasAmplitudeControl", Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && vibrator?.hasAmplitudeControl() == true)
         put("maxCompositionSize", MAX_COMPOSITION_SIZE)
-        put("primitives", supportedPrimitives.keys.toList())
+        put("primitives", JSONArray(supportedPrimitives.keys.toList()))
     }.toString()
 }
