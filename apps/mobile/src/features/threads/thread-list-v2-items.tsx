@@ -33,15 +33,7 @@ import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useNavigation } from "@react-navigation/native";
 import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react-native";
-import {
-  memo,
-  useCallback,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ReactNode,
-} from "react";
+import { memo, useCallback, useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import {
   Platform,
   Pressable,
@@ -86,11 +78,12 @@ import { rememberSnoozePreset, pickSnoozePreset, showReceipt } from "../../z0/sw
 import { useRowSwipeMode } from "../../z0/swipe/swipeMode";
 import { ThreadCardSwipe, type SwipeCommit } from "../../z0/swipe/ThreadCardSwipe";
 import { Z0LIVE_ENABLED } from "../../z0/flag";
-import { z0Haptics } from "../../z0/gestures/z0Haptics";
+import type { RowWheelAction } from "../../z0/gestures/rowPressStore";
+import { useRowPressWheel } from "../../z0/gestures/useRowPressWheel";
+import { useReduceMotionEnabled } from "../../lib/appState";
 import { recordThreadMorphOrigin, rowPressOrigin } from "../../z0/motion/threadWindowMorph";
 import { buildThreadTitleRegenerationMenuItems } from "./thread-title-regeneration-menu";
 import { openThreadPreview, setAttachedThread } from "../../z0/composer/attachedThreadStore";
-import { FORCE_TOUCH_HOLD_MS, shouldTriggerForceTouch } from "../../z0/thread/threadPreviewLogic";
 import { useCanMoveThreadWorkspace } from "./useThreadWorkspace";
 import { canTurnThreadIntoProject, turnThreadIntoProject } from "./turnThreadIntoProject";
 import { threadCanArchive } from "../home/threadArchive";
@@ -1784,15 +1777,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
 
   const useForceTouchPreview =
     Z0LIVE_ENABLED && Platform.OS === "android" && !sidebarPane && !triageOnly;
-  const forceTouchRef = useRef<{
-    baselineForce: number | null;
-    startX: number;
-    startY: number;
-    triggered: boolean;
-  }>({ baselineForce: null, startX: 0, startY: 0, triggered: false });
-
   const openForceTouchPreview = (originY?: number) => {
-    z0Haptics.confirm();
     startOpeningEnvironmentThread(thread.environmentId, thread.id);
     openThreadPreview({
       environmentId: String(thread.environmentId),
@@ -1807,57 +1792,45 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     });
   };
 
-  const forceTouchHandlers = useForceTouchPreview
-    ? {
-        delayLongPress: FORCE_TOUCH_HOLD_MS,
-        onPressIn: (event: {
-          readonly nativeEvent: {
-            readonly pageX?: number;
-            readonly pageY?: number;
-            readonly force?: number;
-          };
-        }) => {
-          const pageX = event.nativeEvent.pageX ?? 0;
-          const pageY = event.nativeEvent.pageY ?? 0;
-          const force = event.nativeEvent.force;
-          forceTouchRef.current = {
-            baselineForce: typeof force === "number" && Number.isFinite(force) ? force : null,
-            startX: pageX,
-            startY: pageY,
-            triggered: false,
-          };
-        },
-        onTouchMove: (event: {
-          readonly nativeEvent: {
-            readonly pageX?: number;
-            readonly pageY?: number;
-            readonly force?: number;
-          };
-        }) => {
-          const state = forceTouchRef.current;
-          if (state.triggered) return;
-          const pageX = event.nativeEvent.pageX ?? state.startX;
-          const pageY = event.nativeEvent.pageY ?? state.startY;
-          const force = event.nativeEvent.force;
-          const movedPx = Math.hypot(pageX - state.startX, pageY - state.startY);
-          if (
-            shouldTriggerForceTouch({
-              baselineForce: state.baselineForce,
-              currentForce: force,
-              movedPx,
-            })
-          ) {
-            state.triggered = true;
-            openForceTouchPreview(pageY);
-          }
-        },
-        onLongPress: (event: { readonly nativeEvent: { readonly pageY?: number } }) => {
-          if (forceTouchRef.current.triggered) return;
-          forceTouchRef.current.triggered = true;
-          openForceTouchPreview(event.nativeEvent.pageY);
-        },
-      }
-    : undefined;
+  // Dash radial wheel (Auto-rename, Message here, Pin, Snooze, Archive) behind the Sound Atlas
+  // press: pressure delta or hold opens the popup preview, dragging onto a slot runs it.
+  const wheelActions = (): readonly RowWheelAction[] => {
+    const firstSnooze = snoozePresets[0];
+    return [
+      { id: "rename", label: gt`Auto-rename`, icon: "pencil", onSelect: handleRegenerateTitle },
+      {
+        id: "message",
+        label: gt`Message here`,
+        icon: "bubble.left",
+        onSelect: () => openForceTouchPreview(),
+      },
+      ...(props.pinningSupported
+        ? [
+            pinnedRow
+              ? { id: "pin", label: gt`Unpin`, icon: "pin.slash" as const, onSelect: handleUnpin }
+              : { id: "pin", label: gt`Pin`, icon: "pin" as const, onSelect: handlePin },
+          ]
+        : []),
+      ...(swipeActions.secondary === "snooze" && firstSnooze
+        ? [
+            {
+              id: "snooze",
+              label: gt`Snooze`,
+              icon: "clock" as const,
+              onSelect: () => handleSnooze(firstSnooze.snoozedUntil),
+            },
+          ]
+        : []),
+      { id: "archive", label: gt`Archive`, icon: "archivebox", onSelect: handleArchive },
+    ];
+  };
+  const reducedMotion = useReduceMotionEnabled();
+  const { handlers: forceTouchHandlers, triggeredRef: forceTouchTriggered } = useRowPressWheel({
+    enabled: useForceTouchPreview,
+    actions: wheelActions,
+    onFire: (pageY) => openForceTouchPreview(pageY),
+    reducedMotion,
+  });
 
   const rowContent = (close: () => void) =>
     variant === "card" ? (
@@ -1881,8 +1854,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           }
         }}
         onPress={(event) => {
-          if (forceTouchRef.current.triggered) {
-            forceTouchRef.current.triggered = false;
+          if (forceTouchTriggered.current) {
+            forceTouchTriggered.current = false;
             return;
           }
           close();
@@ -1915,8 +1888,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         accessibilityState={{ selected }}
         className={rowAppearance.className}
         onPress={(event) => {
-          if (forceTouchRef.current.triggered) {
-            forceTouchRef.current.triggered = false;
+          if (forceTouchTriggered.current) {
+            forceTouchTriggered.current = false;
             return;
           }
           close();

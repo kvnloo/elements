@@ -1,0 +1,6 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": ["expo.modules.z0haptics.Z0HapticsModule"]
+  }
+}
