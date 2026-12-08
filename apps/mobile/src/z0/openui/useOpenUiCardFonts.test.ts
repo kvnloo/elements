@@ -13,21 +13,9 @@ vi.mock("react-native", () => ({
   },
 }));
 vi.mock("expo-font", () => ({ loadAsync: harness.loadAsync }));
-vi.mock("./openUiCardFontAssets", () => {
-  const face = (family: string) => ({ family, source: family.length });
-  const set = (n: string) => ({
-    regular: face(`${n}-Regular`),
-    medium: face(`${n}-Medium`),
-    bold: face(`${n}-Bold`),
-  });
-  return {
-    APP_CARD_FONT_ASSETS: {
-      "google-sans": set("GoogleSans"),
-      "inter-tight": set("InterTight"),
-      "mona-sans": set("MonaSans"),
-    },
-  };
-});
+vi.mock("./openUiCardFontSources", () => ({
+  APP_CARD_FONT_SOURCES: new Proxy({}, { get: (_target, family: string) => family.length }),
+}));
 
 import {
   isOpenUiCardFontReady,

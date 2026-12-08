@@ -1,14 +1,20 @@
 import * as Font from "expo-font";
 import { useEffect, useSyncExternalStore } from "react";
-import { Platform } from "react-native";
+import { Platform, type TextStyle } from "react-native";
 
 import type { AppCardFont } from "@t3tools/z0-openui/app-card-themes";
 
-import { APP_CARD_FONT_ASSETS, type AppCardWeight } from "./openUiCardFontAssets";
+import { APP_CARD_FAMILIES, type AppCardWeight } from "./openUiCardFonts";
+import { APP_CARD_FONT_SOURCES } from "./openUiCardFontSources";
 
 // Android registers every expo-font file in MainApplication.onCreate, so the 7.6 MB of app-card
 // faces load here on first card instead. iOS embeds them in Info.plist and resolves them lazily.
 const SYSTEM_FAMILY = "sans-serif";
+const SYSTEM_WEIGHT: Record<AppCardWeight, TextStyle["fontWeight"]> = {
+  regular: "400",
+  medium: "500",
+  bold: "700",
+};
 
 const loaded = new Set<AppCardFont>();
 const pending = new Map<AppCardFont, Promise<void>>();
@@ -27,12 +33,14 @@ export function loadOpenUiCardFont(font: AppCardFont): Promise<void> {
   if (isOpenUiCardFontReady(font)) return Promise.resolve();
   const existing = pending.get(font);
   if (existing) return existing;
-  const faces = APP_CARD_FONT_ASSETS[font];
-  const request = Font.loadAsync({
-    [faces.regular.family]: faces.regular.source,
-    [faces.medium.family]: faces.medium.source,
-    [faces.bold.family]: faces.bold.source,
-  })
+  const request = Font.loadAsync(
+    Object.fromEntries(
+      Object.values(APP_CARD_FAMILIES[font]).map((family) => [
+        family,
+        APP_CARD_FONT_SOURCES[family]!,
+      ]),
+    ),
+  )
     .then(() => {
       loaded.add(font);
       emit();
@@ -48,8 +56,11 @@ function subscribe(listener: () => void) {
   return () => void listeners.delete(listener);
 }
 
-/** Family for one weight: the card's own face once loaded, the system face until then. */
-export function useOpenUiCardFontFamily(font: AppCardFont, weight: AppCardWeight): string {
+/** The card's own face once loaded; until then the system face, with fontWeight standing in for the weight. */
+export function useOpenUiCardFontStyle(
+  font: AppCardFont,
+  weight: AppCardWeight,
+): Pick<TextStyle, "fontFamily" | "fontWeight"> {
   const ready = useSyncExternalStore(
     subscribe,
     () => isOpenUiCardFontReady(font),
@@ -58,7 +69,9 @@ export function useOpenUiCardFontFamily(font: AppCardFont, weight: AppCardWeight
   useEffect(() => {
     void loadOpenUiCardFont(font);
   }, [font]);
-  return ready ? APP_CARD_FONT_ASSETS[font][weight].family : SYSTEM_FAMILY;
+  return ready
+    ? { fontFamily: APP_CARD_FAMILIES[font][weight] }
+    : { fontFamily: SYSTEM_FAMILY, fontWeight: SYSTEM_WEIGHT[weight] };
 }
 
 export function resetOpenUiCardFontsForTest() {

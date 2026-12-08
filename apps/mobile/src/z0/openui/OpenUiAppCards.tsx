@@ -29,7 +29,7 @@ import {
   type CarClass,
 } from "@t3tools/z0-openui/openui-app-cards";
 
-import { useOpenUiCardFontFamily } from "./useOpenUiCardFonts";
+import { useOpenUiCardFontStyle } from "./useOpenUiCardFonts";
 
 const text = z.string().max(LIMITS.text);
 const name = z.string().min(1).max(LIMITS.text);
@@ -154,13 +154,13 @@ function T({
   lines?: number;
   children: ReactNode;
 }) {
-  const fontFamily = useOpenUiCardFontFamily(theme.font, weight);
+  const fontStyle = useOpenUiCardFontStyle(theme.font, weight);
   return (
     <Text
       numberOfLines={lines}
       style={[
         {
-          fontFamily,
+          ...fontStyle,
           fontSize: size,
           lineHeight: Math.round(size * 1.35),
           color: color ?? theme.onSurface,
