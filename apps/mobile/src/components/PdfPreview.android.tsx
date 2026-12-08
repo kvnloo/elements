@@ -5,15 +5,34 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { Atom, AsyncResult } from "effect/reactivity";
 import { msg, useGT } from "gt-react-native";
-import { useState } from "react";
+import { lazy, Suspense, useState, type ComponentProps, type ComponentType } from "react";
 import { View } from "react-native";
-import Pdf from "react-native-pdf-jsi";
 
 import { FilePreviewLoading, FilePreviewNotice } from "../features/files/FilePreviewFeedback";
 import { pdfInitialPage, pdfLinkUrl, preparePdfPreview } from "../lib/pdfPreview";
 import { m } from "../i18n/messages";
 import { tryOpenExternalUrl } from "../lib/openExternalUrl";
 import { ControlPill } from "./ui/ControlPill";
+
+type PdfProps = ComponentProps<typeof import("react-native-pdf-jsi").default>;
+
+// The Pdf view's JS loads on first PDF open, not at app start. A failed import takes the same
+// onError path as a PDF that cannot be rendered.
+const Pdf = lazy(async (): Promise<{ default: ComponentType<PdfProps> }> =>
+  import("react-native-pdf-jsi").then(
+    (module) => ({ default: module.default }),
+    () => ({ default: PdfModuleFailed }),
+  ),
+);
+
+function PdfModuleFailed() {
+  const gt = useGT();
+  return (
+    <FilePreviewNotice title={gt`Could not load PDF`}>
+      {gt`The PDF could not be rendered. It may be damaged.`}
+    </FilePreviewNotice>
+  );
+}
 
 const preparedPdfAtom = Atom.family((uri: string) =>
   Atom.make(
@@ -97,25 +116,27 @@ function PdfPreviewSession(props: { readonly uri: string }) {
           }}
         />
       ) : (
-        <Pdf
-          password={attempt?.file === file ? attempt?.password : undefined}
-          onPasswordRequired={({ incorrect }) => {
-            setAttempt(null);
-            setChallenge({ file, incorrect });
-          }}
-          source={{ uri: localUri }}
-          initialPage={pdfInitialPage(props.uri) - 1}
-          enableAnnotationRendering
-          enableDoubleTapZoom
-          onLinkPress={({ url: href }) => {
-            const url = pdfLinkUrl(href, props.uri);
-            if (url !== null) void tryOpenExternalUrl(url, "file-preview");
-          }}
-          onError={() => {
-            setUnrenderable(file);
-          }}
-          style={{ flex: 1, width: "100%" }}
-        />
+        <Suspense fallback={<FilePreviewLoading message={gt`Loading PDF...`} background="card" />}>
+          <Pdf
+            password={attempt?.file === file ? attempt?.password : undefined}
+            onPasswordRequired={({ incorrect }) => {
+              setAttempt(null);
+              setChallenge({ file, incorrect });
+            }}
+            source={{ uri: localUri }}
+            initialPage={pdfInitialPage(props.uri) - 1}
+            enableAnnotationRendering
+            enableDoubleTapZoom
+            onLinkPress={({ url: href }) => {
+              const url = pdfLinkUrl(href, props.uri);
+              if (url !== null) void tryOpenExternalUrl(url, "file-preview");
+            }}
+            onError={() => {
+              setUnrenderable(file);
+            }}
+            style={{ flex: 1, width: "100%" }}
+          />
+        </Suspense>
       )}
     </View>
   );
