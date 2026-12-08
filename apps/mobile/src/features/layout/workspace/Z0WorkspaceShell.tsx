@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
 import { useMessages } from "gt-react-native";
@@ -42,10 +42,11 @@ export function Z0WorkspaceShell(props: {
   const progress = useSharedValue(index);
   // Lazy-mount: a tab's subtree is built on first selection, then kept so swiping back is instant.
   // Cold Home therefore never builds the offscreen Pulls/Usage trees. Adding the selected tab during
-  // render is idempotent, so it is safe under concurrent rendering.
-  const mountedRef = useRef<Set<WorkspaceTab>>(new Set());
-  const mounted = mountedRef.current;
-  mounted.add(props.selected);
+  // render is the documented derived-state pattern (re-renders immediately, no extra paint).
+  const [mounted, setMounted] = useState<ReadonlySet<WorkspaceTab>>(
+    () => new Set([props.selected]),
+  );
+  if (!mounted.has(props.selected)) setMounted(new Set([...mounted, props.selected]));
   const labels = props.tabs.map((tab) => m(WORKSPACE_TAB_LABELS[tab])) as unknown as [
     string,
     string,
