@@ -66,6 +66,7 @@ export function useOpenUiCardFontStyle(
     () => isOpenUiCardFontReady(font),
     () => true,
   );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers faces with the native font registry once per app
   useEffect(() => {
     void loadOpenUiCardFont(font);
   }, [font]);

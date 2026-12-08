@@ -54,6 +54,7 @@ export function loadKitDocument(): Promise<KitDocumentModule> {
 
 function useKitDocument(): KitDocumentModule | "failed" | null {
   const [kit, setKit] = useState<KitDocumentModule | "failed" | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- one-time async module load, cached across mounts
   useEffect(() => {
     let live = true;
     loadKitDocument().then(

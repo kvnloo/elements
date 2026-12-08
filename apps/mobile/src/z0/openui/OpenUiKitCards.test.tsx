@@ -29,7 +29,7 @@ vi.mock("@t3tools/z0-openui/openui-kit-card-document", () => {
   return {
     KIT_REVISION: "abcdef1234567",
     kitCardsDocument: (cards: unknown[], scheme: string) =>
-      `<html>${scheme}:${cards.length}</html>`,
+      `<html>${scheme}/${cards.length}</html>`,
   };
 });
 
@@ -49,7 +49,7 @@ it("renders a titled placeholder first, then the WebView once the kit document l
     );
     expect(container.textContent).toContain("Board");
     expect(container.querySelector("[data-testid=webview]")).not.toBeNull();
-    expect(kit.webViewHtml.at(-1)).toBe("<html>dark:1</html>");
+    expect(kit.webViewHtml.at(-1)).toBe("<html>dark/1</html>");
     expect(container.textContent).toContain("ephemeral-ui abcdef1");
     expect(kit.loads).toBe(1);
   } finally {

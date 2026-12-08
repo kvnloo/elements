@@ -169,7 +169,7 @@ const dmSansFonts = {
 } as const;
 
 // OpenUI app cards draw each app in its own typeface (Google Sans, Inter Tight, Mona Sans; all OFL).
-// iOS embeds them; Android registers them at runtime (openUiCardFontAssets.ts mirrors these paths).
+// iOS embeds them; Android registers them at runtime (openUiCardFontSources.android.ts mirrors these paths).
 const appCardFonts = [
   ["GoogleSans-Regular", "google-sans/400Regular/GoogleSans_400Regular.ttf", 400],
   ["GoogleSans-Medium", "google-sans/500Medium/GoogleSans_500Medium.ttf", 500],
