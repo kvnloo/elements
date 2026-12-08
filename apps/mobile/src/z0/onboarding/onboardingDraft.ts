@@ -34,3 +34,20 @@ export function findOnboardingDraftKey(
   }
   return found?.key ?? null;
 }
+
+/**
+ * Reopen the existing onboarding draft untouched (so user edits survive), or create one and seed it.
+ * Seeding runs only for a new draft; a reused draft is never overwritten.
+ */
+export function openOnboardingDraft(
+  drafts: Readonly<Record<string, DraftLike>>,
+  project: { readonly environmentId: EnvironmentId; readonly projectId: ProjectId },
+  create: () => string,
+  seed: (draftId: string) => void,
+): string {
+  const existing = findOnboardingDraftKey(drafts, project);
+  if (existing !== null) return existing;
+  const draftId = create();
+  seed(draftId);
+  return draftId;
+}

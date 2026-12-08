@@ -34,18 +34,8 @@ import {
 import { useWorkspaceState } from "../../state/workspace";
 import { pickHomeComposerProject } from "../composer/homeComposerIntent";
 import { z0Haptics } from "../gestures/z0Haptics";
-import { findOnboardingDraftKey } from "./onboardingDraft";
+import { openOnboardingDraft } from "./onboardingDraft";
 import { buildVisualOnboardingPrompt } from "./onboardingPrompt";
-
-// Module-level so the React Compiler never sees `??` inside the launcher's try/catch.
-function reuseOrCreateOnboardingDraft(environmentId: EnvironmentId, projectId: ProjectId) {
-  const existing = findOnboardingDraftKey(appAtomRegistry.get(composerDraftsAtom), {
-    environmentId,
-    projectId,
-  });
-  if (existing) return existing;
-  return createNewTaskDraft({ environmentId, projectId });
-}
 
 export interface VisualOnboardingLauncher {
   readonly launchOnboarding: () => Promise<void>;
@@ -152,8 +142,12 @@ export function useLaunchVisualOnboarding(
       }
 
       await waitForComposerDraftsLoaded();
-      const draftId = reuseOrCreateOnboardingDraft(project.environmentId, project.id);
-      setComposerDraftText(draftId, prompt);
+      const draftId = openOnboardingDraft(
+        appAtomRegistry.get(composerDraftsAtom),
+        { environmentId: project.environmentId, projectId: project.id },
+        () => createNewTaskDraft({ environmentId: project.environmentId, projectId: project.id }),
+        (id) => setComposerDraftText(id, prompt),
+      );
       z0Haptics.tick();
       setLaunching(false);
       selectDetail({

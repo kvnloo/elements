@@ -1,7 +1,7 @@
 import type { EnvironmentId, ProjectId } from "@t3tools/contracts";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
-import { findOnboardingDraftKey } from "./onboardingDraft";
+import { findOnboardingDraftKey, openOnboardingDraft } from "./onboardingDraft";
 import { buildVisualOnboardingPrompt } from "./onboardingPrompt";
 
 const env = "env-1" as EnvironmentId;
@@ -40,5 +40,24 @@ describe("findOnboardingDraftKey", () => {
       "thread:abc": { text, project: stamp("2026-01-04") },
     };
     expect(findOnboardingDraftKey(drafts, target)).toBeNull();
+  });
+});
+
+describe("openOnboardingDraft", () => {
+  const text = buildVisualOnboardingPrompt();
+
+  it("reopens an edited draft without creating or reseeding", () => {
+    const create = vi.fn(() => "new-task:fresh");
+    const seed = vi.fn();
+    const drafts = { "new-task:a": { text: `${text}\nmy edits`, project: stamp("2026-01-01") } };
+    expect(openOnboardingDraft(drafts, target, create, seed)).toBe("new-task:a");
+    expect(create).not.toHaveBeenCalled();
+    expect(seed).not.toHaveBeenCalled();
+  });
+
+  it("creates and seeds when none exists", () => {
+    const seed = vi.fn();
+    expect(openOnboardingDraft({}, target, () => "new-task:fresh", seed)).toBe("new-task:fresh");
+    expect(seed).toHaveBeenCalledWith("new-task:fresh");
   });
 });
