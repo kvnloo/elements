@@ -9,32 +9,6 @@ export interface WorkspaceConnectionStatusPresentation {
   readonly showsProgress: boolean;
 }
 
-/** How long after the JS bundle starts a routine connect/sync status stays hidden. */
-export const COLD_LAUNCH_STATUS_QUIET_MS = 3_000;
-
-/**
- * When a status that began at `sinceMs` becomes visible. Offline and failures show after the
- * normal delay. A routine reconnect or first sync that begins during launch waits for the quiet
- * window, so its header swap, spinner and fade do not land in the launch settle; one that is
- * still running when the window ends shows at once.
- */
-export function workspaceConnectionStatusShowAt(input: {
-  readonly sinceMs: number;
-  readonly delayMs: number;
-  readonly launchedAtMs: number;
-  readonly state: WorkspaceState;
-}): number {
-  const afterDelay = input.sinceMs + input.delayMs;
-  const { state } = input;
-  const needsAttention =
-    state.networkStatus === "offline" ||
-    state.connectionError !== null ||
-    state.shellSnapshotError !== null;
-  return needsAttention
-    ? afterDelay
-    : Math.max(afterDelay, input.launchedAtMs + COLD_LAUNCH_STATUS_QUIET_MS);
-}
-
 function shouldShowWorkspaceConnectionStatus(state: WorkspaceState): boolean {
   if (state.networkStatus === "offline") return true;
   if (state.hasReadyEnvironment) return state.hasSyncingConnectedEnvironment;

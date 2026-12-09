@@ -10,14 +10,11 @@ import { useDeadlinePassed } from "../../lib/clock";
 import { useWorkspaceState } from "../../state/workspace";
 import {
   workspaceConnectionStatusPresentation,
-  workspaceConnectionStatusShowAt,
   type WorkspaceConnectionStatusPresentation,
 } from "./workspace-connection-status";
 
 const STATUS_SHOW_DELAY_MS = 800;
 const FADE_IN_MS = 250;
-/** Module evaluation is the closest JS-side stamp of process start. */
-const LAUNCHED_AT_MS = Date.now();
 
 type ConnectionStatus = WorkspaceConnectionStatusPresentation & {
   /** Only while the status first appears. A header that shows it later shows it at once. */
@@ -44,17 +41,10 @@ export function WorkspaceConnectionStatusProvider(props: { readonly children: Re
     setStatusSince(hasStatus ? Date.now() : null);
   }
   const since = hasStatus ? statusSince : null;
-  const showAt =
-    since === null
-      ? null
-      : workspaceConnectionStatusShowAt({
-          sinceMs: since,
-          delayMs: STATUS_SHOW_DELAY_MS,
-          launchedAtMs: LAUNCHED_AT_MS,
-          state,
-        });
-  const fadeStarted = useDeadlinePassed(showAt);
-  const fadeEnded = useDeadlinePassed(showAt === null ? null : showAt + FADE_IN_MS);
+  const fadeStarted = useDeadlinePassed(since === null ? null : since + STATUS_SHOW_DELAY_MS);
+  const fadeEnded = useDeadlinePassed(
+    since === null ? null : since + STATUS_SHOW_DELAY_MS + FADE_IN_MS,
+  );
 
   const label = presentation?.label;
   const showsProgress = presentation?.showsProgress ?? false;
