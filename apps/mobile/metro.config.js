@@ -38,6 +38,16 @@ config.resolver = {
   },
 };
 
+const katexStubPath = path.join(__dirname, "scripts", "katex-stub.cjs");
+const resolveBeforeKatexStub = config.resolver.resolveRequest;
+config.resolver = {
+  ...config.resolver,
+  resolveRequest: (context, moduleName, platform) =>
+    moduleName === "katex"
+      ? { type: "sourceFile", filePath: katexStubPath }
+      : (resolveBeforeKatexStub ?? context.resolveRequest)(context, moduleName, platform),
+};
+
 async function applyClerkZ0liveStub() {
   const { loadRepoEnv } = await import(
     pathToFileURL(path.join(workspaceRoot, "scripts", "lib", "public-config.ts")).href
