@@ -25,8 +25,7 @@ const Z0HermesChatScreen = lazyScreen(
 );
 const Z0RippleScreen = lazyScreen(
   () =>
-    (require("./ripple/Z0RippleScreen") as typeof import("./ripple/Z0RippleScreen"))
-      .Z0RippleScreen,
+    (require("./ripple/Z0RippleScreen") as typeof import("./ripple/Z0RippleScreen")).Z0RippleScreen,
 );
 const Z0PhantomatDemoScreen = lazyScreen(
   () =>
