@@ -1,14 +1,10 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vite-plus/test";
-
-// R13 gate: an exact host-element tally for one populated Android ThreadListV2Row, replacing
-// R12c's [I] estimate of 24-34 views/row. Every React Native / RNGH / Reanimated / SVG
-// primitive is replaced by a counting host that renders one <div data-host="..."> per native
-// view the real runtime would create; all row code (RowPressable, Menu.android,
-// AndroidAnchoredMenu, ThreadSwipeable, AppSymbol.android + tabler icons, ThreadListV2Row)
-// runs for real. The one modelled piece is RNGH ReanimatedSwipeable, whose JSX is mirrored
+// Counts native host views per Android ThreadListV2Row: RN, RNGH, Reanimated and SVG primitives
+// become counting hosts while the row code runs for real. Only RNGH ReanimatedSwipeable is
+// mirrored from source; the drift guard at the bottom pins that mirror.
 // from the installed source (see the drift guard at the bottom).
 
 const hosts = vi.hoisted(() => {
@@ -275,6 +271,7 @@ import {
   withoutSidebarRowItem,
 } from "@t3tools/client-runtime/thread-row-layout";
 import { ThreadListV2Row } from "./thread-list-v2-items";
+// @ts-expect-error -- Vite `?raw` import; no ambient module type in this project.
 import rnghPatch from "../../../../../patches/react-native-gesture-handler@3.5.0.patch?raw";
 
 function makeThread(overrides: Record<string, unknown> = {}) {
@@ -357,7 +354,9 @@ function rowProps(thread: unknown, extra: Record<string, unknown> = {}) {
 function tally(props: unknown): Record<string, number> {
   const container = document.createElement("div");
   const root = createRoot(container);
-  act(() => root.render(<ThreadListV2Row {...(props as never)} />));
+  act(() =>
+    root.render(<ThreadListV2Row {...(props as ComponentProps<typeof ThreadListV2Row>)} />),
+  );
   const counts: Record<string, number> = {};
   for (const el of container.querySelectorAll("[data-host]")) {
     const type = el.getAttribute("data-host")!;
