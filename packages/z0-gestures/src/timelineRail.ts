@@ -242,3 +242,19 @@ export function resolveTimelineRailEdge(side: "left" | "right"): TimelineRailEdg
     hitSlop: { left: 16, right: 10 },
   };
 }
+
+/** Idle time after the last rail/card interaction before the preview card auto-hides. */
+export const TIMELINE_CARD_IDLE_MS = 1800;
+/** Resting rail opacity (bars stay faintly visible like ChatGPT's prompt rail) and active opacity. */
+export const TIMELINE_RAIL_REST_OPACITY = 0.4;
+export const TIMELINE_RAIL_ACTIVE_OPACITY = 1;
+
+/** True once the card has sat idle long enough to dismiss itself; never while a finger is down. */
+export function shouldAutoHideTimelineCard(input: {
+  readonly lastInteractionAtMs: number;
+  readonly nowMs: number;
+  readonly pressing: boolean;
+}): boolean {
+  if (input.pressing) return false;
+  return input.nowMs - input.lastInteractionAtMs >= TIMELINE_CARD_IDLE_MS;
+}

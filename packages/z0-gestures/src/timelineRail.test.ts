@@ -8,6 +8,8 @@ import {
   resolveActiveTurnForVisibleIndex,
   resolveTargetAtY,
   resolveTimelineRailEdge,
+  shouldAutoHideTimelineCard,
+  TIMELINE_CARD_IDLE_MS,
 } from "./timelineRail.ts";
 
 describe("timelineRail", () => {
@@ -103,5 +105,27 @@ describe("resolveTimelineRailEdge", () => {
     expect(edge.pillAlign).toBe("flex-start");
     expect(edge.hitSlop).toEqual({ left: 10, right: 16 });
     expect("right" in edge.capsule).toBe(false);
+  });
+});
+
+describe("shouldAutoHideTimelineCard", () => {
+  it("hides after the idle window and never while pressing", () => {
+    expect(
+      shouldAutoHideTimelineCard({
+        lastInteractionAtMs: 0,
+        nowMs: TIMELINE_CARD_IDLE_MS,
+        pressing: false,
+      }),
+    ).toBe(true);
+    expect(
+      shouldAutoHideTimelineCard({
+        lastInteractionAtMs: 0,
+        nowMs: TIMELINE_CARD_IDLE_MS - 1,
+        pressing: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldAutoHideTimelineCard({ lastInteractionAtMs: 0, nowMs: 99999, pressing: true }),
+    ).toBe(false);
   });
 });
