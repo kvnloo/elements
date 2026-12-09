@@ -64,7 +64,20 @@ def region_diff_pct(a_path, b_path, box) -> float:
 
 
 def logcat_hits(text: str) -> list[str]:
-    return [line for line in text.splitlines() if FATAL_LOGCAT.search(line)]
+    """Fatal lines that belong to the app. Shell tools (the uiautomator dump this harness runs)
+    also log `FATAL EXCEPTION` when they collide, so a FATAL counts only if its pid reported
+    `Process: <PKG>`."""
+    app_pids = {p.strip() for p in re.findall(rf"\((\s*\d+)\): Process: {re.escape(PKG)}\b", text)}
+    hits = []
+    for line in text.splitlines():
+        if not FATAL_LOGCAT.search(line):
+            continue
+        if "FATAL EXCEPTION" in line:
+            pid = re.search(r"\((\s*\d+)\):", line)
+            if not pid or pid.group(1).strip() not in app_pids:
+                continue
+        hits.append(line)
+    return hits
 
 
 def main():
@@ -108,8 +121,11 @@ def main():
         s.launch(COMPONENT, PKG, extra=f"-a android.intent.action.VIEW -d {DEEP_LINK}")
         focus("deeplink-cards")
 
-        nodes = wait_for(lambda n: any(has_id(x, "z0-gallery-openui-apps") for x in n))
-        check("openui-section", any(has_id(x, "z0-gallery-openui-apps") for x in nodes))
+        # The section wrapper is not an accessibility node; its title and fonts-status nodes are.
+        def in_section(n):
+            return any(x.label == "OpenUI app cards" or has_id(x, "z0-gallery-openui") or FONTS_LOADED.search(label_of(x)) for x in n)
+
+        nodes = wait_for(lambda n: len(n) > 0, tries=10)
         height = max((n.bounds[3] for n in nodes), default=1) or 1
 
         # The app cards sit below the native cards; scroll until the section is in view.
@@ -124,6 +140,7 @@ def main():
         found = [t for t in CARD_TITLES if t.lower() in labels.lower()]
         check("openui-cards", len(found) >= 1, {"found": found, "wanted": list(CARD_TITLES)})
         fonts = wait_for(lambda n: any(FONTS_LOADED.search(label_of(x)) for x in n), tries=6)
+        check("openui-section", in_section(nodes) or in_section(fonts))
         check("openui-fonts", any(FONTS_LOADED.search(label_of(x)) for x in fonts), [x.label for x in fonts if "font" in x.label.lower()])
         cards_shot = shot("openui-cards")
         check("screen-not-blank", pixel_stddev(cards_shot) > 8.0, pixel_stddev(cards_shot))
@@ -143,6 +160,7 @@ def main():
         if btn is None:
             raise RuntimeError("Open proof PDF button not found")
         before = shot("before-pdf")
+        btn_top = btn.bounds[1]
         s.tap(*btn.center)
         focus("pdf-tapped")
 
@@ -153,7 +171,9 @@ def main():
         time.sleep(3)  # let the native pdf view paint its first page
         after = shot("after-pdf")
         w = max((n.bounds[2] for n in nodes), default=1080)
-        check("pdf-rendered", region_diff_pct(before, after, (0, int(height * 0.15), w, int(height * 0.9))) > 3.0, region_diff_pct(before, after, (0, int(height * 0.15), w, int(height * 0.9))))
+        # The preview mounts where the button was and grows downward; compare from the button top.
+        diff = region_diff_pct(before, after, (0, btn_top, w, height))
+        check("pdf-rendered", diff > 3.0, diff)
         focus("pdf-rendered")
 
         hits = logcat_hits(s.sh("logcat -d -b crash,main -v brief", timeout=60))
