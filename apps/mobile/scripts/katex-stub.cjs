@@ -4,7 +4,9 @@
  * Metro resolves `katex` here to keep the 0.6 MB library out of the startup bundle.
  */
 function unavailable() {
-  throw new Error("katex is stubbed in the mobile bundle; math is parsed but never rendered to HTML.");
+  throw new Error(
+    "katex is stubbed in the mobile bundle; math is parsed but never rendered to HTML.",
+  );
 }
 
 module.exports = { renderToString: unavailable, render: unavailable, __esModule: false };
