@@ -1,16 +1,47 @@
 import { createNativeStackScreen } from "@react-navigation/native-stack";
 import { AppRegistry } from "react-native";
 
+import { lazyScreen } from "../lib/lazyScreen";
 import { modalRoute } from "../features/layout/route-options";
-import { Z0CardGalleryScreen } from "./cards/Z0CardGalleryScreen";
-import { Z0CallScreen } from "./Z0CallScreen";
-import { Z0HermesScreen } from "./Z0HermesScreen";
-import { Z0HermesChatScreen } from "./hermes/Z0HermesChatScreen";
-import { Z0RippleScreen } from "./ripple/Z0RippleScreen";
 import { Z0LIVE_ENABLED } from "./flag";
-import { Z0PhantomatDemoScreen } from "./phantomat/Z0PhantomatDemoScreen";
-import { Z0MiniApp } from "./appwidgets/Z0MiniApp";
-import { Z0SurfacesScreen } from "./appwidgets/Z0SurfacesScreen";
+
+// Every screen module loads on first navigation (or first mini-app launch), so the card gallery,
+// call, Hermes and surface trees do not run before Home's first paint.
+const Z0CardGalleryScreen = lazyScreen(
+  () =>
+    (require("./cards/Z0CardGalleryScreen") as typeof import("./cards/Z0CardGalleryScreen"))
+      .Z0CardGalleryScreen,
+);
+const Z0CallScreen = lazyScreen(
+  () => (require("./Z0CallScreen") as typeof import("./Z0CallScreen")).Z0CallScreen,
+);
+const Z0HermesScreen = lazyScreen(
+  () => (require("./Z0HermesScreen") as typeof import("./Z0HermesScreen")).Z0HermesScreen,
+);
+const Z0HermesChatScreen = lazyScreen(
+  () =>
+    (require("./hermes/Z0HermesChatScreen") as typeof import("./hermes/Z0HermesChatScreen"))
+      .Z0HermesChatScreen,
+);
+const Z0RippleScreen = lazyScreen(
+  () =>
+    (require("./ripple/Z0RippleScreen") as typeof import("./ripple/Z0RippleScreen"))
+      .Z0RippleScreen,
+);
+const Z0PhantomatDemoScreen = lazyScreen(
+  () =>
+    (
+      require("./phantomat/Z0PhantomatDemoScreen") as typeof import("./phantomat/Z0PhantomatDemoScreen")
+    ).Z0PhantomatDemoScreen,
+);
+const Z0SurfacesScreen = lazyScreen(
+  () =>
+    (require("./appwidgets/Z0SurfacesScreen") as typeof import("./appwidgets/Z0SurfacesScreen"))
+      .Z0SurfacesScreen,
+);
+const Z0MiniApp = lazyScreen(
+  () => (require("./appwidgets/Z0MiniApp") as typeof import("./appwidgets/Z0MiniApp")).Z0MiniApp,
+);
 
 // Root component of Z0MiniAppActivity (bubble / adjacent / freeform window), on the same runtime.
 if (Z0LIVE_ENABLED) AppRegistry.registerComponent("Z0MiniApp", () => Z0MiniApp);

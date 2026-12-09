@@ -35,10 +35,6 @@ import {
   HardwareKeyboardCommandOverlay,
   HardwareKeyboardCommandProvider,
 } from "./features/keyboard/HardwareKeyboardCommandProvider";
-import {
-  FullscreenThreadRouteScreen,
-  ThreadRouteScreen,
-} from "./features/threads/ThreadRouteScreen";
 import { NewTaskFlowProvider } from "./features/threads/new-task-flow-provider";
 import { newTaskFlowKey } from "./features/threads/new-task-flow-state";
 import { NewTaskRouteScreen } from "./features/threads/NewTaskRouteScreen";
@@ -150,6 +146,8 @@ import {
   UsageLimitAccountScreen,
   UsageRouteScreen,
   HermesRouteScreen,
+  FullscreenThreadRouteScreen,
+  ThreadRouteScreen,
   WorkflowRunRouteScreen,
   WorkflowStepSheet,
   SettingsAboutRouteScreen,
