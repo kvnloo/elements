@@ -6,7 +6,17 @@ import { parseZ0ComposerMicMode, type Z0ComposerMicMode } from "./micButtonLogic
 
 const MIC_MODE_KEY = "t3code.z0.micMode.v1";
 
-const micModeStore = createStore<Z0ComposerMicMode>("dictate");
+/** Reads the remembered mode synchronously so the first render is already final (no async flip). */
+function readPersistedMicModeSync(): Z0ComposerMicMode {
+  try {
+    return parseZ0ComposerMicMode(SecureStore.getItem(MIC_MODE_KEY));
+  } catch {
+    return "dictate";
+  }
+}
+
+const initialMicMode = readPersistedMicModeSync();
+const micModeStore = createStore<Z0ComposerMicMode>(initialMicMode);
 let micHydrated = false;
 
 async function hydrateMicMode(): Promise<void> {
@@ -18,6 +28,11 @@ async function hydrateMicMode(): Promise<void> {
   } catch {
     /* Non-fatal: defaults to dictate until changed. */
   }
+}
+
+/** Test seam: the mode the store started with before any async hydrate. */
+export function readInitialZ0ComposerMicMode(): Z0ComposerMicMode {
+  return initialMicMode;
 }
 
 export function setZ0ComposerMicMode(mode: Z0ComposerMicMode): void {

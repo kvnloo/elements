@@ -1,6 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-owned, flag-gated dogfood surface; English-only until it graduates. */
 import { useEffect, useRef, useState, type Ref } from "react";
-import { Linking, Pressable, View, type ViewInstance } from "react-native";
+import { Linking, Platform, Pressable, View, type ViewInstance } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import { runOnJS, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -19,8 +19,10 @@ import {
 import type { VoiceInputState } from "@t3tools/client-runtime/voice-input";
 import { useZ0ComposerMicMode } from "./Z0MicModeStore";
 import {
+  isDictationAvailableForMode,
   resolveComposerMicGesture,
   resolveEffectiveMicMode,
+  type DictationAvailability,
   type Z0ComposerMicMode,
 } from "./micButtonLogic";
 import { useZ0Handedness } from "./useZ0Handedness";
@@ -31,12 +33,18 @@ export interface Z0ComposerMicButtonProps {
   readonly size?: "regular" | "large";
   readonly state: VoiceInputState;
   readonly isDictationAvailable: boolean;
+  /** Tri-state probe result; when set it wins over `isDictationAvailable` so first paint is final. */
+  readonly dictationAvailability?: DictationAvailability;
   readonly liveVoiceEnabled: boolean;
   readonly disabled?: boolean;
   readonly onStartDictation: () => void;
   readonly onCancelDictation: () => void;
   readonly onStartLiveVoice: () => void;
 }
+
+/** Android API >= 31 hosts the ML Kit on-device dictation path; elsewhere "checking" stays unavailable. */
+const DICTATION_OPTIMISTIC_WHILE_CHECKING =
+  Platform.OS === "android" && Number(Platform.Version) >= 31;
 
 const HOLD_MS = 260;
 const SLIDE_UP_THRESHOLD = 44;
@@ -73,12 +81,18 @@ export function Z0ComposerMicButton({ ref, ...props }: Z0ComposerMicButtonProps)
     };
   }, []);
 
+  // While the first ML Kit probe is "checking", hold the remembered mode on Android API >= 31
+  // instead of flashing the Live pill; a probe that resolves "unavailable" still falls back.
+  const dictationAvailable = isDictationAvailableForMode(
+    props.dictationAvailability ?? props.isDictationAvailable,
+    DICTATION_OPTIMISTIC_WHILE_CHECKING,
+  );
   const activeMode = resolveEffectiveMicMode(
     preferredMode,
-    props.isDictationAvailable,
+    dictationAvailable,
     props.liveVoiceEnabled,
   );
-  const canSwitchModes = props.isDictationAvailable && props.liveVoiceEnabled;
+  const canSwitchModes = dictationAvailable && props.liveVoiceEnabled;
 
   const openDictationSettings =
     activeMode === "dictate" &&
@@ -184,7 +198,7 @@ export function Z0ComposerMicButton({ ref, ...props }: Z0ComposerMicButtonProps)
     // Chooser is open in-window: continuous vertical slide selects Live (top) or Dictate (bottom).
     let next: Z0ComposerMicMode | null = null;
     if (dy <= -84 && props.liveVoiceEnabled) next = "live";
-    else if (dy <= -28 && props.isDictationAvailable) next = "dictate";
+    else if (dy <= -28 && dictationAvailable) next = "dictate";
     if (next !== hoveredRef.current) {
       hoveredRef.current = next;
       setHoveredMode(next);
@@ -219,7 +233,7 @@ export function Z0ComposerMicButton({ ref, ...props }: Z0ComposerMicButtonProps)
       const outcome = resolveComposerMicGesture({
         intent: "primary_tap",
         currentMode: preferredMode,
-        dictationAvailable: props.isDictationAvailable,
+        dictationAvailable,
         liveVoiceEnabled: props.liveVoiceEnabled,
       });
       if (outcome.kind === "launch") launchMode(outcome.mode);

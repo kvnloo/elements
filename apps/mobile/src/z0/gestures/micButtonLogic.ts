@@ -10,12 +10,35 @@ export function toggleZ0ComposerMicMode(mode: Z0ComposerMicMode): Z0ComposerMicM
   return mode === "live" ? "dictate" : "live";
 }
 
-/** Resolves effective composer mic mode when OS dictation is unavailable. */
+/**
+ * On-device dictation availability as the composer sees it. "checking" is the window before the
+ * first ML Kit probe settles; treating it as "unavailable" makes first paint show the Live pill
+ * and then flip to the mic icon.
+ */
+export type DictationAvailability = "checking" | "available" | "unavailable";
+
+/**
+ * Collapses the tri-state to a boolean for mode resolution. While "checking", dictation counts
+ * as available only when `optimisticWhileChecking` (platform can run it); a probe that resolves
+ * "unavailable" then falls back to Live as before.
+ */
+export function isDictationAvailableForMode(
+  availability: DictationAvailability | boolean,
+  optimisticWhileChecking: boolean,
+): boolean {
+  if (typeof availability === "boolean") return availability;
+  if (availability === "checking") return optimisticWhileChecking;
+  return availability === "available";
+}
+
+/** Resolves effective composer mic mode when OS dictation is unavailable (or still being probed). */
 export function resolveEffectiveMicMode(
   preferred: Z0ComposerMicMode,
-  dictationAvailable: boolean,
+  dictation: DictationAvailability | boolean,
   liveVoiceEnabled: boolean,
+  optimisticWhileChecking = true,
 ): Z0ComposerMicMode | null {
+  const dictationAvailable = isDictationAvailableForMode(dictation, optimisticWhileChecking);
   if (preferred === "live" && liveVoiceEnabled) return "live";
   if (preferred === "dictate" && dictationAvailable) return "dictate";
   if (liveVoiceEnabled) return "live";
