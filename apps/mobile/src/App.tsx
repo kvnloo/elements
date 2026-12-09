@@ -123,6 +123,9 @@ if (process.env.EXPO_PUBLIC_SHOWCASE === "1") {
 }
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
+// Android's exit listener fades the splash over 400 ms (alpha, 27-28 frames) after the first frame
+// has latched. Home is already laid out behind it, so the fade only delays visual settle.
+if (Platform.OS === "android") SplashScreen.setOptions({ duration: 0 });
 void hydrateWorkspaceSelections();
 
 const linkingConfig = {
