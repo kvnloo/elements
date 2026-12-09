@@ -1,0 +1,219 @@
+import { p256 } from "@noble/curves/p256";
+import { sha256 } from "@noble/hashes/sha256";
+
+/**
+ * z0live fingerprint approvals. The P-256 key is SecureStore `requireAuthentication` (strong
+ * biometric per read), so releasing it is the prompt; the broker sees only the public key.
+ * Fails closed: cancel, lockout, timeout or expiry never approve.
+ */
+
+export const BIOMETRIC_STRONG = 3;
+const RECORD_KEY = "t3code.z0live.approvals.v1";
+const PRIVATE_KEY = "t3code.z0live.approvals.key.v1";
+// RFC 5480 SubjectPublicKeyInfo prefix for id-ecPublicKey + prime256v1, before the 65-byte point.
+const SPKI_P256 = Uint8Array.from([
+  0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a,
+  0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00,
+]);
+
+export interface ApprovalRequest {
+  readonly id: string;
+  readonly kind: string;
+  readonly title: string;
+  readonly detail: string;
+  /** Exact UTF-8 text to sign; binds id, nonce, action digest and expiry. */
+  readonly challenge: string;
+  /** Unix seconds. */
+  readonly expires_at: number;
+}
+
+export type ApprovalOutcome =
+  | { readonly status: "approved" }
+  | { readonly status: "denied"; readonly reason: string }
+  | { readonly status: "expired" };
+
+/** The two native seams: capability probe (expo-local-authentication) and the gated vault (SecureStore). */
+export interface BiometricDevice {
+  capability(): Promise<{ hasHardware: boolean; isEnrolled: boolean; level: number }>;
+  vault: {
+    /** `gate` set = read requires a strong biometric now (BiometricPrompt); throws on cancel/fail. */
+    get(key: string, gate?: { prompt: string }): Promise<string | null>;
+    set(key: string, value: string, gated: boolean): Promise<void>;
+    remove(key: string): Promise<void>;
+  };
+}
+
+interface Enrolment {
+  readonly origin: string;
+  readonly token: string;
+  readonly keyId: string;
+}
+
+type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
+
+export function parseApprovalEnrollLink(
+  input: string,
+): { origin: string; code: string; label: string } | null {
+  let link: URL;
+  try {
+    link = new URL(input.trim());
+  } catch {
+    return null;
+  }
+  if (link.protocol !== "z0approve:" || link.hostname !== "enroll") return null;
+  const code = link.searchParams.get("code")?.trim() ?? "";
+  if (!/^[A-Za-z0-9_-]{16,128}$/.test(code)) return null;
+  let origin: URL;
+  try {
+    origin = new URL(link.searchParams.get("url") ?? "");
+  } catch {
+    return null;
+  }
+  const tailnet = origin.hostname.endsWith(".ts.net") && origin.hostname.length > ".ts.net".length;
+  if (origin.protocol !== "https:" || !tailnet || origin.username || origin.password) return null;
+  if (origin.pathname !== "/" || origin.search || origin.hash) return null;
+  const label = (link.searchParams.get("label") ?? "phone").slice(0, 80);
+  return { origin: origin.origin, code, label };
+}
+
+const b64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+const hex = (bytes: Uint8Array) =>
+  Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+const unhex = (text: string) => Uint8Array.from(text.match(/../g) ?? [], (h) => parseInt(h, 16));
+
+export function createBiometricGate(
+  device: BiometricDevice,
+  fetcher: Fetch = fetch,
+  now = Date.now,
+) {
+  const load = async (): Promise<Enrolment | null> => {
+    const raw = await device.vault.get(RECORD_KEY);
+    if (!raw) return null;
+    try {
+      const value = JSON.parse(raw) as Partial<Enrolment>;
+      return typeof value.origin === "string" &&
+        typeof value.token === "string" &&
+        typeof value.keyId === "string"
+        ? { origin: value.origin, token: value.token, keyId: value.keyId }
+        : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const call = async (
+    enrolment: Pick<Enrolment, "origin"> & { token?: string },
+    path: string,
+    body?: unknown,
+  ) => {
+    const response = await fetcher(`${enrolment.origin}${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers: {
+        "content-type": "application/json",
+        ...(enrolment.token ? { authorization: `Bearer ${enrolment.token}` } : {}),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal: AbortSignal.timeout(15_000),
+      redirect: "error",
+    });
+    const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!response.ok)
+      throw new Error(
+        typeof data.error === "string" ? data.error : `z0live refused (${response.status})`,
+      );
+    return data;
+  };
+
+  const decide = async (enrolment: Enrolment, id: string, body: Record<string, string>) =>
+    call(enrolment, `/v1/approvals/${encodeURIComponent(id)}/decide`, body);
+
+  return {
+    async isEnrolled() {
+      return (await load()) !== null;
+    },
+
+    /** Zero typing: the desktop's QR/NFC/adb link carries a one-time code; the key never leaves the phone. */
+    async enroll(link: string): Promise<{ keyId: string; assurance: string }> {
+      const parsed = parseApprovalEnrollLink(link);
+      if (!parsed) throw new Error("That is not a z0live approvals enrol link for a tailnet.");
+      const cap = await device.capability();
+      if (!cap.hasHardware || !cap.isEnrolled || cap.level < BIOMETRIC_STRONG)
+        throw new Error("Enrol a fingerprint on this phone first (strong biometric required).");
+      const secret = p256.utils.randomPrivateKey();
+      try {
+        await device.vault.set(PRIVATE_KEY, hex(secret), true);
+        const spki = new Uint8Array(SPKI_P256.length + 65);
+        spki.set(SPKI_P256);
+        spki.set(p256.getPublicKey(secret, false), SPKI_P256.length);
+        const out = await call(parsed, "/v1/approvals/enroll", {
+          code: parsed.code,
+          public_key: b64(spki),
+          label: parsed.label,
+          assurance: "keystore-wrapped",
+          platform: "android",
+        });
+        if (typeof out.token !== "string" || typeof out.key_id !== "string")
+          throw new Error("z0live enrol failed");
+        await device.vault.set(
+          RECORD_KEY,
+          JSON.stringify({ origin: parsed.origin, token: out.token, keyId: out.key_id }),
+          false,
+        );
+        return { keyId: out.key_id, assurance: String(out.assurance) };
+      } catch (error) {
+        await device.vault.remove(PRIVATE_KEY);
+        throw error;
+      } finally {
+        secret.fill(0);
+      }
+    },
+
+    async pending(): Promise<ApprovalRequest[]> {
+      const enrolment = await load();
+      if (!enrolment) return [];
+      const data = await call(enrolment, "/v1/approvals/pending");
+      return Array.isArray(data.approvals) ? (data.approvals as ApprovalRequest[]) : [];
+    },
+
+    /** One tap: the fingerprint releases the key, the key signs the challenge, the broker verifies. */
+    async approve(request: ApprovalRequest): Promise<ApprovalOutcome> {
+      const enrolment = await load();
+      if (!enrolment) throw new Error("This phone is not enrolled for approvals.");
+      if (now() >= request.expires_at * 1000) return { status: "expired" };
+      let stored: string | null;
+      try {
+        stored = await device.vault.get(PRIVATE_KEY, { prompt: `Approve: ${request.title}` });
+      } catch {
+        await decide(enrolment, request.id, {
+          decision: "deny",
+          reason: "biometric_cancelled",
+        }).catch(() => undefined);
+        return { status: "denied", reason: "biometric_cancelled" };
+      }
+      if (!stored) throw new Error("Approval key missing; enrol again.");
+      const secret = unhex(stored);
+      try {
+        const signature = p256
+          .sign(sha256(new TextEncoder().encode(request.challenge)), secret)
+          .toCompactRawBytes();
+        await decide(enrolment, request.id, {
+          decision: "approve",
+          key_id: enrolment.keyId,
+          signature: b64(signature),
+        });
+        return { status: "approved" };
+      } finally {
+        secret.fill(0);
+      }
+    },
+
+    async deny(request: ApprovalRequest, reason = "denied"): Promise<ApprovalOutcome> {
+      const enrolment = await load();
+      if (!enrolment) throw new Error("This phone is not enrolled for approvals.");
+      await decide(enrolment, request.id, { decision: "deny", reason });
+      return { status: "denied", reason };
+    },
+  };
+}
+
+export type BiometricGate = ReturnType<typeof createBiometricGate>;

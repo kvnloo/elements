@@ -22,8 +22,10 @@ export function parseZ0ActionText(
   const text = input.trim().replace(/[.!?]+$/u, "");
   if (text === "") return null;
   if (text.startsWith("/")) {
-    const [word = "", ...rest] = text.slice(1).split(/\s+/u);
-    const arg = rest.join(" ");
+    const body = text.slice(1);
+    const space = body.search(/\s/u);
+    const word = space < 0 ? body : body.slice(0, space);
+    const arg = space < 0 ? "" : body.slice(space).trim();
     for (const id of Z0_ACTION_IDS) {
       const spec = Z0_ACTIONS[id];
       if (!spec.slash.includes(word.toLowerCase())) continue;

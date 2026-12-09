@@ -319,4 +319,9 @@ describe("mobile themes", () => {
       ).toBeGreaterThanOrEqual(4.5);
     }
   });
+
+  it("flattens translucent colors over rgba() opaque surfaces without falling back to black", () => {
+    expect(flattenThemeColor("#f3e4cb47", "rgba(243, 228, 203, 1)")).toBe("#f3e4cb");
+    expect(flattenThemeColor("#ffdceb47", themeColorWithAlpha("#ffdceb00", 1))).toBe("#ffdceb");
+  });
 });

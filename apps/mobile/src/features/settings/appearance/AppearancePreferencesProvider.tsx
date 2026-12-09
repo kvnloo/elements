@@ -46,7 +46,16 @@ import {
   type MaterialYouPalettes,
 } from "../../../lib/materialYouPalette";
 import { materialYouPaletteToMobileThemeVariables } from "../../../lib/materialYouTheme";
-import { paletteAppearance } from "../../../z0/glass/desktopColors";
+import {
+  desktopColorsToJson,
+  desktopColorsToPalette,
+  paletteAppearance,
+} from "../../../z0/glass/desktopColors";
+import {
+  clearEphemeralPalette,
+  ephemeralPaletteStore,
+  type EphemeralPalette,
+} from "../../../z0/actions/ephemeralPalette";
 import { resolveGlassSource } from "../../../z0/glass/pywalSource";
 import { TIER_BLUR_SCALE, useGlassTier } from "../../../z0/glass/useGlassTier";
 import {
@@ -114,7 +123,11 @@ interface AppearancePreferencesContextValue {
   readonly systemColorPalettes: ReturnType<typeof readSystemColorPalettes>;
   /** Palette pushed from the desktop's dotfiles; null until one arrives. */
   readonly desktopColorPalettes: MaterialYouPalettes | null;
-  /** A runtime palette (Material You or Desktop) is painting the app. */
+  /** In-memory live theme preview from voice or ephemeral UI; null when inactive. */
+  readonly ephemeralPalette: EphemeralPalette | null;
+  /** Commits the active ephemeral palette to persisted desktop colors. */
+  readonly persistEphemeralPalette: () => boolean;
+  /** A runtime palette (Material You, Desktop, or ephemeral preview) is painting the app. */
   readonly paletteThemeActive: boolean;
   readonly windowGlassAvailable: boolean;
   readonly windowGlass: WindowGlassMode;
@@ -259,7 +272,16 @@ function resolveThemeVariablesByAppearance(
   themeIds: MobileThemeIds,
   palettes: Readonly<Record<"material-you" | "desktop", MaterialYouPalettes | null>>,
   glass: WindowGlassPlan | null,
+  ephemeralPalette: EphemeralPalette | null = null,
 ): Readonly<Record<MobileThemeAppearance, ReadableTheme>> {
+  if (ephemeralPalette !== null) {
+    const palette = desktopColorsToPalette(ephemeralPalette.colors);
+    const toneAppearance = ephemeralPalette.appearance;
+    const base = getMobileThemeRuntimeVariables("desktop", toneAppearance, Platform.OS);
+    const variables = materialYouPaletteToMobileThemeVariables(palette, toneAppearance, base);
+    const resolved = resolveReadableTheme(variables, glass);
+    return { light: resolved, dark: resolved };
+  }
   const resolve = (appearance: MobileThemeAppearance) => {
     const themeId = themeIds[appearance];
     const palette = isMobilePaletteThemeId(themeId) ? palettes[themeId] : null;
@@ -403,18 +425,25 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
     process.env.EXPO_PUBLIC_T3_FLOATING_TABS === "1",
   );
   const themeMode = normalizeMobileThemeMode(storedPreferences?.themeMode);
-  const themeAppearance = themeMode === "system" ? systemColorScheme : themeMode;
+  const baseThemeAppearance = themeMode === "system" ? systemColorScheme : themeMode;
+  const ephemeralPalette = ephemeralPaletteStore.useStore((s) => s);
+  const themeAppearance: MobileThemeAppearance = ephemeralPalette
+    ? ephemeralPalette.appearance
+    : baseThemeAppearance;
   const resolvedThemeIds = resolveMobileThemeIds(storedPreferences ?? {});
   const themeIds = useMemo<MobileThemeIds>(
     () => ({ light: resolvedThemeIds.light, dark: resolvedThemeIds.dark }),
     [resolvedThemeIds.dark, resolvedThemeIds.light],
   );
-  const themeId = themeIds[themeAppearance];
-  const systemColorsActive = themeId === "material-you" && isSystemColorsAvailable;
+  const themeId = themeIds[baseThemeAppearance];
+  const systemColorsActive =
+    ephemeralPalette === null && themeId === "material-you" && isSystemColorsAvailable;
   const systemColorPalettes = useAtomValue(systemColorPalettesAtom);
   const desktopColorPalettes = useAtomValue(desktopColorPalettesAtom);
   const paletteThemeActive =
-    systemColorsActive || (themeId === "desktop" && desktopColorPalettes !== null);
+    ephemeralPalette !== null ||
+    systemColorsActive ||
+    (themeId === "desktop" && desktopColorPalettes !== null);
   const windowGlass = useAtomValue(windowGlassModeAtom);
   const windowGlassMaterial = isWindowGlassAvailable
     ? normalizeElementalMaterial(storedPreferences?.windowGlassMaterial)
@@ -449,8 +478,9 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
         themeIds,
         { "material-you": systemColorPalettes, desktop: desktopColorPalettes },
         windowGlassPlan,
+        ephemeralPalette,
       ),
-    [themeIds, systemColorPalettes, desktopColorPalettes, windowGlassPlan],
+    [themeIds, systemColorPalettes, desktopColorPalettes, windowGlassPlan, ephemeralPalette],
   );
   const themeVariablesByAppearance = useMemo(
     () => ({
@@ -462,7 +492,10 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
   const themeVariables = themeVariablesByAppearance[themeAppearance];
   const glassRootColor = readableThemes[themeAppearance].glassRootColor;
   const windowGlassPane = windowGlassPlan?.pane ?? null;
-  const activeThemeName = getMobileUniwindThemeName(themeId, themeAppearance);
+  const activeThemeName = getMobileUniwindThemeName(
+    ephemeralPalette ? "desktop" : themeId,
+    themeAppearance,
+  );
   const { baseFontSize, codeFontSize, codeWordBreak, terminalFontSize } = preferences;
   const appearance = useMemo(
     () => resolveAppearance({ baseFontSize, codeFontSize, codeWordBreak, terminalFontSize }),
@@ -487,20 +520,22 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
 
   const setThemeIdForAppearance = useCallback(
     (appearance: MobileThemeAppearance, value: MobileThemeId) => {
+      clearEphemeralPalette();
       // Read at call time: a second pick before the next render must build on
       // the first one's optimistic write.
       const selected = resolveMobileThemeIds(
         storedPreferencesOf(appAtomRegistry.get(mobilePreferencesAtom)) ?? {},
       );
       updateThemePreferences(
-        createMobileThemeSelectionPatch(selected, themeAppearance, appearance, value),
+        createMobileThemeSelectionPatch(selected, baseThemeAppearance, appearance, value),
       );
     },
-    [themeAppearance, updateThemePreferences],
+    [baseThemeAppearance, updateThemePreferences],
   );
 
   const setThemeIdForBothAppearances = useCallback(
     (value: MobileThemeId) => {
+      clearEphemeralPalette();
       updateThemePreferences(createMobileThemePairPatch(value));
     },
     [updateThemePreferences],
@@ -508,6 +543,7 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
 
   const setThemeMode = useCallback(
     (value: MobileThemeMode) => {
+      clearEphemeralPalette();
       const current = currentRuntimeState();
 
       // Clear forced appearance before publishing System so useColorScheme batches the system palette into the preference commit.
@@ -619,11 +655,20 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
   const applyDesktopColorsJson = useCallback(
     (json: string): boolean => {
       const saved = saveDesktopColors(json);
-      if (saved) void savePreferences(createMobileThemePairPatch("desktop"));
+      if (saved) {
+        clearEphemeralPalette();
+        void savePreferences(createMobileThemePairPatch("desktop"));
+      }
       return saved;
     },
     [savePreferences],
   );
+
+  const persistEphemeralPalette = useCallback((): boolean => {
+    const current = ephemeralPaletteStore.get();
+    if (!current) return false;
+    return applyDesktopColorsJson(desktopColorsToJson(current.colors));
+  }, [applyDesktopColorsJson]);
 
   const extractSystemWallpaperColors = useCallback(async (): Promise<boolean> => {
     const json = await extractWallpaperColors();
@@ -678,6 +723,8 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       themeVariablesByAppearance,
       systemColorPalettes,
       desktopColorPalettes,
+      ephemeralPalette,
+      persistEphemeralPalette,
       paletteThemeActive,
       windowGlassAvailable: isWindowGlassAvailable,
       windowGlass,
@@ -726,6 +773,8 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       themeVariablesByAppearance,
       systemColorPalettes,
       desktopColorPalettes,
+      ephemeralPalette,
+      persistEphemeralPalette,
       paletteThemeActive,
       windowGlass,
       windowGlassMaterial,

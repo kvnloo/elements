@@ -28,6 +28,7 @@ import { ThreadArrangementHost } from "./features/threads/ThreadArrangementSheet
 import * as Dialog from "./components/ui/Dialog";
 import Constants from "expo-constants";
 import { ResumeLockHost } from "./z0/ResumeLockHost";
+import { BiometricApprovalHost } from "./z0/BiometricApprovalSheet";
 import { Z0ActionHost } from "./z0/actions/Z0ActionHost";
 import { CloudAuthProvider } from "./features/cloud/CloudAuthProvider";
 import { prepareNativeShowcaseCapture } from "./features/showcase/nativeShowcaseScene";
@@ -110,7 +111,7 @@ import {
   rootNavigationRef,
 } from "./lib/rootNavigation";
 import { pruneNewTaskFlowStates } from "./features/threads/new-task-flow-state";
-import { pruneNewTaskBranchCheckouts } from "./features/threads/NewTaskDraftRouteScreen";
+import { pruneNewTaskBranchCheckouts } from "./features/threads/new-task-branch-checkout-runtime";
 import { installAppUpdateChecksAfterFirstPaint } from "./features/updates/app-updates";
 import { perfProbe } from "./features/development/perf-probe-hooks";
 
@@ -347,6 +348,7 @@ function AppContent() {
                 <ThreadArrangementHost />
                 <ProjectChipIconRasterizer />
                 <ResumeLockHost />
+                <BiometricApprovalHost />
                 <Z0ActionHost navigate={linkToAppPath} />
               </NativeLayoutMetricsProvider>
             </GlobalVoiceInputControl>

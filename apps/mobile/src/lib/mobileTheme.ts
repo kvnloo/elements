@@ -172,7 +172,7 @@ export function flattenThemeColor(color: string, surface: string): string {
   );
   if (!match) return color;
   const alpha = match[4] === undefined ? 1 : Number(match[4]);
-  const behind = rgbChannels(surface) ?? [0, 0, 0];
+  const behind = rgbChannels(colorToHexAlpha(surface)) ?? [0, 0, 0];
   const channels = [match[1], match[2], match[3]].map((channel, index) =>
     Math.max(0, Math.min(255, Math.round(Number(channel) * alpha + behind[index]! * (1 - alpha)))),
   );
