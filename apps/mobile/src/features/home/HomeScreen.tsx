@@ -38,7 +38,12 @@ import {
   type NativeSyntheticEvent,
 } from "react-native";
 import { NativeScrollViewMarker as ScrollViewMarker } from "../../native/NativeScrollViewMarker";
-import { GestureDetector, useNativeGesture } from "react-native-gesture-handler";
+import {
+  GestureDetector,
+  useNativeGesture,
+  usePanGesture,
+  useSimultaneousGestures,
+} from "react-native-gesture-handler";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -321,6 +326,17 @@ export function HomeScreen(props: HomeScreenProps) {
   const [oneUiExpanded, setOneUiExpanded] = useState(false);
   const compactZ0AndroidShell = Z0LIVE_ENABLED && Platform.OS === "android" && workspace !== null;
   const oneUiScroll = useOneUiScrollExpand(oneUiExpanded, setOneUiExpanded, compactZ0AndroidShell);
+  // The native list intercepts vertical drags (JS touch events get cancelled), so the pull-down at
+  // the top is read through a pan that runs simultaneously with the native scroll gesture.
+  const oneUiPanGesture = usePanGesture({
+    activeOffsetY: [-8, 8],
+    failOffsetX: [-24, 24],
+    runOnJS: true,
+    simultaneousWith: homeScrollGesture,
+    onUpdate: (event) => oneUiScroll.onPanDown(event.translationY),
+    onFinalize: () => oneUiScroll.onPanEnd(),
+  });
+  const homeListGesture = useSimultaneousGestures(homeScrollGesture, oneUiPanGesture);
   const { activeThreadCount, totalThreadCount } = useMemo(() => {
     let active = 0;
     let total = 0;
@@ -883,7 +899,7 @@ export function HomeScreen(props: HomeScreenProps) {
         <ScreenContent surface="screen">
           <View className={cn("flex-1", Platform.OS !== "android" && contentBackground)}>
             <SwipeableScrollGateProvider enabled={swipeEnabled} activation={swipeRowActivation}>
-              <GestureDetector gesture={homeScrollGesture}>
+              <GestureDetector gesture={homeListGesture}>
                 <AnimatedLegendList
                   itemLayoutAnimation={THREAD_LIST_ROW_LAYOUT}
                   ref={listRef}

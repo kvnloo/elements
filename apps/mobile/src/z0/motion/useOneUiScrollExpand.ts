@@ -45,6 +45,15 @@ export function useOneUiScrollExpand(
       prevOffsetRef.current = offsetRef.current;
       apply(true);
     },
+    onPanDown: (translationY: number) => {
+      if (!enabled) return;
+      dragDownRef.current = translationY;
+      prevOffsetRef.current = offsetRef.current;
+      apply(true);
+    },
+    onPanEnd: () => {
+      dragDownRef.current = 0;
+    },
     onTouchEnd: () => {
       touchStartYRef.current = null;
       dragDownRef.current = 0;
