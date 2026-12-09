@@ -40,7 +40,7 @@ import { useModelMentions } from "../state/model-mentions";
 import { mobilePreferencesAtom } from "../state/preferences";
 import { useOpenThreadLink } from "../features/threads/useOpenThreadLink";
 import { useLinkedEnvironments } from "../state/peerLinks";
-import { ComposerContextSheet } from "./ComposerContextSheet";
+import { LazyComposerContextSheet as ComposerContextSheet } from "./LazyComposerContextSheet";
 import { AppText as Text } from "./ui/AppText";
 import {
   assistantCitationDraftWithinLimit,
