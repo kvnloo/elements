@@ -517,6 +517,7 @@ export function AttachedComposer(props: AttachedComposerProps) {
                 size={usesLargeControls ? "large" : "regular"}
                 state={voiceInput.state}
                 isDictationAvailable={voiceInput.isAvailable}
+                dictationAvailability={voiceInput.dictationAvailability}
                 liveVoiceEnabled={Z0LIVE_ENABLED}
                 disabled={submitting}
                 onStartDictation={voiceInput.start}
