@@ -45,11 +45,15 @@ export function RowPressable({
       >
         {() => (
           <>
-            <View
-              pointerEvents="none"
-              className={cn("absolute inset-0", interactionClassName)}
-              style={{ opacity: props.disabled || !hovered ? 0 : interactionOpacity }}
-            />
+            {/* Touch rows never hover, so mount the overlay only while hovered instead of
+                keeping one invisible native view per row. */}
+            {hovered && !props.disabled ? (
+              <View
+                pointerEvents="none"
+                className={cn("absolute inset-0", interactionClassName)}
+                style={{ opacity: interactionOpacity }}
+              />
+            ) : null}
             {children}
           </>
         )}
