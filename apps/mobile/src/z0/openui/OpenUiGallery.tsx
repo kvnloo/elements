@@ -70,7 +70,7 @@ type GalleryProps = z.infer<typeof galleryProps>;
 type Slide = GalleryProps["slides"][number];
 type ImageSource = { uri: string; headers?: Record<string, string> };
 
-const enter = FadeInDown.duration(380).reduceMotion(ReduceMotion.System);
+const enter = FadeInDown.duration(260).reduceMotion(ReduceMotion.System);
 
 /** Resolves a slide's image; retries when the thread hands over a new resolver (reconnects). */
 function useSlideSource(image: string): ImageSource | "loading" | "unavailable" {
