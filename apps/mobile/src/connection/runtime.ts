@@ -40,6 +40,7 @@ const layerProvidedClientConnection = layerSnapshotLoader.pipe(
     Connection.layerWithOptions({
       routeOrder: Platform.OS === "android" ? "saved" : "responsive",
       omitKeybindings: true,
+      environmentThemes: true,
       usageLimitSources: true,
       hostPressure: true,
       usageLimitsCommand: true,

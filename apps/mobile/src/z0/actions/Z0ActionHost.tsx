@@ -1,15 +1,32 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-owned, flag-gated surface; English-only until it graduates. */
-import { useEffect } from "react";
+import { useAtomValue } from "@effect/atom-react";
+import { AsyncResult } from "effect/reactivity";
+import { useCallback, useEffect, useRef } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
+import { MOBILE_THEME_IDS } from "../../lib/mobileTheme";
+import type { Preferences } from "../../persistence/mobile-preferences";
+import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
+import { environmentServerConfigsAtom } from "../../state/server";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { callCaption, callState, hangUp, setMuted } from "../call-controller";
 import { RoutedFeedCard } from "../cards/FeedCardView";
 import { drivingMode } from "./drivingMode";
+import { EphemeralSurfaceOverlay } from "./EphemeralSurfaceOverlay";
+import { applyEphemeralPalette } from "./ephemeralPalette";
 import { z0ActionNotice } from "./notice";
+import { environmentThemeToEphemeralPalette, serverThemeGeneration } from "./serverThemeSync";
 import { hideSpeechBrief, speechBrief } from "./speechBrief";
-import { registerZ0ActionEnv } from "./z0Action";
+import {
+  notifyZ0ActionStateChanged,
+  registerZ0ActionEnv,
+  runZ0Action,
+  Z0_SETTING_KEYS,
+  type Z0AppStateSnapshot,
+  type Z0SettingKey,
+} from "./z0Action";
 
 const PHASE_WORD = {
   idle: "Ready",
@@ -22,15 +39,108 @@ const PHASE_WORD = {
 } as const;
 
 /**
- * Mounted once at the app root. Binds the action registry to the live setters, then renders the
- * three things an action can put on screen: the outcome pill (Click/Text), the speech brief
- * sheet, and the Eyes-Free overlay.
+ * Mounted once at the app root. Binds the action registry to all live settings & appearance
+ * setters, then renders the four things an action can put on screen: the outcome pill
+ * (Click/Text), the floating ephemeral surface overlay, the speech brief sheet, and the
+ * Eyes-Free overlay.
  */
 export function Z0ActionHost(props: { readonly navigate: (href: string) => void }) {
   const prefs = useAppearancePreferences();
+  const preferencesResult = useAtomValue(mobilePreferencesAtom);
+  const savePreferences = useAtomCommand(saveMobilePreferences);
+  const storedPreferences = AsyncResult.isSuccess(preferencesResult)
+    ? preferencesResult.value
+    : null;
   const { navigate } = props;
-  const { setThemeMode, setThemeIdForBothAppearances, setWindowGlass, setWindowGlassBlurStrength } =
-    prefs;
+  const {
+    setThemeMode,
+    setThemeIdForBothAppearances,
+    setWindowGlass,
+    setWindowGlassBlurStrength,
+    setWindowGlassMaterial,
+    setWindowGlassIntensity,
+    setBaseFontSize,
+    setFontId,
+    setMonoFontId,
+    setCodeFontSize,
+    setTerminalFontSize,
+    persistEphemeralPalette,
+  } = prefs;
+
+  const patchPreferences = useCallback(
+    (patch: Partial<Preferences>) => {
+      void savePreferences(patch);
+    },
+    [savePreferences],
+  );
+
+  const snapshotRef = useRef<
+    Omit<Z0AppStateSnapshot, "filters" | "drivingMode" | "surface" | "availableActions">
+  >({
+    themeMode: prefs.themeMode,
+    themeId: prefs.themeId,
+    themeAppearance: prefs.themeAppearance,
+    ephemeralPalette: prefs.ephemeralPalette,
+    windowGlass: prefs.windowGlass,
+    windowGlassMaterial: prefs.windowGlassMaterial,
+    windowGlassIntensity: prefs.windowGlassIntensity,
+    windowGlassBlurStrength: prefs.windowGlassBlurStrength,
+    fontId: prefs.fontId,
+    monoFontId: prefs.monoFontId,
+    baseFontSize: prefs.appearance.baseFontSize,
+    codeFontSize: prefs.appearance.isCodeFontSizeCustom ? prefs.appearance.codeFontSize : null,
+    terminalFontSize: prefs.appearance.isTerminalFontSizeCustom
+      ? prefs.appearance.terminalFontSize
+      : null,
+    settings: {},
+    themeVariables: prefs.themeVariables,
+  });
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps `get_state` / `window.elements.onState` synchronized with latest React preferences.
+  useEffect(() => {
+    const settings: Partial<Record<Z0SettingKey, unknown>> = {};
+    if (storedPreferences) {
+      for (const key of Z0_SETTING_KEYS) {
+        if (storedPreferences[key] !== undefined) {
+          settings[key] = storedPreferences[key];
+        }
+      }
+    }
+    snapshotRef.current = {
+      themeMode: prefs.themeMode,
+      themeId: prefs.themeId,
+      themeAppearance: prefs.themeAppearance,
+      ephemeralPalette: prefs.ephemeralPalette,
+      windowGlass: prefs.windowGlass,
+      windowGlassMaterial: prefs.windowGlassMaterial,
+      windowGlassIntensity: prefs.windowGlassIntensity,
+      windowGlassBlurStrength: prefs.windowGlassBlurStrength,
+      fontId: prefs.fontId,
+      monoFontId: prefs.monoFontId,
+      baseFontSize: prefs.appearance.baseFontSize,
+      codeFontSize: prefs.appearance.isCodeFontSizeCustom ? prefs.appearance.codeFontSize : null,
+      terminalFontSize: prefs.appearance.isTerminalFontSizeCustom
+        ? prefs.appearance.terminalFontSize
+        : null,
+      settings: settings as Partial<Pick<Preferences, Z0SettingKey>>,
+      themeVariables: prefs.themeVariables,
+    };
+    notifyZ0ActionStateChanged();
+  }, [
+    storedPreferences,
+    prefs.themeMode,
+    prefs.themeId,
+    prefs.themeAppearance,
+    prefs.ephemeralPalette,
+    prefs.windowGlass,
+    prefs.windowGlassMaterial,
+    prefs.windowGlassIntensity,
+    prefs.windowGlassBlurStrength,
+    prefs.fontId,
+    prefs.monoFontId,
+    prefs.appearance,
+    prefs.themeVariables,
+  ]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds the action registry's env entry until unmount.
   useEffect(
@@ -40,6 +150,16 @@ export function Z0ActionHost(props: { readonly navigate: (href: string) => void 
         setThemeId: setThemeIdForBothAppearances,
         setWindowGlass,
         setBlurStrength: setWindowGlassBlurStrength,
+        setWindowGlassMaterial,
+        setWindowGlassIntensity,
+        setBaseFontSize,
+        setFontId,
+        setMonoFontId,
+        setCodeFontSize,
+        setTerminalFontSize,
+        persistEphemeralPalette,
+        patchPreferences,
+        getStateSnapshot: () => snapshotRef.current,
         navigate,
       }),
     [
@@ -47,17 +167,78 @@ export function Z0ActionHost(props: { readonly navigate: (href: string) => void 
       setThemeIdForBothAppearances,
       setWindowGlass,
       setWindowGlassBlurStrength,
+      setWindowGlassMaterial,
+      setWindowGlassIntensity,
+      setBaseFontSize,
+      setFontId,
+      setMonoFontId,
+      setCodeFontSize,
+      setTerminalFontSize,
+      persistEphemeralPalette,
+      patchPreferences,
       navigate,
     ],
   );
 
   return (
     <>
+      <ServerThemeSync />
+      <EphemeralSurfaceOverlay />
       <SpeechBriefSheet />
       <ActionNotice />
       <EyesFreeOverlay />
     </>
   );
+}
+
+/** Adopts live `t3_theme_set` changes pushed from connected T3 servers onto Elements mobile. */
+function ServerThemeSync() {
+  const configs = useAtomValue(environmentServerConfigsAtom);
+  const seenRef = useRef<Map<string, string>>(new Map());
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reacts to live server theme updates after initial hydration.
+  useEffect(() => {
+    for (const [envId, config] of configs.entries()) {
+      const settings = config.settings;
+      const rev = {
+        defaultTheme: settings.defaultTheme ?? "",
+        defaultThemeSetAt: settings.defaultThemeSetAt ?? "",
+        defaultAppearance: settings.defaultAppearance ?? "",
+        defaultAppearanceSetAt: settings.defaultAppearanceSetAt ?? "",
+      };
+      const gen = serverThemeGeneration(rev);
+      const prev = seenRef.current.get(envId);
+      if (prev === undefined) {
+        seenRef.current.set(envId, gen);
+        continue;
+      }
+      if (prev === gen) continue;
+      seenRef.current.set(envId, gen);
+
+      if (rev.defaultTheme) {
+        const published = config.environmentThemes?.find((t) => t.id === rev.defaultTheme);
+        if (published) {
+          const palette = environmentThemeToEphemeralPalette(published);
+          if (palette) {
+            applyEphemeralPalette(palette);
+            notifyZ0ActionStateChanged();
+          }
+        } else if ((MOBILE_THEME_IDS as readonly string[]).includes(rev.defaultTheme)) {
+          runZ0Action("set_theme", { mode: rev.defaultTheme });
+        }
+      }
+      if (
+        (rev.defaultAppearance === "light" ||
+          rev.defaultAppearance === "dark" ||
+          rev.defaultAppearance === "system") &&
+        rev.defaultAppearanceSetAt >= rev.defaultThemeSetAt
+      ) {
+        runZ0Action("set_theme", { mode: rev.defaultAppearance });
+      }
+    }
+  }, [configs]);
+
+  return null;
 }
 
 function ActionNotice() {
@@ -74,7 +255,14 @@ function ActionNotice() {
     <View
       pointerEvents="none"
       accessibilityLiveRegion="polite"
-      style={{ position: "absolute", top: insets.top + 8, left: 0, right: 0, alignItems: "center" }}
+      style={{
+        position: "absolute",
+        top: insets.top + 8,
+        left: 0,
+        right: 0,
+        alignItems: "center",
+        zIndex: 50,
+      }}
     >
       <View
         style={{

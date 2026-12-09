@@ -220,4 +220,69 @@ describe("ContinuousVoice", () => {
     expect(h.voice.state.phase).toBe("error");
     expect(h.voice.state.note).toMatch(/disconnected/i);
   });
+
+  it("executes declared z0_* phone actions from the broker inbox and refuses unknown ones", async () => {
+    const { registerZ0ActionEnv } = await import("./actions/z0Action");
+    const { clearEphemeralPalette, ephemeralPaletteStore } =
+      await import("./actions/ephemeralPalette");
+    const unregister = registerZ0ActionEnv({
+      setThemeMode: () => {},
+      setWindowGlass: () => {},
+      setBlurStrength: () => {},
+      navigate: () => {},
+    });
+    let on = false;
+    const h = harness({
+      inbox: (cursor) =>
+        on && cursor === 0
+          ? {
+              messages: [
+                {
+                  id: 10,
+                  action: "z0_apply_palette",
+                  params: {
+                    name: "Solarized Dark",
+                    ground: "#002b36",
+                    ink: "#839496",
+                    accent: "#b58900",
+                  },
+                  session_id: "s1",
+                },
+                {
+                  id: 11,
+                  action: "unknown_phone_action",
+                  params: {},
+                  session_id: "s1",
+                },
+              ],
+              after: 11,
+              has_more: false,
+            }
+          : { messages: [], after: cursor, has_more: false },
+    });
+    try {
+      await h.voice.start();
+      h.ready();
+      on = true;
+      await vi.advanceTimersByTimeAsync(1100);
+      expect(ephemeralPaletteStore.get()?.name).toBe("Solarized Dark");
+      const eventPosts = h.calls
+        .filter((c) => c.path === "/v1/events")
+        .flatMap((c) => (Array.isArray(c.body) ? c.body : [])) as Array<{
+        type?: string;
+        data?: { id?: number; success?: boolean };
+      }>;
+      const toolResults = eventPosts.filter((e) => e.type === "tool_result");
+      expect(toolResults).toContainEqual(
+        expect.objectContaining({ data: expect.objectContaining({ id: 10, success: true }) }),
+      );
+      expect(toolResults).toContainEqual(
+        expect.objectContaining({ data: expect.objectContaining({ id: 11, success: false }) }),
+      );
+      await h.voice.stop();
+    } finally {
+      unregister();
+      clearEphemeralPalette();
+    }
+  });
 });
