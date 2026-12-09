@@ -3,6 +3,7 @@ import {
   computeTimelineBins,
   resolveActiveTurnForVisibleIndex,
   resolveTargetAtY,
+  resolveTimelineRailEdge,
   type TimelineTurn,
 } from "@t3tools/z0-gestures/timeline-rail";
 import * as Clipboard from "expo-clipboard";
@@ -30,9 +31,9 @@ import {
   themeColorWithAlpha,
   themeColorWithContrast,
 } from "../../lib/mobileTheme";
+import { useZ0Handedness } from "../gestures/useZ0Handedness";
 import { z0Haptics } from "../gestures/z0Haptics";
 
-const RAIL_RIGHT_INSET = 12;
 const PILL_GAP_VERTICAL = 6;
 const SETTLE_SPRING = { stiffness: 150, damping: 19.6, mass: 1 } as const;
 
@@ -45,7 +46,7 @@ const STATE_COLOR = {
 
 /**
  * Ported & upgraded Dash Timeline Scrollbar (`PromptRail`).
- * Renders a predictive-back-safe vertical conversation turn rail (`12dp` right inset) supporting
+ * Renders a predictive-back-safe vertical conversation turn rail (`12dp` thumb-side inset, mirrored for left-handed) supporting
  * both 1-tap direct jump and Pan scrubbing, a Plane C turn preview card, and a `↓ Latest` chip.
  */
 export const ElementsTimelineRail = memo(function ElementsTimelineRail({
@@ -74,6 +75,7 @@ export const ElementsTimelineRail = memo(function ElementsTimelineRail({
   const gt = useGT();
   const reduceMotion = useReduceMotionEnabled();
   const { width: windowWidth } = useWindowDimensions();
+  const edge = resolveTimelineRailEdge(useZ0Handedness().side);
   const { themeVariables: theme, themeAppearance } = useAppearancePreferences();
   const dark = themeAppearance === "dark";
 
@@ -180,6 +182,7 @@ export const ElementsTimelineRail = memo(function ElementsTimelineRail({
           testID="z0-timeline-preview-card"
           style={[
             styles.previewCard,
+            edge.card,
             {
               top: Math.max(topInset + 8, Math.min(bounds.top + bounds.height - 172, bounds.top)),
               width: Math.min(254, Math.max(204, windowWidth - 84)),
@@ -304,9 +307,11 @@ export const ElementsTimelineRail = memo(function ElementsTimelineRail({
         <Animated.View
           testID="z0-timeline-rail"
           accessibilityLabel={gt`Conversation timeline scrollbar`}
-          hitSlop={{ left: 16, right: 10 }}
+          hitSlop={edge.hitSlop}
           style={[
             styles.railCapsule,
+            edge.capsule,
+            { alignItems: edge.pillAlign },
             railAnimStyle,
             {
               top: bounds.top,
@@ -352,6 +357,7 @@ export const ElementsTimelineRail = memo(function ElementsTimelineRail({
           }}
           style={({ pressed }) => [
             styles.latestChip,
+            edge.chip,
             {
               bottom: Math.max(12, bottomInset + 10),
               backgroundColor: surfaceBg,
@@ -373,7 +379,6 @@ export const ElementsTimelineRail = memo(function ElementsTimelineRail({
 const styles = StyleSheet.create({
   railCapsule: {
     position: "absolute",
-    right: RAIL_RIGHT_INSET,
     width: 32,
     borderRadius: 16,
     borderWidth: 1,
@@ -389,7 +394,6 @@ const styles = StyleSheet.create({
   },
   previewCard: {
     position: "absolute",
-    right: 52,
     borderRadius: 18,
     borderWidth: 1,
     padding: 12,
@@ -429,7 +433,6 @@ const styles = StyleSheet.create({
   },
   latestChip: {
     position: "absolute",
-    right: RAIL_RIGHT_INSET,
     minHeight: 44,
     paddingHorizontal: 12,
     borderRadius: 22,

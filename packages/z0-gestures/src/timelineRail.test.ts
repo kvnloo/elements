@@ -7,6 +7,7 @@ import {
   extractTimelineTurns,
   resolveActiveTurnForVisibleIndex,
   resolveTargetAtY,
+  resolveTimelineRailEdge,
 } from "./timelineRail.ts";
 
 describe("timelineRail", () => {
@@ -82,5 +83,25 @@ describe("timelineRail", () => {
     expect(
       resolveActiveTurnForVisibleIndex([{ feedIndex: 0 }, { feedIndex: 4 }, { feedIndex: 9 }], 5),
     ).toBe(1);
+  });
+});
+
+describe("resolveTimelineRailEdge", () => {
+  it("keeps the quick-scroll rail on the right edge when right-handed", () => {
+    const edge = resolveTimelineRailEdge("right");
+    expect(edge.capsule).toEqual({ right: 12 });
+    expect(edge.chip).toEqual({ right: 12 });
+    expect(edge.card).toEqual({ right: 52 });
+    expect(edge.pillAlign).toBe("flex-end");
+  });
+
+  it("mirrors rail, preview card, chip and hit slop to the left edge when left-handed", () => {
+    const edge = resolveTimelineRailEdge("left");
+    expect(edge.capsule).toEqual({ left: 12 });
+    expect(edge.chip).toEqual({ left: 12 });
+    expect(edge.card).toEqual({ left: 52 });
+    expect(edge.pillAlign).toBe("flex-start");
+    expect(edge.hitSlop).toEqual({ left: 10, right: 16 });
+    expect("right" in edge.capsule).toBe(false);
   });
 });

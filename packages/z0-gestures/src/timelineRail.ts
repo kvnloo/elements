@@ -207,3 +207,38 @@ export function resolveActiveTurnForVisibleIndex(
   }
   return active;
 }
+
+export interface TimelineRailEdge {
+  /** Which screen edge the capsule, preview card and latest chip dock to. */
+  readonly side: "left" | "right";
+  readonly capsule: { readonly left?: number; readonly right?: number };
+  readonly card: { readonly left?: number; readonly right?: number };
+  readonly chip: { readonly left?: number; readonly right?: number };
+  readonly pillAlign: "flex-start" | "flex-end";
+  readonly hitSlop: { readonly left: number; readonly right: number };
+}
+
+export const TIMELINE_RAIL_INSET = 12;
+export const TIMELINE_RAIL_CARD_OFFSET = 52;
+
+/** Mirrors the quick-scroll rail to the thumb side: right-handed keeps right, left-handed uses left. */
+export function resolveTimelineRailEdge(side: "left" | "right"): TimelineRailEdge {
+  if (side === "left") {
+    return {
+      side,
+      capsule: { left: TIMELINE_RAIL_INSET },
+      card: { left: TIMELINE_RAIL_CARD_OFFSET },
+      chip: { left: TIMELINE_RAIL_INSET },
+      pillAlign: "flex-start",
+      hitSlop: { left: 10, right: 16 },
+    };
+  }
+  return {
+    side,
+    capsule: { right: TIMELINE_RAIL_INSET },
+    card: { right: TIMELINE_RAIL_CARD_OFFSET },
+    chip: { right: TIMELINE_RAIL_INSET },
+    pillAlign: "flex-end",
+    hitSlop: { left: 16, right: 10 },
+  };
+}
