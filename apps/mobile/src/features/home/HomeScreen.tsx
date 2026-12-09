@@ -29,6 +29,7 @@ import {
 } from "react";
 import {
   Platform,
+  Pressable,
   ScrollView,
   useWindowDimensions,
   View,
@@ -75,6 +76,8 @@ import { SwipeReceiptBar } from "../../z0/swipe/SwipeReceiptBar";
 import { matchesThreadExtraFilters, useHomeExtraFilters } from "../../z0/filters/homeFilterStore";
 import { HermesHomeSection } from "../../z0/hermes/HermesHomeSection";
 import { filterHermesConversations, useHermesChats } from "../../z0/hermes/useHermesChats";
+import { AppText as Text } from "../../components/ui/AppText";
+import { CalmOpeningHost } from "../../z0/sparks/CalmOpeningHost";
 import { RecentSparksRail } from "../../z0/sparks/RecentSparksRail";
 
 /** Home is page 0 of the workspace shell; later pages mount their own context with false. */
@@ -320,6 +323,8 @@ export function HomeScreen(props: HomeScreenProps) {
   const activationTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [oneUiExpanded, setOneUiExpanded] = useState(false);
   const compactZ0AndroidShell = Z0LIVE_ENABLED && Platform.OS === "android" && workspace !== null;
+  // Calm empty-first opening: Zer0 sparks canvas first, threads one swipe/tap away.
+  const [calmOpening, setCalmOpening] = useState(true);
   const { activeThreadCount, totalThreadCount } = useMemo(() => {
     let active = 0;
     let total = 0;
@@ -705,7 +710,9 @@ export function HomeScreen(props: HomeScreenProps) {
     props.pendingTasks.length > 0 ||
     threadListV2Layout.settledCount > 0;
   // A hidden list gets no layout, so it never reports its rows as laid out.
-  const hasRowsToLayOut = props.visible && hasAnyThreads && threadListV2Items.length > 0;
+  const calmCanvasActive = compactZ0AndroidShell && calmOpening && !hasSearchQuery;
+  const hasRowsToLayOut =
+    props.visible && !calmCanvasActive && hasAnyThreads && threadListV2Items.length > 0;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds the native launch splash, which is outside React, until the rows are gone or this list unmounts; a layout effect runs before the splash hides in this commit
   useLayoutEffect(() => {
     return hasRowsToLayOut ? holdLaunchSplashForHomeRows() : undefined;
@@ -716,6 +723,22 @@ export function HomeScreen(props: HomeScreenProps) {
       : (props.savedConnectionsById[props.selectedEnvironmentId]?.environmentLabel ??
         "this environment");
   const emptyState = deriveHomeEmptyState(props.catalogState, props.projects.length, m);
+
+  if (calmCanvasActive) {
+    return (
+      <View className={containerClassName}>
+        <ScreenContent surface="screen">
+          <CalmOpeningHost
+            bottomClearance={
+              workspace?.bottomClearance ?? Math.max(insets.bottom, 16) + fabClearance
+            }
+            threadCount={totalThreadCount}
+            onRevealThreads={() => setCalmOpening(false)}
+          />
+        </ScreenContent>
+      </View>
+    );
+  }
 
   if (!hasAnyThreads) {
     return (
@@ -779,13 +802,32 @@ export function HomeScreen(props: HomeScreenProps) {
   const v2ListHeader = (
     <>
       {listHeader}
-      <RecentSparksRail
-        environmentId={hermesEnvironment?.environmentId ?? null}
-        searchQuery={props.searchQuery}
-        hasNarrowedFilters={
-          props.selectedProjectKey !== null || props.selectedEnvironmentId !== null
-        }
-      />
+      {compactZ0AndroidShell ? (
+        // The calm canvas owns Sparks (Zer0 feed); a quiet way back to it from the thread list.
+        <Pressable
+          testID="back-to-calm-canvas"
+          accessibilityRole="button"
+          accessibilityLabel="Back to ideas"
+          onPress={() => setCalmOpening(true)}
+          hitSlop={8}
+          style={{
+            alignSelf: "center",
+            minHeight: 36,
+            justifyContent: "center",
+            paddingHorizontal: 14,
+          }}
+        >
+          <Text style={{ fontSize: 13, opacity: 0.6 }}>✦ Ideas</Text>
+        </Pressable>
+      ) : (
+        <RecentSparksRail
+          environmentId={hermesEnvironment?.environmentId ?? null}
+          searchQuery={props.searchQuery}
+          hasNarrowedFilters={
+            props.selectedProjectKey !== null || props.selectedEnvironmentId !== null
+          }
+        />
+      )}
       <NeedsYouHeroDock
         onOpenThread={(environmentId, threadId) => {
           const thread = props.threads.find(
