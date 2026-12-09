@@ -1,7 +1,7 @@
 import { useMessages } from "gt-react-native";
 import { memo, useMemo, useState } from "react";
 import { getFiletypeFromFileName } from "@pierre/diffs/utils/getFiletypeFromFileName";
-import { ScrollView, StyleSheet, Text as NativeText, View } from "react-native";
+import { ScrollView, StyleSheet, Text as NativeText, View, type ColorValue } from "react-native";
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
 import { useMarkdownPreviewStyles } from "../files/FileMarkdownPreview";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -22,9 +22,27 @@ import { buildReviewParsedDiff } from "./reviewModel";
 import type { ReviewInlineComment } from "./reviewCommentSelection";
 import { useMarkdownCodeHighlight } from "../threads/markdownCodeHighlightState";
 
-import type { ReviewCommentColors } from "./reviewCommentColors";
+export interface ReviewCommentColors {
+  readonly background: ColorValue;
+  readonly border: ColorValue;
+  readonly mutedBackground: ColorValue;
+  readonly text: ColorValue;
+  readonly mutedText: ColorValue;
+  readonly codeBackground: ColorValue;
+}
 
-export { useReviewCommentColors, type ReviewCommentColors } from "./reviewCommentColors";
+export function useReviewCommentColors(): ReviewCommentColors {
+  const theme = useUniwindTheme();
+
+  return {
+    background: theme["--color-card"],
+    border: theme["--color-border"],
+    mutedBackground: theme["--color-subtle"],
+    text: theme["--color-foreground"],
+    mutedText: theme["--color-foreground-muted"],
+    codeBackground: theme["--color-md-code-bg"],
+  };
+}
 
 export const ReviewCommentCard = memo(function ReviewCommentCard(props: {
   readonly comment: ReviewInlineComment;

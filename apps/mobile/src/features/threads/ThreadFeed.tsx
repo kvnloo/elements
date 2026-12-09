@@ -231,8 +231,11 @@ import {
   parseReviewCommentMessageSegments,
   reviewCommentChipLabel,
 } from "../review/reviewCommentSelection";
-import { useReviewCommentColors, type ReviewCommentColors } from "../review/reviewCommentColors";
-import { LazyReviewCommentCard as ReviewCommentCard } from "../review/LazyReviewCommentCard";
+import {
+  ReviewCommentCard,
+  useReviewCommentColors,
+  type ReviewCommentColors,
+} from "../review/ReviewCommentCard";
 import { cn } from "../../lib/cn";
 import {
   deriveCenteredContentHorizontalPadding,
