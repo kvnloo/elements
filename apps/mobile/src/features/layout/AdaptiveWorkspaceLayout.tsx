@@ -100,7 +100,7 @@ import { buildHomeProjectScopes, resolveHomeProjectFilterScope } from "../home/h
 import { newTaskDestination, newTaskFilteredProject } from "../threads/new-task-project-selection";
 import { RenderErrorBoundary, RenderFailureView } from "../../components/RenderErrorBoundary";
 import { PaneContext } from "../../components/ui/Pane";
-import { WORKSPACE_PANE_TIMING } from "./workspace-pane-animation";
+import { WORKSPACE_PANE_TIMING, movePaneTo } from "./workspace-pane-animation";
 import { workspaceSidebarOpacity } from "../../z0/glass/workspace-sidebar-opacity";
 import { WorkspaceInspectorPane } from "./workspace-inspector-pane";
 import { WorkspaceInspectorSheet } from "./workspace-inspector-sheet";
@@ -806,7 +806,7 @@ function AdaptiveWorkspaceLayoutContent(
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- animates the Reanimated rail and sidebar width shared values toward the layout's targets
   useEffect(() => {
     if (nativeWorkspace) return;
-    renderedRailWidth.set(withTiming(navigationRailWidth, WORKSPACE_PANE_TIMING));
+    movePaneTo(renderedRailWidth, navigationRailWidth);
     // A workspace page hides the sidebar through React instead, in the same commit that mounts
     // the page. Animating it here would hide it a few frames before the page appears.
     if (workspacePage) {
@@ -818,6 +818,9 @@ function AdaptiveWorkspaceLayoutContent(
     const targetWidth = panes.primarySidebarVisible
       ? (layout.listPaneWidth ?? 0) + (layout.listPaneGap ?? 0)
       : 0;
+    const hingeResize = Platform.OS === "android" && listPaneFloor !== listPaneCeiling;
+    // Already at its width (every cold launch): nothing to animate and nothing for a toggle to settle.
+    if (!hingeResize && renderedSidebarWidth.get() === targetWidth) return;
     // The content beside it already took its final width when the page closed.
     renderedSidebarWidth.set(
       withTiming(targetWidth, snap ? { duration: 0 } : WORKSPACE_PANE_TIMING, (finished) => {
@@ -850,7 +853,7 @@ function AdaptiveWorkspaceLayoutContent(
   const scrimOpacity = useSharedValue(0);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- animates the Reanimated scrim with the floating sidebar
   useEffect(() => {
-    scrimOpacity.set(withTiming(floatingSidebarOpen ? 0.32 : 0, WORKSPACE_PANE_TIMING));
+    movePaneTo(scrimOpacity, floatingSidebarOpen ? 0.32 : 0);
   }, [floatingSidebarOpen, scrimOpacity]);
   const scrimAnimatedStyle = useAnimatedStyle(() => ({ opacity: scrimOpacity.value }));
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Back closes a floating sidebar before it leaves the page
