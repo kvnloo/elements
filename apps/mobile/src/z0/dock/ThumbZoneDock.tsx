@@ -16,6 +16,8 @@ import {
 import { useZ0Handedness } from "../gestures/useZ0Handedness";
 import { z0Haptics } from "../gestures/z0Haptics";
 import { Z0GlassPopover, type Z0GlassPopoverItem } from "../glass/Z0GlassPopover";
+import { LiveActivityDockPill, type LiveActivityDockStatus } from "./LiveActivityDockPill";
+import { resolveDockPillOrder } from "./liveActivityPill";
 import { z0ShellDockStore, type UsageDockView, type UsageDockWindow } from "./z0ShellDockStore";
 
 const USAGE_VIEWS: ReadonlyArray<{ readonly id: UsageDockView; readonly label: string }> = [
@@ -41,11 +43,13 @@ export const ThumbZoneDock = memo(function ThumbZoneDock({
   callActive,
   onOpenVoice,
   onOpenSettings,
+  liveStatus,
 }: {
   readonly selectedTab: WorkspaceTab;
   readonly callActive: boolean;
   readonly onOpenVoice: () => void;
   readonly onOpenSettings: () => void;
+  readonly liveStatus?: LiveActivityDockStatus;
 }) {
   const gt = useGT();
   const keyboardVisible = useKeyboardState((state) => state.isVisible);
@@ -148,43 +152,48 @@ export const ThumbZoneDock = memo(function ThumbZoneDock({
         <View />
       )}
 
-      <View style={[styles.utilityCapsule, capsuleStyle, { flexDirection: layout.flexDirection }]}>
-        <Pressable
-          testID="z0-voice-button"
-          accessibilityRole="button"
-          accessibilityLabel={gt`Live voice`}
-          onPress={() => {
-            z0Haptics.tick();
-            onOpenVoice();
-          }}
-          style={({ pressed }) => [
-            styles.utilityBtn,
-            callActive && { backgroundColor: themeColorWithAlpha("#34d399", 0.2) },
-            { opacity: pressed ? 0.72 : 1 },
-          ]}
+      <View style={[styles.thumbGroup, { flexDirection: resolveDockPillOrder(layout.side) }]}>
+        <LiveActivityDockPill status={liveStatus} capsuleStyle={capsuleStyle} />
+        <View
+          style={[styles.utilityCapsule, capsuleStyle, { flexDirection: layout.flexDirection }]}
         >
-          <SymbolView
-            name="headphones"
-            size={18}
-            tintColor={callActive ? "#34d399" : fg}
-            type="monochrome"
-          />
-        </Pressable>
+          <Pressable
+            testID="z0-voice-button"
+            accessibilityRole="button"
+            accessibilityLabel={gt`Live voice`}
+            onPress={() => {
+              z0Haptics.tick();
+              onOpenVoice();
+            }}
+            style={({ pressed }) => [
+              styles.utilityBtn,
+              callActive && { backgroundColor: themeColorWithAlpha("#34d399", 0.2) },
+              { opacity: pressed ? 0.72 : 1 },
+            ]}
+          >
+            <SymbolView
+              name="headphones"
+              size={18}
+              tintColor={callActive ? "#34d399" : fg}
+              type="monochrome"
+            />
+          </Pressable>
 
-        <View style={[styles.divider, { backgroundColor: dockBorder }]} />
+          <View style={[styles.divider, { backgroundColor: dockBorder }]} />
 
-        <Pressable
-          testID="z0-settings-button"
-          accessibilityRole="button"
-          accessibilityLabel={gt`Settings`}
-          onPress={() => {
-            z0Haptics.tick();
-            onOpenSettings();
-          }}
-          style={({ pressed }) => [styles.utilityBtn, { opacity: pressed ? 0.72 : 1 }]}
-        >
-          <SymbolView name="gearshape" size={18} tintColor={fg} type="monochrome" />
-        </Pressable>
+          <Pressable
+            testID="z0-settings-button"
+            accessibilityRole="button"
+            accessibilityLabel={gt`Settings`}
+            onPress={() => {
+              z0Haptics.tick();
+              onOpenSettings();
+            }}
+            style={({ pressed }) => [styles.utilityBtn, { opacity: pressed ? 0.72 : 1 }]}
+          >
+            <SymbolView name="gearshape" size={18} tintColor={fg} type="monochrome" />
+          </Pressable>
+        </View>
       </View>
     </View>
   );
@@ -197,6 +206,10 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 12,
     paddingBottom: 2,
+    gap: 8,
+  },
+  thumbGroup: {
+    alignItems: "center",
     gap: 8,
   },
   usageLeftGroup: {

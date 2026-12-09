@@ -207,6 +207,13 @@ function WorkspaceRoot() {
                     callActive={callActive}
                     onOpenVoice={() => navigation.navigate("Z0Call")}
                     onOpenSettings={() => selectTab("settings")}
+                    liveStatus={{
+                      callActive,
+                      activeAgents,
+                      pendingApprovals: needsYouEntries.length,
+                      onOpenVoice: () => navigation.navigate("Z0Call"),
+                      onOpenApprovals: () => selectTab("threads"),
+                    }}
                   />
                 }
               />
