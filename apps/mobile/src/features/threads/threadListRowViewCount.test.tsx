@@ -138,9 +138,12 @@ vi.mock("react-native-gesture-handler/ReanimatedSwipeable", () => {
     readonly testID?: string;
   }) => {
     const none = { value: 0 };
-    const left = AnimatedView({
-      children: [props.renderLeftActions?.(none, none, {}), AnimatedView({})],
-    });
+    // R13: the patched RNGH only mounts the left wrapper when renderLeftActions is provided.
+    const left = props.renderLeftActions
+      ? AnimatedView({
+          children: [props.renderLeftActions(none, none, {}), AnimatedView({})],
+        })
+      : null;
     const right = AnimatedView({
       children: [props.renderRightActions?.(none, none, {}), AnimatedView({})],
     });
@@ -272,6 +275,7 @@ import {
   withoutSidebarRowItem,
 } from "@t3tools/client-runtime/thread-row-layout";
 import { ThreadListV2Row } from "./thread-list-v2-items";
+import rnghPatch from "../../../../../patches/react-native-gesture-handler@3.5.0.patch?raw";
 
 function makeThread(overrides: Record<string, unknown> = {}) {
   return {
@@ -389,8 +393,8 @@ const BADGE_PR = {
 // Exact [S] baselines. A change here means the per-row native view count moved: update it
 // deliberately and record the delta in the PR description.
 const EXPECTED = {
-  normal: 36,
-  badges: 46,
+  normal: 34,
+  badges: 44,
 };
 
 describe("ThreadListV2Row host-element count (Android)", () => {
@@ -407,5 +411,11 @@ describe("ThreadListV2Row host-element count (Android)", () => {
     console.log("R13_TALLY badges", JSON.stringify(counts), "total", total(counts));
     if (EXPECTED.badges !== undefined) expect(total(counts)).toBe(EXPECTED.badges);
     else expect(total(counts)).toBeGreaterThan(EXPECTED.normal);
+  });
+});
+
+describe("RNGH patch drift guard", () => {
+  it("keeps the left-wrapper diet the tally mock models", () => {
+    expect(rnghPatch).toContain("renderLeftActions == null");
   });
 });
