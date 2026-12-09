@@ -564,3 +564,15 @@ export const SettingsLabsRouteScreen = lazyScreen(
       require("./features/settings/ThreadSettingsSections") as typeof import("./features/settings/ThreadSettingsSections")
     ).SettingsLabsRouteScreen,
 );
+export const ThreadRouteScreen = lazyScreen(
+  () =>
+    (
+      require("./features/threads/ThreadRouteScreen") as typeof import("./features/threads/ThreadRouteScreen")
+    ).ThreadRouteScreen,
+);
+export const FullscreenThreadRouteScreen = lazyScreen(
+  () =>
+    (
+      require("./features/threads/ThreadRouteScreen") as typeof import("./features/threads/ThreadRouteScreen")
+    ).FullscreenThreadRouteScreen,
+);
