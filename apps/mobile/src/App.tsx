@@ -110,7 +110,7 @@ import {
   rootNavigationRef,
 } from "./lib/rootNavigation";
 import { pruneNewTaskFlowStates } from "./features/threads/new-task-flow-state";
-import { pruneNewTaskBranchCheckouts } from "./features/threads/NewTaskDraftRouteScreen";
+import { pruneNewTaskBranchCheckouts } from "./features/threads/new-task-branch-checkout-runtime";
 import { installAppUpdateChecksAfterFirstPaint } from "./features/updates/app-updates";
 import { perfProbe } from "./features/development/perf-probe-hooks";
 
