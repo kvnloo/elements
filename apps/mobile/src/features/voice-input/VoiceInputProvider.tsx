@@ -16,7 +16,6 @@ import {
   rememberMicrophones,
 } from "../../lib/microphonePriority";
 import { getLocalVoiceTranscriber } from "../../native/voiceTranscription";
-import { createDeferredProbe, scheduleAfterFirstPaint } from "./deferredProbe";
 import type { DictationAvailability } from "../../z0/gestures/micButtonLogic";
 import { createVoiceRecorder } from "../../native/voiceRecorder";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
@@ -59,17 +58,12 @@ function keepScreenAwake(tag: string): () => void {
 export const deviceMicrophoneOrder = (saved?: ReadonlyArray<MicrophoneEntry>) =>
   microphoneOrder(saved, Platform.OS === "android" ? "android" : "ios");
 
-// The first ML Kit availability probe (GenAI speech class load + GMS dynamite dex open) is
-// deferred past first paint so it does not compete with the first latch on cold start. The mic
-// button renders optimistically meanwhile ("checking"), so nothing visible waits on it.
-const firstTranscriberProbe = createDeferredProbe(
-  () => getLocalVoiceTranscriber().catch(() => null),
-  scheduleAfterFirstPaint,
-);
+let firstTranscriberProbe: Promise<VoiceTranscriber | null> | null = null;
 
-/** Starts the first probe now (a tap while "checking" must not fail with "not available"). */
+/** Shared first availability probe, so a tap while "checking" can wait for it instead of failing. */
 export function probeLocalVoiceTranscriber(): Promise<VoiceTranscriber | null> {
-  return firstTranscriberProbe.now();
+  firstTranscriberProbe ??= getLocalVoiceTranscriber().catch(() => null);
+  return firstTranscriberProbe;
 }
 
 /** "checking" until the first availability probe settles; re-probed on foreground. */
@@ -79,9 +73,9 @@ export const localVoiceTranscriberAtom = makePermissionStatusAtom<
   label: "mobile:voice-input:transcriber",
   initial: "checking",
   read: () =>
-    firstTranscriberProbe.hasStarted()
-      ? getLocalVoiceTranscriber().catch(() => null)
-      : firstTranscriberProbe.deferred(),
+    firstTranscriberProbe === null
+      ? probeLocalVoiceTranscriber()
+      : getLocalVoiceTranscriber().catch(() => null),
 }).pipe(Atom.keepAlive);
 
 const dictationAvailabilityAtom = Atom.make((get): DictationAvailability => {
