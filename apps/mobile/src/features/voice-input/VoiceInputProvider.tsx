@@ -16,6 +16,7 @@ import {
   rememberMicrophones,
 } from "../../lib/microphonePriority";
 import { getLocalVoiceTranscriber } from "../../native/voiceTranscription";
+import type { DictationAvailability } from "../../z0/gestures/micButtonLogic";
 import { createVoiceRecorder } from "../../native/voiceRecorder";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { getNativeShowcaseScene } from "../showcase/nativeShowcaseScene";
@@ -57,14 +58,33 @@ function keepScreenAwake(tag: string): () => void {
 export const deviceMicrophoneOrder = (saved?: ReadonlyArray<MicrophoneEntry>) =>
   microphoneOrder(saved, Platform.OS === "android" ? "android" : "ios");
 
+let firstTranscriberProbe: Promise<VoiceTranscriber | null> | null = null;
+
+/** Shared first availability probe, so a tap while "checking" can wait for it instead of failing. */
+export function probeLocalVoiceTranscriber(): Promise<VoiceTranscriber | null> {
+  firstTranscriberProbe ??= getLocalVoiceTranscriber().catch(() => null);
+  return firstTranscriberProbe;
+}
+
 /** "checking" until the first availability probe settles; re-probed on foreground. */
 export const localVoiceTranscriberAtom = makePermissionStatusAtom<
   VoiceTranscriber | null | "checking"
 >({
   label: "mobile:voice-input:transcriber",
   initial: "checking",
-  read: () => getLocalVoiceTranscriber().catch(() => null),
+  read: () =>
+    firstTranscriberProbe === null
+      ? probeLocalVoiceTranscriber()
+      : getLocalVoiceTranscriber().catch(() => null),
 }).pipe(Atom.keepAlive);
+
+const dictationAvailabilityAtom = Atom.make((get): DictationAvailability => {
+  const route = get(voiceRouteAtom);
+  if (route) return route.transcriber !== null ? "available" : "unavailable";
+  const transcriber = get(localVoiceTranscriberAtom);
+  if (transcriber === "checking") return "checking";
+  return transcriber !== null ? "available" : "unavailable";
+});
 
 const voiceInputAvailableAtom = Atom.make((get) => {
   const route = get(voiceRouteAtom);
@@ -176,10 +196,14 @@ export const voiceInputAtom = Atom.make((get) => {
 export function useGlobalVoiceInput() {
   const { session, audioLevels } = useAtomValue(voiceInputAtom);
   const isTranscriberAvailable = useAtomValue(voiceInputAvailableAtom);
+  const probedAvailability = useAtomValue(dictationAvailabilityAtom);
   const snapshot = useSyncExternalStore(session.subscribe, session.getSnapshot);
+  const showcase = getNativeShowcaseScene() !== null;
+  const dictationAvailability: DictationAvailability = showcase ? "available" : probedAvailability;
   return {
     ...snapshot,
-    isAvailable: isTranscriberAvailable || getNativeShowcaseScene() !== null,
+    isAvailable: isTranscriberAvailable || showcase,
+    dictationAvailability,
     audioLevels,
     isBusy: voiceInputBlocksSubmission(snapshot.state),
     session,
