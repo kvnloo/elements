@@ -393,8 +393,8 @@ const BADGE_PR = {
 // Exact [S] baselines. A change here means the per-row native view count moved: update it
 // deliberately and record the delta in the PR description.
 const EXPECTED = {
-  normal: 33,
-  badges: 43,
+  normal: 31,
+  badges: 41,
 };
 
 describe("ThreadListV2Row host-element count (Android)", () => {
