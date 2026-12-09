@@ -5,6 +5,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText } from "../../components/ui/AppText";
 import { Z0_GALLERY_CARDS } from "./cardGalleryFixtures";
 import { RoutedFeedCard } from "./FeedCardView";
+import { Z0GalleryOpenUiApps } from "./Z0GalleryOpenUiApps";
+import { Z0GalleryProofPdf } from "./Z0GalleryProofPdf";
 
 /** Dogfood surface (`z0/cards`): every native card kind on one scroll, so a device run can prove each renders. */
 export function Z0CardGalleryScreen() {
@@ -25,6 +27,8 @@ export function Z0CardGalleryScreen() {
           <RoutedFeedCard key={raw.id} raw={raw} />
         ))}
       </View>
+      <Z0GalleryOpenUiApps />
+      <Z0GalleryProofPdf />
     </ScrollView>
   );
 }
