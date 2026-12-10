@@ -1832,6 +1832,10 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     reducedMotion,
   });
 
+  // Without trailing dividers the card's content padding sits on the Pressable itself, so
+  // the row mounts no extra padding View under it.
+  const mergedCardContent =
+    !sidebarPane && !(THREAD_LIST_V2_ROW_DIVIDERS && props.showTrailingDivider !== false);
   const rowContent = (close: () => void) =>
     variant === "card" ? (
       <RowPressable
@@ -1840,7 +1844,10 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         interactionOpacity={rowAppearance.interactionOpacity}
         {...rowAppearance.pressFeedback}
         {...forceTouchHandlers}
-        className={rowAppearance.className}
+        className={cn(
+          rowAppearance.className,
+          mergedCardContent && THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME,
+        )}
         accessibilityHint={swipeAccessibilityHint}
         accessibilityLabel={rowAccessibilityLabel}
         accessibilityRole="button"
@@ -1864,7 +1871,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         }}
         style={rowAppearance.cardStyle}
       >
-        {sidebarPane ? (
+        {sidebarPane || mergedCardContent ? (
           cardContent
         ) : (
           <View>
@@ -1886,7 +1893,12 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         accessibilityLabel={rowAccessibilityLabel}
         accessibilityRole="button"
         accessibilityState={{ selected }}
-        className={rowAppearance.className}
+        className={cn(
+          rowAppearance.className,
+          THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME,
+          "min-h-[44px] flex-row items-center gap-2 py-2",
+          sidebarPane && "px-3",
+        )}
         onPress={(event) => {
           if (forceTouchTriggered.current) {
             forceTouchTriggered.current = false;
@@ -1898,76 +1910,68 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         }}
         style={rowAppearance.style}
       >
-        <View
-          className={cn(
-            THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME,
-            "min-h-[44px] flex-row items-center gap-2 py-2",
-            sidebarPane && "px-3",
-          )}
-        >
-          {props.project ? (
-            <ProjectFavicon
-              environmentId={thread.environmentId}
-              faviconPath={props.project.faviconPath}
-              projectIcon={props.project.projectIcon}
-              size={metrics.projectIconSize}
-              projectTitle={props.project.title}
-              workspaceRoot={props.project.workspaceRoot}
-              opacity={0.4}
-            />
-          ) : null}
-          <View className="min-w-0 flex-1">
-            <Text
-              className={cn(
-                "text-base",
-                selected
-                  ? selectedThreadRowColors.foregroundClassName
-                  : rowAppearance.mutedForegroundClassName,
-                isRegeneratingTitle && "opacity-55",
-              )}
-              numberOfLines={1}
-            >
-              {thread.title}
-            </Text>
-            {providerNameLabel ? (
-              <Text
-                className={cn(
-                  "text-xs",
-                  selected
-                    ? selectedThreadRowColors.mutedForegroundClassName
-                    : rowAppearance.tertiaryForegroundClassName,
-                )}
-                ellipsizeMode="middle"
-                numberOfLines={1}
-              >
-                {providerNameLabel}
-              </Text>
-            ) : null}
-            {props.searchMatch ? (
-              <ThreadSearchMatchExcerpt
-                sidebar={sidebarPane}
-                match={props.searchMatch}
-                query={props.searchQuery ?? ""}
-                selected={selected}
-              />
-            ) : null}
-          </View>
-          {props.hasQueuedMessages ? <QueuedMessageIcon selected={selected} /> : null}
+        {props.project ? (
+          <ProjectFavicon
+            environmentId={thread.environmentId}
+            faviconPath={props.project.faviconPath}
+            projectIcon={props.project.projectIcon}
+            size={metrics.projectIconSize}
+            projectTitle={props.project.title}
+            workspaceRoot={props.project.workspaceRoot}
+            opacity={0.4}
+          />
+        ) : null}
+        <View className="min-w-0 flex-1">
           <Text
             className={cn(
-              "font-mono text-sm tabular-nums",
+              "text-base",
               selected
-                ? selectedThreadRowColors.mutedForegroundClassName
-                : snoozedRow
-                  ? rowAppearance.mutedForegroundClassName
-                  : rowAppearance.tertiaryForegroundClassName,
+                ? selectedThreadRowColors.foregroundClassName
+                : rowAppearance.mutedForegroundClassName,
+              isRegeneratingTitle && "opacity-55",
             )}
+            numberOfLines={1}
           >
-            {!pendingSync && snoozedRow && snoozeWakeLabelText !== undefined
-              ? snoozeWakeLabelText
-              : timeLabel}
+            {thread.title}
           </Text>
+          {providerNameLabel ? (
+            <Text
+              className={cn(
+                "text-xs",
+                selected
+                  ? selectedThreadRowColors.mutedForegroundClassName
+                  : rowAppearance.tertiaryForegroundClassName,
+              )}
+              ellipsizeMode="middle"
+              numberOfLines={1}
+            >
+              {providerNameLabel}
+            </Text>
+          ) : null}
+          {props.searchMatch ? (
+            <ThreadSearchMatchExcerpt
+              sidebar={sidebarPane}
+              match={props.searchMatch}
+              query={props.searchQuery ?? ""}
+              selected={selected}
+            />
+          ) : null}
         </View>
+        {props.hasQueuedMessages ? <QueuedMessageIcon selected={selected} /> : null}
+        <Text
+          className={cn(
+            "font-mono text-sm tabular-nums",
+            selected
+              ? selectedThreadRowColors.mutedForegroundClassName
+              : snoozedRow
+                ? rowAppearance.mutedForegroundClassName
+                : rowAppearance.tertiaryForegroundClassName,
+          )}
+        >
+          {!pendingSync && snoozedRow && snoozeWakeLabelText !== undefined
+            ? snoozeWakeLabelText
+            : timeLabel}
+        </Text>
       </RowPressable>
     );
 
