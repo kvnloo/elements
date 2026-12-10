@@ -133,13 +133,13 @@ export function Z0GlassPopover(props: {
                       style={[
                         styles.label,
                         { color: item.destructive ? tokens.danger : tokens.ink },
-                        item.checked && { color: tokens.accentText, fontWeight: "700" },
+                        item.checked && { fontWeight: "700" },
                       ]}
                     >
                       {item.title}
                     </Text>
                     {item.checked ? (
-                      <Text style={{ color: tokens.accentText, fontSize: 16 }}>✓</Text>
+                      <Text style={{ color: tokens.ink, fontSize: 16 }}>✓</Text>
                     ) : null}
                   </Pressable>
                 ))}
