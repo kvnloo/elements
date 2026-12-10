@@ -54,9 +54,7 @@
       "line": 248,
       "reach": {
         "deepLink": "elements://settings/environments/:environmentId",
-        "needsParams": [
-          "environmentId"
-        ]
+        "needsParams": ["environmentId"]
       },
       "presentation": "settingsPage",
       "settings": true
@@ -462,9 +460,7 @@
       "line": 431,
       "reach": {
         "deepLink": "elements://settings/open-source-licenses/:entryKey",
-        "needsParams": [
-          "entryKey"
-        ]
+        "needsParams": ["entryKey"]
       },
       "presentation": "settingsPage",
       "settings": true
@@ -645,13 +641,7 @@
       "line": 652,
       "reach": {
         "deepLink": "elements://issues/:environmentId/:projectId/:tracker/:scope/:issueKey",
-        "needsParams": [
-          "environmentId",
-          "projectId",
-          "tracker",
-          "scope",
-          "issueKey"
-        ]
+        "needsParams": ["environmentId", "projectId", "tracker", "scope", "issueKey"]
       },
       "presentation": "pageRoute"
     },
@@ -819,9 +809,7 @@
       "line": 734,
       "reach": {
         "deepLink": "elements://new/draft/attachments/:attachmentId",
-        "needsParams": [
-          "attachmentId"
-        ]
+        "needsParams": ["attachmentId"]
       },
       "presentation": "pageRoute"
     },
@@ -881,9 +869,7 @@
       "line": 763,
       "reach": {
         "deepLink": "elements://environments/:environmentId/local-preview",
-        "needsParams": [
-          "environmentId"
-        ]
+        "needsParams": ["environmentId"]
       },
       "presentation": "immersiveRoute"
     },
