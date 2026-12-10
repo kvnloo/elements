@@ -159,7 +159,7 @@ export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
           <Pressable
             accessibilityRole="button"
             onPress={() => navigation.navigate("Z0Ripple")}
-            style={{ marginTop: 8, paddingVertical: 10 }}
+            style={{ marginTop: 8, paddingVertical: 10, minHeight: 44, justifyContent: "center" }}
           >
             <Text style={{ fontWeight: "600" }}>Open Ripple HQ ↗</Text>
           </Pressable>
@@ -189,7 +189,12 @@ export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
         <Pressable
           accessibilityRole="button"
           onPress={() => navigation.navigate("Z0Ripple")}
-          style={{ paddingHorizontal: 12, paddingVertical: 8 }}
+          style={{
+            paddingHorizontal: 12,
+            paddingVertical: 8,
+            minHeight: 44,
+            justifyContent: "center",
+          }}
         >
           <Text style={{ fontSize: 13, fontWeight: "600" }}>Open Ripple HQ ↗</Text>
         </Pressable>

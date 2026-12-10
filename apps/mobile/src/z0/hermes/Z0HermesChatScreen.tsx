@@ -328,9 +328,9 @@ export function Z0HermesChatScreen({
           disabled={replyText.trim() === "" || sending}
           onPress={() => void handleContinueInThread()}
           style={({ pressed }) => ({
-            width: 42,
-            height: 42,
-            borderRadius: 21,
+            width: 44,
+            height: 44,
+            borderRadius: 22,
             backgroundColor: replyText.trim() === "" ? secondaryBg : primary,
             alignItems: "center",
             justifyContent: "center",
