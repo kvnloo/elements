@@ -134,7 +134,7 @@ export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
           <Text style={{ fontSize: 14, fontWeight: "600", marginTop: 12 }}>
             Optional gateway board link
           </Text>
-          <Text style={{ opacity: 0.6, fontSize: 12 }}>
+          <Text style={{ opacity: 0.75, fontSize: 12 }}>
             z0hermes://connect?url=https://studio.&lt;tailnet&gt;.ts.net:9119&amp;token=…
           </Text>
           <AppTextInput
@@ -184,7 +184,7 @@ export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
         <View>
           <Text style={{ fontSize: 20, fontWeight: "600" }}>Hermes</Text>
-          <Text style={{ opacity: 0.5, fontSize: 12 }}>{link.origin}</Text>
+          <Text style={{ opacity: 0.75, fontSize: 12 }}>{link.origin}</Text>
         </View>
         <Pressable
           accessibilityRole="button"

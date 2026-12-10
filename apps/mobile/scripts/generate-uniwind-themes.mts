@@ -83,7 +83,8 @@ const ADAPTIVE_COLORS: Readonly<Record<string, readonly [light: string, dark: st
     color("emerald", 500, 0.16),
   ],
   "--color-adaptive-emerald-600-400": [color("emerald", 600), color("emerald", 400)],
-  "--color-adaptive-emerald-700-300": [color("emerald", 700), color("emerald", 300)],
+  // Light is 800, not 700: emerald-700 is 4.41:1 on the tinted t3-chat-light card (Done label).
+  "--color-adaptive-emerald-700-300": [color("emerald", 800), color("emerald", 300)],
   "--color-adaptive-fuchsia-500-a50-300-a40": [
     color("fuchsia", 500, 0.5),
     color("fuchsia", 300, 0.4),
