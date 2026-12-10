@@ -392,7 +392,7 @@ const BADGE_PR = {
 const EXPECTED = {
   normal: 36,
   badges: 46,
-  slim: 21,
+  slim: 20,
 };
 
 describe("ThreadListV2Row host-element count (Android)", () => {
