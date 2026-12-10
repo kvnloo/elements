@@ -22,7 +22,6 @@ const KNOWN_BAILOUTS: Record<string, string> = {
   "src/native/T3ComposerEditor.ios.tsx": "ref read during render",
   "src/native/T3ComposerEditor.native.tsx": "ref read during render",
   "src/state/hermesCron.ts": "try without catch",
-  "src/z0/timeline/ElementsTimelineRail.tsx": "ref read during render",
   "src/state/hermesMemory.ts": "try/finally",
 };
 

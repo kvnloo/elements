@@ -47,6 +47,38 @@ const STATE_COLOR = {
 } as const;
 
 /**
+ * Idle auto-hide timer. Refs are touched only inside the returned callbacks, and the component
+ * only sees opaque hook results, so the React Compiler can memoize the gesture builders.
+ * `armAutoHide` is declared before `setPressing`, which calls it directly (no ref indirection).
+ */
+function useAutoHide(onExpire: () => void) {
+  const pressingRef = useRef(false);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const armAutoHide = useCallback(() => {
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => {
+      if (pressingRef.current) return;
+      onExpire();
+    }, TIMELINE_CARD_IDLE_MS);
+  }, [onExpire]);
+  const setPressing = useCallback(
+    (down: boolean) => {
+      pressingRef.current = down;
+      if (!down) armAutoHide();
+    },
+    [armAutoHide],
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- timer cleanup on unmount
+  useEffect(
+    () => () => {
+      if (hideTimer.current) clearTimeout(hideTimer.current);
+    },
+    [],
+  );
+  return { armAutoHide, setPressing };
+}
+
+/**
  * Ported & upgraded Dash Timeline Scrollbar (`PromptRail`).
  * Renders a predictive-back-safe vertical conversation turn rail (`12dp` thumb-side inset, mirrored for left-handed) supporting
  * both 1-tap direct jump and Pan scrubbing, a Plane C turn preview card, and a `↓ Latest` chip.
@@ -122,29 +154,11 @@ export const ElementsTimelineRail = memo(function ElementsTimelineRail({
   }));
 
   // Auto-hide: the preview card dismisses itself TIMELINE_CARD_IDLE_MS after the last interaction.
-  const pressingRef = useRef(false);
-  const armAutoHideRef = useRef<() => void>(() => {});
-  const setPressing = useCallback((down: boolean) => {
-    pressingRef.current = down;
-    if (!down) armAutoHideRef.current();
-  }, []);
-  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const armAutoHide = useCallback(() => {
-    if (hideTimer.current) clearTimeout(hideTimer.current);
-    hideTimer.current = setTimeout(() => {
-      if (pressingRef.current) return;
-      setCardVisible(false);
-      setScrubBinIndex(null);
-    }, TIMELINE_CARD_IDLE_MS);
-  }, []);
-  armAutoHideRef.current = armAutoHide;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- timer cleanup on unmount
-  useEffect(
-    () => () => {
-      if (hideTimer.current) clearTimeout(hideTimer.current);
-    },
-    [],
-  );
+  const hideCard = () => {
+    setCardVisible(false);
+    setScrubBinIndex(null);
+  };
+  const { armAutoHide, setPressing } = useAutoHide(hideCard);
 
   if (turns.length < 2 || containerHeight < 180) {
     return null;
@@ -175,6 +189,7 @@ export const ElementsTimelineRail = memo(function ElementsTimelineRail({
   };
 
   const binCount = bins.length;
+  // oxlint-disable-next-line react/capitalized-calls -- Gesture.Pan is a gesture factory, not a React component.
   const pan = Gesture.Pan()
     .activeOffsetY([-4, 4])
     .failOffsetX([-20, 20])
@@ -198,12 +213,14 @@ export const ElementsTimelineRail = memo(function ElementsTimelineRail({
       runOnJS(commitBinIndex)(nextIdx, true, true);
     });
 
+  // oxlint-disable-next-line react/capitalized-calls -- Gesture.Tap is a gesture factory, not a React component.
   const tap = Gesture.Tap().onEnd((event) => {
     const nextIdx = resolveTargetAtY(event.y - 8, trackHeight, binCount);
     lastBin.set(nextIdx);
     runOnJS(commitBinIndex)(nextIdx, true, true);
   });
 
+  // oxlint-disable-next-line react/capitalized-calls -- Gesture.Simultaneous is a gesture factory, not a React component.
   const composed = Gesture.Simultaneous(pan, tap);
 
   return (
