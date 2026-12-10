@@ -2242,7 +2242,7 @@
       "id": "menu:features/threads/thread-list-v2-items.tsx",
       "kind": "menu",
       "file": "apps/mobile/src/features/threads/thread-list-v2-items.tsx",
-      "line": 860,
+      "line": 861,
       "reach": {
         "tapPath": "opened by thread-list-v2-items.tsx (see journeys)"
       }
