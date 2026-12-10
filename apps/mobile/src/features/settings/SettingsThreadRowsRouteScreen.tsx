@@ -311,7 +311,7 @@ export function SettingsThreadRowsRouteScreen() {
                     insertSidebarRowSpacer(current, "bottom", Number.POSITIVE_INFINITY).layout,
                 )
               }
-              className="-my-4 flex-row items-center gap-1 px-2 py-4 active:opacity-60"
+              className="-my-4 min-h-12 flex-row items-center gap-1 px-2 py-4 active:opacity-60"
               style={{ opacity: ready ? 1 : 0.4 }}
             >
               <SymbolView name="plus" size={14} tintColorClassName="accent-primary-text" />
