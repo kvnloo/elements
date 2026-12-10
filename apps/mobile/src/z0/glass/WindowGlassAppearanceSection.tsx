@@ -114,7 +114,7 @@ function PillOption({
     >
       <Text
         style={{
-          color: selected ? accent : textColor,
+          color: textColor,
           fontSize: 13,
           fontWeight: selected ? "700" : "500",
         }}
