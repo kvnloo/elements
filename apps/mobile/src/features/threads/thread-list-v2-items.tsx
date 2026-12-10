@@ -1828,6 +1828,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const reducedMotion = useReduceMotionEnabled();
   const { handlers: forceTouchHandlers, triggeredRef: forceTouchTriggered } = useRowPressWheel({
     enabled: useForceTouchPreview,
+    identity: rowIdentity,
     actions: wheelActions,
     onFire: (pageY) => openForceTouchPreview(pageY),
     reducedMotion,
@@ -1836,7 +1837,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const rowContent = (close: () => void) =>
     variant === "card" ? (
       <RowPressable
-        key={`${thread.environmentId}:${thread.id}`}
         interactionClassName={rowAppearance.interactionClassName}
         interactionOpacity={rowAppearance.interactionOpacity}
         {...rowAppearance.pressFeedback}
@@ -1878,7 +1878,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       </RowPressable>
     ) : (
       <RowPressable
-        key={`${thread.environmentId}:${thread.id}`}
         interactionClassName={rowAppearance.interactionClassName}
         interactionOpacity={rowAppearance.interactionOpacity}
         {...rowAppearance.pressFeedback}

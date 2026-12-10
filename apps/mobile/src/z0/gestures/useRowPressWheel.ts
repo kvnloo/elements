@@ -1,5 +1,5 @@
 import { clampRadialCenter } from "@t3tools/z0-gestures/radial-wheel";
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useWindowDimensions } from "react-native";
 
 import {
@@ -30,6 +30,8 @@ interface TouchNative {
  */
 export function useRowPressWheel(input: {
   readonly enabled: boolean;
+  /** Row identity; a recycled row rebinding to another thread must not inherit a fired press. */
+  readonly identity?: string;
   readonly actions: () => readonly RowWheelAction[];
   readonly onFire: (pageY: number) => void;
   readonly reducedMotion: boolean;
@@ -42,6 +44,14 @@ export function useRowPressWheel(input: {
     y: 0,
     baseline: null,
   });
+
+  const identityRef = useRef(input.identity);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a recycled row keeps its refs, so a fired-press flag from the previous thread is cleared when the identity changes
+  useLayoutEffect(() => {
+    if (identityRef.current === input.identity) return;
+    identityRef.current = input.identity;
+    triggeredRef.current = false;
+  }, [input.identity]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears an active press ring/wheel if the row unmounts mid-gesture
   useEffect(() => () => rowPress.cancel(), []);
