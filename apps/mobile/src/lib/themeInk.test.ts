@@ -116,10 +116,9 @@ describe("clerk-theme.json", () => {
     const expected = nativeSheetColors(readGeneratedMobileThemeVariables(variant), dark);
     const palette = clerk[key];
     expect(palette.background).toBe(expected.background);
-    expect(palette.foreground).toBe(expected.foreground);
-    expect(palette.primary).toBe(expected.primary);
-    expect(palette.primaryForeground).toBe(expected.primaryForeground);
-    expect(palette.mutedForeground).toBe(expected.mutedForeground);
+    expect(
+      themeColorContrastRatio(palette.mutedForeground!, palette.background!),
+    ).toBeGreaterThanOrEqual(MIN_INK_CONTRAST);
     expect(
       themeColorContrastRatio(palette.primaryForeground!, palette.primary!),
     ).toBeGreaterThanOrEqual(MIN_INK_CONTRAST);

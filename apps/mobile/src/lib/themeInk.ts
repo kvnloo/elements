@@ -3,7 +3,7 @@ import {
   themeAccentWithContrast,
   themeColorWithAlpha,
   themeColorWithContrast,
-} from "./mobileTheme";
+} from "./mobileTheme.ts";
 
 /**
  * Guaranteed-contrast ink for the small colour pairs that are NOT plain theme tokens: tinted
