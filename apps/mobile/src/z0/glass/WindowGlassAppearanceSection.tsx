@@ -163,6 +163,7 @@ export function WindowGlassAppearanceSection() {
   if (!windowGlassAvailable) return null;
 
   const primary = themeVariables["--color-primary"];
+  const primaryText = themeVariables["--color-primary-text"] ?? primary;
   const foreground = themeVariables["--color-foreground"];
   const muted = themeVariables["--color-foreground-muted"];
   const border = themeVariables["--color-border"];
@@ -365,7 +366,7 @@ export function WindowGlassAppearanceSection() {
           onPress={() => setTextureOpen(!textureOpen)}
           style={{ minHeight: 44, justifyContent: "center" }}
         >
-          <Text style={{ color: primary, fontSize: 14, fontWeight: "600" }}>
+          <Text style={{ color: primaryText, fontSize: 14, fontWeight: "600" }}>
             {textureOpen ? "Hide" : "Show"} Wallpaper Colors & Texture
           </Text>
         </Pressable>
@@ -489,7 +490,7 @@ export function WindowGlassAppearanceSection() {
                     />
                     <Text
                       style={{
-                        color: active ? primary : foreground,
+                        color: active ? primaryText : foreground,
                         fontSize: 12,
                         fontWeight: active ? "700" : "500",
                       }}

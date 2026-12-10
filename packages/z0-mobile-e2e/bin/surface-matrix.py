@@ -34,9 +34,9 @@ import fsd  # noqa: E402
 HERE = Path(__file__).resolve().parent
 PKG_ROOT = HERE.parent
 APP_CSS = PKG_ROOT.parent.parent / "apps/mobile/generated-uniwind-themes.css"
-PKG = "com.z0.elements.z0live"
+PKG = os.environ.get("MATRIX_PKG", "com.z0.elements.preview")
 COMPONENT = f"{PKG}/.MainActivity"
-SCHEME = "t3code-z0live"
+SCHEME = os.environ.get("MATRIX_SCHEME", "t3code-preview")
 LOCK = Path.home() / ".local/state/s22-chatgpt.lock"
 THEMES = ["t3-chat", "grove", "ocean", "ember", "iris"]
 THEME_LABEL = {"t3-chat": "T3 Chat", "grove": "Grove", "ocean": "Ocean", "ember": "Ember", "iris": "Iris"}

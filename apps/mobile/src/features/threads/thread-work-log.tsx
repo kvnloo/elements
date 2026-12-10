@@ -1367,7 +1367,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
             <Text
               className={cn(
                 "pr-1 font-t3-medium text-sm",
-                mcpSignedIn ? "text-adaptive-emerald-600-400" : "text-primary",
+                mcpSignedIn ? "text-adaptive-emerald-600-400" : "text-primary-text",
               )}
             >
               {mcpSignedIn ? <T>Signed in</T> : <T>Sign in</T>}
