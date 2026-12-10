@@ -14,7 +14,7 @@ import type {
 import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
 import type { OpenThread } from "../home/HostPressurePill";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
-import { THREAD_LIST_ROW_LAYOUT } from "./threadListAnimations";
+import { threadListItemLayoutAnimation } from "./threadListAnimations";
 import { useAtomValue } from "@effect/atom-react";
 import { use, useMemo, useRef, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
@@ -646,7 +646,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             <GestureDetector gesture={sidebarScrollGesture}>
               <AnimatedLegendList
                 renderScrollComponent={NativeScrollView}
-                itemLayoutAnimation={THREAD_LIST_ROW_LAYOUT}
+                itemLayoutAnimation={threadListItemLayoutAnimation(Platform.OS)}
                 data={listItems}
                 drawDistance={500}
                 estimatedItemSize={64}
@@ -703,7 +703,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
             <GestureDetector gesture={sidebarScrollGesture}>
               {/* oxlint-disable-next-line t3code/require-registered-list-scroll -- The Android sidebar has no native header to register with. */}
               <AnimatedLegendList
-                itemLayoutAnimation={THREAD_LIST_ROW_LAYOUT}
+                itemLayoutAnimation={threadListItemLayoutAnimation(Platform.OS)}
                 data={listItems}
                 drawDistance={500}
                 estimatedItemSize={64}
