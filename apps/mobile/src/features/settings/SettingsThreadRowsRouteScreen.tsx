@@ -52,7 +52,7 @@ const SAMPLE_NOW = Date.parse("2026-01-02T12:00:00Z");
 const HOUR = 3_600_000;
 
 function samplePr<T extends { readonly textClassName: string }>(pr: T | null): T | null {
-  return pr ? { ...pr, textClassName: "text-foreground-muted" } : null;
+  return pr ? { ...pr, textClassName: "text-foreground" } : null;
 }
 
 /**
@@ -111,10 +111,10 @@ function useSampleContent() {
     // The preview sits on a grouped card at small sizes, so it uses the muted text tone (the
     // theme guarantees >= 4.5:1 for it) rather than the list's quieter tertiary tone.
     tone: {
-      text: "text-foreground-muted",
+      text: "text-foreground",
       icon: "accent-foreground-muted",
       mutedIcon: "accent-foreground-muted",
-      time: "text-foreground-muted",
+      time: "text-foreground",
       providerSurfaceColor: undefined,
     },
   };
