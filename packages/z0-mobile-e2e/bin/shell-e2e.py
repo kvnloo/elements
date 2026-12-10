@@ -7,7 +7,9 @@ Run:  uv run --with pillow --with numpy packages/z0-mobile-e2e/bin/shell-e2e.py 
 Checks (written to shell_e2e_receipt.json):
   gelnav-top      the z0-gel-nav node sits in the top third of the display
   no-bottom-bar   no bottom floating workspace bar (no tab node in the bottom 15%)
-  swipe-changes   a leftward swipe changes the screen by > 3% of pixels; swiping back restores it
+  gelnav-tap-changes   tapping another GelNav slot changes the page: a11y tree changed AND > 1% pixels
+  swipe-changes        a leftward swipe changes the page: a11y tree changed AND > 1% pixels
+  swipe-back-restores  swiping back restores it: same a11y tree AND < 1% pixels vs Home
   focus           owner focus stays on Display 0 at every step
 """
 from __future__ import annotations
@@ -23,6 +25,9 @@ from PIL import Image
 
 sys.path.insert(0, str(Path.home() / "workspace/repos/chatgpt-driver"))
 import fsd  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import shell_checks  # noqa: E402
 
 PKG = "com.z0.elements.z0live"
 COMPONENT = f"{PKG}/.MainActivity"
@@ -86,10 +91,14 @@ def main():
 
         gx0, gy0, gx1, gy1 = gel[0].bounds
         slot_y = (gy0 + gy1) / 2 - 0.1 * (gy1 - gy0)
+        sig_home = shell_checks.tree_signature(nodes, height)
         s.tap(width * 0.5, slot_y)  # middle GelNav slot
         time.sleep(1.5)
         tap1 = shot("tap-slot1")
-        check("gelnav-tap-changes", diff_pct(load(home), load(tap1)) > 3.0, diff_pct(load(home), load(tap1)))
+        ok, detail = shell_checks.page_switched(
+            sig_home, shell_checks.tree_signature(s.dump(), height), diff_pct(load(home), load(tap1))
+        )
+        check("gelnav-tap-changes", ok, detail)
         s.tap(width * 0.39, slot_y)  # back to first slot
         time.sleep(1.5)
         y = height * 0.55
@@ -97,12 +106,18 @@ def main():
         focus("swipe-left")
         time.sleep(1.2)
         page1 = shot("page1")
-        check("swipe-changes", diff_pct(load(home), load(page1)) > 3.0, diff_pct(load(home), load(page1)))
+        ok, detail = shell_checks.page_switched(
+            sig_home, shell_checks.tree_signature(s.dump(), height), diff_pct(load(home), load(page1))
+        )
+        check("swipe-changes", ok, detail)
         s.swipe(width * 0.15, y, width * 0.85, y, 300)
         focus("swipe-right")
         time.sleep(1.2)
         back = shot("page0-again")
-        check("swipe-back-restores", diff_pct(load(home), load(back)) < 3.0, diff_pct(load(home), load(back)))
+        ok, detail = shell_checks.page_restored(
+            sig_home, shell_checks.tree_signature(s.dump(), height), diff_pct(load(home), load(back))
+        )
+        check("swipe-back-restores", ok, detail)
 
         # Verify top-bar Settings button opens Settings and offers a Back button back to Home.
         settings_btn = next(
