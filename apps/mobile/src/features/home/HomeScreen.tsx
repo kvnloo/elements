@@ -124,6 +124,7 @@ import {
 } from "./homeThreadList";
 import { createSwipeRowActivation } from "./swipe-row-activation";
 import { createScrollSettle } from "./scroll-settle";
+import { BACK_TO_CALM_CANVAS_MIN_HEIGHT } from "./back-to-calm-canvas";
 import { threadListV2DrawDistance } from "./thread-list-draw-distance";
 import { SwipeableScrollGateProvider, useSwipeableScrollGate } from "./thread-swipe-actions";
 import { useFabScroll } from "./FabScrollContext";
@@ -825,7 +826,7 @@ export function HomeScreen(props: HomeScreenProps) {
           hitSlop={8}
           style={{
             alignSelf: "center",
-            minHeight: 36,
+            minHeight: BACK_TO_CALM_CANVAS_MIN_HEIGHT,
             justifyContent: "center",
             paddingHorizontal: 14,
           }}
