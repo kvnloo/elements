@@ -392,6 +392,7 @@ const BADGE_PR = {
 const EXPECTED = {
   normal: 36,
   badges: 46,
+  slim: 21,
 };
 
 describe("ThreadListV2Row host-element count (Android)", () => {
@@ -400,6 +401,13 @@ describe("ThreadListV2Row host-element count (Android)", () => {
     const counts = tally(rowProps(makeThread()));
     console.log("R13_TALLY normal", JSON.stringify(counts), "total", total(counts));
     expect(total(counts)).toBe(EXPECTED.normal);
+  });
+
+  it("tallies a slim (settled/snoozed) row", () => {
+    hoistedPr.current = null;
+    const counts = tally(rowProps(makeThread(), { variant: "slim" }));
+    console.log("R13_TALLY slim", JSON.stringify(counts), "total", total(counts));
+    expect(total(counts)).toBe(EXPECTED.slim);
   });
 
   it("tallies a row with pin, pull request, issue and subagent badges", () => {
