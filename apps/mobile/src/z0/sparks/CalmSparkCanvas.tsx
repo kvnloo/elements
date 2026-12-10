@@ -31,6 +31,7 @@ import { colorWithAlphaHex } from "../glass/windowGlass";
 import { Z0LiquidGlassView } from "../glass/Z0LiquidGlassView";
 import { burstLayout, type BurstSlot } from "./burstLayout";
 import { SPARK_GOLD_DARK, SPARK_GOLD_LIGHT } from "./sparksHelpers";
+import { threadsHandleStyle } from "./threadsHandleLayout";
 import type { ZerSparkCard, ZerSparkHero, ZerSparksFeed } from "./zerSparks";
 
 const ORB_SIZE = 78;
@@ -310,13 +311,7 @@ export function CalmSparkCanvas(props: CalmSparkCanvasProps) {
             props.onRevealThreads();
           }}
           hitSlop={12}
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: props.bottomClearance + 6,
-            alignItems: "center",
-          }}
+          style={threadsHandleStyle(props.bottomClearance)}
         >
           <View
             style={{
