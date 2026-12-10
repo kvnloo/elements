@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
 import { act, useEffect, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vite-plus/test";
@@ -20,10 +20,10 @@ vi.mock("react-native", () => {
   };
 });
 vi.mock("react-native-gesture-handler", () => {
-  const chain: Record<string, unknown> = new Proxy(
-    {},
-    { get: () => () => chain },
-  ) as Record<string, unknown>;
+  const chain: Record<string, unknown> = new Proxy({}, { get: () => () => chain }) as Record<
+    string,
+    unknown
+  >;
   return {
     Gesture: { Hover: () => chain },
     GestureDetector: ({ children }: { children: ReactNode }) => children,
@@ -49,7 +49,7 @@ vi.mock("../../z0/gestures/rowPressStore", () => ({
 }));
 
 const lifecycle = { mounts: 0, unmounts: 0 };
-let triggered: { current: boolean } | null = null;
+const probe: { triggered: { current: boolean } | null } = { triggered: null };
 
 function Probe() {
   useEffect(() => {
@@ -70,7 +70,10 @@ function Row(props: { readonly identity: string }) {
     onFire: () => {},
     reducedMotion: false,
   });
-  triggered = wheel.triggeredRef;
+  const { triggeredRef } = wheel;
+  useEffect(() => {
+    probe.triggered = triggeredRef;
+  }, [triggeredRef]);
   return (
     <RowPressable accessibilityLabel={props.identity} {...wheel.handlers}>
       <Probe />
@@ -84,7 +87,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) act(() => root.unmount());
   lifecycle.mounts = 0;
   lifecycle.unmounts = 0;
-  triggered = null;
+  probe.triggered = null;
 });
 
 function mount(identity: string) {
@@ -116,13 +119,13 @@ it("rebinds RowPressable to another thread in place without remounting its subtr
 
 it("does not carry a fired press from thread A into thread B, but keeps it for the same thread", () => {
   const { rebind } = mount("env:thread-a");
-  triggered!.current = true;
+  probe.triggered!.current = true;
 
   rebind("env:thread-a");
-  expect(triggered!.current).toBe(true);
+  expect(probe.triggered!.current).toBe(true);
 
   rebind("env:thread-b");
-  expect(triggered!.current).toBe(false);
+  expect(probe.triggered!.current).toBe(false);
 });
 
 it("keeps the Android layout-animation gate so swipe-dismiss collapses via ThreadSwipeable", () => {
@@ -133,7 +136,10 @@ it("keeps the Android layout-animation gate so swipe-dismiss collapses via Threa
 });
 
 it("never puts a per-thread key on RowPressable in ThreadListV2Row (keyless recycled children)", () => {
-  const source = readFileSync(resolve("src/features/threads/thread-list-v2-items.tsx"), "utf8");
+  const source = NodeFS.readFileSync(
+    NodePath.resolve("src/features/threads/thread-list-v2-items.tsx"),
+    "utf8",
+  );
   expect([...source.matchAll(/<RowPressable\b/g)].length).toBeGreaterThanOrEqual(2);
   // LegendList omits `key` on recycled children, so a key here remounts the whole subtree on rebind.
   expect(source).not.toMatch(/<RowPressable\s+key=/);
