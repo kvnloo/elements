@@ -105,3 +105,72 @@ it("opens a tapped render image in the image viewer with the page's other images
   expect(harness.preview).toEqual({ ...gallery[1], gallery });
   await act(async () => root.unmount());
 });
+
+it("dispatches window.elements bridge calls from rendered HTML", async () => {
+  const { registerZ0ActionEnv } = await import("../../z0/actions/z0Action");
+  const { clearEphemeralPalette, ephemeralPaletteStore } =
+    await import("../../z0/actions/ephemeralPalette");
+  const { dismissEphemeralSurface, ephemeralSurfaceStore } =
+    await import("../../z0/actions/ephemeralSurface");
+  const calls: unknown[][] = [];
+  const unregister = registerZ0ActionEnv({
+    setThemeMode: (mode) => calls.push(["theme", mode]),
+    setWindowGlass: (mode) => calls.push(["glass", mode]),
+    setBlurStrength: (strength) => calls.push(["blur", strength]),
+    navigate: (href) => calls.push(["go", href]),
+  });
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const root = createRoot(document.createElement("div"));
+  try {
+    await act(async () =>
+      root.render(
+        <HtmlRenderWebView uri="https://assets.test/theme-cycler.html" title="Themes" nested />,
+      ),
+    );
+    await act(async () =>
+      harness.message?.({
+        nativeEvent: {
+          data: JSON.stringify({
+            jsonrpc: "2.0",
+            id: "el-1",
+            method: "elements/call",
+            params: {
+              action: "apply_palette",
+              args: {
+                name: "Nord",
+                ground: "#2e3440",
+                ink: "#eceff4",
+                accent: "#88c0d0",
+              },
+            },
+          }),
+        },
+      }),
+    );
+    expect(ephemeralPaletteStore.get()?.name).toBe("Nord");
+
+    await act(async () =>
+      harness.message?.({
+        nativeEvent: {
+          data: JSON.stringify({
+            jsonrpc: "2.0",
+            id: "el-2",
+            method: "elements/pin",
+            params: { placement: "floating", height: 150 },
+          }),
+        },
+      }),
+    );
+    expect(ephemeralSurfaceStore.get()).toMatchObject({
+      title: "Themes",
+      uri: "https://assets.test/theme-cycler.html",
+      placement: "floating",
+      height: 150,
+    });
+  } finally {
+    await act(async () => root.unmount());
+    unregister();
+    clearEphemeralPalette();
+    dismissEphemeralSurface();
+  }
+});

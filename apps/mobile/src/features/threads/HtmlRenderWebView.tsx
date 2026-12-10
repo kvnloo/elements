@@ -24,6 +24,16 @@ import { useOpenPullRequest } from "../../native/useOpenPullRequest";
 import { useAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { webViewDecelerationRate } from "../../lib/webViewDecelerationRate";
+import {
+  ELEMENTS_BRIDGE_INJECTED_SCRIPT,
+  elementsBridgeInjectScript,
+  elementsBridgeResponseMessage,
+  elementsBridgeStateNotification,
+  handleElementsBridgeRequest,
+  readElementsBridgeRequest,
+} from "../../z0/actions/elementsBridge";
+import { showEphemeralSurface } from "../../z0/actions/ephemeralSurface";
+import { getZ0AppState, subscribeZ0ActionState } from "../../z0/actions/z0Action";
 
 const ROW_BOTTOM_MARGIN = 8;
 const ACTION_ROW_HEIGHT = 32;
@@ -117,6 +127,19 @@ export function HtmlRenderWebView(props: {
     shownTheme.current = theme;
     postTheme(webView.current, theme);
   }, [theme]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes Elements app state changes to `window.elements.onState` listeners
+  useEffect(
+    () =>
+      subscribeZ0ActionState(() => {
+        if (shownTheme.current === null) return;
+        const snapshot = getZ0AppState();
+        if (!snapshot) return;
+        webView.current?.injectJavaScript(
+          elementsBridgeInjectScript(elementsBridgeStateNotification(snapshot)),
+        );
+      }),
+    [],
+  );
   const restart = () => {
     crashes.current += 1;
     if (crashes.current > 1) {
@@ -170,11 +193,18 @@ export function HtmlRenderWebView(props: {
           setLoaded(true);
           shownTheme.current = theme;
           if (theme !== initialTheme) postTheme(webView.current, theme);
+          const snapshot = getZ0AppState();
+          if (snapshot) {
+            webView.current?.injectJavaScript(
+              elementsBridgeInjectScript(elementsBridgeStateNotification(snapshot)),
+            );
+          }
         }}
         onError={props.onLoadError}
         onHttpError={props.onLoadError}
         onContentProcessDidTerminate={restart}
         onRenderProcessGone={restart}
+        injectedJavaScriptBeforeContentLoaded={ELEMENTS_BRIDGE_INJECTED_SCRIPT}
         injectedJavaScript={
           props.nested
             ? OVERFLOW_SCRIPT + HTML_RENDER_NATIVE_OPEN_IMAGE_SCRIPT
@@ -182,6 +212,19 @@ export function HtmlRenderWebView(props: {
         }
         onMessage={(event: WebViewMessageEvent) => {
           const message = parseMessage(event.nativeEvent.data);
+          const bridgeReq = readElementsBridgeRequest(message);
+          if (bridgeReq !== null) {
+            const response = handleElementsBridgeRequest(bridgeReq, {
+              sourceUri: props.uri,
+              defaultTitle: props.title,
+            });
+            webView.current?.injectJavaScript(
+              elementsBridgeInjectScript(
+                elementsBridgeResponseMessage(response.id, response.result),
+              ),
+            );
+            return;
+          }
           const image = imagePreviewSource(message);
           if (image !== null) {
             setPreview(image);
@@ -243,32 +286,53 @@ export function ThreadHtmlRender(props: {
 
   return (
     <View style={{ marginBottom: ROW_BOTTOM_MARGIN }}>
-      <View style={{ height: ACTION_ROW_HEIGHT }} className="flex-row items-start justify-end">
+      <View
+        style={{ height: ACTION_ROW_HEIGHT }}
+        className="flex-row items-start justify-end gap-1.5"
+      >
         {uri !== null && !failed ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={gt`Open ${{ title }}`}
-            hitSlop={8}
-            className="h-7 w-7 items-center justify-center rounded-full border border-border/60 bg-card/80"
-            onPress={() =>
-              navigation.navigate("ThreadAttachment", {
-                environmentId: String(props.environmentId),
-                threadId: String(props.threadId),
-                attachmentId,
-                name: fileName,
-                mimeType: "text/html",
-                sizeBytes: "0",
-                htmlRender: "1",
-              })
-            }
-          >
-            <SymbolView
-              name="arrow.up.left.and.arrow.down.right"
-              size={12}
-              tintColor={props.iconColor}
-              type="monochrome"
-            />
-          </Pressable>
+          <>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={gt`Pin ${{ title }}`}
+              hitSlop={8}
+              className="h-7 w-7 items-center justify-center rounded-full border border-border/60 bg-card/80"
+              onPress={() =>
+                void showEphemeralSurface({
+                  title,
+                  uri,
+                  height: Math.min(360, height),
+                  placement: "floating",
+                })
+              }
+            >
+              <SymbolView name="pin" size={12} tintColor={props.iconColor} type="monochrome" />
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={gt`Open ${{ title }}`}
+              hitSlop={8}
+              className="h-7 w-7 items-center justify-center rounded-full border border-border/60 bg-card/80"
+              onPress={() =>
+                navigation.navigate("ThreadAttachment", {
+                  environmentId: String(props.environmentId),
+                  threadId: String(props.threadId),
+                  attachmentId,
+                  name: fileName,
+                  mimeType: "text/html",
+                  sizeBytes: "0",
+                  htmlRender: "1",
+                })
+              }
+            >
+              <SymbolView
+                name="arrow.up.left.and.arrow.down.right"
+                size={12}
+                tintColor={props.iconColor}
+                type="monochrome"
+              />
+            </Pressable>
+          </>
         ) : null}
       </View>
       <View style={{ height }}>

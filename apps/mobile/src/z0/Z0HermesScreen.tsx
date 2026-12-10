@@ -12,6 +12,7 @@ import { AppBar } from "../components/ui/AppBar";
 import { AppText as Text, AppTextInput } from "../components/ui/AppText";
 import { setHomeHarnessFilter } from "./filters/homeFilterStore";
 import { canAuthenticate } from "../../modules/z0-system-surfaces";
+import { enrollFromClipboard } from "./BiometricApprovalSheet";
 import {
   connectHermes,
   disconnectHermes,
@@ -312,6 +313,16 @@ export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
             onValueChange={(v) => void setResumeLock(v)}
           />
         </View>
+        <Pressable
+          onPress={() =>
+            void enrollFromClipboard().then(
+              (message) => setError(message),
+              (cause: unknown) => setError(cause instanceof Error ? cause.message : "enrol failed"),
+            )
+          }
+        >
+          <Text>Fingerprint approvals: enrol from copied link</Text>
+        </Pressable>
         <Pressable onPress={() => void disconnectHermes()}>
           <Text style={{ color: "#e5484d" }}>Disconnect</Text>
         </Pressable>

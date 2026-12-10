@@ -3,12 +3,15 @@ import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 import { resolveHomeComposerIntent } from "../composer/homeComposerIntent";
 import { getHomeExtraFilters, resetHomeExtraFilters } from "../filters/homeFilterStore";
 import { drivingMode } from "./drivingMode";
+import { clearEphemeralPalette, ephemeralPaletteStore } from "./ephemeralPalette";
+import { dismissEphemeralSurface, ephemeralSurfaceStore } from "./ephemeralSurface";
 import { speechBrief } from "./speechBrief";
 import {
   registerZ0ActionEnv,
   runZ0Action,
   Z0_ACTION_IDS,
   Z0_ACTIONS,
+  Z0_SETTING_KEYS,
   type Z0ActionEnv,
 } from "./z0Action";
 import { parseZ0ActionText } from "./z0ActionText";
@@ -20,6 +23,19 @@ const env: Z0ActionEnv = {
   setThemeId: (themeId) => calls.push(["palette", themeId]),
   setWindowGlass: (mode) => calls.push(["glass", mode]),
   setBlurStrength: (strength) => calls.push(["blur", strength]),
+  setWindowGlassMaterial: (material) => calls.push(["material", material]),
+  setWindowGlassIntensity: (intensity) => calls.push(["intensity", intensity]),
+  setBaseFontSize: (size) => calls.push(["fontSize", size]),
+  setFontId: (fontId) => calls.push(["fontId", fontId]),
+  setMonoFontId: (monoFontId) => calls.push(["monoFontId", monoFontId]),
+  setCodeFontSize: (size) => calls.push(["codeSize", size]),
+  setTerminalFontSize: (size) => calls.push(["terminalSize", size]),
+  persistEphemeralPalette: () => {
+    calls.push(["persistPalette", ephemeralPaletteStore.get()?.name]);
+    clearEphemeralPalette();
+    return true;
+  },
+  patchPreferences: (patch) => calls.push(["patch", patch]),
   navigate: (href) => calls.push(["go", href]),
 };
 let unregister = () => {};
@@ -28,10 +44,16 @@ beforeEach(() => {
   calls.length = 0;
   drivingMode.set(false);
   speechBrief.set({ cards: [], open: false });
+  clearEphemeralPalette();
+  dismissEphemeralSurface();
   resetHomeExtraFilters();
   unregister = registerZ0ActionEnv(env);
 });
-afterEach(() => unregister());
+afterEach(() => {
+  unregister();
+  clearEphemeralPalette();
+  dismissEphemeralSurface();
+});
 
 describe("Z0Action registry parity", () => {
   it("gives every action a voice tool, a slash word, and a click preset", () => {
@@ -205,5 +227,87 @@ describe("actions", () => {
     expect(speechBrief.get().cards).toHaveLength(4);
     expect(runZ0Action("show_brief", { cards: [1, 2] }).ok).toBe(false);
     expect(runZ0Action("show_brief", { cards: "not json" }).ok).toBe(false);
+  });
+
+  it("controls all settings, typography, glass material/intensity, palettes, and ephemeral surfaces with voice/text parity", () => {
+    expect(runZ0VoiceTool("z0_set_glass_material", { material: "quartz" })).toMatchObject({
+      ok: true,
+    });
+    expect(runZ0VoiceTool("z0_set_glass_intensity", { intensity: 85 })).toMatchObject({ ok: true });
+    expect(
+      runZ0VoiceTool("z0_set_font", { family: "dm-sans", mono: "meslo", size: 17 }),
+    ).toMatchObject({
+      ok: true,
+    });
+    expect(parseZ0ActionText("set font size to 18")).toEqual({
+      id: "set_font",
+      raw: { size: "18" },
+    });
+    expect(parseZ0ActionText("/setting tool_calls zen")).toEqual({
+      id: "set_setting",
+      raw: { spec: "tool_calls zen" },
+    });
+    expect(runZ0Action("set_setting", { spec: "tool_calls zen" })).toMatchObject({
+      ok: true,
+      say: "Tool call visibility set to zen.",
+    });
+
+    // Verify every declared setting key accepts a valid value through voice
+    const validSettingSamples: Record<(typeof Z0_SETTING_KEYS)[number], unknown> = {
+      codeWordBreak: true,
+      mathRenderingEnabled: true,
+      androidNavigationStyle: "one-ui",
+      composerEnterBehavior: "send",
+      followUpBehavior: "queue",
+      projectGroupingEnabled: true,
+      projectGroupingMode: "repository_path",
+      toolCallVisibility: "hideSuccessful",
+      workingShelfEnabled: false,
+      liveActivitiesEnabled: true,
+      useLastProjectForNewThreads: true,
+      pullRequestHideTestFiles: true,
+      pullRequestHideViewedFiles: false,
+      crashReportsEnabled: false,
+      connectionTracesEnabled: true,
+      matchMyScreenOptIn: true,
+      language: "en",
+    };
+    for (const key of Z0_SETTING_KEYS) {
+      expect(
+        runZ0VoiceTool("z0_set_setting", { key, value: validSettingSamples[key] }),
+        `setting ${key}`,
+      ).toMatchObject({ ok: true });
+    }
+
+    // Dynamic palette + ephemeral surface
+    const pal = runZ0VoiceTool("z0_apply_palette", {
+      name: "Everforest",
+      ground: "#2d353b",
+      ink: "#d3c6aa",
+      accent: "#a7c080",
+    });
+    expect(pal).toMatchObject({ ok: true, say: "Previewing Everforest." });
+    expect(ephemeralPaletteStore.get()?.name).toBe("Everforest");
+
+    const surface = runZ0VoiceTool("z0_show_surface", {
+      title: "Theme cycler",
+      height: 160,
+      placement: "floating",
+      html: "<!doctype html><body><button>Next</button></body>",
+    });
+    expect(surface).toMatchObject({ ok: true, say: "Theme cycler is on screen." });
+    expect(ephemeralSurfaceStore.get()?.title).toBe("Theme cycler");
+
+    const state = runZ0VoiceTool("z0_get_state", {});
+    expect(state).toMatchObject({ ok: true });
+
+    expect(runZ0VoiceTool("z0_save_palette", {})).toMatchObject({
+      ok: true,
+      say: "Saved Everforest theme.",
+    });
+    expect(calls).toContainEqual(["persistPalette", "Everforest"]);
+
+    expect(runZ0VoiceTool("z0_dismiss_surface", {})).toMatchObject({ ok: true });
+    expect(ephemeralSurfaceStore.get()).toBeNull();
   });
 });

@@ -3,11 +3,15 @@ import {
   computeTimelineBins,
   resolveActiveTurnForVisibleIndex,
   resolveTargetAtY,
+  resolveTimelineRailEdge,
+  TIMELINE_CARD_IDLE_MS,
+  TIMELINE_RAIL_ACTIVE_OPACITY,
+  TIMELINE_RAIL_REST_OPACITY,
   type TimelineTurn,
 } from "@t3tools/z0-gestures/timeline-rail";
 import * as Clipboard from "expo-clipboard";
 import { useGT } from "gt-react-native";
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Linking, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
@@ -21,7 +25,6 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
-import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import { useReduceMotionEnabled } from "../../lib/appState";
@@ -30,9 +33,9 @@ import {
   themeColorWithAlpha,
   themeColorWithContrast,
 } from "../../lib/mobileTheme";
+import { useZ0Handedness } from "../gestures/useZ0Handedness";
 import { z0Haptics } from "../gestures/z0Haptics";
 
-const RAIL_RIGHT_INSET = 12;
 const PILL_GAP_VERTICAL = 6;
 const SETTLE_SPRING = { stiffness: 150, damping: 19.6, mass: 1 } as const;
 
@@ -45,7 +48,7 @@ const STATE_COLOR = {
 
 /**
  * Ported & upgraded Dash Timeline Scrollbar (`PromptRail`).
- * Renders a predictive-back-safe vertical conversation turn rail (`12dp` right inset) supporting
+ * Renders a predictive-back-safe vertical conversation turn rail (`12dp` thumb-side inset, mirrored for left-handed) supporting
  * both 1-tap direct jump and Pan scrubbing, a Plane C turn preview card, and a `↓ Latest` chip.
  */
 export const ElementsTimelineRail = memo(function ElementsTimelineRail({
@@ -74,13 +77,14 @@ export const ElementsTimelineRail = memo(function ElementsTimelineRail({
   const gt = useGT();
   const reduceMotion = useReduceMotionEnabled();
   const { width: windowWidth } = useWindowDimensions();
+  const edge = resolveTimelineRailEdge(useZ0Handedness().side);
   const { themeVariables: theme, themeAppearance } = useAppearancePreferences();
   const dark = themeAppearance === "dark";
 
   const [scrubBinIndex, setScrubBinIndex] = useState<number | null>(null);
   const [cardVisible, setCardVisible] = useState(false);
   const lastBin = useSharedValue(-1);
-  const railOpacity = useSharedValue(0.45);
+  const railOpacity = useSharedValue(TIMELINE_RAIL_REST_OPACITY);
 
   const bounds = useMemo(
     () => computeRailBounds(containerHeight, topInset, bottomInset),
@@ -102,7 +106,10 @@ export const ElementsTimelineRail = memo(function ElementsTimelineRail({
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drives Reanimated rail rest/active opacity
   useEffect(() => {
-    const target = scrubBinIndex !== null || cardVisible ? 1 : 0.45;
+    const target =
+      scrubBinIndex !== null || cardVisible
+        ? TIMELINE_RAIL_ACTIVE_OPACITY
+        : TIMELINE_RAIL_REST_OPACITY;
     railOpacity.set(
       reduceMotion
         ? withTiming(target, { duration: 120, reduceMotion: ReduceMotion.System })
@@ -113,6 +120,31 @@ export const ElementsTimelineRail = memo(function ElementsTimelineRail({
   const railAnimStyle = useAnimatedStyle(() => ({
     opacity: railOpacity.get(),
   }));
+
+  // Auto-hide: the preview card dismisses itself TIMELINE_CARD_IDLE_MS after the last interaction.
+  const pressingRef = useRef(false);
+  const armAutoHideRef = useRef<() => void>(() => {});
+  const setPressing = useCallback((down: boolean) => {
+    pressingRef.current = down;
+    if (!down) armAutoHideRef.current();
+  }, []);
+  const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const armAutoHide = useCallback(() => {
+    if (hideTimer.current) clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => {
+      if (pressingRef.current) return;
+      setCardVisible(false);
+      setScrubBinIndex(null);
+    }, TIMELINE_CARD_IDLE_MS);
+  }, []);
+  armAutoHideRef.current = armAutoHide;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- timer cleanup on unmount
+  useEffect(
+    () => () => {
+      if (hideTimer.current) clearTimeout(hideTimer.current);
+    },
+    [],
+  );
 
   if (turns.length < 2 || containerHeight < 180) {
     return null;
@@ -131,6 +163,7 @@ export const ElementsTimelineRail = memo(function ElementsTimelineRail({
   const previewTurn = turns[displayBin?.primaryTurnIndex ?? 0] ?? turns[0]!;
 
   const commitBinIndex = (nextIdx: number, commitJump: boolean, haptic: boolean) => {
+    armAutoHide();
     if (haptic) z0Haptics.tick();
     setScrubBinIndex(nextIdx);
     setCardVisible(true);
@@ -145,6 +178,8 @@ export const ElementsTimelineRail = memo(function ElementsTimelineRail({
   const pan = Gesture.Pan()
     .activeOffsetY([-4, 4])
     .failOffsetX([-20, 20])
+    .onBegin(() => runOnJS(setPressing)(true))
+    .onFinalize(() => runOnJS(setPressing)(false))
     .onStart((event) => {
       const nextIdx = resolveTargetAtY(event.y - 8, trackHeight, binCount);
       const changed = nextIdx !== lastBin.get();
@@ -178,8 +213,10 @@ export const ElementsTimelineRail = memo(function ElementsTimelineRail({
           entering={FadeIn.duration(140).reduceMotion(ReduceMotion.System)}
           exiting={FadeOut.duration(110).reduceMotion(ReduceMotion.System)}
           testID="z0-timeline-preview-card"
+          onTouchStart={armAutoHide}
           style={[
             styles.previewCard,
+            edge.card,
             {
               top: Math.max(topInset + 8, Math.min(bounds.top + bounds.height - 172, bounds.top)),
               width: Math.min(254, Math.max(204, windowWidth - 84)),
@@ -189,20 +226,9 @@ export const ElementsTimelineRail = memo(function ElementsTimelineRail({
           ]}
         >
           <View style={styles.cardHeader}>
-            <Text className="text-xs font-t3-semibold tabular-nums" style={{ color: primary }}>
+            <Text className="text-[11px] font-t3-semibold tabular-nums" style={{ color: muted }}>
               {gt`Turn ${previewTurn.turnIndex + 1} / ${previewTurn.totalTurns}`}
             </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={gt`Close turn preview`}
-              onPress={() => {
-                setScrubBinIndex(null);
-                setCardVisible(false);
-              }}
-              style={styles.cardCloseBtn}
-            >
-              <SymbolView name="xmark" size={13} tintColor={muted} type="monochrome" />
-            </Pressable>
           </View>
           <Text numberOfLines={2} className="text-xs font-t3-semibold" style={{ color: fg }}>
             {previewTurn.promptPreview}
@@ -304,14 +330,19 @@ export const ElementsTimelineRail = memo(function ElementsTimelineRail({
         <Animated.View
           testID="z0-timeline-rail"
           accessibilityLabel={gt`Conversation timeline scrollbar`}
-          hitSlop={{ left: 16, right: 10 }}
+          hitSlop={edge.hitSlop}
           style={[
             styles.railCapsule,
+            edge.capsule,
+            { alignItems: edge.pillAlign },
             railAnimStyle,
             {
               top: bounds.top,
               height: bounds.height,
-              backgroundColor: themeColorWithAlpha(surfaceBg, dark ? 0.72 : 0.82),
+              backgroundColor: themeColorWithAlpha(
+                surfaceBg,
+                scrubBinIndex !== null || cardVisible ? (dark ? 0.78 : 0.86) : 0,
+              ),
               borderColor: border,
             },
           ]}
@@ -320,7 +351,7 @@ export const ElementsTimelineRail = memo(function ElementsTimelineRail({
             const isSelected = idx === displayBinIndex;
             const stateTint = STATE_COLOR[bin.state];
             const color = isSelected
-              ? "#d7b986"
+              ? primary
               : (stateTint ?? themeColorWithAlpha(fg, dark ? 0.46 : 0.36));
             return (
               <View
@@ -352,6 +383,7 @@ export const ElementsTimelineRail = memo(function ElementsTimelineRail({
           }}
           style={({ pressed }) => [
             styles.latestChip,
+            edge.chip,
             {
               bottom: Math.max(12, bottomInset + 10),
               backgroundColor: surfaceBg,
@@ -373,10 +405,9 @@ export const ElementsTimelineRail = memo(function ElementsTimelineRail({
 const styles = StyleSheet.create({
   railCapsule: {
     position: "absolute",
-    right: RAIL_RIGHT_INSET,
-    width: 32,
-    borderRadius: 16,
-    borderWidth: 1,
+    width: 28,
+    borderRadius: 14,
+    borderWidth: StyleSheet.hairlineWidth,
     paddingVertical: 8,
     paddingHorizontal: 4,
     alignItems: "flex-end",
@@ -389,13 +420,12 @@ const styles = StyleSheet.create({
   },
   previewCard: {
     position: "absolute",
-    right: 52,
-    borderRadius: 18,
-    borderWidth: 1,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
     padding: 12,
     zIndex: 19,
     shadowColor: "#000",
-    shadowOpacity: 0.28,
+    shadowOpacity: 0.2,
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 6 },
     elevation: 8,
@@ -405,14 +435,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     marginBottom: 4,
-  },
-  cardCloseBtn: {
-    width: 44,
-    height: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: -8,
-    marginTop: -8,
   },
   cardActions: {
     marginTop: 10,
@@ -429,7 +451,6 @@ const styles = StyleSheet.create({
   },
   latestChip: {
     position: "absolute",
-    right: RAIL_RIGHT_INSET,
     minHeight: 44,
     paddingHorizontal: 12,
     borderRadius: 22,

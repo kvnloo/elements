@@ -8,6 +8,7 @@ export const ELEMENTS_MOBILE_TASTE_SKILL = `Elements mobile craft (360-412dp por
 - Status, approval, or receipt: emit \`z0_card\`.
 - Charts, comparisons, or swipeable media: emit \`openui-v2\` \`Board\` (\`Gallery\`, \`Treemap\`, \`BarChart\`, \`StackedArea\`, \`Heatmap\`, app cards).
 - Custom diagrams or explainers: \`html_preview\` at width 390, then \`html_render\`. Never write prose when a visual fits.
+- Live controls: use \`window.elements.call(action, args)\`, \`getState()\`, and \`pin()\` inside \`html_render\` to build ephemeral controls (theme cyclers, timed showcases, settings dials) without built-in screens.
 
 2. Tokens & color
 - Style HTML via \`:root\` variables (\`--background\`, \`--foreground\`, \`--card\`, \`--muted-foreground\`, \`--border\`, \`--accent\`, \`--chart-1\`..\`--chart-6\`, \`--radius\`).
