@@ -13,11 +13,25 @@ export function useOverlayTokens(): GlassModeTokens & { readonly scrim: string }
   const { themeVariables: theme, themeAppearance } = useAppearancePreferences();
   return useMemo(() => {
     const dark = themeAppearance === "dark";
-    const screen = flattenThemeColor(theme["--color-screen"] ?? (dark ? "#000000" : "#ffffff"), dark ? "#000000" : "#ffffff");
-    const surface = flattenThemeColor(theme["--color-sheet-solid"] ?? theme["--color-card-alt"] ?? screen, screen);
-    const ink = themeColorWithContrast(theme["--color-foreground"] ?? (dark ? "#ffffff" : "#000000"), surface, 4.5);
+    const screen = flattenThemeColor(
+      theme["--color-screen"] ?? (dark ? "#000000" : "#ffffff"),
+      dark ? "#000000" : "#ffffff",
+    );
+    const surface = flattenThemeColor(
+      theme["--color-sheet-solid"] ?? theme["--color-card-alt"] ?? screen,
+      screen,
+    );
+    const ink = themeColorWithContrast(
+      theme["--color-foreground"] ?? (dark ? "#ffffff" : "#000000"),
+      surface,
+      4.5,
+    );
     const primary = flattenThemeColor(theme["--color-primary"] ?? ink, surface);
-    const accentText = themeColorWithContrast(theme["--color-primary-text"] ?? primary, surface, 4.5);
+    const accentText = themeColorWithContrast(
+      theme["--color-primary-text"] ?? primary,
+      surface,
+      4.5,
+    );
     const border = flattenThemeColor(theme["--color-border"] ?? ink, surface);
     return {
       label: "Theme",
@@ -28,7 +42,11 @@ export function useOverlayTokens(): GlassModeTokens & { readonly scrim: string }
       accentText,
       rimA: border,
       rimB: border,
-      onAccent: themeColorWithContrast(theme["--color-primary-foreground"] ?? surface, primary, 4.5),
+      onAccent: themeColorWithContrast(
+        theme["--color-primary-foreground"] ?? surface,
+        primary,
+        4.5,
+      ),
       scrim: dark ? "rgba(0,0,0,0.62)" : "rgba(0,0,0,0.38)",
     };
   }, [theme, themeAppearance]);

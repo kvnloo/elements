@@ -35,7 +35,9 @@ describe("surface inventory", () => {
     const routeFiles = manifest.surfaces.filter((s) => s.kind === "route");
     const declared = sourceFiles(REPO_ROOT).reduce((n, file) => {
       const source = NodeFS.readFileSync(NodePath.join(REPO_ROOT, file), "utf8");
-      return n + (source.match(/^\s{2,}[A-Za-z0-9_]+:\s*createNativeStackScreen\(\{/gm)?.length ?? 0);
+      return (
+        n + (source.match(/^\s{2,}[A-Za-z0-9_]+:\s*createNativeStackScreen\(\{/gm)?.length ?? 0)
+      );
     }, 0);
     expect(routeFiles.length).toBe(declared);
     expect(declared).toBeGreaterThan(100);

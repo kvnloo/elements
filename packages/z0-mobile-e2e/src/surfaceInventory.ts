@@ -62,9 +62,9 @@ export const OVERLAY_PATTERNS: ReadonlyArray<{ readonly kind: SurfaceKind; reado
     { kind: "toast", re: /\btoast\.[a-z]+\(|\bshowToast\(|<Toast\b|\bToastHost\b/ },
   ];
 
-const SHEET_FILE_RE = /(Sheet|Modal|Popover|Popup|Dialog|Toast|Menu)[A-Za-z]*\.(android\.|ios\.)?tsx$/;
-const STATE_FILE_RE =
-  /(Empty|Error|Loading|Skeleton|Placeholder)[A-Za-z]*\.(android\.|ios\.)?tsx$/;
+const SHEET_FILE_RE =
+  /(Sheet|Modal|Popover|Popup|Dialog|Toast|Menu)[A-Za-z]*\.(android\.|ios\.)?tsx$/;
+const STATE_FILE_RE = /(Empty|Error|Loading|Skeleton|Placeholder)[A-Za-z]*\.(android\.|ios\.)?tsx$/;
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const entry of NodeFS.readdirSync(dir, { withFileTypes: true })) {
