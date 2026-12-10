@@ -12,5 +12,6 @@ export function updateFabScroll(
   if (y <= 8) return { anchor: y, expanded: true };
   const anchor = state.expanded ? Math.min(state.anchor, y) : Math.max(state.anchor, y);
   if (Math.abs(y - anchor) >= 12) return { anchor: y, expanded: !state.expanded };
-  return { anchor, expanded: state.expanded };
+  // Unchanged on most frames: return the same object instead of allocating one per scroll event.
+  return anchor === state.anchor ? state : { anchor, expanded: state.expanded };
 }

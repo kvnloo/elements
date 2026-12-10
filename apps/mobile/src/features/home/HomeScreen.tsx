@@ -123,6 +123,7 @@ import {
   sortHomeProjectScopes,
 } from "./homeThreadList";
 import { createSwipeRowActivation } from "./swipe-row-activation";
+import { createScrollSettle } from "./scroll-settle";
 import { threadListV2DrawDistance } from "./thread-list-draw-distance";
 import { SwipeableScrollGateProvider, useSwipeableScrollGate } from "./thread-swipe-actions";
 import { useFabScroll } from "./FabScrollContext";
@@ -323,7 +324,9 @@ export function HomeScreen(props: HomeScreenProps) {
     );
   };
   // Status-bar, accessibility and programmatic scrolls bypass the gate; activate visible rows after settling.
-  const activationTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // One pending timer per scroll burst, not one per 16ms scroll event (see scroll-settle). Created
+  // like swipeRowActivation above: React Compiler keeps both stable across renders.
+  const rowActivationSettle = createScrollSettle({ quietMs: 200 });
   const [oneUiExpanded, setOneUiExpanded] = useState(false);
   const compactZ0AndroidShell = Z0LIVE_ENABLED && Platform.OS === "android" && workspace !== null;
   // Calm empty-first opening: Zer0 sparks canvas first, threads one swipe/tap away.
@@ -351,18 +354,14 @@ export function HomeScreen(props: HomeScreenProps) {
     return { activeThreadCount: active, totalThreadCount: total };
   }, [props.threads]);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the row activation timer on unmount
-  useEffect(() => () => clearTimeout(activationTimerRef.current), []);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancels the pending row activation on unmount
+  useEffect(() => () => rowActivationSettle.cancel(), [rowActivationSettle]);
   const handleListScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const rawY = event.nativeEvent.contentOffset.y;
     oneUiScroll.onScroll(event);
     onFabScroll?.(event);
     if (workspace) workspace.recordScrollOffset("threads", Math.max(0, rawY + contentTopInset));
-    clearTimeout(activationTimerRef.current);
-    activationTimerRef.current = setTimeout(
-      () => activateVisibleRows(listRef.current?.getState().data ?? []),
-      200,
-    );
+    rowActivationSettle.touch(() => activateVisibleRows(listRef.current?.getState().data ?? []));
   };
   const trackListTouches = (event: GestureResponderEvent, started: boolean) => {
     if (started) oneUiScroll.onTouchStart(event);
