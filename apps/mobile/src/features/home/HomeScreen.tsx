@@ -123,6 +123,7 @@ import {
   sortHomeProjectScopes,
 } from "./homeThreadList";
 import { createSwipeRowActivation } from "./swipe-row-activation";
+import { threadListV2DrawDistance } from "./thread-list-draw-distance";
 import { SwipeableScrollGateProvider, useSwipeableScrollGate } from "./thread-swipe-actions";
 import { useFabScroll } from "./FabScrollContext";
 import { holdLaunchSplashForHomeRows, settleLaunchSplashHomeRows } from "./home-launch-splash";
@@ -186,10 +187,7 @@ interface HomeScreenProps {
 }
 
 const ESTIMATED_THREAD_LIST_V2_ROW_HEIGHT = 72;
-// Rows away from the viewport skip their swipe actions (see
-// swipe-row-activation), so render further ahead: a fast fling then reaches
-// rows that are already built instead of rows still being rebuilt.
-const THREAD_LIST_V2_DRAW_DISTANCE = 1_000;
+// Pre-render distance is platform-specific (see thread-list-draw-distance).
 
 function HomeTopContentSpacer() {
   return <View className="h-4" />;
@@ -960,7 +958,7 @@ export function HomeScreen(props: HomeScreenProps) {
                   getItemType={(item) => item.type}
                   itemsAreEqual={threadListV2ListItemsAreEqual}
                   estimatedItemSize={ESTIMATED_THREAD_LIST_V2_ROW_HEIGHT}
-                  drawDistance={THREAD_LIST_V2_DRAW_DISTANCE}
+                  drawDistance={threadListV2DrawDistance(Platform.OS)}
                   recycleItems
                   extraData={v2ExtraData}
                   ListHeaderComponent={v2ListHeader}
