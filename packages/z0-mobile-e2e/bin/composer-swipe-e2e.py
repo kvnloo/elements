@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path.home() / "workspace/repos/chatgpt-driver"))
 import fsd  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from composer_swipe_checks import reveal_threads  # noqa: E402
+from composer_swipe_checks import reveal_threads, thread_cards  # noqa: E402
 
 PKG = "com.z0.elements.z0live"
 COMPONENT = f"{PKG}/.MainActivity"
@@ -47,23 +47,6 @@ def diff_pct(a, b, top=0.0, bottom=1.0):
 
 def has(n, needle):
     return needle in (n.rid or "") or needle in n.label
-
-
-SKIP_ROWS = ("draft", "unsent", "set up your sparks")
-
-
-def thread_cards(nodes, width, height):
-    """Persisted thread rows only: Draft, Unsent and onboarding banner rows are not threads."""
-    def skipped(n):
-        inside = [m for m in nodes if m.bounds[0] >= n.bounds[0] and m.bounds[1] >= n.bounds[1] and m.bounds[2] <= n.bounds[2] and m.bounds[3] <= n.bounds[3]]
-        return any(k in f"{m.label} {getattr(m, 'text', '')}".lower() for m in inside for k in SKIP_ROWS)
-
-    return [
-        n
-        for n in nodes
-        if n.clickable and (n.bounds[2] - n.bounds[0]) > width * 0.8 and 120 < (n.bounds[3] - n.bounds[1]) < 520
-        and height * 0.15 < n.bounds[1] < height * 0.7 and not skipped(n)
-    ]
 
 
 def main():
@@ -272,12 +255,8 @@ def main():
                 "no-silent-attach-after-thread",
                 not any(has(n, "attached-composer-target-bar") for n in hnodes),
             )
-            home_cards = [
-                n
-                for n in hnodes
-                if n.clickable and (n.bounds[2] - n.bounds[0]) > width * 0.8 and 120 < (n.bounds[3] - n.bounds[1]) < 520
-                and height * 0.15 < n.bounds[1] < height * 0.7
-            ]
+            hnodes, _ = reveal_threads(s, hnodes, width, height, lambda ns: bool(thread_cards(ns, width, height)))
+            home_cards = thread_cards(hnodes, width, height)
             if home_cards:
                 cx, cy = home_cards[0].center
                 s.swipe(cx, cy, cx, cy, 900)

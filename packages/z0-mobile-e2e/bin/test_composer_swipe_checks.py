@@ -86,5 +86,13 @@ class Reveal(unittest.TestCase):
         self.assertFalse(rec["revealed"])
 
 
+class ThreadCards(unittest.TestCase):
+    def test_hermes_and_draft_rows_skipped(self):
+        real = node(desc="Fix login bug", bounds=(0, 700, 1000, 900))
+        hermes = node(desc="Hermes \u00b7 session", bounds=(0, 500, 1000, 700))
+        draft = node(desc="Draft", bounds=(0, 900, 1000, 1100))
+        self.assertEqual(c.thread_cards([hermes, real, draft], 1000, 2340), [real])
+
+
 if __name__ == "__main__":
     unittest.main()

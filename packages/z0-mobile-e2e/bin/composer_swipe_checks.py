@@ -55,3 +55,21 @@ def reveal_threads(session, nodes, width, height, has_cards, settle=2.5, sleep=t
         rec["method"] = "tap+swipe"
     rec["revealed"] = find_threads_handle(nodes) is None or bool(has_cards(nodes))
     return nodes, rec
+
+
+SKIP_ROWS = ("draft", "unsent", "set up your sparks", "hermes \u00b7")
+
+
+def thread_cards(nodes, width, height):
+    """Persisted thread rows only: Draft, Unsent, onboarding banner and Hermes session rows are not ThreadCardSwipe rows."""
+
+    def skipped(n):
+        inside = [m for m in nodes if m.bounds[0] >= n.bounds[0] and m.bounds[1] >= n.bounds[1] and m.bounds[2] <= n.bounds[2] and m.bounds[3] <= n.bounds[3]]
+        return any(k in f"{m.label} {getattr(m, 'text', '')}".lower() for m in inside for k in SKIP_ROWS)
+
+    return [
+        n
+        for n in nodes
+        if n.clickable and (n.bounds[2] - n.bounds[0]) > width * 0.8 and 120 < (n.bounds[3] - n.bounds[1]) < 520
+        and height * 0.15 < n.bounds[1] < height * 0.7 and not skipped(n)
+    ]
