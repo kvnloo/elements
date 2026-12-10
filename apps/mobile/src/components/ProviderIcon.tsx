@@ -239,7 +239,7 @@ export function ProviderInstanceIcon(props: {
         size={props.size}
         opacity={0.6}
       />
-      // An absolute badge alone is capped at icon width and clips initials.
+      {/* An absolute badge alone is capped at icon width and clips initials. */}
       <View
         pointerEvents="none"
         style={{ position: "absolute", right: -3, bottom: -3, width: 32, alignItems: "flex-end" }}

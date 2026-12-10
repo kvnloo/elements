@@ -134,7 +134,7 @@ vi.mock("react-native-gesture-handler/ReanimatedSwipeable", () => {
     readonly testID?: string;
   }) => {
     const none = { value: 0 };
-    // staging RNGH (PR #169 not merged): the left wrapper pair always mounts.
+    // Unpatched RNGH on staging: the left wrapper pair always mounts.
     const left = AnimatedView({
       children: [props.renderLeftActions?.(none, none, {}), AnimatedView({})],
     });
@@ -423,7 +423,7 @@ describe("ThreadListV2Row host-element count (Android)", () => {
 
 describe("RNGH patch drift guard", () => {
   it("keeps the unpatched left wrapper the tally mock models", () => {
-    // If PR #169's RNGH left-wrapper diet lands, update the mock and the EXPECTED tallies.
+    // If the RNGH left-wrapper diet patch lands, update the mock and the EXPECTED tallies.
     expect(rnghPatch).not.toContain("renderLeftActions == null");
   });
 });
