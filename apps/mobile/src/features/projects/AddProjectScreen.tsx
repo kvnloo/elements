@@ -1060,7 +1060,7 @@ export function AddProjectRepositoryScreen(props: {
       {environment ? (
         <>
           <TextInput
-            className="h-12 min-h-12 rounded-[24px] px-4 py-0 text-base leading-snug"
+            className="h-12 min-h-[48px] rounded-[24px] px-4 py-0 text-base leading-snug"
             value={repositoryInput}
             onChangeText={changeRepositoryInput}
             autoCapitalize="none"
@@ -1369,7 +1369,7 @@ export function AddProjectNewScreen(props: { readonly environmentId?: string | s
       {environment ? (
         <>
           <TextInput
-            className="h-12 min-h-12 rounded-[24px] px-4 py-0 text-base leading-snug"
+            className="h-12 min-h-[48px] rounded-[24px] px-4 py-0 text-base leading-snug"
             value={name}
             onChangeText={setName}
             autoCorrect={false}

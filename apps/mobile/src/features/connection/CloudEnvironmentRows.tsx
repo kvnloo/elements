@@ -351,7 +351,7 @@ function CloudEnvironmentRowShell(props: {
   return (
     <View collapsable={false} className="flex-row items-center gap-3 bg-grouped-card px-4 py-3.5">
       <ContentContainer
-        className="min-h-11 min-w-0 flex-1 justify-center gap-0.5 active:opacity-70"
+        className="min-h-[44px] min-w-0 flex-1 justify-center gap-0.5 active:opacity-70"
         accessibilityHint={props.onRemove ? gt`Long press to remove from this device` : undefined}
         accessibilityRole={props.onOpen ? "button" : undefined}
         accessibilityLabel={rowActionLabel}

@@ -120,7 +120,7 @@ function LoadedMediaVideo(props: {
             accessibilityRole="button"
             accessibilityLabel={gt`Retry video`}
             onPress={() => setAttempt((value) => value + 1)}
-            className="min-h-11 justify-center px-4"
+            className="min-h-[44px] justify-center px-4"
           >
             <AppText className="text-sm text-white">
               <T>Retry</T>

@@ -471,7 +471,7 @@ function DirectoryRow(props: {
       accessibilityLabel={label}
       accessibilityState={{ expanded: !props.collapsed }}
       onPress={props.onPress}
-      className="min-h-11 flex-row items-center gap-2 pt-4 pb-2 active:opacity-70"
+      className="min-h-[44px] flex-row items-center gap-2 pt-4 pb-2 active:opacity-70"
     >
       <SymbolView
         name={props.collapsed ? "chevron.right" : "chevron.down"}

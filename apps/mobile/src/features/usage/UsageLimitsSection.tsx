@@ -225,7 +225,7 @@ export function AccountLimits(props: {
       {externalUsage ? (
         <Pressable
           accessibilityRole="link"
-          className="min-h-11 justify-center"
+          className="min-h-[44px] justify-center"
           onPress={() => void tryOpenExternalUrl(externalUsage.url)}
         >
           <Text className="text-sm font-t3-medium text-primary-text">

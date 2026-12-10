@@ -257,7 +257,7 @@ export function ThreadRowStatus(props: {
   if (value.kind === "woke") {
     return (
       <Pressable
-        className="-mx-2.5 -my-3.5 min-h-11 flex-row items-center gap-1 px-2.5"
+        className="-mx-2.5 -my-3.5 min-h-[44px] flex-row items-center gap-1 px-2.5"
         accessibilityRole="button"
         accessibilityLabel={gt`Dismiss Woke notification`}
         onPress={value.onDismiss}

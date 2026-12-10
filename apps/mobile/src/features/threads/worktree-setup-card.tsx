@@ -92,7 +92,7 @@ function WorktreeSetupHeaderCard(props: WorktreeSetupCardProps & SetupDetailsCon
 
   return (
     <View accessibilityLabel={gt`Worktree setup`} className="py-1">
-      <View className="min-h-11 flex-row items-center gap-2 border-b border-border px-1">
+      <View className="min-h-[44px] flex-row items-center gap-2 border-b border-border px-1">
         <HeaderLabel label={label} active={running && !detailsOpen} failed={failed} />
         <Text
           className="text-2xs text-foreground-secondary"
@@ -105,7 +105,7 @@ function WorktreeSetupHeaderCard(props: WorktreeSetupCardProps & SetupDetailsCon
           accessibilityLabel={gt`Worktree setup details`}
           accessibilityState={{ expanded: detailsOpen }}
           onPress={props.onOpenDetails}
-          className="min-h-11 max-w-[55%] justify-center px-2"
+          className="min-h-[44px] max-w-[55%] justify-center px-2"
         >
           <View className="flex-row items-center gap-1">
             {failed ? (
@@ -248,7 +248,7 @@ export function WorktreePreparingHeader() {
   const gt = useGT();
   return (
     <View className="py-1">
-      <View className="min-h-11 flex-row items-center border-b border-border px-1">
+      <View className="min-h-[44px] flex-row items-center border-b border-border px-1">
         <HeaderLabel label={gt`Setting up worktree…`} active />
       </View>
       <View className="pt-1 pb-2">
@@ -387,7 +387,7 @@ function StageRow({
   return (
     <View
       accessibilityLabel={gt`${{ label }}, ${{ status: m(statusLabels[stage.status]) }}`}
-      className={compact ? "min-h-8 flex-row items-center" : "min-h-11 flex-row items-center"}
+      className={compact ? "min-h-8 flex-row items-center" : "min-h-[44px] flex-row items-center"}
       style={{ columnGap: 8, opacity: stage.status === "pending" ? 0.4 : 1 }}
     >
       <View className="w-6 items-center">

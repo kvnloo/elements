@@ -162,7 +162,7 @@ export function SettingsOpenSourceLicenseRouteScreen({ route }: LicenseDetailPro
               accessibilityHint={gt`Opens the project website`}
               accessibilityRole="link"
               onPress={() => void tryOpenExternalUrl(sourceUrl)}
-              className="min-h-12 flex-row items-center gap-2 self-start py-2 active:opacity-60"
+              className="min-h-[48px] flex-row items-center gap-2 self-start py-2 active:opacity-60"
             >
               <Text className="font-t3-medium text-primary-text">
                 <T>Project source</T>

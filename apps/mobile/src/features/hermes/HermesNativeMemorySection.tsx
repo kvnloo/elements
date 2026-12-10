@@ -306,8 +306,8 @@ function MemoryButton(props: {
       onPress={props.onPress}
       className={
         props.disabled
-          ? "min-h-11 items-center justify-center rounded-full bg-subtle px-4 opacity-50"
-          : "min-h-11 items-center justify-center rounded-full bg-subtle px-4"
+          ? "min-h-[44px] items-center justify-center rounded-full bg-subtle px-4 opacity-50"
+          : "min-h-[44px] items-center justify-center rounded-full bg-subtle px-4"
       }
     >
       <Text className="text-sm font-t3-semibold text-foreground">{props.label}</Text>
