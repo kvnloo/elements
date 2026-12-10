@@ -13,7 +13,7 @@ import {
 
 import { useZ0Handedness } from "../gestures/useZ0Handedness";
 import { z0Haptics } from "../gestures/z0Haptics";
-import { GLASS_MODES, glassSurfaceStyle, useGlassColorMode } from "./glassV2";
+import { overlaySurfaceStyle, useOverlayTokens } from "./themedOverlay";
 import {
   placePopover,
   POPOVER_ROW_HEIGHT as ROW_HEIGHT,
@@ -43,8 +43,7 @@ export function Z0GlassPopover(props: {
   readonly testID?: string;
   readonly width?: number;
 }) {
-  const mode = useGlassColorMode();
-  const tokens = GLASS_MODES[mode];
+  const tokens = useOverlayTokens();
   const handed = useZ0Handedness();
   const window = useWindowDimensions();
   const triggerRef = useRef<ComponentRef<typeof Pressable>>(null);
@@ -92,7 +91,7 @@ export function Z0GlassPopover(props: {
               accessibilityViewIsModal
               style={[
                 styles.card,
-                glassSurfaceStyle(mode),
+                overlaySurfaceStyle(tokens),
                 { height: placed.height, width: placed.width },
               ]}
             >

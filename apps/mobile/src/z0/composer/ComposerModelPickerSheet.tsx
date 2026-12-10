@@ -10,7 +10,8 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { groupByProvider, type ModelOption } from "../../lib/modelOptions";
 import { z0Haptics } from "../gestures/z0Haptics";
-import { GLASS_MODES, glassSurfaceStyle, tintRgba, useGlassColorMode } from "../glass/glassV2";
+import { tintRgba } from "../glass/glassV2";
+import { overlaySurfaceStyle, useOverlayTokens } from "../glass/themedOverlay";
 import {
   favoriteKey,
   isGroupExpanded,
@@ -42,8 +43,7 @@ export const ComposerModelPickerSheet = memo(function ComposerModelPickerSheet({
 }) {
   const gt = useGT();
   const insets = useSafeAreaInsets();
-  const mode = useGlassColorMode();
-  const tokens = GLASS_MODES[mode];
+  const tokens = useOverlayTokens();
   const favorites = useZ0FavoriteModels();
   const [query, setQuery] = useState("");
   const [family, setFamily] = useState<ModelFamily>("all");
@@ -188,14 +188,14 @@ export const ComposerModelPickerSheet = memo(function ComposerModelPickerSheet({
       <View style={styles.backdrop}>
         <Pressable
           accessibilityLabel={gt`Dismiss model picker`}
-          style={styles.scrim}
+          style={[styles.scrim, { backgroundColor: tokens.scrim }]}
           onPress={onClose}
         />
         <View
           testID="z0-model-picker-sheet"
           style={[
             styles.sheet,
-            glassSurfaceStyle(mode, 0.94),
+            overlaySurfaceStyle(tokens),
             { paddingBottom: Math.max(insets.bottom, 16) + 8 },
           ]}
         >
@@ -234,7 +234,7 @@ export const ComposerModelPickerSheet = memo(function ComposerModelPickerSheet({
             accessibilityLabel="Search models"
             style={[
               styles.search,
-              { color: fg, borderColor: border, backgroundColor: tintRgba("#000000", 0.28) },
+              { color: fg, borderColor: border, backgroundColor: tintRgba(tokens.ink, 0.08) },
             ]}
           />
           <ScrollView
@@ -355,7 +355,7 @@ export const ComposerModelPickerSheet = memo(function ComposerModelPickerSheet({
 
 const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: "flex-end" },
-  scrim: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.5)" },
+  scrim: { ...StyleSheet.absoluteFill },
   sheet: {
     maxHeight: "80%",
     borderTopLeftRadius: 24,

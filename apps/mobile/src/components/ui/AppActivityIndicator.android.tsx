@@ -14,7 +14,7 @@ function AndroidActivityIndicator({
   style,
   ...viewProps
 }: ActivityIndicatorProps) {
-  const { color: primaryColor } = useResolveClassNames("text-primary");
+  const { color: primaryColor } = useResolveClassNames("text-primary-text");
   const diameter = typeof size === "number" ? size : size === "large" ? 48 : 20;
 
   return (

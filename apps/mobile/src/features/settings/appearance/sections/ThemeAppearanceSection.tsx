@@ -189,7 +189,7 @@ export function ThemeAppearanceSection() {
             setSplitOpen(!splitOpen);
           }}
         >
-          <Text className="text-sm text-primary">
+          <Text className="text-sm text-primary-text">
             {splitOpen
               ? gt`Use one theme for light and dark`
               : gt`Pick separate light and dark themes`}

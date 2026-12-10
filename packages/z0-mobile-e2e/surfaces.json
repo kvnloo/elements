@@ -1,0 +1,2414 @@
+{
+  "schemaVersion": "elements.surfaces.v1",
+  "scheme": "elements",
+  "counts": {
+    "dialog": 1,
+    "route": 116,
+    "form-sheet": 16,
+    "sheet-component": 43,
+    "state": 10,
+    "menu": 37,
+    "bottom-sheet": 7,
+    "alert": 3,
+    "modal": 10,
+    "popover": 2,
+    "toast": 4,
+    "total": 249
+  },
+  "surfaces": [
+    {
+      "id": "dialog:App.tsx",
+      "kind": "dialog",
+      "file": "apps/mobile/src/App.tsx",
+      "line": 347,
+      "reach": {
+        "tapPath": "opened by App.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "route:Settings",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 235,
+      "reach": {
+        "deepLink": "elements://settings"
+      },
+      "presentation": "pageRoute",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsEnvironments",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 243,
+      "reach": {
+        "deepLink": "elements://settings/environments"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsEnvironmentDetail",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 248,
+      "reach": {
+        "deepLink": "elements://settings/environments/:environmentId",
+        "needsParams": ["environmentId"]
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsEnvironmentNewThreads",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 254,
+      "reach": {
+        "deepLink": "elements://settings/new-threads"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsEnvironmentSourceControl",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 259,
+      "reach": {
+        "deepLink": "elements://settings/source-control"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsSourceControlProvider",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 264,
+      "reach": {
+        "tapPath": "navigate(\"SettingsSourceControlProvider\") (screen SettingsSourceControlProviderRouteScreen)"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsIssueTracker",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 268,
+      "reach": {
+        "tapPath": "navigate(\"SettingsIssueTracker\") (screen SettingsIssueTrackerRouteScreen)"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsEnvironmentAgentBehavior",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 272,
+      "reach": {
+        "deepLink": "elements://settings/agent-behavior"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsWorktrees",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 277,
+      "reach": {
+        "deepLink": "elements://settings/worktrees"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsLabs",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 282,
+      "reach": {
+        "deepLink": "elements://settings/labs"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsProviderAccounts",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 287,
+      "reach": {
+        "deepLink": "elements://settings/provider-accounts"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsEnvironmentMaintenance",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 292,
+      "reach": {
+        "deepLink": "elements://settings/maintenance"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsNotifications",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 297,
+      "reach": {
+        "deepLink": "elements://settings/notifications"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsThreads",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 302,
+      "reach": {
+        "deepLink": "elements://settings/thread-preferences"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsAbout",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 307,
+      "reach": {
+        "deepLink": "elements://settings/about"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsEnvironmentNew",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 312,
+      "reach": {
+        "deepLink": "elements://settings/environment-new"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsArchive",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 317,
+      "reach": {
+        "deepLink": "elements://settings/archive"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsNavigation",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 322,
+      "reach": {
+        "deepLink": "elements://settings/navigation-tabs"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsThreadRows",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 327,
+      "reach": {
+        "deepLink": "elements://settings/thread-rows"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsAppearance",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 332,
+      "reach": {
+        "deepLink": "elements://settings/appearance"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsProjectGrouping",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 337,
+      "reach": {
+        "deepLink": "elements://settings/project-grouping"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsOrganization",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 342,
+      "reach": {
+        "deepLink": "elements://settings/organization"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsLanguage",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 347,
+      "reach": {
+        "deepLink": "elements://settings/language"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsProjectOverview",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 352,
+      "reach": {
+        "deepLink": "elements://settings/project"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsKeyboard",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 357,
+      "reach": {
+        "deepLink": "elements://settings/keyboard"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsVoice",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 362,
+      "reach": {
+        "tapPath": "navigate(\"SettingsVoice\") (screen SettingsVoiceRouteScreen)"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsVoiceModels",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 367,
+      "reach": {
+        "tapPath": "navigate(\"SettingsVoiceModels\") (screen SettingsVoiceModelsRouteScreen)"
+      },
+      "settings": true
+    },
+    {
+      "id": "route:SettingsFollowUp",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 371,
+      "reach": {
+        "deepLink": "elements://settings/follow-ups"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsScheduledTasks",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 376,
+      "reach": {
+        "deepLink": "elements://settings/scheduled-tasks"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsScheduledTaskNew",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 384,
+      "reach": {
+        "deepLink": "elements://settings/scheduled-tasks/new"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsScheduledTaskEdit",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 389,
+      "reach": {
+        "tapPath": "navigate(\"SettingsScheduledTaskEdit\") (screen SettingsScheduledTaskEditRouteScreen)"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsScheduledTaskBranch",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 393,
+      "reach": {
+        "tapPath": "navigate(\"SettingsScheduledTaskBranch\") (screen ScheduledTaskBranchPickerRouteScreen)"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsScheduledTaskThread",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 397,
+      "reach": {
+        "tapPath": "navigate(\"SettingsScheduledTaskThread\") (screen ScheduledTaskThreadPickerRouteScreen)"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsScheduledTaskModel",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 401,
+      "reach": {
+        "tapPath": "navigate(\"SettingsScheduledTaskModel\") (screen ScheduledTaskModelPickerRouteScreen)"
+      },
+      "settings": true
+    },
+    {
+      "id": "route:SettingsClientStorage",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 405,
+      "reach": {
+        "deepLink": "elements://settings/client-storage"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsDiagnostics",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 410,
+      "reach": {
+        "deepLink": "elements://settings/diagnostics"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsUxFeedback",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 415,
+      "reach": {
+        "deepLink": "elements://settings/ux-feedback"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsUsageAccount",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 422,
+      "reach": {
+        "tapPath": "navigate(\"SettingsUsageAccount\") (screen UsageLimitAccountScreen)"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsOpenSourceLicenses",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 426,
+      "reach": {
+        "deepLink": "elements://settings/open-source-licenses"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsOpenSourceLicense",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 431,
+      "reach": {
+        "deepLink": "elements://settings/open-source-licenses/:entryKey",
+        "needsParams": ["entryKey"]
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsUsage",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 436,
+      "reach": {
+        "deepLink": "elements://settings/usage"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsHermes",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 442,
+      "reach": {
+        "deepLink": "elements://settings/hermes"
+      },
+      "presentation": "settingsPage",
+      "settings": true
+    },
+    {
+      "id": "route:SettingsAuth",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 447,
+      "reach": {
+        "deepLink": "elements://settings/auth"
+      },
+      "settings": true
+    },
+    {
+      "id": "route:SettingsWaitlist",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 452,
+      "reach": {
+        "deepLink": "elements://settings/waitlist"
+      },
+      "settings": true
+    },
+    {
+      "id": "route:ComponentCatalog",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 584,
+      "reach": {
+        "deepLink": "elements://dev/components"
+      }
+    },
+    {
+      "id": "route:Home",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 590,
+      "reach": {
+        "tapPath": "navigate(\"Home\") (screen WorkspaceRootScreen)"
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:PullRequest",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 604,
+      "reach": {
+        "tapPath": "navigate(\"PullRequest\") (screen PullRequestRouteScreen)"
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:PullRequestGuideStop",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 612,
+      "reach": {
+        "tapPath": "navigate(\"PullRequestGuideStop\") (screen PullRequestGuideStopScreen)"
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:PullRequestFile",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 616,
+      "reach": {
+        "tapPath": "navigate(\"PullRequestFile\") (screen PullRequestFileRouteScreen)"
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:PullRequestFiles",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 620,
+      "reach": {
+        "tapPath": "navigate(\"PullRequestFiles\") (screen PullRequestFilesSheet)"
+      },
+      "presentation": "sheetRoute"
+    },
+    {
+      "id": "route:PullRequestReviewers",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 624,
+      "reach": {
+        "tapPath": "navigate(\"PullRequestReviewers\") (screen PullRequestReviewersScreen)"
+      },
+      "presentation": "sheetRoute"
+    },
+    {
+      "id": "route:PullRequestLabels",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 628,
+      "reach": {
+        "tapPath": "navigate(\"PullRequestLabels\") (screen PullRequestLabelsScreen)"
+      }
+    },
+    {
+      "id": "route:PullRequestFilterSearch",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 632,
+      "reach": {
+        "tapPath": "navigate(\"PullRequestFilterSearch\") (screen PullRequestFilterSearchScreen)"
+      }
+    },
+    {
+      "id": "route:PullRequestDiscussion",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 636,
+      "reach": {
+        "tapPath": "navigate(\"PullRequestDiscussion\") (screen PullRequestDiscussionScreen)"
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:PullRequestInlineComment",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 640,
+      "reach": {
+        "tapPath": "navigate(\"PullRequestInlineComment\") (screen PullRequestInlineCommentScreen)"
+      },
+      "presentation": "sheetRoute"
+    },
+    {
+      "id": "route:PullRequestReview",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 644,
+      "reach": {
+        "tapPath": "navigate(\"PullRequestReview\") (screen PullRequestReviewSheet)"
+      },
+      "presentation": "sheetRoute"
+    },
+    {
+      "id": "route:PullRequestEdit",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 648,
+      "reach": {
+        "tapPath": "navigate(\"PullRequestEdit\") (screen PullRequestEditScreen)"
+      },
+      "presentation": "sheetRoute"
+    },
+    {
+      "id": "route:Issue",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 652,
+      "reach": {
+        "deepLink": "elements://issues/:environmentId/:projectId/:tracker/:scope/:issueKey",
+        "needsParams": ["environmentId", "projectId", "tracker", "scope", "issueKey"]
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:IssueEdit",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 657,
+      "reach": {
+        "tapPath": "navigate(\"IssueEdit\") (screen IssueEditScreen)"
+      },
+      "presentation": "sheetRoute"
+    },
+    {
+      "id": "route:IssueLabels",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 661,
+      "reach": {
+        "tapPath": "navigate(\"IssueLabels\") (screen IssueLabelsScreen)"
+      }
+    },
+    {
+      "id": "route:IssueAssignees",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 665,
+      "reach": {
+        "tapPath": "navigate(\"IssueAssignees\") (screen IssueAssigneesScreen)"
+      }
+    },
+    {
+      "id": "route:IssueFilterSearch",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 669,
+      "reach": {
+        "tapPath": "navigate(\"IssueFilterSearch\") (screen IssueFilterSearchScreen)"
+      }
+    },
+    {
+      "id": "route:Thread",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 673,
+      "reach": {
+        "tapPath": "navigate(\"Thread\") (screen ThreadRouteScreen)"
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:NewTaskProject",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 678,
+      "reach": {
+        "tapPath": "navigate(\"NewTaskProject\") (screen NewTaskRouteScreen)"
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:NewTaskEnvironment",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 683,
+      "reach": {
+        "deepLink": "elements://new/draft/environment"
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:NewTaskBranch",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 688,
+      "reach": {
+        "deepLink": "elements://new/draft/branch"
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:NewTaskRepositories",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 693,
+      "reach": {
+        "deepLink": "elements://new/draft/repositories"
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:AddProject",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 698,
+      "reach": {
+        "deepLink": "elements://new/add-project"
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:AddProjectRepository",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 704,
+      "reach": {
+        "deepLink": "elements://new/add-project/repository"
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:AddProjectDestination",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 709,
+      "reach": {
+        "deepLink": "elements://new/add-project/destination"
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:AddProjectLocal",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 714,
+      "reach": {
+        "deepLink": "elements://new/add-project/local"
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:AddProjectNew",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 719,
+      "reach": {
+        "deepLink": "elements://new/add-project/new"
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:NewTaskFiles",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 724,
+      "reach": {
+        "deepLink": "elements://new/draft/files"
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:NewTaskFile",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 729,
+      "reach": {
+        "tapPath": "navigate(\"NewTaskFile\") (screen ThreadFileScreen)"
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:NewTaskAttachment",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 734,
+      "reach": {
+        "deepLink": "elements://new/draft/attachments/:attachmentId",
+        "needsParams": ["attachmentId"]
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:NewTaskThreadSettings",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 739,
+      "reach": {
+        "deepLink": "elements://new/draft/settings"
+      }
+    },
+    {
+      "id": "route:ThreadTerminal",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 744,
+      "reach": {
+        "tapPath": "navigate(\"ThreadTerminal\") (screen ThreadTerminalRouteScreen)"
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:ThreadInspectorFullscreen",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 749,
+      "reach": {
+        "tapPath": "navigate(\"ThreadInspectorFullscreen\") (screen createNativeStackScreen)"
+      },
+      "presentation": "modalRoute"
+    },
+    {
+      "id": "route:ThreadDevicePreview",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 753,
+      "reach": {
+        "tapPath": "navigate(\"ThreadDevicePreview\") (screen DevicePreviewRouteScreen)"
+      },
+      "presentation": "immersiveRoute"
+    },
+    {
+      "id": "route:ThreadBrowserPreview",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 758,
+      "reach": {
+        "tapPath": "navigate(\"ThreadBrowserPreview\") (screen BrowserPreviewRouteScreen)"
+      },
+      "presentation": "immersiveRoute"
+    },
+    {
+      "id": "route:ThreadLocalPreview",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 763,
+      "reach": {
+        "deepLink": "elements://environments/:environmentId/local-preview",
+        "needsParams": ["environmentId"]
+      },
+      "presentation": "immersiveRoute"
+    },
+    {
+      "id": "route:ThreadReview",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 768,
+      "reach": {
+        "tapPath": "navigate(\"ThreadReview\") (screen ReviewSheet)"
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:ThreadReviewComment",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 773,
+      "reach": {
+        "tapPath": "navigate(\"ThreadReviewComment\") (screen ReviewCommentComposerSheet)"
+      },
+      "presentation": "sheetRoute"
+    },
+    {
+      "id": "route:ThreadFiles",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 778,
+      "reach": {
+        "tapPath": "navigate(\"ThreadFiles\") (screen ThreadFilesTreeScreen)"
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:ThreadFile",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 783,
+      "reach": {
+        "tapPath": "navigate(\"ThreadFile\") (screen ThreadFileScreen)"
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:ThreadMcpApp",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 788,
+      "reach": {
+        "tapPath": "navigate(\"ThreadMcpApp\") (screen McpAppFullscreenScreen)"
+      },
+      "presentation": "modalRoute"
+    },
+    {
+      "id": "route:ThreadAttachment",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 793,
+      "reach": {
+        "tapPath": "navigate(\"ThreadAttachment\") (screen AttachmentFileScreen)"
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:ThreadSettingsSheet",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 798,
+      "reach": {
+        "tapPath": "navigate(\"ThreadSettingsSheet\") (screen ExistingThreadSettingsRouteScreen)"
+      }
+    },
+    {
+      "id": "route:ThreadQueue",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 802,
+      "reach": {
+        "tapPath": "navigate(\"ThreadQueue\") (screen ThreadQueueSheet)"
+      },
+      "presentation": "sheetRoute"
+    },
+    {
+      "id": "route:WorkflowRun",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 806,
+      "reach": {
+        "tapPath": "navigate(\"WorkflowRun\") (screen WorkflowRunRouteScreen)"
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:WorkflowStep",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 811,
+      "reach": {
+        "tapPath": "navigate(\"WorkflowStep\") (screen WorkflowStepSheet)"
+      },
+      "presentation": "sheetRoute"
+    },
+    {
+      "id": "route:ThreadBackgroundWork",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 815,
+      "reach": {
+        "tapPath": "navigate(\"ThreadBackgroundWork\") (screen ThreadBackgroundWorkSheet)"
+      },
+      "presentation": "sheetRoute"
+    },
+    {
+      "id": "route:ThreadAgents",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 819,
+      "reach": {
+        "tapPath": "navigate(\"ThreadAgents\") (screen ThreadAgentsSheet)"
+      },
+      "presentation": "sheetRoute"
+    },
+    {
+      "id": "route:LinkedThread",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 823,
+      "reach": {
+        "tapPath": "navigate(\"LinkedThread\") (screen LinkedThreadSheet)"
+      },
+      "presentation": "sheetRoute"
+    },
+    {
+      "id": "route:LinkedThreadFullscreen",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 828,
+      "reach": {
+        "tapPath": "navigate(\"LinkedThreadFullscreen\") (screen createNativeStackScreen)"
+      },
+      "presentation": "modalRoute"
+    },
+    {
+      "id": "route:ThreadGuestShare",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 832,
+      "reach": {
+        "tapPath": "navigate(\"ThreadGuestShare\") (screen ThreadGuestShareSheet)"
+      },
+      "presentation": "sheetRoute"
+    },
+    {
+      "id": "route:ThreadWorkspaceFolder",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 836,
+      "reach": {
+        "tapPath": "navigate(\"ThreadWorkspaceFolder\") (screen ThreadWorkspaceFolderRoute)"
+      },
+      "presentation": "pageRoute"
+    },
+    {
+      "id": "route:ThreadWorkspace",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 840,
+      "reach": {
+        "tapPath": "navigate(\"ThreadWorkspace\") (screen ThreadWorkspaceSheet)"
+      },
+      "presentation": "sheetRoute"
+    },
+    {
+      "id": "route:ThreadHandoff",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 844,
+      "reach": {
+        "tapPath": "navigate(\"ThreadHandoff\") (screen ThreadHandoffSheet)"
+      },
+      "presentation": "sheetRoute"
+    },
+    {
+      "id": "route:GitOverview",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 848,
+      "reach": {
+        "tapPath": "navigate(\"GitOverview\") (screen GitOverviewSheet)"
+      },
+      "presentation": "sheetRoute"
+    },
+    {
+      "id": "route:ThreadPullRequests",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 853,
+      "reach": {
+        "tapPath": "navigate(\"ThreadPullRequests\") (screen ThreadPullRequestsSheet)"
+      },
+      "presentation": "sheetRoute"
+    },
+    {
+      "id": "route:GitCommit",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 858,
+      "reach": {
+        "tapPath": "navigate(\"GitCommit\") (screen GitCommitSheet)"
+      },
+      "presentation": "sheetRoute"
+    },
+    {
+      "id": "route:GitBranches",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 863,
+      "reach": {
+        "tapPath": "navigate(\"GitBranches\") (screen GitBranchesSheet)"
+      },
+      "presentation": "sheetRoute"
+    },
+    {
+      "id": "route:GitConfirm",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 868,
+      "reach": {
+        "tapPath": "navigate(\"GitConfirm\") (screen GitConfirmSheet)"
+      },
+      "presentation": "sheetRoute"
+    },
+    {
+      "id": "route:SettingsLegal",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 874,
+      "reach": {
+        "deepLink": "elements://settings/legal"
+      },
+      "presentation": "modalRoute",
+      "settings": true
+    },
+    {
+      "id": "route:ConnectOnboarding",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 879,
+      "reach": {
+        "deepLink": "elements://connect-onboarding"
+      },
+      "presentation": "sheetRoute"
+    },
+    {
+      "id": "route:Connections",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 888,
+      "reach": {
+        "deepLink": "elements://connections"
+      },
+      "presentation": "sheetRoute"
+    },
+    {
+      "id": "route:ConnectionsNew",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 893,
+      "reach": {
+        "deepLink": "elements://connections/new"
+      },
+      "presentation": "sheetRoute"
+    },
+    {
+      "id": "route:NotFound",
+      "kind": "route",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 898,
+      "reach": {
+        "deepLink": "elements://*"
+      }
+    },
+    {
+      "id": "form-sheet:Stack.tsx",
+      "kind": "form-sheet",
+      "file": "apps/mobile/src/Stack.tsx",
+      "line": 223,
+      "reach": {
+        "tapPath": "opened by Stack.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "sheet-component:components/AssistantCitationSheet.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/components/AssistantCitationSheet.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of AssistantCitationSheet.tsx"
+      }
+    },
+    {
+      "id": "sheet-component:components/ComposerContextSheet.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/components/ComposerContextSheet.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of ComposerContextSheet.tsx"
+      }
+    },
+    {
+      "id": "state:components/LoadingScreen.tsx",
+      "kind": "state",
+      "file": "apps/mobile/src/components/LoadingScreen.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "empty/error/loading state rendered by a parent of LoadingScreen.tsx"
+      }
+    },
+    {
+      "id": "sheet-component:components/MediaActionsMenu.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/components/MediaActionsMenu.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of MediaActionsMenu.tsx"
+      }
+    },
+    {
+      "id": "state:components/RenderErrorBoundary.tsx",
+      "kind": "state",
+      "file": "apps/mobile/src/components/RenderErrorBoundary.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "empty/error/loading state rendered by a parent of RenderErrorBoundary.tsx"
+      }
+    },
+    {
+      "id": "menu:components/ui/AndroidAnchoredMenu.android.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/components/ui/AndroidAnchoredMenu.android.tsx",
+      "line": 22,
+      "reach": {
+        "tapPath": "opened by AndroidAnchoredMenu.android.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "bottom-sheet:components/ui/AppBar.android.tsx",
+      "kind": "bottom-sheet",
+      "file": "apps/mobile/src/components/ui/AppBar.android.tsx",
+      "line": 6,
+      "reach": {
+        "tapPath": "opened by AppBar.android.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "bottom-sheet:components/ui/BottomSheetContext.ts",
+      "kind": "bottom-sheet",
+      "file": "apps/mobile/src/components/ui/BottomSheetContext.ts",
+      "line": 4,
+      "reach": {
+        "tapPath": "opened by BottomSheetContext.ts (see journeys)"
+      }
+    },
+    {
+      "id": "sheet-component:components/ui/Dialog.android.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/components/ui/Dialog.android.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of Dialog.android.tsx"
+      }
+    },
+    {
+      "id": "alert:components/ui/Dialog.tsx",
+      "kind": "alert",
+      "file": "apps/mobile/src/components/ui/Dialog.tsx",
+      "line": 10,
+      "reach": {
+        "tapPath": "opened by Dialog.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "state:components/ui/EmptyState.tsx",
+      "kind": "state",
+      "file": "apps/mobile/src/components/ui/EmptyState.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "empty/error/loading state rendered by a parent of EmptyState.tsx"
+      }
+    },
+    {
+      "id": "state:components/ui/ErrorBanner.tsx",
+      "kind": "state",
+      "file": "apps/mobile/src/components/ui/ErrorBanner.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "empty/error/loading state rendered by a parent of ErrorBanner.tsx"
+      }
+    },
+    {
+      "id": "modal:components/ui/FilePreviewModal.android.tsx",
+      "kind": "modal",
+      "file": "apps/mobile/src/components/ui/FilePreviewModal.android.tsx",
+      "line": 39,
+      "reach": {
+        "tapPath": "opened by FilePreviewModal.android.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "sheet-component:components/ui/FilePreviewModal.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/components/ui/FilePreviewModal.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of FilePreviewModal.tsx"
+      }
+    },
+    {
+      "id": "form-sheet:components/ui/FitSheet.android.tsx",
+      "kind": "form-sheet",
+      "file": "apps/mobile/src/components/ui/FitSheet.android.tsx",
+      "line": 6,
+      "reach": {
+        "tapPath": "opened by FitSheet.android.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "form-sheet:components/ui/FitSheet.tsx",
+      "kind": "form-sheet",
+      "file": "apps/mobile/src/components/ui/FitSheet.tsx",
+      "line": 6,
+      "reach": {
+        "tapPath": "opened by FitSheet.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "form-sheet:components/ui/FitSheet.types.ts",
+      "kind": "form-sheet",
+      "file": "apps/mobile/src/components/ui/FitSheet.types.ts",
+      "line": 4,
+      "reach": {
+        "tapPath": "opened by FitSheet.types.ts (see journeys)"
+      }
+    },
+    {
+      "id": "sheet-component:components/ui/KeyboardSheetBody.android.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/components/ui/KeyboardSheetBody.android.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of KeyboardSheetBody.android.tsx"
+      }
+    },
+    {
+      "id": "sheet-component:components/ui/KeyboardSheetBody.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/components/ui/KeyboardSheetBody.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of KeyboardSheetBody.tsx"
+      }
+    },
+    {
+      "id": "state:components/ui/LoadingStrip.tsx",
+      "kind": "state",
+      "file": "apps/mobile/src/components/ui/LoadingStrip.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "empty/error/loading state rendered by a parent of LoadingStrip.tsx"
+      }
+    },
+    {
+      "id": "sheet-component:components/ui/Menu.android.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/components/ui/Menu.android.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of Menu.android.tsx"
+      }
+    },
+    {
+      "id": "sheet-component:components/ui/Menu.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/components/ui/Menu.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of Menu.tsx"
+      }
+    },
+    {
+      "id": "menu:components/ui/MenuPopup.android.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/components/ui/MenuPopup.android.tsx",
+      "line": 5,
+      "reach": {
+        "tapPath": "opened by MenuPopup.android.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "menu:components/ui/MenuPopup.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/components/ui/MenuPopup.tsx",
+      "line": 20,
+      "reach": {
+        "tapPath": "opened by MenuPopup.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "popover:components/ui/NumberField.tsx",
+      "kind": "popover",
+      "file": "apps/mobile/src/components/ui/NumberField.tsx",
+      "line": 34,
+      "reach": {
+        "tapPath": "opened by NumberField.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "bottom-sheet:components/ui/PaneSheet.android.tsx",
+      "kind": "bottom-sheet",
+      "file": "apps/mobile/src/components/ui/PaneSheet.android.tsx",
+      "line": 5,
+      "reach": {
+        "tapPath": "opened by PaneSheet.android.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "bottom-sheet:components/ui/PaneSheet.tsx",
+      "kind": "bottom-sheet",
+      "file": "apps/mobile/src/components/ui/PaneSheet.tsx",
+      "line": 5,
+      "reach": {
+        "tapPath": "opened by PaneSheet.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "bottom-sheet:components/ui/RefreshControl.android.tsx",
+      "kind": "bottom-sheet",
+      "file": "apps/mobile/src/components/ui/RefreshControl.android.tsx",
+      "line": 6,
+      "reach": {
+        "tapPath": "opened by RefreshControl.android.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "bottom-sheet:components/ui/Sheet.android.tsx",
+      "kind": "bottom-sheet",
+      "file": "apps/mobile/src/components/ui/Sheet.android.tsx",
+      "line": 6,
+      "reach": {
+        "tapPath": "opened by Sheet.android.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "form-sheet:components/ui/Sheet.tsx",
+      "kind": "form-sheet",
+      "file": "apps/mobile/src/components/ui/Sheet.tsx",
+      "line": 8,
+      "reach": {
+        "tapPath": "opened by Sheet.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "sheet-component:components/ui/SheetHeader.android.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/components/ui/SheetHeader.android.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of SheetHeader.android.tsx"
+      }
+    },
+    {
+      "id": "sheet-component:components/ui/SheetHeader.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/components/ui/SheetHeader.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of SheetHeader.tsx"
+      }
+    },
+    {
+      "id": "sheet-component:components/ui/SheetIntro.android.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/components/ui/SheetIntro.android.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of SheetIntro.android.tsx"
+      }
+    },
+    {
+      "id": "sheet-component:components/ui/SheetIntro.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/components/ui/SheetIntro.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of SheetIntro.tsx"
+      }
+    },
+    {
+      "id": "sheet-component:components/ui/SheetPane.android.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/components/ui/SheetPane.android.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of SheetPane.android.tsx"
+      }
+    },
+    {
+      "id": "sheet-component:components/ui/SheetPane.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/components/ui/SheetPane.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of SheetPane.tsx"
+      }
+    },
+    {
+      "id": "menu:components/ui/SplitButton.android.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/components/ui/SplitButton.android.tsx",
+      "line": 3,
+      "reach": {
+        "tapPath": "opened by SplitButton.android.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "menu:components/ui/SplitButton.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/components/ui/SplitButton.tsx",
+      "line": 40,
+      "reach": {
+        "tapPath": "opened by SplitButton.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "sheet-component:components/ui/Toast.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/components/ui/Toast.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of Toast.tsx"
+      }
+    },
+    {
+      "id": "modal:components/ui/VideoPreviewModal.android.tsx",
+      "kind": "modal",
+      "file": "apps/mobile/src/components/ui/VideoPreviewModal.android.tsx",
+      "line": 120,
+      "reach": {
+        "tapPath": "opened by VideoPreviewModal.android.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "sheet-component:components/ui/VideoPreviewModal.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/components/ui/VideoPreviewModal.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of VideoPreviewModal.tsx"
+      }
+    },
+    {
+      "id": "sheet-component:components/ui/nativeHeaderMenu.ios.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/components/ui/nativeHeaderMenu.ios.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of nativeHeaderMenu.ios.tsx"
+      }
+    },
+    {
+      "id": "form-sheet:features/archive/ArchivedThreadsScreen.tsx",
+      "kind": "form-sheet",
+      "file": "apps/mobile/src/features/archive/ArchivedThreadsScreen.tsx",
+      "line": 409,
+      "reach": {
+        "tapPath": "opened by ArchivedThreadsScreen.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "menu:features/browser/BrowserPreviewRouteScreen.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/browser/BrowserPreviewRouteScreen.tsx",
+      "line": 168,
+      "reach": {
+        "tapPath": "opened by BrowserPreviewRouteScreen.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "menu:features/browser/BrowserTabMenu.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/browser/BrowserTabMenu.tsx",
+      "line": 193,
+      "reach": {
+        "tapPath": "opened by BrowserTabMenu.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "menu:features/cloud/T3ConnectProfilePage.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/cloud/T3ConnectProfilePage.tsx",
+      "line": 207,
+      "reach": {
+        "tapPath": "opened by T3ConnectProfilePage.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "form-sheet:features/cloud/connectOnboarding.ts",
+      "kind": "form-sheet",
+      "file": "apps/mobile/src/features/cloud/connectOnboarding.ts",
+      "line": 5,
+      "reach": {
+        "tapPath": "opened by connectOnboarding.ts (see journeys)"
+      }
+    },
+    {
+      "id": "menu:features/development/ComponentCatalogScreen.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/development/ComponentCatalogScreen.tsx",
+      "line": 252,
+      "reach": {
+        "tapPath": "opened by ComponentCatalogScreen.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "toast:features/development/ComponentCatalogScreen.tsx",
+      "kind": "toast",
+      "file": "apps/mobile/src/features/development/ComponentCatalogScreen.tsx",
+      "line": 286,
+      "reach": {
+        "tapPath": "opened by ComponentCatalogScreen.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "menu:features/devices/DevicePreviewRouteScreen.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/devices/DevicePreviewRouteScreen.tsx",
+      "line": 376,
+      "reach": {
+        "tapPath": "opened by DevicePreviewRouteScreen.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "state:features/files/WorkspaceFilePreviewError.tsx",
+      "kind": "state",
+      "file": "apps/mobile/src/features/files/WorkspaceFilePreviewError.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "empty/error/loading state rendered by a parent of WorkspaceFilePreviewError.tsx"
+      }
+    },
+    {
+      "id": "alert:features/hermes/HermesRouteScreen.tsx",
+      "kind": "alert",
+      "file": "apps/mobile/src/features/hermes/HermesRouteScreen.tsx",
+      "line": 178,
+      "reach": {
+        "tapPath": "opened by HermesRouteScreen.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "toast:features/home/HostPressurePill.tsx",
+      "kind": "toast",
+      "file": "apps/mobile/src/features/home/HostPressurePill.tsx",
+      "line": 107,
+      "reach": {
+        "tapPath": "opened by HostPressurePill.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "toast:features/home/ThreadUndoNotice.tsx",
+      "kind": "toast",
+      "file": "apps/mobile/src/features/home/ThreadUndoNotice.tsx",
+      "line": 110,
+      "reach": {
+        "tapPath": "opened by ThreadUndoNotice.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "menu:features/home/thread-swipe-actions.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/home/thread-swipe-actions.tsx",
+      "line": 851,
+      "reach": {
+        "tapPath": "opened by thread-swipe-actions.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "sheet-component:features/issues/IssueCandidatesSheet.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/features/issues/IssueCandidatesSheet.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of IssueCandidatesSheet.tsx"
+      }
+    },
+    {
+      "id": "menu:features/issues/IssueCommentComposer.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/issues/IssueCommentComposer.tsx",
+      "line": 175,
+      "reach": {
+        "tapPath": "opened by IssueCommentComposer.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "menu:features/issues/IssueRouteScreen.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/issues/IssueRouteScreen.tsx",
+      "line": 135,
+      "reach": {
+        "tapPath": "opened by IssueRouteScreen.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "modal:features/keyboard/CommandPalette.tsx",
+      "kind": "modal",
+      "file": "apps/mobile/src/features/keyboard/CommandPalette.tsx",
+      "line": 698,
+      "reach": {
+        "tapPath": "opened by CommandPalette.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "state:features/layout/WorkspaceEmptyDetail.tsx",
+      "kind": "state",
+      "file": "apps/mobile/src/features/layout/WorkspaceEmptyDetail.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "empty/error/loading state rendered by a parent of WorkspaceEmptyDetail.tsx"
+      }
+    },
+    {
+      "id": "bottom-sheet:features/layout/createWorkspaceStackNavigator.android.tsx",
+      "kind": "bottom-sheet",
+      "file": "apps/mobile/src/features/layout/createWorkspaceStackNavigator.android.tsx",
+      "line": 22,
+      "reach": {
+        "tapPath": "opened by createWorkspaceStackNavigator.android.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "form-sheet:features/layout/createWorkspaceStackNavigator.android.tsx",
+      "kind": "form-sheet",
+      "file": "apps/mobile/src/features/layout/createWorkspaceStackNavigator.android.tsx",
+      "line": 136,
+      "reach": {
+        "tapPath": "opened by createWorkspaceStackNavigator.android.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "form-sheet:features/layout/route-options.ts",
+      "kind": "form-sheet",
+      "file": "apps/mobile/src/features/layout/route-options.ts",
+      "line": 4,
+      "reach": {
+        "tapPath": "opened by route-options.ts (see journeys)"
+      }
+    },
+    {
+      "id": "form-sheet:features/layout/workspace-inspector-sheet.tsx",
+      "kind": "form-sheet",
+      "file": "apps/mobile/src/features/layout/workspace-inspector-sheet.tsx",
+      "line": 7,
+      "reach": {
+        "tapPath": "opened by workspace-inspector-sheet.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "menu:features/layout/workspace/ListFilterMenu.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/layout/workspace/ListFilterMenu.tsx",
+      "line": 17,
+      "reach": {
+        "tapPath": "opened by ListFilterMenu.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "alert:features/layout/workspace/SavedViewsMenu.tsx",
+      "kind": "alert",
+      "file": "apps/mobile/src/features/layout/workspace/SavedViewsMenu.tsx",
+      "line": 63,
+      "reach": {
+        "tapPath": "opened by SavedViewsMenu.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "menu:features/layout/workspace/SharedSlotTitle.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/layout/workspace/SharedSlotTitle.tsx",
+      "line": 23,
+      "reach": {
+        "tapPath": "opened by SharedSlotTitle.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "state:features/layout/workspace/WorkspaceListEmptyDetail.tsx",
+      "kind": "state",
+      "file": "apps/mobile/src/features/layout/workspace/WorkspaceListEmptyDetail.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "empty/error/loading state rendered by a parent of WorkspaceListEmptyDetail.tsx"
+      }
+    },
+    {
+      "id": "form-sheet:features/projects/AddProjectScreen.tsx",
+      "kind": "form-sheet",
+      "file": "apps/mobile/src/features/projects/AddProjectScreen.tsx",
+      "line": 187,
+      "reach": {
+        "tapPath": "opened by AddProjectScreen.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "menu:features/pull-requests/PullRequestActivityFilters.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/pull-requests/PullRequestActivityFilters.tsx",
+      "line": 25,
+      "reach": {
+        "tapPath": "opened by PullRequestActivityFilters.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "menu:features/pull-requests/PullRequestAgentRow.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/pull-requests/PullRequestAgentRow.tsx",
+      "line": 30,
+      "reach": {
+        "tapPath": "opened by PullRequestAgentRow.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "menu:features/pull-requests/PullRequestControls.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/pull-requests/PullRequestControls.tsx",
+      "line": 188,
+      "reach": {
+        "tapPath": "opened by PullRequestControls.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "menu:features/pull-requests/PullRequestFiles.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/pull-requests/PullRequestFiles.tsx",
+      "line": 244,
+      "reach": {
+        "tapPath": "opened by PullRequestFiles.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "menu:features/pull-requests/PullRequestListRow.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/pull-requests/PullRequestListRow.tsx",
+      "line": 105,
+      "reach": {
+        "tapPath": "opened by PullRequestListRow.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "state:features/pull-requests/PullRequestOverviewLoading.tsx",
+      "kind": "state",
+      "file": "apps/mobile/src/features/pull-requests/PullRequestOverviewLoading.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "empty/error/loading state rendered by a parent of PullRequestOverviewLoading.tsx"
+      }
+    },
+    {
+      "id": "menu:features/pull-requests/PullRequestReactions.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/pull-requests/PullRequestReactions.tsx",
+      "line": 87,
+      "reach": {
+        "tapPath": "opened by PullRequestReactions.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "sheet-component:features/pull-requests/PullRequestReviewSheet.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/features/pull-requests/PullRequestReviewSheet.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of PullRequestReviewSheet.tsx"
+      }
+    },
+    {
+      "id": "sheet-component:features/pull-requests/PullRequestSearchSheet.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/features/pull-requests/PullRequestSearchSheet.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of PullRequestSearchSheet.tsx"
+      }
+    },
+    {
+      "id": "form-sheet:features/pull-requests/PullRequestSheetContent.tsx",
+      "kind": "form-sheet",
+      "file": "apps/mobile/src/features/pull-requests/PullRequestSheetContent.tsx",
+      "line": 5,
+      "reach": {
+        "tapPath": "opened by PullRequestSheetContent.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "menu:features/pull-requests/PullRequestStatusRows.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/pull-requests/PullRequestStatusRows.tsx",
+      "line": 89,
+      "reach": {
+        "tapPath": "opened by PullRequestStatusRows.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "menu:features/pull-requests/guide/GuideOutline.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/pull-requests/guide/GuideOutline.tsx",
+      "line": 48,
+      "reach": {
+        "tapPath": "opened by GuideOutline.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "sheet-component:features/review/ReviewCommentComposerSheet.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/features/review/ReviewCommentComposerSheet.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of ReviewCommentComposerSheet.tsx"
+      }
+    },
+    {
+      "id": "sheet-component:features/review/ReviewSheet.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/features/review/ReviewSheet.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of ReviewSheet.tsx"
+      }
+    },
+    {
+      "id": "menu:features/settings/ClaudeAccounts.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/settings/ClaudeAccounts.tsx",
+      "line": 136,
+      "reach": {
+        "tapPath": "opened by ClaudeAccounts.tsx (see journeys)"
+      },
+      "settings": true
+    },
+    {
+      "id": "menu:features/settings/SettingsProviderAccountsRouteScreen.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/settings/SettingsProviderAccountsRouteScreen.tsx",
+      "line": 383,
+      "reach": {
+        "tapPath": "opened by SettingsProviderAccountsRouteScreen.tsx (see journeys)"
+      },
+      "settings": true
+    },
+    {
+      "id": "menu:features/settings/SettingsScheduledTasksRouteScreen.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/settings/SettingsScheduledTasksRouteScreen.tsx",
+      "line": 274,
+      "reach": {
+        "tapPath": "opened by SettingsScheduledTasksRouteScreen.tsx (see journeys)"
+      },
+      "settings": true
+    },
+    {
+      "id": "menu:features/settings/appearance/sections/TextAppearanceSection.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/settings/appearance/sections/TextAppearanceSection.tsx",
+      "line": 64,
+      "reach": {
+        "tapPath": "opened by TextAppearanceSection.tsx (see journeys)"
+      },
+      "settings": true
+    },
+    {
+      "id": "menu:features/settings/components/IssueTrackerSection.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/settings/components/IssueTrackerSection.tsx",
+      "line": 316,
+      "reach": {
+        "tapPath": "opened by IssueTrackerSection.tsx (see journeys)"
+      },
+      "settings": true
+    },
+    {
+      "id": "sheet-component:features/terminal/TerminalContextSheet.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/features/terminal/TerminalContextSheet.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of TerminalContextSheet.tsx"
+      }
+    },
+    {
+      "id": "menu:features/threads/ComposerAttachmentButton.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/threads/ComposerAttachmentButton.tsx",
+      "line": 48,
+      "reach": {
+        "tapPath": "opened by ComposerAttachmentButton.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "sheet-component:features/threads/ComposerCommandPopover.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/features/threads/ComposerCommandPopover.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of ComposerCommandPopover.tsx"
+      }
+    },
+    {
+      "id": "state:features/threads/ComposerErrorNotice.tsx",
+      "kind": "state",
+      "file": "apps/mobile/src/features/threads/ComposerErrorNotice.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "empty/error/loading state rendered by a parent of ComposerErrorNotice.tsx"
+      }
+    },
+    {
+      "id": "sheet-component:features/threads/ComposerPopoverAnchor.android.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/features/threads/ComposerPopoverAnchor.android.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of ComposerPopoverAnchor.android.tsx"
+      }
+    },
+    {
+      "id": "sheet-component:features/threads/ComposerPopoverAnchor.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/features/threads/ComposerPopoverAnchor.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of ComposerPopoverAnchor.tsx"
+      }
+    },
+    {
+      "id": "sheet-component:features/threads/ComposerPopoverHost.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/features/threads/ComposerPopoverHost.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of ComposerPopoverHost.tsx"
+      }
+    },
+    {
+      "id": "sheet-component:features/threads/CustomSnoozeSheet.android.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/features/threads/CustomSnoozeSheet.android.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of CustomSnoozeSheet.android.tsx"
+      }
+    },
+    {
+      "id": "popover:features/threads/CustomSnoozeSheet.tsx",
+      "kind": "popover",
+      "file": "apps/mobile/src/features/threads/CustomSnoozeSheet.tsx",
+      "line": 93,
+      "reach": {
+        "tapPath": "opened by CustomSnoozeSheet.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "toast:features/threads/GitActionProgressOverlay.tsx",
+      "kind": "toast",
+      "file": "apps/mobile/src/features/threads/GitActionProgressOverlay.tsx",
+      "line": 40,
+      "reach": {
+        "tapPath": "opened by GitActionProgressOverlay.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "menu:features/threads/LinkedPullRequestList.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/threads/LinkedPullRequestList.tsx",
+      "line": 237,
+      "reach": {
+        "tapPath": "opened by LinkedPullRequestList.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "sheet-component:features/threads/LinkedThreadSheet.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/features/threads/LinkedThreadSheet.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of LinkedThreadSheet.tsx"
+      }
+    },
+    {
+      "id": "sheet-component:features/threads/McpSignInSheet.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/features/threads/McpSignInSheet.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of McpSignInSheet.tsx"
+      }
+    },
+    {
+      "id": "sheet-component:features/threads/NativeChildWorkSheet.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/features/threads/NativeChildWorkSheet.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of NativeChildWorkSheet.tsx"
+      }
+    },
+    {
+      "id": "sheet-component:features/threads/ThreadAgentsSheet.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/features/threads/ThreadAgentsSheet.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of ThreadAgentsSheet.tsx"
+      }
+    },
+    {
+      "id": "modal:features/threads/ThreadArrangementSheet.tsx",
+      "kind": "modal",
+      "file": "apps/mobile/src/features/threads/ThreadArrangementSheet.tsx",
+      "line": 396,
+      "reach": {
+        "tapPath": "opened by ThreadArrangementSheet.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "sheet-component:features/threads/ThreadBackgroundWorkSheet.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/features/threads/ThreadBackgroundWorkSheet.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of ThreadBackgroundWorkSheet.tsx"
+      }
+    },
+    {
+      "id": "menu:features/threads/ThreadComposer.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/threads/ThreadComposer.tsx",
+      "line": 257,
+      "reach": {
+        "tapPath": "opened by ThreadComposer.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "menu:features/threads/ThreadFeed.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/threads/ThreadFeed.tsx",
+      "line": 477,
+      "reach": {
+        "tapPath": "opened by ThreadFeed.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "sheet-component:features/threads/ThreadGuestShareSheet.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/features/threads/ThreadGuestShareSheet.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of ThreadGuestShareSheet.tsx"
+      }
+    },
+    {
+      "id": "sheet-component:features/threads/ThreadHandoffSheet.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/features/threads/ThreadHandoffSheet.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of ThreadHandoffSheet.tsx"
+      }
+    },
+    {
+      "id": "sheet-component:features/threads/ThreadPullRequestsSheet.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/features/threads/ThreadPullRequestsSheet.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of ThreadPullRequestsSheet.tsx"
+      }
+    },
+    {
+      "id": "menu:features/threads/ThreadQueueControl.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/threads/ThreadQueueControl.tsx",
+      "line": 309,
+      "reach": {
+        "tapPath": "opened by ThreadQueueControl.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "sheet-component:features/threads/ThreadSettingsSheet.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/features/threads/ThreadSettingsSheet.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of ThreadSettingsSheet.tsx"
+      },
+      "settings": true
+    },
+    {
+      "id": "menu:features/threads/ThreadSideChatsRow.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/threads/ThreadSideChatsRow.tsx",
+      "line": 51,
+      "reach": {
+        "tapPath": "opened by ThreadSideChatsRow.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "sheet-component:features/threads/ThreadWorkspaceSheet.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/features/threads/ThreadWorkspaceSheet.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of ThreadWorkspaceSheet.tsx"
+      }
+    },
+    {
+      "id": "form-sheet:features/threads/git/GitBranchesSheet.tsx",
+      "kind": "form-sheet",
+      "file": "apps/mobile/src/features/threads/git/GitBranchesSheet.tsx",
+      "line": 7,
+      "reach": {
+        "tapPath": "opened by GitBranchesSheet.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "form-sheet:features/threads/git/GitCommitSheet.tsx",
+      "kind": "form-sheet",
+      "file": "apps/mobile/src/features/threads/git/GitCommitSheet.tsx",
+      "line": 3,
+      "reach": {
+        "tapPath": "opened by GitCommitSheet.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "form-sheet:features/threads/git/GitConfirmSheet.tsx",
+      "kind": "form-sheet",
+      "file": "apps/mobile/src/features/threads/git/GitConfirmSheet.tsx",
+      "line": 13,
+      "reach": {
+        "tapPath": "opened by GitConfirmSheet.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "sheet-component:features/threads/git/GitOverviewSheet.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/features/threads/git/GitOverviewSheet.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of GitOverviewSheet.tsx"
+      }
+    },
+    {
+      "id": "sheet-component:features/threads/git/gitSheetComponents.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/features/threads/git/gitSheetComponents.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of gitSheetComponents.tsx"
+      }
+    },
+    {
+      "id": "menu:features/threads/thread-list-v2-items.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/features/threads/thread-list-v2-items.tsx",
+      "line": 860,
+      "reach": {
+        "tapPath": "opened by thread-list-v2-items.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "sheet-component:features/workflows/WorkflowStepSheet.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/features/workflows/WorkflowStepSheet.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of WorkflowStepSheet.tsx"
+      }
+    },
+    {
+      "id": "menu:native/EnrichedMarkdownText.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/native/EnrichedMarkdownText.tsx",
+      "line": 504,
+      "reach": {
+        "tapPath": "opened by EnrichedMarkdownText.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "menu:native/HighlightedCodeBlock.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/native/HighlightedCodeBlock.tsx",
+      "line": 91,
+      "reach": {
+        "tapPath": "opened by HighlightedCodeBlock.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "form-sheet:native/sheet-surface.ts",
+      "kind": "form-sheet",
+      "file": "apps/mobile/src/native/sheet-surface.ts",
+      "line": 3,
+      "reach": {
+        "tapPath": "opened by sheet-surface.ts (see journeys)"
+      }
+    },
+    {
+      "id": "modal:z0/BiometricApprovalSheet.tsx",
+      "kind": "modal",
+      "file": "apps/mobile/src/z0/BiometricApprovalSheet.tsx",
+      "line": 101,
+      "reach": {
+        "tapPath": "opened by BiometricApprovalSheet.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "modal:z0/composer/ComposerModelPickerSheet.tsx",
+      "kind": "modal",
+      "file": "apps/mobile/src/z0/composer/ComposerModelPickerSheet.tsx",
+      "line": 187,
+      "reach": {
+        "tapPath": "opened by ComposerModelPickerSheet.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "modal:z0/dock/LiveActivityDockPill.tsx",
+      "kind": "modal",
+      "file": "apps/mobile/src/z0/dock/LiveActivityDockPill.tsx",
+      "line": 131,
+      "reach": {
+        "tapPath": "opened by LiveActivityDockPill.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "sheet-component:z0/filters/HomeFilterSheet.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/z0/filters/HomeFilterSheet.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of HomeFilterSheet.tsx"
+      }
+    },
+    {
+      "id": "modal:z0/gestures/Z0RadialWheelHost.tsx",
+      "kind": "modal",
+      "file": "apps/mobile/src/z0/gestures/Z0RadialWheelHost.tsx",
+      "line": 90,
+      "reach": {
+        "tapPath": "opened by Z0RadialWheelHost.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "modal:z0/glass/Z0GlassPopover.tsx",
+      "kind": "modal",
+      "file": "apps/mobile/src/z0/glass/Z0GlassPopover.tsx",
+      "line": 78,
+      "reach": {
+        "tapPath": "opened by Z0GlassPopover.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "modal:z0/openui/OpenUiGallery.tsx",
+      "kind": "modal",
+      "file": "apps/mobile/src/z0/openui/OpenUiGallery.tsx",
+      "line": 588,
+      "reach": {
+        "tapPath": "opened by OpenUiGallery.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "route:Z0Hermes",
+      "kind": "route",
+      "file": "apps/mobile/src/z0/routes.ts",
+      "line": 50,
+      "reach": {
+        "deepLink": "elements://z0/hermes"
+      }
+    },
+    {
+      "id": "route:Z0HermesChat",
+      "kind": "route",
+      "file": "apps/mobile/src/z0/routes.ts",
+      "line": 56,
+      "reach": {
+        "deepLink": "elements://z0/hermes-chat"
+      }
+    },
+    {
+      "id": "route:Z0Ripple",
+      "kind": "route",
+      "file": "apps/mobile/src/z0/routes.ts",
+      "line": 62,
+      "reach": {
+        "deepLink": "elements://z0/ripple"
+      }
+    },
+    {
+      "id": "route:Z0Call",
+      "kind": "route",
+      "file": "apps/mobile/src/z0/routes.ts",
+      "line": 71,
+      "reach": {
+        "deepLink": "elements://z0/call"
+      },
+      "presentation": "modalRoute"
+    },
+    {
+      "id": "route:Z0CardGallery",
+      "kind": "route",
+      "file": "apps/mobile/src/z0/routes.ts",
+      "line": 76,
+      "reach": {
+        "deepLink": "elements://z0/cards"
+      }
+    },
+    {
+      "id": "route:Z0Surfaces",
+      "kind": "route",
+      "file": "apps/mobile/src/z0/routes.ts",
+      "line": 82,
+      "reach": {
+        "deepLink": "elements://z0/surfaces"
+      }
+    },
+    {
+      "id": "route:Z0PhantomatDemo",
+      "kind": "route",
+      "file": "apps/mobile/src/z0/routes.ts",
+      "line": 88,
+      "reach": {
+        "deepLink": "elements://z0/phantomat-demo"
+      }
+    }
+  ]
+}
