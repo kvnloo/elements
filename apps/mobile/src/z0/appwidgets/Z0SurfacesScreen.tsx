@@ -29,7 +29,7 @@ function Action({ label, onPress }: { readonly label: string; readonly onPress: 
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      className="min-h-12 justify-center rounded-[14px] border border-border bg-card-alt px-4"
+      className="min-h-[48px] justify-center rounded-[14px] border border-border bg-card-alt px-4"
     >
       <AppText className="text-base text-foreground">{label}</AppText>
     </Pressable>
@@ -127,7 +127,7 @@ export function Z0SurfacesScreen() {
             onChangeText={setQuery}
             placeholder="Search widgets"
             autoCapitalize="none"
-            className="min-h-12 rounded-[14px] border border-border bg-background px-4 text-base text-foreground"
+            className="min-h-[48px] rounded-[14px] border border-border bg-background px-4 text-base text-foreground"
           />
           {matches.slice(0, SHOWN).map((provider) => (
             <Action
@@ -164,7 +164,7 @@ export function Z0SurfacesScreen() {
         accessibilityRole="switch"
         accessibilityState={{ checked: turbo }}
         onPress={() => turboLane.set((on) => !on)}
-        className="min-h-12 justify-center rounded-[14px] border border-border bg-card-alt px-4"
+        className="min-h-[48px] justify-center rounded-[14px] border border-border bg-card-alt px-4"
       >
         <AppText className="text-base text-foreground">
           {`Turbo lane (vllm-sr): ${turbo ? "on" : "off"}`}

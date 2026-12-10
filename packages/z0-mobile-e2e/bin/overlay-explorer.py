@@ -31,7 +31,7 @@ sm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sm)
 fsd = sm.fsd
 
-SKIP = re.compile(r"delete|remove|sign out|log ?out|reset|clear|archive|discard|disconnect|revoke|uninstall|wipe|erase|stop|kill|send|submit|pay|buy|upgrade", re.I)
+SKIP = re.compile(r"^(system|light|dark)$|theme$|^(solid|clear|frost|blurry|smoke|liquid|obsidian|vibrant|expressive|fidelity)$|delete|remove|sign out|log ?out|reset|clear|archive|discard|disconnect|revoke|uninstall|wipe|erase|stop|kill|send|submit|pay|buy|upgrade", re.I)
 ROUTES = ["", "elements://settings", "elements://settings/appearance", "elements://settings/general"]
 
 
@@ -63,7 +63,7 @@ def busy(img, bounds):
 def judge(img, pre, post, tokens, theme, dpi_scale):
     pre_keys = {key(n) for n in pre}
     new = [n for n in post if key(n) not in pre_keys and n.bounds[2] > n.bounds[0]]
-    texty = [n for n in new if n.label]
+    texty = [n for n in new if n.label and n.text]
     if len(texty) == 0:
         return None
     fails, detail = [], {}
@@ -134,6 +134,7 @@ def main():
                 for theme in a.themes.split(","):
                     sm.set_theme(s, theme)
                     for route in a.routes.split(","):
+                        sm.set_theme(s, theme)  # a tapped control may have changed it; re-pin
                         open_route(s, route)
                         pre = s.dump()
                         targets, seen = [], set()

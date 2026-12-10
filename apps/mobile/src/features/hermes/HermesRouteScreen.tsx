@@ -413,8 +413,8 @@ function ChipButton(props: {
       onPress={props.onPress}
       className={
         props.selected
-          ? "min-h-11 justify-center rounded-full bg-subtle-strong px-4"
-          : "min-h-11 justify-center rounded-full bg-subtle px-4"
+          ? "min-h-[44px] justify-center rounded-full bg-subtle-strong px-4"
+          : "min-h-[44px] justify-center rounded-full bg-subtle px-4"
       }
     >
       <Text
@@ -444,8 +444,8 @@ function ActionButton(props: {
       onPress={props.onPress}
       className={
         props.disabled
-          ? "min-h-11 flex-row items-center justify-center gap-2 rounded-full bg-subtle px-4 opacity-50"
-          : "min-h-11 flex-row items-center justify-center gap-2 rounded-full bg-subtle px-4"
+          ? "min-h-[44px] flex-row items-center justify-center gap-2 rounded-full bg-subtle px-4 opacity-50"
+          : "min-h-[44px] flex-row items-center justify-center gap-2 rounded-full bg-subtle px-4"
       }
     >
       {props.icon}

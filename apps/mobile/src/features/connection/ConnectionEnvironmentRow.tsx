@@ -116,7 +116,7 @@ export function ConnectionEnvironmentRow(props: {
     <View className="bg-grouped-card">
       <View className="flex-row items-center gap-3 px-4 py-3.5">
         <Pressable
-          className="min-h-11 min-w-0 flex-1 justify-center gap-0.5 active:opacity-70"
+          className="min-h-[44px] min-w-0 flex-1 justify-center gap-0.5 active:opacity-70"
           accessibilityRole="button"
           accessibilityLabel={toggleLabel}
           onPress={props.onToggle}

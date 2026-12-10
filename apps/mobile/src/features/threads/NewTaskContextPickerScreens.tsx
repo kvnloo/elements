@@ -114,7 +114,7 @@ function EnvironmentPickerRow(props: {
           }
           accessibilityState={{ expanded }}
           onPress={() => setExpanded(!expanded)}
-          className="min-h-11 min-w-11 items-center justify-center active:opacity-65"
+          className="min-h-[44px] min-w-11 items-center justify-center active:opacity-65"
         >
           <SymbolView
             name={expanded ? "chevron.up" : "chevron.down"}

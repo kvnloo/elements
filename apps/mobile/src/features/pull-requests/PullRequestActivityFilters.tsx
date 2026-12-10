@@ -33,7 +33,7 @@ export function PullRequestActivityFilters({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={gt`Activity type, ${{ kind: kinds.find((kind) => kind.id === value.kind)?.title ?? "" }}`}
-          className="min-h-11 flex-row items-center gap-2 active:opacity-60"
+          className="min-h-[44px] flex-row items-center gap-2 active:opacity-60"
         >
           <Text className="text-sm font-t3-semibold">
             {kinds.find((kind) => kind.id === value.kind)?.title}
@@ -66,7 +66,7 @@ export function PullRequestActivityFilters({
                 other: part`Filter activity, ${{ count: hiddenCount }} hidden`,
               },
             )}`}
-            className="min-h-11 flex-row items-center gap-1.5 active:opacity-60"
+            className="min-h-[44px] flex-row items-center gap-1.5 active:opacity-60"
           >
             {hiddenCount > 0 ? (
               <Text className="text-xs text-foreground-muted">

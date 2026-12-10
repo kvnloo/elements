@@ -71,7 +71,7 @@ function TextAction({ label, onPress }: { readonly label: string; readonly onPre
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      className="min-h-11 justify-center rounded-full bg-subtle px-4"
+      className="min-h-[44px] justify-center rounded-full bg-subtle px-4"
     >
       <Text className="text-sm font-t3-medium text-foreground">{label}</Text>
     </Pressable>
@@ -143,7 +143,7 @@ export function HermesSkillsTab({ environmentId }: { readonly environmentId: Env
                 accessibilityRole="button"
                 accessibilityState={{ expanded: showFiles }}
                 onPress={() => setShowFiles(!showFiles)}
-                className="min-h-11 justify-center"
+                className="min-h-[44px] justify-center"
               >
                 <Text className="text-sm font-t3-medium text-foreground">
                   {showFiles ? "Hide" : "Show"} sibling files ({skills.detail.files.length})
@@ -198,7 +198,7 @@ export function HermesSkillsTab({ environmentId }: { readonly environmentId: Env
           onChangeText={skills.setSearch}
           autoCorrect={false}
           autoCapitalize="none"
-          className="min-h-11 rounded-xl border border-border bg-card px-3 text-foreground"
+          className="min-h-[44px] rounded-xl border border-border bg-card px-3 text-foreground"
         />
         <View className="flex-row flex-wrap gap-2">
           {HERMES_SKILL_ORIGIN_FILTERS.map((origin) => (
@@ -209,8 +209,8 @@ export function HermesSkillsTab({ environmentId }: { readonly environmentId: Env
               onPress={() => skills.setOrigin(origin)}
               className={
                 skills.origin === origin
-                  ? "min-h-11 justify-center rounded-full border border-foreground-muted bg-card px-3"
-                  : "min-h-11 justify-center rounded-full border border-border px-3"
+                  ? "min-h-[44px] justify-center rounded-full border border-foreground-muted bg-card px-3"
+                  : "min-h-[44px] justify-center rounded-full border border-border px-3"
               }
             >
               <Text className="text-xs text-foreground">{HERMES_SKILL_ORIGIN_LABELS[origin]}</Text>

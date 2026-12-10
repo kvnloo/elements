@@ -96,7 +96,7 @@ export function Z0RippleScreen(_props: StaticScreenProps<undefined>) {
               accessibilityRole="button"
               accessibilityLabel="Back"
               onPress={() => navigation.goBack()}
-              className="min-h-11 min-w-11 items-center justify-center rounded-[12px] border border-border bg-background px-3"
+              className="min-h-[44px] min-w-11 items-center justify-center rounded-[12px] border border-border bg-background px-3"
             >
               <Text className="text-sm font-semibold text-foreground">Back</Text>
             </Pressable>
@@ -137,7 +137,7 @@ export function Z0RippleScreen(_props: StaticScreenProps<undefined>) {
               accessibilityRole="button"
               accessibilityLabel="Reload Ripple"
               onPress={() => webRef.current?.reload()}
-              className="min-h-11 min-w-11 items-center justify-center rounded-[12px] border border-border bg-background px-3"
+              className="min-h-[44px] min-w-11 items-center justify-center rounded-[12px] border border-border bg-background px-3"
             >
               <Text className="text-xs font-semibold text-foreground">Reload</Text>
             </Pressable>
@@ -149,7 +149,7 @@ export function Z0RippleScreen(_props: StaticScreenProps<undefined>) {
               setEditing((prev) => !prev);
               setError(null);
             }}
-            className="min-h-11 items-center justify-center rounded-[12px] border border-border bg-background px-3"
+            className="min-h-[44px] items-center justify-center rounded-[12px] border border-border bg-background px-3"
           >
             <Text className="text-xs font-semibold text-foreground">
               {editing ? "Done" : "Link"}
@@ -173,20 +173,20 @@ export function Z0RippleScreen(_props: StaticScreenProps<undefined>) {
             autoCapitalize="none"
             autoCorrect={false}
             placeholder="https://studio.<tailnet>.ts.net:43290/?mode=desk&board=hq#t=…"
-            className="min-h-11 rounded-[12px] border border-border bg-background px-3 text-sm text-foreground"
+            className="min-h-[44px] rounded-[12px] border border-border bg-background px-3 text-sm text-foreground"
           />
           <View className="flex-row flex-wrap gap-2">
             <Pressable
               accessibilityRole="button"
               onPress={() => void handlePaste()}
-              className="min-h-11 justify-center rounded-[12px] border border-border bg-background px-4"
+              className="min-h-[44px] justify-center rounded-[12px] border border-border bg-background px-4"
             >
               <Text className="text-sm font-semibold text-foreground">Paste & Connect</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
               onPress={() => void handleSave(input)}
-              className="min-h-11 justify-center rounded-[12px] border border-border bg-background px-4"
+              className="min-h-[44px] justify-center rounded-[12px] border border-border bg-background px-4"
             >
               <Text className="text-sm font-semibold text-foreground">Save</Text>
             </Pressable>
@@ -194,7 +194,7 @@ export function Z0RippleScreen(_props: StaticScreenProps<undefined>) {
               <Pressable
                 accessibilityRole="button"
                 onPress={() => void handleClear()}
-                className="min-h-11 justify-center rounded-[12px] border border-border bg-background px-4"
+                className="min-h-[44px] justify-center rounded-[12px] border border-border bg-background px-4"
               >
                 <Text className="text-sm font-semibold text-destructive-foreground">Clear</Text>
               </Pressable>

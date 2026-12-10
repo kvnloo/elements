@@ -64,7 +64,7 @@ export function CollapsibleUserMessageBody(props: {
           accessibilityRole="button"
           accessibilityState={{ expanded: props.expanded }}
           onPress={props.onToggle}
-          className="mt-1.5 min-h-11 items-end justify-center active:opacity-70"
+          className="mt-1.5 min-h-[44px] items-end justify-center active:opacity-70"
         >
           <Text className="font-t3-medium text-xs text-user-bubble-foreground-muted">
             {props.expanded ? <T>Show less</T> : <T>Show full message</T>}
