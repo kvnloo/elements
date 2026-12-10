@@ -24,6 +24,7 @@ import {
   type ProjectIconGlyph,
 } from "../lib/projectIcon";
 import { resolveProjectFaviconColorScheme } from "../lib/projectFaviconColorScheme";
+import { useMonogramInk } from "../lib/useMonogramInk";
 
 import {
   beginProjectFaviconRequest,
@@ -152,7 +153,16 @@ function ProjectIconGlyphView(props: { readonly glyph: ProjectIconGlyph; readonl
     );
   }
 
+  return <MonogramGlyphView glyph={glyph} size={size} />;
+}
+
+function MonogramGlyphView(props: {
+  readonly glyph: Extract<ProjectIconGlyph, { kind: "monogram" }>;
+  readonly size: number;
+}) {
+  const { glyph, size } = props;
   const colors = projectIconColorClassNames(glyph.color);
+  const ink = useMonogramInk(colors.text);
   return (
     <View
       className={colors.background}
@@ -169,6 +179,7 @@ function ProjectIconGlyphView(props: { readonly glyph: ProjectIconGlyph; readonl
         numberOfLines={1}
         className={`font-mono ${colors.text}`}
         style={{
+          ...(ink === undefined ? {} : { color: ink }),
           fontWeight: "700",
           fontSize: size * (countGlyphs(glyph.text) === 1 ? 0.6 : 0.515625),
           lineHeight: size,

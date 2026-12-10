@@ -21,6 +21,9 @@ ROOT = Path(__file__).resolve().parents[3]
 SRC = ROOT / "apps/mobile/src"
 
 
+SHOWCASE_TS = ROOT / "apps/mobile/src/z0/showcase/showcaseFamilies.ts"
+
+
 def owner_files(label: str, cache: dict) -> set[str]:
     if label in cache:
         return cache[label]
@@ -83,9 +86,21 @@ def main():
             else:
                 status, why = "not-reached", "no overlay-explorer cell rendered text owned by " + s["file"]
             rows.append({"id": sid, "kind": s["kind"], "status": status, "reason": why, "cells": len(hits)})
+    # Showcase cells prove the shared PRIMITIVE for a kind renders legibly, not that each file's own
+    # content does. Reported beside `captured`, never added to it, so per-file coverage stays honest.
+    families = {c["family"]: [] for c in ov_cells if c.get("family")}
+    for c in ov_cells:
+        if c.get("family"):
+            families[c["family"]].append(c["pass"])
+    kind_family = dict(re.findall(r'"?([a-z-]+)"?: "([a-z]+)"', SHOWCASE_TS.read_text().split("SHOWCASE_KIND_FAMILY", 1)[-1].split("};", 1)[0])) if SHOWCASE_TS.exists() else {}
+    for r in rows:
+        fam = kind_family.get(r["kind"])
+        if r["status"] != "captured" and fam in families:
+            r["family_proxy"] = {"family": fam, "cells": len(families[fam]), "pass": all(families[fam])}
     n = len(rows)
     cap = sum(r["status"] == "captured" for r in rows)
-    out = {"total": n, "captured": cap, "not_reached": n - cap, "pass": cap == n, "surfaces": rows}
+    proxy = sum(1 for r in rows if r.get("family_proxy", {}).get("pass"))
+    out = {"total": n, "captured": cap, "not_reached": n - cap, "family_proxy_pass": proxy, "pass": cap == n, "surfaces": rows}
     Path(a.out).write_text(json.dumps(out, indent=1))
     print(f"surfaces captured {cap} / {n}; not reached (FAIL) {n - cap}")
     kinds = defaultdict(lambda: [0, 0])

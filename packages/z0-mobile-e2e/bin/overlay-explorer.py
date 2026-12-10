@@ -105,8 +105,37 @@ def judge(img, pre, post, tokens, theme, dpi_scale):
     return fails, detail
 
 
+SHOWCASE_TS = HERE.parent.parent.parent / "apps/mobile/src/z0/showcase/showcaseFamilies.ts"
+
+
+def showcase_families():
+    """Family ids from the app's own table, so the explorer cannot drift from the screen."""
+    m = re.search(r"SHOWCASE_FAMILIES = \[(.*?)\] as const", SHOWCASE_TS.read_text(), re.S)
+    return [f for f in re.findall(r'"([a-z-]+)"', m.group(1)) if f != "catalog"]
+
+
+def showcase_cell(s, family, theme, scale, out, tokens, dpi_scale):
+    """Deep-link `showcase/surface?id=<family>` (EXPO_PUBLIC_SHOWCASE=1 build) and judge the frame.
+
+    Nothing is tapped, so an overlay that auto-opens (alert, popover, sheet) is judged against an
+    empty baseline; everything on screen counts as new.
+    """
+    open_route(s, f"elements://showcase/surface?id={family}")
+    post = s.dump()
+    cell = f"showcase:{family}|{theme}|{scale}"
+    png = out / (re.sub(r"[^A-Za-z0-9_.-]", "_", cell) + ".png")
+    s.screencap(str(png))
+    img = np.asarray(Image.open(png).convert("RGB"))
+    r = judge(img, [], post, tokens, theme, dpi_scale)
+    if r is None:
+        return {"cell": cell, "route": "showcase", "tap": family, "theme": theme, "scale": scale, "png": png.name, "pass": False, "fails": ["blank"], "detail": {"new_labels": []}, "family": family}
+    fails, detail = r
+    return {"cell": cell, "route": "showcase", "tap": family, "theme": theme, "scale": scale, "png": png.name, "pass": not fails, "fails": fails, "detail": detail, "family": family}
+
+
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--showcase", action="store_true", help="deep-link each showcase family instead of tapping routes")
     ap.add_argument("--serial", default="RFCTA1RZAQY")
     ap.add_argument("--out", required=True)
     ap.add_argument("--themes", default="t3-chat-dark,t3-chat-light")
@@ -137,6 +166,18 @@ def main():
                 sm.adb(a.serial, "shell", "settings", "put", "system", "font_scale", scale)
                 for theme in a.themes.split(","):
                     sm.set_theme(s, theme)
+                    if a.showcase:
+                        for family in showcase_families():
+                            cell = f"showcase:{family}|{theme}|{scale}"
+                            if cell in done:
+                                continue
+                            if time.time() > deadline:
+                                raise TimeoutError("lease budget used; rerun resumes")
+                            sm.set_theme(s, theme)
+                            res["cells"].append(showcase_cell(s, family, theme, scale, out, tokens, dpi_scale))
+                            mp.write_text(json.dumps(res, indent=1))
+                            done.add(cell)
+                        continue
                     for route in a.routes.split(","):
                         sm.set_theme(s, theme)  # a tapped control may have changed it; re-pin
                         open_route(s, route)

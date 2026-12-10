@@ -1,5 +1,5 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
-import { useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import {
   Modal,
   Pressable,
@@ -42,6 +42,8 @@ export function Z0GlassPopover(props: {
   readonly accessibilityLabel?: string;
   readonly testID?: string;
   readonly width?: number;
+  /** Opens once on mount; the EXPO_PUBLIC_SHOWCASE harness captures the popover without a tap. */
+  readonly autoOpen?: boolean;
 }) {
   const tokens = useOverlayTokens();
   const handed = useZ0Handedness();
@@ -56,6 +58,17 @@ export function Z0GlassPopover(props: {
     });
   };
   const close = () => setAnchor(null);
+  const { autoOpen } = props;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the trigger after layout so the showcase popover can open without a tap
+  useEffect(() => {
+    if (!autoOpen) return;
+    const timer = setTimeout(() => {
+      triggerRef.current?.measureInWindow((x, y, width, height) => {
+        setAnchor({ x, y, width, height });
+      });
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [autoOpen]);
   const placed = anchor
     ? placePopover(anchor, window, props.items.length, {
         width: props.width,
@@ -119,7 +132,7 @@ export function Z0GlassPopover(props: {
                       numberOfLines={1}
                       style={[
                         styles.label,
-                        { color: item.destructive ? "#ff8a80" : tokens.ink },
+                        { color: item.destructive ? tokens.danger : tokens.ink },
                         item.checked && { color: tokens.accentText, fontWeight: "700" },
                       ]}
                     >

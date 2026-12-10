@@ -12,6 +12,7 @@ import {
   DEFAULT_MOBILE_THEME_ID,
   type MobileThemeAppearance,
 } from "../src/lib/mobileTheme.ts";
+import { nativeSheetColors } from "../src/lib/themeInk.ts";
 
 const APPEARANCES = ["light", "dark"] as const;
 const GENERATED_CSS_PATH = NodePath.resolve(import.meta.dirname, "../generated-uniwind-themes.css");
@@ -182,16 +183,17 @@ const clerkColorsFor = (appearance: MobileThemeAppearance) => {
     getMobileThemeColors(DEFAULT_MOBILE_THEME_ID, appearance),
     appearance,
   );
+  const sheet = nativeSheetColors(variables, appearance === "dark");
   return {
-    primary: variables["--color-primary"],
-    background: variables["--color-sheet-solid"],
+    primary: sheet.primary,
+    background: sheet.background,
     input: variables["--color-input"],
     danger: variables["--color-danger-foreground"],
     success: appearance === "dark" ? "#34d399" : "#059669",
     warning: variables["--color-warning-foreground"],
-    foreground: variables["--color-foreground"],
-    mutedForeground: variables["--color-foreground-muted"],
-    primaryForeground: variables["--color-primary-foreground"],
+    foreground: sheet.foreground,
+    mutedForeground: sheet.mutedForeground,
+    primaryForeground: sheet.primaryForeground,
     inputForeground: variables["--color-foreground"],
     neutral: variables["--color-secondary"],
     border: variables["--color-border"],
