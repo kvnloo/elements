@@ -9,6 +9,7 @@ Checks (written to composer_swipe_receipt.json with ok + screenshots):
   no-search-bar      no Search field/button in the top bar
   menu-at/slash/dollar  typing @ / / / $ opens a floating menu (screen changes above the composer)
   composer-in-thread opening a thread leaves exactly one composer (the thread's), never two
+  reveal-threads     calm Home only: tap the clickable threads-handle on the VD to show the thread list
   swipe-short/long/cancel  short drag arms Snooze, long drag arms Settle, tiny drag cancels
   focus              owner focus stays on Display 0 at every step
 """
@@ -25,6 +26,9 @@ from PIL import Image
 
 sys.path.insert(0, str(Path.home() / "workspace/repos/chatgpt-driver"))
 import fsd  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from composer_swipe_checks import reveal_threads, thread_cards  # noqa: E402
 
 PKG = "com.z0.elements.z0live"
 COMPONENT = f"{PKG}/.MainActivity"
@@ -43,23 +47,6 @@ def diff_pct(a, b, top=0.0, bottom=1.0):
 
 def has(n, needle):
     return needle in (n.rid or "") or needle in n.label
-
-
-SKIP_ROWS = ("draft", "unsent", "set up your sparks")
-
-
-def thread_cards(nodes, width, height):
-    """Persisted thread rows only: Draft, Unsent and onboarding banner rows are not threads."""
-    def skipped(n):
-        inside = [m for m in nodes if m.bounds[0] >= n.bounds[0] and m.bounds[1] >= n.bounds[1] and m.bounds[2] <= n.bounds[2] and m.bounds[3] <= n.bounds[3]]
-        return any(k in f"{m.label} {getattr(m, 'text', '')}".lower() for m in inside for k in SKIP_ROWS)
-
-    return [
-        n
-        for n in nodes
-        if n.clickable and (n.bounds[2] - n.bounds[0]) > width * 0.8 and 120 < (n.bounds[3] - n.bounds[1]) < 520
-        and height * 0.15 < n.bounds[1] < height * 0.7 and not skipped(n)
-    ]
 
 
 def main():
@@ -163,6 +150,13 @@ def main():
         # Card swipes. Edge guard is 36dp, so start at 22% of the width. S22+ is 2.625 px/dp.
         nodes = s.dump()
         width, height = dims(nodes)
+        # Calm Home hides the thread list behind a threads-handle pill: reveal it (VD only) first.
+        nodes, reveal = reveal_threads(s, nodes, width, height, lambda ns: bool(thread_cards(ns, width, height)))
+        receipt["reveal-threads"] = reveal
+        if reveal["detected"]:
+            check("reveal-threads", reveal.get("revealed"), reveal)
+            focus("after-reveal-threads")
+            nodes = s.dump()
         cards = thread_cards(nodes, width, height)
         check("thread-card-found", bool(cards), [list(c.bounds) for c in cards[:2]])
         if cards:
@@ -261,12 +255,8 @@ def main():
                 "no-silent-attach-after-thread",
                 not any(has(n, "attached-composer-target-bar") for n in hnodes),
             )
-            home_cards = [
-                n
-                for n in hnodes
-                if n.clickable and (n.bounds[2] - n.bounds[0]) > width * 0.8 and 120 < (n.bounds[3] - n.bounds[1]) < 520
-                and height * 0.15 < n.bounds[1] < height * 0.7
-            ]
+            hnodes, _ = reveal_threads(s, hnodes, width, height, lambda ns: bool(thread_cards(ns, width, height)))
+            home_cards = thread_cards(hnodes, width, height)
             if home_cards:
                 cx, cy = home_cards[0].center
                 s.swipe(cx, cy, cx, cy, 900)

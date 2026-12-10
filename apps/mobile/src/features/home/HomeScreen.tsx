@@ -123,6 +123,9 @@ import {
   sortHomeProjectScopes,
 } from "./homeThreadList";
 import { createSwipeRowActivation } from "./swipe-row-activation";
+import { createScrollSettle } from "./scroll-settle";
+import { BACK_TO_CALM_CANVAS_MIN_HEIGHT } from "./back-to-calm-canvas";
+import { threadListV2DrawDistance } from "./thread-list-draw-distance";
 import { SwipeableScrollGateProvider, useSwipeableScrollGate } from "./thread-swipe-actions";
 import { useFabScroll } from "./FabScrollContext";
 import { holdLaunchSplashForHomeRows, settleLaunchSplashHomeRows } from "./home-launch-splash";
@@ -186,10 +189,7 @@ interface HomeScreenProps {
 }
 
 const ESTIMATED_THREAD_LIST_V2_ROW_HEIGHT = 72;
-// Rows away from the viewport skip their swipe actions (see
-// swipe-row-activation), so render further ahead: a fast fling then reaches
-// rows that are already built instead of rows still being rebuilt.
-const THREAD_LIST_V2_DRAW_DISTANCE = 1_000;
+// Pre-render distance is platform-specific (see thread-list-draw-distance).
 
 function HomeTopContentSpacer() {
   return <View className="h-4" />;
@@ -325,7 +325,9 @@ export function HomeScreen(props: HomeScreenProps) {
     );
   };
   // Status-bar, accessibility and programmatic scrolls bypass the gate; activate visible rows after settling.
-  const activationTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // One pending timer per scroll burst, not one per 16ms scroll event (see scroll-settle). Created
+  // like swipeRowActivation above: React Compiler keeps both stable across renders.
+  const rowActivationSettle = createScrollSettle({ quietMs: 200 });
   const [oneUiExpanded, setOneUiExpanded] = useState(false);
   const compactZ0AndroidShell = Z0LIVE_ENABLED && Platform.OS === "android" && workspace !== null;
   // Calm empty-first opening: Zer0 sparks canvas first, threads one swipe/tap away.
@@ -353,18 +355,14 @@ export function HomeScreen(props: HomeScreenProps) {
     return { activeThreadCount: active, totalThreadCount: total };
   }, [props.threads]);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the row activation timer on unmount
-  useEffect(() => () => clearTimeout(activationTimerRef.current), []);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancels the pending row activation on unmount
+  useEffect(() => () => rowActivationSettle.cancel(), [rowActivationSettle]);
   const handleListScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const rawY = event.nativeEvent.contentOffset.y;
     oneUiScroll.onScroll(event);
     onFabScroll?.(event);
     if (workspace) workspace.recordScrollOffset("threads", Math.max(0, rawY + contentTopInset));
-    clearTimeout(activationTimerRef.current);
-    activationTimerRef.current = setTimeout(
-      () => activateVisibleRows(listRef.current?.getState().data ?? []),
-      200,
-    );
+    rowActivationSettle.touch(() => activateVisibleRows(listRef.current?.getState().data ?? []));
   };
   const trackListTouches = (event: GestureResponderEvent, started: boolean) => {
     if (started) oneUiScroll.onTouchStart(event);
@@ -828,7 +826,7 @@ export function HomeScreen(props: HomeScreenProps) {
           hitSlop={8}
           style={{
             alignSelf: "center",
-            minHeight: 36,
+            minHeight: BACK_TO_CALM_CANVAS_MIN_HEIGHT,
             justifyContent: "center",
             paddingHorizontal: 14,
           }}
@@ -960,7 +958,7 @@ export function HomeScreen(props: HomeScreenProps) {
                   getItemType={(item) => item.type}
                   itemsAreEqual={threadListV2ListItemsAreEqual}
                   estimatedItemSize={ESTIMATED_THREAD_LIST_V2_ROW_HEIGHT}
-                  drawDistance={THREAD_LIST_V2_DRAW_DISTANCE}
+                  drawDistance={threadListV2DrawDistance(Platform.OS)}
                   recycleItems
                   extraData={v2ExtraData}
                   ListHeaderComponent={v2ListHeader}
