@@ -174,7 +174,11 @@ function DialogPresentation(props: DialogPresentationProps) {
   ];
   const destructive = actions.some((action) => action.style === "destructive");
   // Error text colors can be pastel in dark themes. Filled actions need a white-label contrast pair.
-  const destructiveFill = themeColorWithContrast(colors["--color-danger-foreground"], "#ffffff");
+  const destructiveFill = themeColorWithContrast(
+    colors["--color-danger-foreground"],
+    "#ffffff",
+    5.5,
+  );
   const renderAction = (action: AlertButton, index: number) => {
     const isDestructive = action.style === "destructive";
     const isPrimary = isDestructive || index === actions.length - 1;

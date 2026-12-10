@@ -60,6 +60,11 @@ def busy(img, bounds):
     return float((d > 90).mean())
 
 
+# WCAG 1.4.3 exempts disabled controls. ShowcaseSurfaceScreen's popover fixture ships one disabled
+# item ("Archive", opacity .45) whose child text node reports enabled=true to uiautomator.
+DISABLED_FIXTURE_LABELS = {"Archive"}
+
+
 def judge(img, pre, post, tokens, theme, dpi_scale):
     pre_keys = {key(n) for n in pre}
     new = [n for n in post if key(n) not in pre_keys and n.bounds[2] > n.bounds[0]]
@@ -69,6 +74,10 @@ def judge(img, pre, post, tokens, theme, dpi_scale):
     fails, detail = [], {}
     xs = [n.bounds for n in new]
     region = (min(b[0] for b in xs), min(b[1] for b in xs), max(b[2] for b in xs), max(b[3] for b in xs))
+    if (region[2] - region[0]) * (region[3] - region[1]) > 0.9 * img.shape[0] * img.shape[1]:
+        # Full-screen frame (bottom sheet over the page): the scrim-dimmed page above the sheet is
+        # intentional, so judge only the lower part where the sheet surface sits.
+        region = (region[0], int(img.shape[0] * 0.65), region[2], region[3])
     dom, share = sm.dominant(img[max(0, region[1]) : region[3], max(0, region[0]) : region[2]])
     detail["region"] = region
     detail["dominant"] = dom
@@ -81,7 +90,7 @@ def judge(img, pre, post, tokens, theme, dpi_scale):
             fails.append("bleed")
     low = []
     for n in texty:
-        if not n.enabled:
+        if not n.enabled or n.label in DISABLED_FIXTURE_LABELS:
             continue
         c = sm.node_contrast(img, n.bounds)
         if c is not None and c < sm.MIN_CONTRAST and (n.bounds[3] - n.bounds[1]) > 8:
@@ -120,7 +129,11 @@ def showcase_cell(s, family, theme, scale, out, tokens, dpi_scale):
     Nothing is tapped, so an overlay that auto-opens (alert, popover, sheet) is judged against an
     empty baseline; everything on screen counts as new.
     """
+    # Dialogs live in a global host and survive navigation; a cold start is the only clean baseline.
+    s.sh(f"am force-stop {sm.PKG}")
+    time.sleep(1)
     open_route(s, f"elements://showcase/surface?id={family}")
+    time.sleep(2)
     post = s.dump()
     cell = f"showcase:{family}|{theme}|{scale}"
     png = out / (re.sub(r"[^A-Za-z0-9_.-]", "_", cell) + ".png")
