@@ -146,6 +146,8 @@ import type { AndroidSymbol, SFSymbol, SymbolViewProps } from "expo-symbols";
 import { StyleSheet, View } from "react-native";
 import { withUniwind } from "uniwind";
 
+import { renderTablerIcon } from "./mergedTablerIcons.android";
+
 const ANDROID_ICON_BY_SF_SYMBOL = {
   plusminus: IconPlusMinus,
   "git.pull-request.closed": IconGitPullRequestClosed,
@@ -373,27 +375,26 @@ export function isAppSymbolName(name: string): name is Extract<AppSymbolName, st
 function AppSymbolView(props: AppSymbolViewProps) {
   const materialName = typeof props.name === "string" ? undefined : props.name.android;
   const sfSymbol = typeof props.name === "string" ? props.name : props.name.ios;
-  const AndroidIcon =
+  const TablerIcon =
     (materialName ? ANDROID_ICON_BY_MATERIAL_NAME[materialName] : undefined) ??
     (sfSymbol ? SF_ICON_LOOKUP[sfSymbol] : undefined);
 
-  if (!AndroidIcon) {
+  if (!TablerIcon) {
     return props.fallback ?? null;
   }
 
   // react-native-svg applies style.transform to its inner path around (0,0), so a
   // rotated icon draws outside its box. Transform a wrapping View instead.
   const transformed = StyleSheet.flatten(props.style)?.transform !== undefined;
-  const icon = (
-    <AndroidIcon
-      accessibilityLabel={props.accessibilityLabel}
-      color={props.tintColor}
-      size={props.size}
-      strokeWidth={2}
-      style={transformed ? undefined : props.style}
-      testID={props.testID}
-    />
-  );
+  // Multi-<Path> Tabler icons render as one merged <Path> (1 native RNSVGPath view instead of N).
+  const icon = renderTablerIcon(TablerIcon, {
+    accessibilityLabel: props.accessibilityLabel,
+    color: props.tintColor,
+    size: props.size,
+    strokeWidth: 2,
+    style: transformed ? undefined : props.style,
+    testID: props.testID,
+  });
   return transformed ? <View style={props.style}>{icon}</View> : icon;
 }
 
