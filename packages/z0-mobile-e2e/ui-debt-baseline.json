@@ -1,11 +1,11 @@
 {
   "schemaVersion": "elements.ui-debt.v1",
   "totals": {
-    "hex": 459,
-    "rgba": 52,
+    "hex": 465,
+    "rgba": 53,
     "transparent": 52,
     "fontSizeNumeric": 197,
-    "heightNumeric": 271
+    "heightNumeric": 272
   },
   "files": {
     "hex": {
@@ -52,7 +52,6 @@
       "apps/mobile/src/z0/cards/cardGalleryFixtures.ts": 1,
       "apps/mobile/src/z0/composer/AttachedComposer.tsx": 2,
       "apps/mobile/src/z0/composer/ComposerModelChip.tsx": 2,
-      "apps/mobile/src/z0/composer/ComposerModelPickerSheet.tsx": 1,
       "apps/mobile/src/z0/dock/LiveActivityDockPill.tsx": 7,
       "apps/mobile/src/z0/dock/ThumbZoneDock.tsx": 10,
       "apps/mobile/src/z0/feedback/SettingsUxFeedbackRouteScreen.tsx": 2,
@@ -68,6 +67,7 @@
       "apps/mobile/src/z0/glass/glassV2.ts": 29,
       "apps/mobile/src/z0/glass/navigationGlass.ts": 2,
       "apps/mobile/src/z0/glass/pywalPipeline.ts": 11,
+      "apps/mobile/src/z0/glass/themedOverlay.ts": 7,
       "apps/mobile/src/z0/glass/windowGlass.ts": 6,
       "apps/mobile/src/z0/hermes/HermesHomeSection.tsx": 2,
       "apps/mobile/src/z0/hermes/Z0HermesChatScreen.tsx": 6,
@@ -102,10 +102,10 @@
       "apps/mobile/src/lib/mobileTheme.ts": 7,
       "apps/mobile/src/z0/Z0HermesScreen.tsx": 1,
       "apps/mobile/src/z0/actions/Z0ActionHost.tsx": 2,
-      "apps/mobile/src/z0/composer/ComposerModelPickerSheet.tsx": 1,
       "apps/mobile/src/z0/filters/HomeFilterSheet.tsx": 2,
       "apps/mobile/src/z0/gestures/Z0ComposerMicButton.tsx": 2,
       "apps/mobile/src/z0/glass/glassV2.ts": 3,
+      "apps/mobile/src/z0/glass/themedOverlay.ts": 2,
       "apps/mobile/src/z0/glass/windowGlass.ts": 1,
       "apps/mobile/src/z0/onboarding/SecurityPostureBadge.tsx": 2,
       "apps/mobile/src/z0/openui/OpenUiCharts.tsx": 1,
@@ -284,6 +284,7 @@
       "apps/mobile/src/z0/gestures/Z0RowWheelOverlay.tsx": 1,
       "apps/mobile/src/z0/glass/WindowGlassAppearanceSection.tsx": 7,
       "apps/mobile/src/z0/glass/glassV2.ts": 1,
+      "apps/mobile/src/z0/glass/themedOverlay.ts": 1,
       "apps/mobile/src/z0/hermes/HermesHomeSection.tsx": 1,
       "apps/mobile/src/z0/hermes/Z0HermesChatScreen.tsx": 2,
       "apps/mobile/src/z0/island/ElementsIsland.tsx": 4,

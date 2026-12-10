@@ -40,7 +40,8 @@ import {
 } from "../composer/attachedThreadStore";
 import { useZ0Handedness } from "../gestures/useZ0Handedness";
 import { z0Haptics } from "../gestures/z0Haptics";
-import { GLASS_MODES, glassSurfaceStyle, tintRgba, useGlassColorMode } from "../glass/glassV2";
+import { tintRgba } from "../glass/glassV2";
+import { overlaySurfaceStyle, useOverlayTokens } from "../glass/themedOverlay";
 import { recordThreadMorphOrigin } from "../motion/threadWindowMorph";
 import { extractPreviewMessages } from "./threadPreviewLogic";
 
@@ -69,9 +70,8 @@ function Z0ThreadPreviewOverlayBody() {
   const attached = useAttachedThread();
   const visible = Boolean(attached && attached.previewOpen);
   const { height: windowHeight } = useWindowDimensions();
-  const mode = useGlassColorMode();
-  const tokens = GLASS_MODES[mode];
-  const surface = glassSurfaceStyle(mode, Math.max(tokens.alpha, 0.88));
+  const tokens = useOverlayTokens();
+  const surface = overlaySurfaceStyle(tokens);
   const handed = useZ0Handedness();
   const selectDetail = useSelectWorkspaceDetail();
   const threadShells = useVisibleThreadShells();
