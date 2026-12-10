@@ -34,7 +34,7 @@ export function useOverlayTokens(): GlassModeTokens & { readonly scrim: string }
     );
     const border = flattenThemeColor(theme["--color-border"] ?? ink, surface);
     return {
-      label: "Theme",
+      label: "",
       tint: surface,
       alpha: 1,
       ink,
