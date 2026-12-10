@@ -126,6 +126,7 @@ export function Z0SurfacesScreen() {
             value={query}
             onChangeText={setQuery}
             placeholder="Search widgets"
+            placeholderTextColorClassName="accent-foreground-muted"
             autoCapitalize="none"
             className="min-h-[48px] rounded-[14px] border border-border bg-background px-4 text-base text-foreground"
           />
