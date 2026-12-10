@@ -1,0 +1,20 @@
+#!/usr/bin/env node
+/** Prints UI debt totals; `--write` re-freezes ui-debt-baseline.json (only after a count drops). */
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
+
+import { measureUiDebt, totals } from "../src/uiDebtRatchet.ts";
+
+const here = NodePath.dirname(NodeURL.fileURLToPath(import.meta.url));
+const pkgRoot = NodePath.resolve(here, "..");
+const repoRoot = NodePath.resolve(pkgRoot, "..", "..");
+const files = measureUiDebt(repoRoot);
+const t = totals(files);
+console.log(JSON.stringify(t));
+if (process.argv.includes("--write")) {
+  NodeFS.writeFileSync(
+    NodePath.join(pkgRoot, "ui-debt-baseline.json"),
+    `${JSON.stringify({ schemaVersion: "elements.ui-debt.v1", totals: t, files }, null, 2)}\n`,
+  );
+}
