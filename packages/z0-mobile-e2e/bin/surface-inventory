@@ -1,0 +1,24 @@
+#!/usr/bin/env node
+/** Writes packages/z0-mobile-e2e/surfaces.json from apps/mobile/src. `--check` exits 1 on drift. */
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
+import * as NodeURL from "node:url";
+
+import { buildSurfaceInventory } from "../src/surfaceInventory.ts";
+
+const here = NodePath.dirname(NodeURL.fileURLToPath(import.meta.url));
+const pkgRoot = NodePath.resolve(here, "..");
+const repoRoot = NodePath.resolve(pkgRoot, "..", "..");
+const target = NodePath.join(pkgRoot, "surfaces.json");
+const next = `${JSON.stringify(buildSurfaceInventory(repoRoot), null, 2)}\n`;
+
+if (process.argv.includes("--check")) {
+  const current = NodeFS.existsSync(target) ? NodeFS.readFileSync(target, "utf8") : "";
+  if (current !== next) {
+    console.error("surfaces.json is stale: run packages/z0-mobile-e2e/bin/surface-inventory");
+    process.exit(1);
+  }
+} else {
+  NodeFS.writeFileSync(target, next);
+  console.log(`wrote ${target}`);
+}
