@@ -9,6 +9,7 @@ Checks (written to composer_swipe_receipt.json with ok + screenshots):
   no-search-bar      no Search field/button in the top bar
   menu-at/slash/dollar  typing @ / / / $ opens a floating menu (screen changes above the composer)
   composer-in-thread opening a thread leaves exactly one composer (the thread's), never two
+  reveal-threads     calm Home only: tap the clickable threads-handle on the VD to show the thread list
   swipe-short/long/cancel  short drag arms Snooze, long drag arms Settle, tiny drag cancels
   focus              owner focus stays on Display 0 at every step
 """
@@ -25,6 +26,9 @@ from PIL import Image
 
 sys.path.insert(0, str(Path.home() / "workspace/repos/chatgpt-driver"))
 import fsd  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from composer_swipe_checks import reveal_threads  # noqa: E402
 
 PKG = "com.z0.elements.z0live"
 COMPONENT = f"{PKG}/.MainActivity"
@@ -163,6 +167,13 @@ def main():
         # Card swipes. Edge guard is 36dp, so start at 22% of the width. S22+ is 2.625 px/dp.
         nodes = s.dump()
         width, height = dims(nodes)
+        # Calm Home hides the thread list behind a threads-handle pill: reveal it (VD only) first.
+        nodes, reveal = reveal_threads(s, nodes, width, height, lambda ns: bool(thread_cards(ns, width, height)))
+        receipt["reveal-threads"] = reveal
+        if reveal["detected"]:
+            check("reveal-threads", reveal.get("revealed"), reveal)
+            focus("after-reveal-threads")
+            nodes = s.dump()
         cards = thread_cards(nodes, width, height)
         check("thread-card-found", bool(cards), [list(c.bounds) for c in cards[:2]])
         if cards:
