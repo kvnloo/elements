@@ -823,7 +823,7 @@ export function HomeScreen(props: HomeScreenProps) {
         <Pressable
           testID="back-to-calm-canvas"
           accessibilityRole="button"
-          accessibilityLabel="Back to ideas"
+          accessibilityLabel={gt`Back to ideas`}
           onPress={() => setCalmOpening(true)}
           hitSlop={8}
           style={{
@@ -833,7 +833,7 @@ export function HomeScreen(props: HomeScreenProps) {
             paddingHorizontal: 14,
           }}
         >
-          <Text style={{ fontSize: 13, opacity: 0.6 }}>✦ Ideas</Text>
+          <Text style={{ fontSize: 13, opacity: 0.6 }}>{gt`✦ Ideas`}</Text>
         </Pressable>
       ) : (
         <RecentSparksRail

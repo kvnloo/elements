@@ -113,6 +113,7 @@ export function CalmSparkCanvas(props: CalmSparkCanvasProps) {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a feed that goes away closes any open burst
   useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- a feed that goes away must close the open burst
     if (hero === null) setOpen(false);
   }, [hero]);
 
@@ -139,6 +140,7 @@ export function CalmSparkCanvas(props: CalmSparkCanvasProps) {
     if (next) props.onExpand(hero, cards);
   };
 
+  // oxlint-disable-next-line react/capitalized-calls -- Gesture.Pan is a gesture factory, not a React component.
   const reveal = Gesture.Pan()
     .enabled(!open)
     .activeOffsetY([-14, 14])
