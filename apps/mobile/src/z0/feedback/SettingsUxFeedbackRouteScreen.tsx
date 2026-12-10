@@ -15,11 +15,8 @@ import { useAppearancePreferences } from "../../features/settings/appearance/App
 import { SettingsScreen } from "../../features/settings/components/SettingsScreen";
 import { SettingsSection } from "../../features/settings/components/SettingsSection";
 import { SettingsSwitchRow } from "../../features/settings/components/SettingsSwitchRow";
-import {
-  flattenThemeColor,
-  themeColorWithAlpha,
-  themeColorWithContrast,
-} from "../../lib/mobileTheme";
+import { flattenThemeColor, themeColorWithAlpha } from "../../lib/mobileTheme";
+import { solidButtonColors } from "../../lib/themeInk";
 import { z0Haptics } from "../gestures/z0Haptics";
 import {
   addUxFeedbackItem,
@@ -44,7 +41,12 @@ export function SettingsUxFeedbackRouteScreen() {
   const muted = theme["--color-foreground-muted"];
   const border = themeColorWithAlpha(fg, dark ? 0.16 : 0.12);
   const cardBg = theme["--color-grouped-card"];
-  const primaryInk = themeColorWithContrast(theme["--color-primary-foreground"], primary, 4.5);
+  const activeBtn = solidButtonColors(theme, dark, true);
+  const idleBtn = solidButtonColors(theme, dark, false);
+  const saveEnabled = draftNote.trim().length > 0 && state.analyticsEnabled;
+  const submitEnabled = state.items.length > 0;
+  const saveBtn = saveEnabled ? activeBtn : idleBtn;
+  const submitBtn = submitEnabled ? activeBtn : idleBtn;
 
   const sanitizedPreview = draftNote.trim() ? anonymizeUxFeedback(draftNote) : "";
 
@@ -116,7 +118,7 @@ export function SettingsUxFeedbackRouteScreen() {
                 setDraftNote(text);
                 if (statusMessage) setStatusMessage(null);
               }}
-              placeholder={gt`Describe a UI glitch, reach issue, or UX improvement…`}
+              placeholder={gt`Describe a UI glitch, reach issue, or UX improvement`}
               placeholderTextColor={muted}
               multiline
               style={[
@@ -141,12 +143,12 @@ export function SettingsUxFeedbackRouteScreen() {
               style={({ pressed }) => [
                 styles.primaryBtn,
                 {
-                  backgroundColor: primary,
-                  opacity: !draftNote.trim() || !state.analyticsEnabled ? 0.42 : pressed ? 0.8 : 1,
+                  backgroundColor: saveBtn.background,
+                  opacity: pressed && saveEnabled ? 0.8 : 1,
                 },
               ]}
             >
-              <Text className="text-sm font-t3-semibold" style={{ color: primaryInk }}>
+              <Text className="text-sm font-t3-semibold" style={{ color: saveBtn.foreground }}>
                 {gt`Save to Local Queue`}
               </Text>
             </Pressable>
@@ -205,12 +207,12 @@ export function SettingsUxFeedbackRouteScreen() {
                   styles.primaryBtn,
                   {
                     flex: 1,
-                    backgroundColor: primary,
-                    opacity: state.items.length === 0 ? 0.42 : pressed ? 0.82 : 1,
+                    backgroundColor: submitBtn.background,
+                    opacity: pressed && submitEnabled ? 0.82 : 1,
                   },
                 ]}
               >
-                <Text className="text-sm font-t3-semibold" style={{ color: primaryInk }}>
+                <Text className="text-sm font-t3-semibold" style={{ color: submitBtn.foreground }}>
                   {gt`Submit All (${state.items.length}) Anonymized`}
                 </Text>
               </Pressable>

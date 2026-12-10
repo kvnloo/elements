@@ -8,12 +8,11 @@ import {
   useNavigation,
 } from "@react-navigation/native";
 import { createNativeStackScreen } from "@react-navigation/native-stack";
-import { msg, T, useGT, useMessages, type Msg } from "gt-react-native";
+import { msg, useGT, useMessages, type Msg } from "gt-react-native";
 import type { ReactNode } from "react";
-import { Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions } from "react-native";
-import { useResolveClassNames } from "uniwind";
+import { Platform, useWindowDimensions } from "react-native";
 
-import { AppText as Text } from "./components/ui/AppText";
+import { NotFoundScreen } from "./NotFoundScreen";
 import { androidWorkspaceDestinationAnimation } from "./lib/android-workspace-navigation";
 import { FILE_PATH_LINK_PARAM } from "./lib/appLinking";
 import { getCompactBrandHeaderOptions } from "./features/layout/workspace/brand-header-options";
@@ -528,50 +527,7 @@ function RootStackLayout(props: {
       </HardwareKeyboardCommandProvider>
     </NewTaskFlowProvider>
   );
-}
 
-function NotFoundScreen() {
-  const navigation = useNavigation();
-  const screenBgStyle = StyleSheet.flatten(useResolveClassNames("bg-screen"));
-  const primaryBgStyle = StyleSheet.flatten(useResolveClassNames("bg-primary"));
-  const returnHomeButtonStyle = StyleSheet.flatten([
-    {
-      borderRadius: 999,
-      paddingHorizontal: 20,
-      paddingVertical: 14,
-      minHeight: 44,
-      justifyContent: "center" as const,
-    },
-    primaryBgStyle,
-  ]);
-
-  return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={{
-        flexGrow: 1,
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 16,
-        paddingHorizontal: 24,
-        paddingVertical: 32,
-      }}
-      style={[{ flex: 1 }, screenBgStyle]}
-    >
-      <Text className="text-3xl font-t3-bold text-foreground" selectable>
-        <T>Route not found</T>
-      </Text>
-      <Pressable
-        style={returnHomeButtonStyle}
-        onPress={() => navigation.dispatch(StackActions.replace("Home"))}
-      >
-        <Text className="text-base font-t3-bold text-primary-foreground">
-          <T>Return home</T>
-        </Text>
-      </Pressable>
-    </ScrollView>
-  );
-}
 
 const RootStackConfig = createWorkspaceStackNavigator({
   initialRouteName: "Home",
