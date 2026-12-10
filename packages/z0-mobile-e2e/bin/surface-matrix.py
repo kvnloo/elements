@@ -120,7 +120,7 @@ def main():
     ap.add_argument("--serial", default="RFCTA1RZAQY")
     ap.add_argument("--out", required=True)
     ap.add_argument("--themes", default="t3-chat-light,t3-chat-dark")
-    ap.add_argument("--scales", default="1.0")
+    ap.add_argument("--scales", default="0.65,1.0")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--only", default="", help="regex over surface id")
     ap.add_argument("--budget-min", type=float, default=15.0, help="release the lease after this long")
