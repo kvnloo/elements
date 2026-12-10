@@ -539,6 +539,8 @@ function NotFoundScreen() {
       borderRadius: 999,
       paddingHorizontal: 20,
       paddingVertical: 14,
+      minHeight: 44,
+      justifyContent: "center" as const,
     },
     primaryBgStyle,
   ]);

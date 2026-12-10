@@ -58,7 +58,7 @@ def theme_tokens(css_path):
             cur = m.group(1)
             tokens[cur] = {}
             continue
-        m = re.match(r"\s*--color-(screen|sheet-solid|card|foreground):\s*(#[0-9a-fA-F]{6})", line)
+        m = re.match(r"\s*--color-(screen|sheet-solid|card|grouped-card|card-alt|foreground):\s*(#[0-9a-fA-F]{6})", line)
         if m and cur:
             tokens[cur][m.group(1)] = hex_rgb(m.group(2))
     return tokens
@@ -201,7 +201,9 @@ def capture(s, sf, theme, scale, cell, out, tokens, dpi_scale):
     tk = tokens.get(theme, {})
     want = tk.get("screen")
     if want and sf.get("presentation") not in ("sheetRoute", "modalRoute"):
-        dist = sum(abs(a - b) for a, b in zip(dom, want))
+        # The dominant colour is the screen or, on card-heavy pages, a card surface token.
+        cands = [tk[k] for k in ("screen", "card", "grouped-card", "card-alt") if k in tk]
+        dist = min(sum(abs(a - b) for a, b in zip(dom, c)) for c in cands)
         detail["bg_dist"] = dist
         if dist > 60:
             fails.append("bg-theme")

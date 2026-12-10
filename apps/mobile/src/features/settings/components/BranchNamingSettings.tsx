@@ -95,7 +95,7 @@ export function BranchNamingSettings(props: {
             editable={!props.disabled.prefix}
             autoCapitalize="none"
             autoCorrect={false}
-            className="min-h-10 rounded-xl px-3 py-2 text-base text-foreground"
+            className="min-h-[44px] rounded-xl px-3 py-2 text-base text-foreground"
             onEndEditing={() => send(take("branchNamePrefix"))}
           />
         </View>

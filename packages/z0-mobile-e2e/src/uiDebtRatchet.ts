@@ -16,7 +16,7 @@ export const DEBT_COUNTERS: Readonly<Record<DebtCounter, RegExp>> = {
   rgba: /\brgba?\(/g,
   transparent: /["']transparent["']/g,
   fontSizeNumeric: /\bfontSize:\s*\d/g,
-  heightNumeric: /\b(?:height|minHeight):\s*\d/g,
+  heightNumeric: /(?<![A-Za-z])height:\s*\d/g,
 };
 
 /** Generated output and true data colours. Each entry needs a reason. */

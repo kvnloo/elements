@@ -58,7 +58,7 @@ export function FeedbackRequestCard(props: {
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         onPress={() => setOpen((value) => !value)}
-        className="min-h-9 flex-row items-center gap-2"
+        className="min-h-[44px] flex-row items-center gap-2"
       >
         <SymbolView name={icon} size={13} tintColor={props.iconColor} type="monochrome" />
         <Text className="flex-1 font-sans text-sm text-foreground-muted" numberOfLines={2}>
