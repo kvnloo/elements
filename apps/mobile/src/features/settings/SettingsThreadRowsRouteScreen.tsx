@@ -51,6 +51,10 @@ const SAMPLE_ENVIRONMENT_ID = EnvironmentId.make("thread-rows-sample");
 const SAMPLE_NOW = Date.parse("2026-01-02T12:00:00Z");
 const HOUR = 3_600_000;
 
+function samplePr<T extends { readonly textClassName: string }>(pr: T | null): T | null {
+  return pr ? { ...pr, textClassName: "text-foreground-muted" } : null;
+}
+
 /**
  * The built-in sample threads: a working one with every item, a done one, and one with only a
  * project and a title.
@@ -74,17 +78,21 @@ function useSampleContent() {
     },
     branch: "t3/mobile-workflows",
     issues: [{ displayKey: "#41" }, { displayKey: "#42" }],
-    pr: presentThreadPr(
-      {
-        number: 18642,
-        title,
-        url: "https://example.com/pull/18642",
-        baseRef: "main",
-        headRef: "t3/mobile-workflows",
-        state: "merged",
-      },
-      null,
-      m,
+    // The state colour (violet when merged) is only 4.5:1 on some themes' grouped cards; this
+    // sample shows layout, not state, so its number uses the guaranteed-contrast muted tone.
+    pr: samplePr(
+      presentThreadPr(
+        {
+          number: 18642,
+          title,
+          url: "https://example.com/pull/18642",
+          baseRef: "main",
+          headRef: "t3/mobile-workflows",
+          state: "merged",
+        },
+        null,
+        m,
+      ),
     ),
     environmentLabel: gt({ context: "sample machine name" })`Studio Mac`,
     environmentMachine: "laptop",
@@ -100,11 +108,13 @@ function useSampleContent() {
     subagents: 2,
     timeLabel: relativeTime(new Date(SAMPLE_NOW - 3 * HOUR).toISOString(), SAMPLE_NOW, m),
     metrics,
+    // The preview sits on a grouped card at small sizes, so it uses the muted text tone (the
+    // theme guarantees >= 4.5:1 for it) rather than the list's quieter tertiary tone.
     tone: {
-      text: "text-foreground-tertiary",
-      icon: "accent-foreground-tertiary",
+      text: "text-foreground-muted",
+      icon: "accent-foreground-muted",
       mutedIcon: "accent-foreground-muted",
-      time: "text-foreground-tertiary",
+      time: "text-foreground-muted",
       providerSurfaceColor: undefined,
     },
   };

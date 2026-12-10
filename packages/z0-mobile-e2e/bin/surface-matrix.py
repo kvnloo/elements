@@ -10,8 +10,12 @@ Per-cell checks (pass=false means fix the code):
   blank        the frame is near-uniform (nothing rendered)
   bg-theme     dominant colour is within tolerance of the theme's --color-screen/--color-sheet-solid
   contrast     every text node's sampled fg/bg contrast >= minBodyContrastRatio (3.0 for large)
-  touch        every clickable node >= minTouchTargetDp
-  clipped      a text node that is cut by its bounds or ends in an ellipsis
+  touch        every clickable node >= minTouchTargetDp (disabled controls and nodes cut by the
+               screen edge are skipped: they report a slice, not their size)
+  clipped      a text node that is cut by its bounds or ends in an ellipsis (EditText
+               placeholders and sample pairing URLs are intentional and skipped)
+Contrast also skips text drawn inside a disabled control (WCAG 1.4.3). Surfaces the matrix cannot
+grade honestly are listed, with reasons, in surface_matrix_checks.ALLOWLIST and recorded per cell.
 """
 from __future__ import annotations
 
@@ -30,6 +34,9 @@ from PIL import Image
 
 sys.path.insert(0, str(Path.home() / "workspace/repos/chatgpt-driver"))
 import fsd  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import surface_matrix_checks as smc  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 PKG_ROOT = HERE.parent
@@ -186,7 +193,7 @@ def set_theme(s, theme):
 
 
 def capture(s, sf, theme, scale, cell, out, tokens, dpi_scale):
-    link = sf["reach"]["deepLink"].replace("elements://", f"{SCHEME}://")
+    link = smc.probe_link(sf["reach"]["deepLink"]).replace("elements://", f"{SCHEME}://")
     s.sh(f"am start --display {s.did} -W -a android.intent.action.VIEW -d {link} -n {COMPONENT}", timeout=40)
     time.sleep(2.5)
     png = out / (re.sub(r"[^A-Za-z0-9_.-]", "_", cell) + ".png")
@@ -210,26 +217,28 @@ def capture(s, sf, theme, scale, cell, out, tokens, dpi_scale):
     low = []
     for n in nodes:
         # Disabled controls are exempt from contrast (WCAG 1.4.3); icon-only labels (<3 chars) too.
-        if n.enabled and n.text and len(n.label) >= 3:
+        if n.text and len(n.label) >= 3 and not smc.is_disabled(n, nodes):
             c = node_contrast(img, n.bounds)
             if c is not None and c < MIN_CONTRAST and (n.bounds[3] - n.bounds[1]) > 8:
                 low.append([n.label[:40], round(c, 2)])
     if len(low) > 0:
         detail["low_contrast"] = low[:8]
         fails.append("contrast")
-    small = [
-        [n.label[:40], round((n.bounds[3] - n.bounds[1]) / dpi_scale, 1)]
-        for n in nodes
-        if getattr(n, "clickable", False) and (n.bounds[3] - n.bounds[1]) / dpi_scale < MIN_TOUCH_DP - 0.5
-        and n.bounds[3] - n.bounds[1] > 0
-    ]
+    small = smc.small_touch_targets(nodes, dpi_scale, img.shape[0])
     if small:
         detail["small_targets"] = small[:8]
         fails.append("touch")
-    ell = [n.label[:40] for n in nodes if n.label.endswith("…") or n.label.endswith("...")]
+    ell = smc.ellipsis_nodes(nodes)
     if ell:
         detail["ellipsis"] = ell[:8]
         fails.append("clipped")
+    skipped = smc.skipped_checks(sf["id"])
+    if skipped:
+        detail["allowlisted"] = {
+            "skipped": [c for c in skipped if c in fails],
+            "reason": smc.allowlist_reason(sf["id"]),
+        }
+        fails = [c for c in fails if c not in skipped]
     return {"cell": cell, "surface": sf["id"], "theme": theme, "scale": scale, "png": png.name, "pass": not fails, "fails": fails, "detail": detail}
 
 

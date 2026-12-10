@@ -404,7 +404,7 @@ export function createMobileThemeVariables(
     "--color-foreground": c.text,
     "--color-foreground-secondary": themeColorWithContrast(c.textMuted, textSurfaces),
     "--color-foreground-muted": themeColorWithContrast(c.mutedForeground, textSurfaces),
-    "--color-foreground-tertiary": c.secondaryLabel,
+    "--color-foreground-tertiary": themeColorWithContrast(c.secondaryLabel, textSurfaces),
     "--color-border": c.border,
     "--color-focus": c.focus,
     "--color-border-subtle": withAlpha(c.border, 0.7),
