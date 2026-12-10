@@ -256,14 +256,9 @@ vi.mock("../../components/EnvironmentMachineSymbol", () => ({
 vi.mock("../../components/ProviderIcon", async () => {
   const { host } = hosts;
   return {
-    // Real structure for an SVG brand icon (claude): `relative` View > opacity View > Svg > Path.
-    // components/ProviderIcon.test.tsx pins the real component; this mirrors it for the tally.
-    ProviderInstanceIcon: () =>
-      host("View")({
-        children: host("View")({
-          children: host("RNSVG.Svg")({ children: host("RNSVG.Path")({}) }),
-        }),
-      }),
+    // Real structure for an SVG brand icon (claude) without a badge: the opacity lives on the
+    // Svg root, no wrapper views. components/ProviderIcon.test.tsx pins the real component.
+    ProviderInstanceIcon: () => host("RNSVG.Svg")({ children: host("RNSVG.Path")({}) }),
     providerInstanceNameLabel: () => "Claude",
   };
 });
@@ -397,8 +392,8 @@ const BADGE_PR = {
 // Exact [S] baselines. A change here means the per-row native view count moved: update it
 // deliberately and record the delta in the PR description.
 const EXPECTED = {
-  normal: 38,
-  badges: 48,
+  normal: 36,
+  badges: 46,
   slim: 20,
 };
 
