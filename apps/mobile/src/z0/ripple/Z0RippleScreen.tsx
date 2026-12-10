@@ -112,8 +112,8 @@ export function Z0RippleScreen(_props: StaticScreenProps<undefined>) {
                   onPress={() => setBoard(item.id)}
                   className={
                     selected
-                      ? "min-h-9 justify-center rounded-[9px] bg-card-alt px-3"
-                      : "min-h-9 justify-center rounded-[9px] px-3"
+                      ? "min-h-[44px] justify-center rounded-[9px] bg-card-alt px-3"
+                      : "min-h-[44px] justify-center rounded-[9px] px-3"
                   }
                 >
                   <Text

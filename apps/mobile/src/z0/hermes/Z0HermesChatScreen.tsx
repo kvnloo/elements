@@ -175,7 +175,13 @@ export function Z0HermesChatScreen({
             z0Haptics.tick();
             refresh();
           }}
-          style={{ paddingHorizontal: 8, paddingVertical: 4 }}
+          style={{
+            paddingHorizontal: 12,
+            minHeight: 44,
+            minWidth: 44,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
         >
           <SymbolView name="arrow.clockwise" size={14} tintColor={muted} type="monochrome" />
         </Pressable>
@@ -304,7 +310,7 @@ export function Z0HermesChatScreen({
           multiline
           style={{
             flex: 1,
-            minHeight: 42,
+            minHeight: 44,
             maxHeight: 110,
             borderRadius: 21,
             borderWidth: 1,

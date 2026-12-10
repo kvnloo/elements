@@ -201,7 +201,7 @@ export function PendingUserInputCard(props: PendingUserInputCardProps) {
           },
         )}`}
         onPress={props.onToggleCollapsed}
-        className="min-h-10 flex-1 flex-row items-center gap-2 active:opacity-70"
+        className="min-h-[44px] flex-1 flex-row items-center gap-2 active:opacity-70"
       >
         <Text className="font-t3-bold text-2xs uppercase tracking-[1.1px] text-foreground-secondary">
           <T>User input needed</T>

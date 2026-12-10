@@ -120,6 +120,8 @@ export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
             }}
             style={{
               alignSelf: "flex-start",
+              minHeight: 44,
+              justifyContent: "center",
               paddingHorizontal: 14,
               paddingVertical: 10,
               borderRadius: 12,
@@ -143,6 +145,7 @@ export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
             placeholder="z0hermes://connect?…"
           />
           <Pressable
+            style={{ minHeight: 44, justifyContent: "center" }}
             onPress={() =>
               void connectHermes(input).then((ok) => {
                 setError(ok ? null : "Not a valid tailnet gateway link");

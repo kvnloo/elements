@@ -222,7 +222,7 @@ function ProviderHeader(props: {
   return (
     <View
       accessibilityRole="header"
-      className={cn("mx-4 min-h-9 flex-row items-center gap-2 px-1 pt-1", props.nested && "mt-1")}
+      className={cn("mx-4 min-h-[44px] flex-row items-center gap-2 px-1 pt-1", props.nested && "mt-1")}
     >
       {content}
     </View>
