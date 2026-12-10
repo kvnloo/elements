@@ -2346,7 +2346,7 @@
       "id": "modal:z0/glass/Z0GlassPopover.tsx",
       "kind": "modal",
       "file": "apps/mobile/src/z0/glass/Z0GlassPopover.tsx",
-      "line": 79,
+      "line": 78,
       "reach": {
         "tapPath": "opened by Z0GlassPopover.tsx (see journeys)"
       }
