@@ -218,7 +218,7 @@ export function ThreadRowLayoutLanes(props: {
               target && "bg-primary/10",
             )}
           >
-            <Text className="w-[58px] pt-1.5 text-sm text-foreground-muted">
+            <Text className="min-w-[58px] max-w-[110px] shrink-0 pt-1.5 text-sm text-foreground-muted">
               {lineLabels[line]}
             </Text>
             <View className="min-w-0 flex-1 flex-row flex-wrap gap-1.5">

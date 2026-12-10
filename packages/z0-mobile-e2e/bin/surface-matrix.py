@@ -150,7 +150,11 @@ def main():
 
     with Lease():
         orig_scale = adb(a.serial, "shell", "settings", "get", "system", "font_scale")
-        (out / "font_scale.orig").write_text(orig_scale)
+        orig_file = out / "font_scale.orig"
+        if orig_file.exists():  # a crashed run may have stranded a test scale; keep the first value
+            orig_scale = orig_file.read_text().strip()
+        else:
+            orig_file.write_text(orig_scale)
         s = fsd.Session(a.serial, name_prefix="z0-matrix", log=lambda *x: print("FSD", *x, flush=True))
         try:
             s.open()

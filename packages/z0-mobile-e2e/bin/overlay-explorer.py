@@ -124,7 +124,11 @@ def main():
     deadline = time.time() + a.budget_min * 60
     with sm.Lease():
         orig = sm.adb(a.serial, "shell", "settings", "get", "system", "font_scale")
-        (out / "font_scale.orig").write_text(orig)
+        orig_file = out / "font_scale.orig"
+        if orig_file.exists():
+            orig = orig_file.read_text().strip()
+        else:
+            orig_file.write_text(orig)
         s = fsd.Session(a.serial, name_prefix="z0-overlay", log=lambda *x: print("FSD", *x, flush=True))
         try:
             s.open()
