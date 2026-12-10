@@ -208,7 +208,7 @@ def capture(s, sf, theme, scale, cell, out, tokens, dpi_scale):
     low = []
     for n in nodes:
         # Disabled controls are exempt from contrast (WCAG 1.4.3); icon-only labels (<3 chars) too.
-        if n.enabled and len(n.label) >= 3:
+        if n.enabled and n.text and len(n.label) >= 3:
             c = node_contrast(img, n.bounds)
             if c is not None and c < MIN_CONTRAST and (n.bounds[3] - n.bounds[1]) > 8:
                 low.append([n.label[:40], round(c, 2)])
