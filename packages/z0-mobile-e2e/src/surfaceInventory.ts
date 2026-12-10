@@ -71,6 +71,8 @@ function walk(dir: string, out: string[] = []): string[] {
     const full = NodePath.join(dir, entry.name);
     if (entry.isDirectory()) {
       if (entry.name === "node_modules" || entry.name === "__snapshots__") continue;
+      // EXPO_PUBLIC_SHOWCASE harness: dev-only, renders mock overlays; never a product surface.
+      if (full.endsWith(NodePath.join("src", "z0", "showcase"))) continue;
       walk(full, out);
     } else if (/\.(ts|tsx)$/.test(entry.name) && !/\.(test|spec)\.tsx?$/.test(entry.name)) {
       out.push(full);

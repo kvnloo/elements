@@ -95,9 +95,9 @@ describe.each(VARIANTS)("themeInk in %s", (variant) => {
     expect(themeColorContrastRatio(sheet.mutedForeground, sheet.background)).toBeGreaterThanOrEqual(
       MIN_INK_CONTRAST,
     );
-    expect(
-      themeColorContrastRatio(sheet.primaryForeground, sheet.primary),
-    ).toBeGreaterThanOrEqual(MIN_INK_CONTRAST);
+    expect(themeColorContrastRatio(sheet.primaryForeground, sheet.primary)).toBeGreaterThanOrEqual(
+      MIN_INK_CONTRAST,
+    );
   });
 });
 
@@ -123,8 +123,8 @@ describe("clerk-theme.json", () => {
     expect(
       themeColorContrastRatio(palette.primaryForeground!, palette.primary!),
     ).toBeGreaterThanOrEqual(MIN_INK_CONTRAST);
-    expect(themeColorContrastRatio(palette.foreground!, palette.background!)).toBeGreaterThanOrEqual(
-      MIN_INK_CONTRAST,
-    );
+    expect(
+      themeColorContrastRatio(palette.foreground!, palette.background!),
+    ).toBeGreaterThanOrEqual(MIN_INK_CONTRAST);
   });
 });

@@ -29,7 +29,7 @@
       "id": "route:Settings",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 235,
+      "line": 234,
       "reach": {
         "deepLink": "elements://settings"
       },
@@ -40,7 +40,7 @@
       "id": "route:SettingsEnvironments",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 243,
+      "line": 242,
       "reach": {
         "deepLink": "elements://settings/environments"
       },
@@ -51,7 +51,7 @@
       "id": "route:SettingsEnvironmentDetail",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 248,
+      "line": 247,
       "reach": {
         "deepLink": "elements://settings/environments/:environmentId",
         "needsParams": ["environmentId"]
@@ -63,7 +63,7 @@
       "id": "route:SettingsEnvironmentNewThreads",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 254,
+      "line": 253,
       "reach": {
         "deepLink": "elements://settings/new-threads"
       },
@@ -74,7 +74,7 @@
       "id": "route:SettingsEnvironmentSourceControl",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 259,
+      "line": 258,
       "reach": {
         "deepLink": "elements://settings/source-control"
       },
@@ -85,7 +85,7 @@
       "id": "route:SettingsSourceControlProvider",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 264,
+      "line": 263,
       "reach": {
         "tapPath": "navigate(\"SettingsSourceControlProvider\") (screen SettingsSourceControlProviderRouteScreen)"
       },
@@ -96,7 +96,7 @@
       "id": "route:SettingsIssueTracker",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 268,
+      "line": 267,
       "reach": {
         "tapPath": "navigate(\"SettingsIssueTracker\") (screen SettingsIssueTrackerRouteScreen)"
       },
@@ -107,7 +107,7 @@
       "id": "route:SettingsEnvironmentAgentBehavior",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 272,
+      "line": 271,
       "reach": {
         "deepLink": "elements://settings/agent-behavior"
       },
@@ -118,7 +118,7 @@
       "id": "route:SettingsWorktrees",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 277,
+      "line": 276,
       "reach": {
         "deepLink": "elements://settings/worktrees"
       },
@@ -129,7 +129,7 @@
       "id": "route:SettingsLabs",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 282,
+      "line": 281,
       "reach": {
         "deepLink": "elements://settings/labs"
       },
@@ -140,7 +140,7 @@
       "id": "route:SettingsProviderAccounts",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 287,
+      "line": 286,
       "reach": {
         "deepLink": "elements://settings/provider-accounts"
       },
@@ -151,7 +151,7 @@
       "id": "route:SettingsEnvironmentMaintenance",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 292,
+      "line": 291,
       "reach": {
         "deepLink": "elements://settings/maintenance"
       },
@@ -162,7 +162,7 @@
       "id": "route:SettingsNotifications",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 297,
+      "line": 296,
       "reach": {
         "deepLink": "elements://settings/notifications"
       },
@@ -173,7 +173,7 @@
       "id": "route:SettingsThreads",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 302,
+      "line": 301,
       "reach": {
         "deepLink": "elements://settings/thread-preferences"
       },
@@ -184,7 +184,7 @@
       "id": "route:SettingsAbout",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 307,
+      "line": 306,
       "reach": {
         "deepLink": "elements://settings/about"
       },
@@ -195,7 +195,7 @@
       "id": "route:SettingsEnvironmentNew",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 312,
+      "line": 311,
       "reach": {
         "deepLink": "elements://settings/environment-new"
       },
@@ -206,7 +206,7 @@
       "id": "route:SettingsArchive",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 317,
+      "line": 316,
       "reach": {
         "deepLink": "elements://settings/archive"
       },
@@ -217,7 +217,7 @@
       "id": "route:SettingsNavigation",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 322,
+      "line": 321,
       "reach": {
         "deepLink": "elements://settings/navigation-tabs"
       },
@@ -228,7 +228,7 @@
       "id": "route:SettingsThreadRows",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 327,
+      "line": 326,
       "reach": {
         "deepLink": "elements://settings/thread-rows"
       },
@@ -239,7 +239,7 @@
       "id": "route:SettingsAppearance",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 332,
+      "line": 331,
       "reach": {
         "deepLink": "elements://settings/appearance"
       },
@@ -250,7 +250,7 @@
       "id": "route:SettingsProjectGrouping",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 337,
+      "line": 336,
       "reach": {
         "deepLink": "elements://settings/project-grouping"
       },
@@ -261,7 +261,7 @@
       "id": "route:SettingsOrganization",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 342,
+      "line": 341,
       "reach": {
         "deepLink": "elements://settings/organization"
       },
@@ -272,7 +272,7 @@
       "id": "route:SettingsLanguage",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 347,
+      "line": 346,
       "reach": {
         "deepLink": "elements://settings/language"
       },
@@ -283,7 +283,7 @@
       "id": "route:SettingsProjectOverview",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 352,
+      "line": 351,
       "reach": {
         "deepLink": "elements://settings/project"
       },
@@ -294,7 +294,7 @@
       "id": "route:SettingsKeyboard",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 357,
+      "line": 356,
       "reach": {
         "deepLink": "elements://settings/keyboard"
       },
@@ -305,7 +305,7 @@
       "id": "route:SettingsVoice",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 362,
+      "line": 361,
       "reach": {
         "tapPath": "navigate(\"SettingsVoice\") (screen SettingsVoiceRouteScreen)"
       },
@@ -316,7 +316,7 @@
       "id": "route:SettingsVoiceModels",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 367,
+      "line": 366,
       "reach": {
         "tapPath": "navigate(\"SettingsVoiceModels\") (screen SettingsVoiceModelsRouteScreen)"
       },
@@ -326,7 +326,7 @@
       "id": "route:SettingsFollowUp",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 371,
+      "line": 370,
       "reach": {
         "deepLink": "elements://settings/follow-ups"
       },
@@ -337,7 +337,7 @@
       "id": "route:SettingsScheduledTasks",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 376,
+      "line": 375,
       "reach": {
         "deepLink": "elements://settings/scheduled-tasks"
       },
@@ -348,7 +348,7 @@
       "id": "route:SettingsScheduledTaskNew",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 384,
+      "line": 383,
       "reach": {
         "deepLink": "elements://settings/scheduled-tasks/new"
       },
@@ -359,7 +359,7 @@
       "id": "route:SettingsScheduledTaskEdit",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 389,
+      "line": 388,
       "reach": {
         "tapPath": "navigate(\"SettingsScheduledTaskEdit\") (screen SettingsScheduledTaskEditRouteScreen)"
       },
@@ -370,7 +370,7 @@
       "id": "route:SettingsScheduledTaskBranch",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 393,
+      "line": 392,
       "reach": {
         "tapPath": "navigate(\"SettingsScheduledTaskBranch\") (screen ScheduledTaskBranchPickerRouteScreen)"
       },
@@ -381,7 +381,7 @@
       "id": "route:SettingsScheduledTaskThread",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 397,
+      "line": 396,
       "reach": {
         "tapPath": "navigate(\"SettingsScheduledTaskThread\") (screen ScheduledTaskThreadPickerRouteScreen)"
       },
@@ -392,7 +392,7 @@
       "id": "route:SettingsScheduledTaskModel",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 401,
+      "line": 400,
       "reach": {
         "tapPath": "navigate(\"SettingsScheduledTaskModel\") (screen ScheduledTaskModelPickerRouteScreen)"
       },
@@ -402,7 +402,7 @@
       "id": "route:SettingsClientStorage",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 405,
+      "line": 404,
       "reach": {
         "deepLink": "elements://settings/client-storage"
       },
@@ -413,7 +413,7 @@
       "id": "route:SettingsDiagnostics",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 410,
+      "line": 409,
       "reach": {
         "deepLink": "elements://settings/diagnostics"
       },
@@ -424,7 +424,7 @@
       "id": "route:SettingsUxFeedback",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 415,
+      "line": 414,
       "reach": {
         "deepLink": "elements://settings/ux-feedback"
       },
@@ -435,7 +435,7 @@
       "id": "route:SettingsUsageAccount",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 422,
+      "line": 421,
       "reach": {
         "tapPath": "navigate(\"SettingsUsageAccount\") (screen UsageLimitAccountScreen)"
       },
@@ -446,7 +446,7 @@
       "id": "route:SettingsOpenSourceLicenses",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 426,
+      "line": 425,
       "reach": {
         "deepLink": "elements://settings/open-source-licenses"
       },
@@ -457,7 +457,7 @@
       "id": "route:SettingsOpenSourceLicense",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 431,
+      "line": 430,
       "reach": {
         "deepLink": "elements://settings/open-source-licenses/:entryKey",
         "needsParams": ["entryKey"]
@@ -469,7 +469,7 @@
       "id": "route:SettingsUsage",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 436,
+      "line": 435,
       "reach": {
         "deepLink": "elements://settings/usage"
       },
@@ -480,7 +480,7 @@
       "id": "route:SettingsHermes",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 442,
+      "line": 441,
       "reach": {
         "deepLink": "elements://settings/hermes"
       },
@@ -491,7 +491,7 @@
       "id": "route:SettingsAuth",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 447,
+      "line": 446,
       "reach": {
         "deepLink": "elements://settings/auth"
       },
@@ -501,7 +501,7 @@
       "id": "route:SettingsWaitlist",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 452,
+      "line": 451,
       "reach": {
         "deepLink": "elements://settings/waitlist"
       },
@@ -511,7 +511,7 @@
       "id": "route:ComponentCatalog",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 586,
+      "line": 542,
       "reach": {
         "deepLink": "elements://dev/components"
       }
@@ -520,7 +520,7 @@
       "id": "route:Home",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 592,
+      "line": 548,
       "reach": {
         "tapPath": "navigate(\"Home\") (screen WorkspaceRootScreen)"
       },
@@ -530,7 +530,7 @@
       "id": "route:PullRequest",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 606,
+      "line": 562,
       "reach": {
         "tapPath": "navigate(\"PullRequest\") (screen PullRequestRouteScreen)"
       },
@@ -540,7 +540,7 @@
       "id": "route:PullRequestGuideStop",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 614,
+      "line": 570,
       "reach": {
         "tapPath": "navigate(\"PullRequestGuideStop\") (screen PullRequestGuideStopScreen)"
       },
@@ -550,7 +550,7 @@
       "id": "route:PullRequestFile",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 618,
+      "line": 574,
       "reach": {
         "tapPath": "navigate(\"PullRequestFile\") (screen PullRequestFileRouteScreen)"
       },
@@ -560,7 +560,7 @@
       "id": "route:PullRequestFiles",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 622,
+      "line": 578,
       "reach": {
         "tapPath": "navigate(\"PullRequestFiles\") (screen PullRequestFilesSheet)"
       },
@@ -570,7 +570,7 @@
       "id": "route:PullRequestReviewers",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 626,
+      "line": 582,
       "reach": {
         "tapPath": "navigate(\"PullRequestReviewers\") (screen PullRequestReviewersScreen)"
       },
@@ -580,7 +580,7 @@
       "id": "route:PullRequestLabels",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 630,
+      "line": 586,
       "reach": {
         "tapPath": "navigate(\"PullRequestLabels\") (screen PullRequestLabelsScreen)"
       }
@@ -589,7 +589,7 @@
       "id": "route:PullRequestFilterSearch",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 634,
+      "line": 590,
       "reach": {
         "tapPath": "navigate(\"PullRequestFilterSearch\") (screen PullRequestFilterSearchScreen)"
       }
@@ -598,7 +598,7 @@
       "id": "route:PullRequestDiscussion",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 638,
+      "line": 594,
       "reach": {
         "tapPath": "navigate(\"PullRequestDiscussion\") (screen PullRequestDiscussionScreen)"
       },
@@ -608,7 +608,7 @@
       "id": "route:PullRequestInlineComment",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 642,
+      "line": 598,
       "reach": {
         "tapPath": "navigate(\"PullRequestInlineComment\") (screen PullRequestInlineCommentScreen)"
       },
@@ -618,7 +618,7 @@
       "id": "route:PullRequestReview",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 646,
+      "line": 602,
       "reach": {
         "tapPath": "navigate(\"PullRequestReview\") (screen PullRequestReviewSheet)"
       },
@@ -628,7 +628,7 @@
       "id": "route:PullRequestEdit",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 650,
+      "line": 606,
       "reach": {
         "tapPath": "navigate(\"PullRequestEdit\") (screen PullRequestEditScreen)"
       },
@@ -638,7 +638,7 @@
       "id": "route:Issue",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 654,
+      "line": 610,
       "reach": {
         "deepLink": "elements://issues/:environmentId/:projectId/:tracker/:scope/:issueKey",
         "needsParams": ["environmentId", "projectId", "tracker", "scope", "issueKey"]
@@ -649,7 +649,7 @@
       "id": "route:IssueEdit",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 659,
+      "line": 615,
       "reach": {
         "tapPath": "navigate(\"IssueEdit\") (screen IssueEditScreen)"
       },
@@ -659,7 +659,7 @@
       "id": "route:IssueLabels",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 663,
+      "line": 619,
       "reach": {
         "tapPath": "navigate(\"IssueLabels\") (screen IssueLabelsScreen)"
       }
@@ -668,7 +668,7 @@
       "id": "route:IssueAssignees",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 667,
+      "line": 623,
       "reach": {
         "tapPath": "navigate(\"IssueAssignees\") (screen IssueAssigneesScreen)"
       }
@@ -677,7 +677,7 @@
       "id": "route:IssueFilterSearch",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 671,
+      "line": 627,
       "reach": {
         "tapPath": "navigate(\"IssueFilterSearch\") (screen IssueFilterSearchScreen)"
       }
@@ -686,7 +686,7 @@
       "id": "route:Thread",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 675,
+      "line": 631,
       "reach": {
         "tapPath": "navigate(\"Thread\") (screen ThreadRouteScreen)"
       },
@@ -696,7 +696,7 @@
       "id": "route:NewTaskProject",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 680,
+      "line": 636,
       "reach": {
         "tapPath": "navigate(\"NewTaskProject\") (screen NewTaskRouteScreen)"
       },
@@ -706,7 +706,7 @@
       "id": "route:NewTaskEnvironment",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 685,
+      "line": 641,
       "reach": {
         "deepLink": "elements://new/draft/environment"
       },
@@ -716,7 +716,7 @@
       "id": "route:NewTaskBranch",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 690,
+      "line": 646,
       "reach": {
         "deepLink": "elements://new/draft/branch"
       },
@@ -726,7 +726,7 @@
       "id": "route:NewTaskRepositories",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 695,
+      "line": 651,
       "reach": {
         "deepLink": "elements://new/draft/repositories"
       },
@@ -736,7 +736,7 @@
       "id": "route:AddProject",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 700,
+      "line": 656,
       "reach": {
         "deepLink": "elements://new/add-project"
       },
@@ -746,7 +746,7 @@
       "id": "route:AddProjectRepository",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 706,
+      "line": 662,
       "reach": {
         "deepLink": "elements://new/add-project/repository"
       },
@@ -756,7 +756,7 @@
       "id": "route:AddProjectDestination",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 711,
+      "line": 667,
       "reach": {
         "deepLink": "elements://new/add-project/destination"
       },
@@ -766,7 +766,7 @@
       "id": "route:AddProjectLocal",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 716,
+      "line": 672,
       "reach": {
         "deepLink": "elements://new/add-project/local"
       },
@@ -776,7 +776,7 @@
       "id": "route:AddProjectNew",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 721,
+      "line": 677,
       "reach": {
         "deepLink": "elements://new/add-project/new"
       },
@@ -786,7 +786,7 @@
       "id": "route:NewTaskFiles",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 726,
+      "line": 682,
       "reach": {
         "deepLink": "elements://new/draft/files"
       },
@@ -796,7 +796,7 @@
       "id": "route:NewTaskFile",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 731,
+      "line": 687,
       "reach": {
         "tapPath": "navigate(\"NewTaskFile\") (screen ThreadFileScreen)"
       },
@@ -806,7 +806,7 @@
       "id": "route:NewTaskAttachment",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 736,
+      "line": 692,
       "reach": {
         "deepLink": "elements://new/draft/attachments/:attachmentId",
         "needsParams": ["attachmentId"]
@@ -817,7 +817,7 @@
       "id": "route:NewTaskThreadSettings",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 741,
+      "line": 697,
       "reach": {
         "deepLink": "elements://new/draft/settings"
       }
@@ -826,7 +826,7 @@
       "id": "route:ThreadTerminal",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 746,
+      "line": 702,
       "reach": {
         "tapPath": "navigate(\"ThreadTerminal\") (screen ThreadTerminalRouteScreen)"
       },
@@ -836,7 +836,7 @@
       "id": "route:ThreadInspectorFullscreen",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 751,
+      "line": 707,
       "reach": {
         "tapPath": "navigate(\"ThreadInspectorFullscreen\") (screen createNativeStackScreen)"
       },
@@ -846,7 +846,7 @@
       "id": "route:ThreadDevicePreview",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 755,
+      "line": 711,
       "reach": {
         "tapPath": "navigate(\"ThreadDevicePreview\") (screen DevicePreviewRouteScreen)"
       },
@@ -856,7 +856,7 @@
       "id": "route:ThreadBrowserPreview",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 760,
+      "line": 716,
       "reach": {
         "tapPath": "navigate(\"ThreadBrowserPreview\") (screen BrowserPreviewRouteScreen)"
       },
@@ -866,7 +866,7 @@
       "id": "route:ThreadLocalPreview",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 765,
+      "line": 721,
       "reach": {
         "deepLink": "elements://environments/:environmentId/local-preview",
         "needsParams": ["environmentId"]
@@ -877,7 +877,7 @@
       "id": "route:ThreadReview",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 770,
+      "line": 726,
       "reach": {
         "tapPath": "navigate(\"ThreadReview\") (screen ReviewSheet)"
       },
@@ -887,7 +887,7 @@
       "id": "route:ThreadReviewComment",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 775,
+      "line": 731,
       "reach": {
         "tapPath": "navigate(\"ThreadReviewComment\") (screen ReviewCommentComposerSheet)"
       },
@@ -897,7 +897,7 @@
       "id": "route:ThreadFiles",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 780,
+      "line": 736,
       "reach": {
         "tapPath": "navigate(\"ThreadFiles\") (screen ThreadFilesTreeScreen)"
       },
@@ -907,7 +907,7 @@
       "id": "route:ThreadFile",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 785,
+      "line": 741,
       "reach": {
         "tapPath": "navigate(\"ThreadFile\") (screen ThreadFileScreen)"
       },
@@ -917,7 +917,7 @@
       "id": "route:ThreadMcpApp",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 790,
+      "line": 746,
       "reach": {
         "tapPath": "navigate(\"ThreadMcpApp\") (screen McpAppFullscreenScreen)"
       },
@@ -927,7 +927,7 @@
       "id": "route:ThreadAttachment",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 795,
+      "line": 751,
       "reach": {
         "tapPath": "navigate(\"ThreadAttachment\") (screen AttachmentFileScreen)"
       },
@@ -937,7 +937,7 @@
       "id": "route:ThreadSettingsSheet",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 800,
+      "line": 756,
       "reach": {
         "tapPath": "navigate(\"ThreadSettingsSheet\") (screen ExistingThreadSettingsRouteScreen)"
       }
@@ -946,7 +946,7 @@
       "id": "route:ThreadQueue",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 804,
+      "line": 760,
       "reach": {
         "tapPath": "navigate(\"ThreadQueue\") (screen ThreadQueueSheet)"
       },
@@ -956,7 +956,7 @@
       "id": "route:WorkflowRun",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 808,
+      "line": 764,
       "reach": {
         "tapPath": "navigate(\"WorkflowRun\") (screen WorkflowRunRouteScreen)"
       },
@@ -966,7 +966,7 @@
       "id": "route:WorkflowStep",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 813,
+      "line": 769,
       "reach": {
         "tapPath": "navigate(\"WorkflowStep\") (screen WorkflowStepSheet)"
       },
@@ -976,7 +976,7 @@
       "id": "route:ThreadBackgroundWork",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 817,
+      "line": 773,
       "reach": {
         "tapPath": "navigate(\"ThreadBackgroundWork\") (screen ThreadBackgroundWorkSheet)"
       },
@@ -986,7 +986,7 @@
       "id": "route:ThreadAgents",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 821,
+      "line": 777,
       "reach": {
         "tapPath": "navigate(\"ThreadAgents\") (screen ThreadAgentsSheet)"
       },
@@ -996,7 +996,7 @@
       "id": "route:LinkedThread",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 825,
+      "line": 781,
       "reach": {
         "tapPath": "navigate(\"LinkedThread\") (screen LinkedThreadSheet)"
       },
@@ -1006,7 +1006,7 @@
       "id": "route:LinkedThreadFullscreen",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 830,
+      "line": 786,
       "reach": {
         "tapPath": "navigate(\"LinkedThreadFullscreen\") (screen createNativeStackScreen)"
       },
@@ -1016,7 +1016,7 @@
       "id": "route:ThreadGuestShare",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 834,
+      "line": 790,
       "reach": {
         "tapPath": "navigate(\"ThreadGuestShare\") (screen ThreadGuestShareSheet)"
       },
@@ -1026,7 +1026,7 @@
       "id": "route:ThreadWorkspaceFolder",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 838,
+      "line": 794,
       "reach": {
         "tapPath": "navigate(\"ThreadWorkspaceFolder\") (screen ThreadWorkspaceFolderRoute)"
       },
@@ -1036,7 +1036,7 @@
       "id": "route:ThreadWorkspace",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 842,
+      "line": 798,
       "reach": {
         "tapPath": "navigate(\"ThreadWorkspace\") (screen ThreadWorkspaceSheet)"
       },
@@ -1046,7 +1046,7 @@
       "id": "route:ThreadHandoff",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 846,
+      "line": 802,
       "reach": {
         "tapPath": "navigate(\"ThreadHandoff\") (screen ThreadHandoffSheet)"
       },
@@ -1056,7 +1056,7 @@
       "id": "route:GitOverview",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 850,
+      "line": 806,
       "reach": {
         "tapPath": "navigate(\"GitOverview\") (screen GitOverviewSheet)"
       },
@@ -1066,7 +1066,7 @@
       "id": "route:ThreadPullRequests",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 855,
+      "line": 811,
       "reach": {
         "tapPath": "navigate(\"ThreadPullRequests\") (screen ThreadPullRequestsSheet)"
       },
@@ -1076,7 +1076,7 @@
       "id": "route:GitCommit",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 860,
+      "line": 816,
       "reach": {
         "tapPath": "navigate(\"GitCommit\") (screen GitCommitSheet)"
       },
@@ -1086,7 +1086,7 @@
       "id": "route:GitBranches",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 865,
+      "line": 821,
       "reach": {
         "tapPath": "navigate(\"GitBranches\") (screen GitBranchesSheet)"
       },
@@ -1096,7 +1096,7 @@
       "id": "route:GitConfirm",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 870,
+      "line": 826,
       "reach": {
         "tapPath": "navigate(\"GitConfirm\") (screen GitConfirmSheet)"
       },
@@ -1106,7 +1106,7 @@
       "id": "route:SettingsLegal",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 876,
+      "line": 832,
       "reach": {
         "deepLink": "elements://settings/legal"
       },
@@ -1117,7 +1117,7 @@
       "id": "route:ConnectOnboarding",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 881,
+      "line": 837,
       "reach": {
         "deepLink": "elements://connect-onboarding"
       },
@@ -1127,7 +1127,7 @@
       "id": "route:Connections",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 890,
+      "line": 846,
       "reach": {
         "deepLink": "elements://connections"
       },
@@ -1137,7 +1137,7 @@
       "id": "route:ConnectionsNew",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 895,
+      "line": 851,
       "reach": {
         "deepLink": "elements://connections/new"
       },
@@ -1147,7 +1147,7 @@
       "id": "route:NotFound",
       "kind": "route",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 900,
+      "line": 856,
       "reach": {
         "deepLink": "elements://*"
       }
@@ -1156,7 +1156,7 @@
       "id": "form-sheet:Stack.tsx",
       "kind": "form-sheet",
       "file": "apps/mobile/src/Stack.tsx",
-      "line": 223,
+      "line": 222,
       "reach": {
         "tapPath": "opened by Stack.tsx (see journeys)"
       }
@@ -2332,7 +2332,7 @@
       "id": "modal:z0/glass/Z0GlassPopover.tsx",
       "kind": "modal",
       "file": "apps/mobile/src/z0/glass/Z0GlassPopover.tsx",
-      "line": 78,
+      "line": 91,
       "reach": {
         "tapPath": "opened by Z0GlassPopover.tsx (see journeys)"
       }
@@ -2350,7 +2350,7 @@
       "id": "route:Z0Hermes",
       "kind": "route",
       "file": "apps/mobile/src/z0/routes.ts",
-      "line": 50,
+      "line": 51,
       "reach": {
         "deepLink": "elements://z0/hermes"
       }
@@ -2359,7 +2359,7 @@
       "id": "route:Z0HermesChat",
       "kind": "route",
       "file": "apps/mobile/src/z0/routes.ts",
-      "line": 56,
+      "line": 57,
       "reach": {
         "deepLink": "elements://z0/hermes-chat"
       }
@@ -2368,7 +2368,7 @@
       "id": "route:Z0Ripple",
       "kind": "route",
       "file": "apps/mobile/src/z0/routes.ts",
-      "line": 62,
+      "line": 63,
       "reach": {
         "deepLink": "elements://z0/ripple"
       }
@@ -2377,7 +2377,7 @@
       "id": "route:Z0Call",
       "kind": "route",
       "file": "apps/mobile/src/z0/routes.ts",
-      "line": 71,
+      "line": 72,
       "reach": {
         "deepLink": "elements://z0/call"
       },
@@ -2387,7 +2387,7 @@
       "id": "route:Z0CardGallery",
       "kind": "route",
       "file": "apps/mobile/src/z0/routes.ts",
-      "line": 76,
+      "line": 77,
       "reach": {
         "deepLink": "elements://z0/cards"
       }
@@ -2396,7 +2396,7 @@
       "id": "route:Z0Surfaces",
       "kind": "route",
       "file": "apps/mobile/src/z0/routes.ts",
-      "line": 82,
+      "line": 83,
       "reach": {
         "deepLink": "elements://z0/surfaces"
       }
@@ -2405,7 +2405,7 @@
       "id": "route:Z0PhantomatDemo",
       "kind": "route",
       "file": "apps/mobile/src/z0/routes.ts",
-      "line": 88,
+      "line": 89,
       "reach": {
         "deepLink": "elements://z0/phantomat-demo"
       }

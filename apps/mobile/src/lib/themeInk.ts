@@ -16,6 +16,10 @@ type ThemeVars = Readonly<Record<string, string | undefined>>;
 
 export const MIN_INK_CONTRAST = 4.5;
 
+// Last-resort fallbacks for a theme map missing a role; real themes always define them.
+const BLACK = "oklch(0 0 0)";
+const WHITE = "oklch(1 0 0)";
+
 /** Opaque surfaces a badge or button can sit on, in the order the app paints them. */
 const SURFACE_VARIABLES = [
   "--color-screen",
@@ -30,7 +34,7 @@ function pick(theme: ThemeVars, name: string, fallback: string): string {
 }
 
 export function themeSurfaces(theme: ThemeVars, dark: boolean): ReadonlyArray<string> {
-  const base = dark ? "#000000" : "#ffffff";
+  const base = dark ? BLACK : WHITE;
   const screen = flattenThemeColor(pick(theme, "--color-screen", base), base);
   return SURFACE_VARIABLES.map((name) => flattenThemeColor(pick(theme, name, screen), screen));
 }
@@ -63,7 +67,7 @@ export function solidButtonColors(
   dark: boolean,
   enabled: boolean,
 ): SolidButtonColors {
-  const [screen = dark ? "#000000" : "#ffffff", , card = screen] = themeSurfaces(theme, dark);
+  const [screen = dark ? BLACK : WHITE, , card = screen] = themeSurfaces(theme, dark);
   if (enabled) {
     const background = flattenThemeColor(pick(theme, "--color-primary", card), card);
     return {
@@ -79,7 +83,7 @@ export function solidButtonColors(
   return {
     background,
     foreground: themeColorWithContrast(
-      pick(theme, "--color-foreground-muted", pick(theme, "--color-foreground", "#808080")),
+      pick(theme, "--color-foreground-muted", pick(theme, "--color-foreground", "oklch(0.6 0 0)")),
       background,
       MIN_INK_CONTRAST,
     ),
@@ -97,9 +101,9 @@ export interface ThemeInk {
 
 /** Screen + card + text/badge ink for plain empty/error states, every pair >= 4.5:1. */
 export function themeInkForeground(theme: ThemeVars, dark: boolean): ThemeInk {
-  const [screen = dark ? "#000000" : "#ffffff", , card = screen] = themeSurfaces(theme, dark);
+  const [screen = dark ? BLACK : WHITE, , card = screen] = themeSurfaces(theme, dark);
   const foreground = themeColorWithContrast(
-    pick(theme, "--color-foreground", dark ? "#ffffff" : "#000000"),
+    pick(theme, "--color-foreground", dark ? WHITE : BLACK),
     [screen, card],
     MIN_INK_CONTRAST,
   );
@@ -138,11 +142,11 @@ export interface NativeSheetColors {
 /** What a native sheet host (Clerk) needs to match the active theme and stay legible. */
 export function nativeSheetColors(theme: ThemeVars, dark: boolean): NativeSheetColors {
   const screen = flattenThemeColor(
-    pick(theme, "--color-sheet-solid", pick(theme, "--color-screen", dark ? "#000000" : "#ffffff")),
-    dark ? "#000000" : "#ffffff",
+    pick(theme, "--color-sheet-solid", pick(theme, "--color-screen", dark ? BLACK : WHITE)),
+    dark ? BLACK : WHITE,
   );
   const foreground = themeColorWithContrast(
-    pick(theme, "--color-foreground", dark ? "#ffffff" : "#000000"),
+    pick(theme, "--color-foreground", dark ? WHITE : BLACK),
     screen,
     MIN_INK_CONTRAST,
   );

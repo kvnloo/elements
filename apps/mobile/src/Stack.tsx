@@ -527,7 +527,7 @@ function RootStackLayout(props: {
       </HardwareKeyboardCommandProvider>
     </NewTaskFlowProvider>
   );
-
+}
 
 const RootStackConfig = createWorkspaceStackNavigator({
   initialRouteName: "Home",
