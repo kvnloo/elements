@@ -36,8 +36,11 @@ from PIL import Image
 sys.path.insert(0, str(Path.home() / "workspace/repos/chatgpt-driver"))
 import fsd  # noqa: E402
 
-PKG = "com.t3tools.t3code.z0live"
-COMPONENT = f"{PKG}/.MainActivity"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from e2e_env import Z0_COMPONENT, Z0_PKG  # noqa: E402
+
+PKG = Z0_PKG
+COMPONENT = Z0_COMPONENT
 PORT = 18923
 OMARCHY_THEMES_RS = (
     Path.home() / "workspace/repos/launch-videos/films/omarchy-themes-v3/src/src/themes.rs"

@@ -30,8 +30,10 @@ import fsd  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from composer_swipe_checks import reveal_threads, thread_cards  # noqa: E402
 
-PKG = "com.z0.elements.z0live"
-COMPONENT = f"{PKG}/.MainActivity"
+from e2e_env import Z0_COMPONENT, Z0_PKG  # noqa: E402
+
+PKG = Z0_PKG
+COMPONENT = Z0_COMPONENT
 KEYCODE_DEL = 67
 
 

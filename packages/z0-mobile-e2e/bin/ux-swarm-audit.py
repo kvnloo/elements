@@ -15,8 +15,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path.home() / "workspace/repos/chatgpt-driver"))
 import fsd  # noqa: E402
 
-PKG = "com.z0.elements.z0live"
-COMPONENT = f"{PKG}/.MainActivity"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from e2e_env import Z0_COMPONENT, Z0_PKG  # noqa: E402
+
+PKG = Z0_PKG
+COMPONENT = Z0_COMPONENT
 
 
 def has(node, needle: str) -> bool:

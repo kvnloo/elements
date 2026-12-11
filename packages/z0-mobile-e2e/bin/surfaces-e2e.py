@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Z0 J7 on a FocusSafe virtual display (never Display 0): t3code-z0live://z0/surfaces.
+"""Z0 J7 on a FocusSafe virtual display (never Display 0): <scheme>://z0/surfaces.
 
 Run:  uv run --with pillow --with numpy packages/z0-mobile-e2e/bin/surfaces-e2e.py \
         --serial <adb serial> --out <persistent runs dir> [--widget YtSearch]
@@ -32,9 +32,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path.home() / "workspace/repos/chatgpt-driver"))
 import fsd  # noqa: E402
 
-PKG = "com.z0.elements.z0live"
-COMPONENT = f"{PKG}/.MainActivity"
-URL = "t3code-z0live://z0/surfaces"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from e2e_env import Z0_COMPONENT, Z0_PKG, deep_link  # noqa: E402
+
+PKG = Z0_PKG
+COMPONENT = Z0_COMPONENT
+URL = deep_link("z0/surfaces")
 MINI = "expo.modules.z0appwidgets.Z0MiniAppActivity"
 MINI_AFFINITY = "expo.modules.z0appwidgets.miniapp"
 
