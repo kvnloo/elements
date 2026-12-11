@@ -125,6 +125,7 @@ import {
 } from "./homeThreadList";
 import { createSwipeRowActivation } from "./swipe-row-activation";
 import { createScrollSettle } from "./scroll-settle";
+import { useScrollLayoutAnimationGate } from "./useScrollLayoutAnimationGate";
 import { BACK_TO_CALM_CANVAS_MIN_HEIGHT } from "./back-to-calm-canvas";
 import { threadListV2DrawDistance } from "./thread-list-draw-distance";
 import { SwipeableScrollGateProvider, useSwipeableScrollGate } from "./thread-swipe-actions";
@@ -378,6 +379,10 @@ export function HomeScreen(props: HomeScreenProps) {
     onScroll: handleListScroll,
     onScrollBeginDrag: handleScrollBeginDrag,
   });
+  // The animated row position component blocks LegendList container reuse, so rows animate layout
+  // only at rest: dismiss/collapse still animates, a fling does not.
+  const scrollLayoutGate = useScrollLayoutAnimationGate(scrollGateHandlers);
+  const { isScrolling } = scrollLayoutGate;
 
   const { projects, selectedEnvironmentId, projectGroupingMode } = props;
   const projectScopes = useMemo(
@@ -942,7 +947,7 @@ export function HomeScreen(props: HomeScreenProps) {
             <SwipeableScrollGateProvider enabled={swipeEnabled} activation={swipeRowActivation}>
               <GestureDetector gesture={homeListGesture}>
                 <AnimatedLegendList
-                  itemLayoutAnimation={THREAD_LIST_ROW_LAYOUT}
+                  itemLayoutAnimation={isScrolling ? undefined : THREAD_LIST_ROW_LAYOUT}
                   ref={listRef}
                   onLoad={() => {
                     settleLaunchSplashHomeRows();
@@ -992,9 +997,9 @@ export function HomeScreen(props: HomeScreenProps) {
                   showsVerticalScrollIndicator={false}
                   keyboardDismissMode="on-drag"
                   keyboardShouldPersistTaps="handled"
-                  {...scrollGateHandlers}
+                  {...scrollLayoutGate.handlers}
                   onMomentumScrollEnd={() => {
-                    scrollGateHandlers.onMomentumScrollEnd();
+                    scrollLayoutGate.handlers.onMomentumScrollEnd();
                     emitMemProbe("home-scroll-end");
                   }}
                   scrollEventThrottle={16}
