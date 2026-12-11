@@ -301,9 +301,14 @@ def capture(s, sf, theme, scale, cell, out, tokens, dpi_scale):
         if behind:
             detail["behind_scrim"] = behind[:12]
     else:
-        nodes, occluded = smc.drop_behind_tab_bar(nodes, smc.find_tab_bar(nodes, img.shape[1], img.shape[0]))
-        if occluded:
-            detail["under_tab_bar"] = occluded[:12]
+        tb = smc.tab_bar_indices(LAST_RAW[0], s.did, img.shape[1], img.shape[0])
+        if tb:
+            nodes, occluded = smc.drop_behind_tab_bar(nodes, tb[1], tb[0])
+            if occluded:
+                detail["under_tab_bar"] = occluded[:12]
+    # A non-Home surface whose foreground is Home fell back (or its sheet never mounted).
+    if "not-reached" not in fails:
+        fails += smc.landed_on_home(sf["id"], nodes)
     tk = tokens.get(theme, {})
     want = tk.get("screen")
     if want and sf.get("presentation") not in ("sheetRoute", "modalRoute"):

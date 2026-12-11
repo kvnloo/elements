@@ -12,6 +12,8 @@ import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
 import { SymbolView } from "../../../components/ui/AppSymbol";
 import { AppText as Text, AppTextInput as TextInput } from "../../../components/ui/AppText";
 import { cn } from "../../../lib/cn";
+import { placeholderOnSubtle } from "../../../lib/surfaceContrast";
+import { useAppearancePreferences } from "../../settings/appearance/AppearancePreferencesProvider";
 import { useEnvironmentQuery } from "../../../state/query";
 import {
   gitRepositoryTargetFromRoute,
@@ -47,6 +49,7 @@ export function GitCommitSheet(props: GitCommitSheetProps) {
   const repository = gitRepositoryTargetFromRoute(props.route.params);
   const gt = useGT();
   const navigation = useNavigation();
+  const { themeVariables } = useAppearancePreferences();
   const { selectedThread } = useThreadSelection();
   const threadWorktree = useSelectedThreadWorktree();
   const selectedThreadCwd = repository?.cwd ?? threadWorktree.selectedThreadCwd;
@@ -185,6 +188,7 @@ export function GitCommitSheet(props: GitCommitSheetProps) {
           value={dialogCommitMessage}
           onChangeText={setDialogCommitMessage}
           placeholder={gt`Describe your changes…`}
+          placeholderColor={placeholderOnSubtle(themeVariables)}
           textAlignVertical="top"
           className="min-h-24 rounded-xl bg-subtle px-4 py-3 text-base"
         />

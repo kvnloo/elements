@@ -1,6 +1,5 @@
 /* oxlint-disable t3code/no-untranslated-copy -- dev/E2E-only surface gated by EXPO_PUBLIC_SHOWCASE; English-only. */
 import type { ReactNode } from "react";
-import { Text as RNText } from "react-native";
 
 import { LoadingScreen } from "../../components/LoadingScreen";
 import { RenderErrorBoundary } from "../../components/RenderErrorBoundary";
@@ -40,11 +39,8 @@ const PR_STACK = { layers: [], base: "main", status: "idle" };
 export const SHOWCASE_STATE_RENDERERS: Readonly<Record<string, () => ReactNode>> = {
   "state:components/LoadingScreen.tsx": () => <LoadingScreen message="Loading threads" embedded />,
   "state:components/RenderErrorBoundary.tsx": () => (
-    <RenderErrorBoundary
-      renderFallback={({ details, retry }) => (
-        <RNText onPress={retry}>{`Render failed: ${details}`}</RNText>
-      )}
-    >
+    // No renderFallback: the real themed RenderFailureView is what the matrix must grade.
+    <RenderErrorBoundary>
       <Throws />
     </RenderErrorBoundary>
   ),

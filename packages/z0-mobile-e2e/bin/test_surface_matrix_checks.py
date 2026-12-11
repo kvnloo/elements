@@ -267,5 +267,86 @@ class SheetIndicesTest(unittest.TestCase):
         self.assertIsNone(smc.sheet_indices(_dump(full), 7, 1080, 2340))
 
 
+PHASE_A_TAB_BAR_PAGE = _n(
+    "[0,0][1080,2340]",
+    # scrolled content whose bounds fall wholly INSIDE the bar rect (the real phaseA2 pattern)
+    _n("[91,2181][989,2247]", text="At a time", clickable="true")
+    + _n("[46,2281][1034,2340]", text="Time, 9:00 AM CT", clickable="true")
+    + _n("[60,2200][200,2260]", text="Once", clickable="true")
+    + _n("[0,100][1080,300]", text="Header")
+    + _n(
+        "[21,2156][881,2340]",
+        _n(
+            "[21,2156][881,2340]",
+            _n(
+                "[42,2177][860,2324]",
+                _n("[42,2177][246,2324]", text="Chats", clickable="true")
+                + _n("[246,2177][450,2324]", text="Pull requests", clickable="true")
+                + _n("[450,2177][655,2324]", text="Usage", clickable="true")
+                + _n("[655,2177][860,2324]", text="Settings", clickable="true"),
+            ),
+        ),
+    ),
+)
+
+
+class TabBarIndicesTest(unittest.TestCase):
+    def setUp(self):
+        self.raw = _dump(PHASE_A_TAB_BAR_PAGE)
+        self.found = smc.tab_bar_indices(self.raw, 7, 1080, 2340)
+
+    def test_finds_pill_container_structurally(self):
+        assert self.found is not None
+        keep, bounds = self.found
+        self.assertEqual(bounds, (21, 2156, 881, 2340))
+        self.assertEqual(len(keep), 7)  # pill + wrapper + row + 4 tabs; not the page, not content
+
+    def test_occluded_content_inside_bar_rect_is_dropped_tabs_stay_graded(self):
+        assert self.found is not None
+        keep, bounds = self.found
+        import xml.etree.ElementTree as ET
+
+        els = list(ET.fromstring(self.raw).iter("node"))
+        nodes = [N(e.attrib.get("text", ""), smc._box(e), clickable=e.attrib.get("clickable") == "true") for e in els]
+        kept, hidden = smc.drop_behind_tab_bar(nodes, bounds, keep)
+        self.assertEqual(sorted(hidden), ["At a time", "Once", "Time, 9:00 AM CT"])
+        labels = [n.label for n in kept]
+        for tab in ("Chats", "Pull requests", "Usage", "Settings", "Header"):
+            self.assertIn(tab, labels)
+        # the bounds heuristic alone would have kept the occluded segmented label
+        _, heuristic_hidden = smc.drop_behind_tab_bar(nodes, bounds)
+        self.assertNotIn("Once", heuristic_hidden)
+
+    def test_none_without_aligned_clickable_tabs(self):
+        page = _n("[0,0][1080,2340]", _n("[0,100][1080,200]", text="x", clickable="true"))
+        self.assertIsNone(smc.tab_bar_indices(_dump(page), 7, 1080, 2340))
+
+
+class FeedPreviewEllipsis(unittest.TestCase):
+    LONG = "Hermes · gui · Hey. All three are stalled right now. The failure mining worked and fixes are written. The ChatGPT factory has been off since you stopped a…"
+
+    def test_long_feed_snippet_is_intentional(self):
+        self.assertEqual(smc.ellipsis_nodes([N(self.LONG)]), [])
+
+    def test_clickable_long_label_still_fails(self):
+        self.assertEqual(len(smc.ellipsis_nodes([N(self.LONG, clickable=True)])), 1)
+
+    def test_short_labels_still_fail(self):
+        for label in ("Continue conversation in Hermes th…", "Settings and pre...", "Pull req…"):
+            self.assertEqual(len(smc.ellipsis_nodes([N(label)])), 1, label)
+
+
+class LandedOnHome(unittest.TestCase):
+    def test_non_home_surface_showing_home_is_not_reached(self):
+        for marker in ("Recent sparks", "HERMES · 40"):
+            self.assertEqual(smc.landed_on_home("route:ConnectionsNew", [N(marker)]), ["not-reached"])
+
+    def test_home_itself_is_fine(self):
+        self.assertEqual(smc.landed_on_home("route:Home", [N("Recent sparks")]), [])
+
+    def test_own_content_passes(self):
+        self.assertEqual(smc.landed_on_home("route:ConnectionsNew", [N("Add environment")]), [])
+
+
 if __name__ == "__main__":
     unittest.main()

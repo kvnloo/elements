@@ -1,0 +1,30 @@
+import {
+  flattenThemeColor,
+  themeColorWithAlpha,
+  themeColorWithContrast,
+  type MobileThemeVariables,
+} from "./mobileTheme";
+
+const MIN_TEXT_CONTRAST = 4.5;
+
+/** Placeholder colour that stays >= 4.5:1 on `bg-subtle` (the token set only guarantees `bg-input`). */
+export function placeholderOnSubtle(theme: MobileThemeVariables): string {
+  const subtle = flattenThemeColor(theme["--color-subtle"], theme["--color-sheet-solid"]);
+  return themeColorWithContrast(theme["--color-placeholder"], subtle, MIN_TEXT_CONTRAST);
+}
+
+/** Pill background + label for a chip drawn as `primary` at 18% alpha over a grouped card. */
+export function tintedPrimaryBadge(
+  theme: MobileThemeVariables,
+  screenBg: string,
+  flatCard: string,
+): { readonly background: string; readonly text: string } {
+  const primary = flattenThemeColor(theme["--color-primary"], screenBg);
+  const background = themeColorWithAlpha(primary, 0.18);
+  const text = themeColorWithContrast(
+    theme["--color-primary-text"],
+    flattenThemeColor(background, flatCard),
+    MIN_TEXT_CONTRAST,
+  );
+  return { background, text };
+}

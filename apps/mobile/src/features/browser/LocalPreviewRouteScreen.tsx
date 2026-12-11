@@ -109,6 +109,8 @@ export function LocalPreviewScreen(props: {
               key={environmentId}
               ref={webView}
               className="flex-1"
+              // Themed canvas behind the (transparent) native webview: no white flash on dark.
+              style={{ backgroundColor: themeVariables["--color-sheet-solid"] }}
               environmentId={environmentId}
               url={initialUrl}
               topInset={topInset}

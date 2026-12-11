@@ -33,9 +33,11 @@ export function AppText({ className, textRole, ...props }: AppTextProps) {
 export type AppTextInputProps = Omit<RNTextInputProps, "placeholderTextColor"> & {
   readonly className?: string;
   readonly ref?: React.Ref<TextInputInstance>;
+  /** Computed placeholder colour for surfaces the `placeholder` token is not verified against. */
+  readonly placeholderColor?: string;
 };
 
-export function AppTextInput({ className, ref, ...props }: AppTextInputProps) {
+export function AppTextInput({ className, ref, placeholderColor, ...props }: AppTextInputProps) {
   return (
     <RNTextInput
       ref={ref}
@@ -43,7 +45,8 @@ export function AppTextInput({ className, ref, ...props }: AppTextInputProps) {
         "min-h-13.5 rounded-2xl border border-input-border bg-input px-3.5 py-3 font-sans text-base text-foreground",
         className,
       )}
-      placeholderTextColorClassName="accent-placeholder"
+      placeholderTextColorClassName={placeholderColor ? undefined : "accent-placeholder"}
+      placeholderTextColor={placeholderColor}
       selectionColorClassName={"accent-focus/32"}
       cursorColorClassName={"accent-focus"}
       selectionHandleColorClassName={Platform.OS === "android" ? "accent-focus" : undefined}
