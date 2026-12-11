@@ -82,6 +82,8 @@ export function HermesHomeSection(props: {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Show all ${matching.length} Hermes chats`}
+            // 44dp touch target; the negative margin keeps the header row as tight as before.
+            style={{ minHeight: 44, justifyContent: "center", marginVertical: -14 }}
             onPress={() => {
               z0Haptics.tick();
               setExpanded(true);
@@ -94,6 +96,7 @@ export function HermesHomeSection(props: {
         ) : expanded && extraFilters.harness !== "hermes" && extraFilters.bot === null ? (
           <Pressable
             accessibilityRole="button"
+            style={{ minHeight: 44, justifyContent: "center", marginVertical: -14 }}
             onPress={() => {
               z0Haptics.tick();
               setExpanded(false);

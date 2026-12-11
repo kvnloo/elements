@@ -20,9 +20,10 @@ const THEMED_SURFACE_RE =
   /\bbg-(?:sheet|sheet-solid|card|card-alt|card-solid|header|backdrop|popover|screen|secondary|background)\b|useOverlayTokens|useThemeColor|useResolveClassNames|themeVariables|overlaySurfaceStyle/;
 /** Imports of a shared themed presenter. */
 const PRESENTER_IMPORT_RE =
-  /from\s+["'][^"']*(?:components\/ui\/(?:Sheet|FitSheet|Menu|MenuPopup|Dialog|Toast|PaneSheet|SplitButton|AndroidAnchoredMenu|KeyboardSheetBody|SheetHeader|SheetIntro|SheetPane|FilePreviewModal|VideoPreviewModal|NumberField|RefreshControl|AppBar|EmptyState|ErrorBanner|LoadingStrip)|\.\/(?:Sheet|FitSheet|Menu|MenuPopup|Dialog|Toast|PaneSheet|KeyboardSheetBody|SheetHeader|SheetIntro|SheetPane|AndroidAnchoredMenu|BottomSheetContext)|glass\/(?:Z0GlassPopover|themedOverlay)|ui\/(?:Sheet|FitSheet|Menu|Dialog|Toast)|@expo\/ui|expo-router|@react-navigation|react-native-screens|@gorhom\/bottom-sheet|[^"']*sheet-surface|[^"']*route-options)[^"']*["']/;
+  /from\s+["'][^"']*(?:components\/ui\/(?:Sheet|FitSheet|Menu|MenuPopup|Dialog|Toast|PaneSheet|SplitButton|AndroidAnchoredMenu|KeyboardSheetBody|SheetHeader|SheetIntro|SheetPane|FilePreviewModal|VideoPreviewModal|NumberField|RefreshControl|AppBar|EmptyState|ErrorBanner|LoadingStrip|GlassSurface)|\.\/(?:Sheet|FitSheet|Menu|MenuPopup|Dialog|Toast|PaneSheet|KeyboardSheetBody|SheetHeader|SheetIntro|SheetPane|AndroidAnchoredMenu|BottomSheetContext)|glass\/(?:Z0GlassPopover|themedOverlay)|ui\/(?:Sheet|FitSheet|Menu|Dialog|Toast)|@expo\/ui|expo-router|@react-navigation|react-native-screens|@gorhom\/bottom-sheet|[^"']*sheet-surface|[^"']*route-options)[^"']*["']/;
 /** OS-owned presenters: themed by the platform, no JS surface to override. */
-const NATIVE_PRESENTER_RE = /\bAlert\.alert\(|\bContextMenu\b|\bDropdownMenu\b|nativeHeaderMenu/;
+const NATIVE_PRESENTER_RE =
+  /\bAlert\.alert\(|\bContextMenu\b|\bDropdownMenu\b|nativeHeaderMenu|@react-native-menu\/menu|<Toolbar\.Menu\b/;
 
 export interface Allow {
   readonly file: string;
@@ -130,6 +131,43 @@ export const CALL_SITE_ALLOWLIST: ReadonlyArray<Allow> = [
   },
 ];
 
+/** Any background paint at all disqualifies a layout-only entry. */
+const LAYOUT_PAINT_RE = /\bbg-[\w/-]+|backgroundColor|\bstyle=\{\{[^}]*background/;
+
+/** Paint-capable JSX; a generic such as `useRef<View>` or `Pick<PressableProps>` follows a word char. */
+const RENDER_TAG_RE =
+  /(?<![\w$.\])])<(View|Pressable|Modal|ScrollView|Text|SafeAreaView|TouchableOpacity|FlatList|Animated\.View|Frame)(?=[\s/>])/g;
+
+/** Paint-capable JSX tag names a source file renders (empty for types/contract-only files). */
+export function renderedTags(src: string): string[] {
+  return Array.from(src.matchAll(RENDER_TAG_RE), (m) => m[1] ?? "");
+}
+
+/**
+ * Files that render JSX containers but paint no surface. Each entry is checked live: a file
+ * that gains any bg-* / backgroundColor stops being layout-only and falls back to the failing path.
+ */
+export const LAYOUT_ONLY_ALLOWLIST: ReadonlyArray<Allow> = [
+  {
+    file: "apps/mobile/src/features/threads/ComposerPopoverAnchor.tsx",
+    reason:
+      "absolute-position wrapper that reports its height to the host; the popover child paints",
+  },
+  {
+    file: "apps/mobile/src/features/threads/ComposerPopoverAnchor.android.tsx",
+    reason: "measures the anchor frame and positions the popover child; its Views carry no paint",
+  },
+  {
+    file: "apps/mobile/src/features/threads/ComposerPopoverHost.tsx",
+    reason: "portal host View that only provides a measure ref and context; content paints itself",
+  },
+  {
+    file: "apps/mobile/src/features/threads/git/gitSheetComponents.tsx",
+    reason:
+      "flex-1 row wrapper around a Button; the git sheet surface is the shared Sheet primitive",
+  },
+];
+
 export interface CallSiteVerdict {
   readonly id: string;
   readonly file: string;
@@ -168,28 +206,27 @@ export function judgeSource(s: Surface, raw: string): CallSiteVerdict {
   const native = NATIVE_PRESENTER_RE.test(src);
   const themed = THEMED_SURFACE_RE.test(src);
   const presenter = PRESENTER_IMPORT_RE.test(src);
-  if (role === "primitive") {
-    return native || themed || presenter || src.split("\n").length < 60
-      ? {
-          ...base,
-          ok: true,
-          why: native
-            ? "native presenter"
-            : themed
-              ? "themed surface tokens"
-              : "contract/no rendered surface",
-        }
-      : { ...base, ok: false, why: "primitive without theme-token surface" };
-  }
-  if (presenter || themed || native) {
+  if (native || themed || presenter) {
     return {
       ...base,
       ok: true,
-      why: presenter ? "themed presenter" : native ? "native presenter" : "theme tokens",
+      why: presenter ? "themed presenter" : native ? "native presenter" : "themed surface tokens",
     };
   }
-  // No colour, no bg-*, no backgroundColor/opacity override: the site paints nothing of its own.
-  return { ...base, ok: true, why: "paints no surface of its own (layout/contract only)" };
+  // No positive theme evidence. Pass only on structural proof: the file renders no JSX at all
+  // (types/contracts/context), or it is a named layout-only wrapper whose reason is on record.
+  const rendered = renderedTags(src);
+  if (rendered.length === 0) {
+    return { ...base, ok: true, why: "no rendered JSX (types/contract only)" };
+  }
+  const layout = LAYOUT_ONLY_ALLOWLIST.find((a) => a.file === s.file);
+  if (layout && !LAYOUT_PAINT_RE.test(src))
+    return { ...base, ok: true, why: `layout-only allowlisted: ${layout.reason}` };
+  return {
+    ...base,
+    ok: false,
+    why: `renders <${rendered[0]}> without a themed presenter, theme tokens or layout-only allowlist entry`,
+  };
 }
 
 export function judgeAllCallSites(repoRoot: string, manifest: SurfaceManifest): CallSiteVerdict[] {
