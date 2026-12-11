@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { formatNextScheduledTaskRun } from "./scheduledTaskPresentation";
+import {
+  formatNextScheduledTaskRun,
+  scheduledTaskModelRowIsEmpty,
+} from "./scheduledTaskPresentation";
 
 describe("formatNextScheduledTaskRun", () => {
   it("names the rounded unit for a run later today", () => {
@@ -9,5 +12,14 @@ describe("formatNextScheduledTaskRun", () => {
     expect(formatNextScheduledTaskRun(at(59), now)).toBe("Next run in 59 minutes");
     expect(formatNextScheduledTaskRun(at(59.5), now)).toBe("Next run in 1 hour");
     expect(formatNextScheduledTaskRun(at(150), now)).toBe("Next run in 3 hours");
+  });
+});
+
+describe("scheduledTaskModelRowIsEmpty", () => {
+  it("is empty only with no catalog models and no saved selection", () => {
+    expect(scheduledTaskModelRowIsEmpty(0, null)).toBe(true);
+    expect(scheduledTaskModelRowIsEmpty(0, undefined)).toBe(true);
+    expect(scheduledTaskModelRowIsEmpty(2, null)).toBe(false);
+    expect(scheduledTaskModelRowIsEmpty(0, { instanceId: "a", model: "b" })).toBe(false);
   });
 });

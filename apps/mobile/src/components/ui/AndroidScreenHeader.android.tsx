@@ -13,6 +13,7 @@ import { useScaledTextRole } from "../../features/settings/appearance/useScaledT
 import { useToolbarLayout } from "./useToolbarLayout";
 import { useControlTheme } from "./useControlTheme";
 import { RoutedFormSheetContext } from "./RoutedFormSheetContext";
+import { androidHeaderSurfaceClass } from "./screenSurface";
 
 export interface AndroidHeaderAction {
   readonly accessibilityLabel: string;
@@ -64,7 +65,7 @@ export function AndroidScreenHeader(props: {
   return (
     <View
       onLayout={(event) => setHeaderWidth(event.nativeEvent.layout.width)}
-      className="border-b border-header-border bg-header"
+      className={`border-b border-header-border ${androidHeaderSurfaceClass(props.embedded === true || inFormSheet)}`}
       style={{
         paddingTop,
         paddingBottom,

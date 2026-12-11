@@ -19,6 +19,8 @@ export function SettingsProviderRow(props: {
   readonly description: string;
   readonly ready: boolean;
   readonly separated: boolean;
+  /** Not offered by this server: dimmed, no switch, no page behind it, labelled with a pill. */
+  readonly unavailable?: boolean;
   /** Opens the integration's page; a row without one only reports. */
   readonly onPress?: () => void;
   readonly toggle?: {
@@ -54,7 +56,7 @@ export function SettingsProviderRow(props: {
           </Text>
         ) : null}
       </View>
-      <Text className="text-xs text-foreground-muted" numberOfLines={2}>
+      <Text className="text-xs text-foreground-muted" numberOfLines={3}>
         {props.description}
       </Text>
     </View>
@@ -64,6 +66,7 @@ export function SettingsProviderRow(props: {
       className={cn(
         "flex-row items-center gap-3 bg-grouped-card px-4 py-3.5",
         props.separated && "border-t border-border-subtle",
+        props.unavailable && "opacity-60",
       )}
     >
       {props.onPress ? (
