@@ -24,6 +24,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
+import { swipeUnderlayContentStyle, swipeUnderlayWindowStyle } from "../motion/layoutFreeMotion";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { SwipeableScrollGateContext } from "../../features/home/thread-swipe-actions";
@@ -153,12 +154,21 @@ export function ThreadCardSwipe({
   const card = useAnimatedStyle(() => ({
     transform: [{ translateX: isLeft ? -x.get() : x.get() }],
   }));
+  // Full-width underlay slid in with translateX (GPU-only); `clip` hides the unrevealed part.
   const underlay = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(mix.get(), [0, 1], [snoozeFill, settleFill]),
     borderColor: interpolateColor(mix.get(), [0, 1], [snoozeBorder, settleBorder]),
-    opacity: interpolate(x.get(), [4, 20], [0, 1], Extrapolation.CLAMP),
-    width: Math.max(0, x.get() - 6),
+    ...swipeUnderlayWindowStyle(
+      x.get(),
+      cardWidth.get() > 0 ? cardWidth.get() : screenWidth,
+      isLeft,
+      interpolate(x.get(), [4, 20], [0, 1], Extrapolation.CLAMP),
+    ),
   }));
+  // Counter-translate so the action rows stay pinned to the revealed edge.
+  const underlayContent = useAnimatedStyle(() =>
+    swipeUnderlayContentStyle(x.get(), cardWidth.get() > 0 ? cardWidth.get() : screenWidth, isLeft),
+  );
   const labelStyle = useAnimatedStyle(() => ({
     opacity: interpolate(x.get(), [42, 68], [0, 1], Extrapolation.CLAMP),
   }));
@@ -173,53 +183,48 @@ export function ThreadCardSwipe({
         if (w > 0) cardWidth.set(w);
       }}
     >
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          styles.underlay,
-          isLeft ? styles.underlayRightEdge : styles.underlayLeftEdge,
-          underlay,
-        ]}
-      >
-        <Animated.View
-          style={[
-            styles.actionRow,
-            isLeft ? styles.actionRowRightEdge : styles.actionRowLeftEdge,
-            clock,
-          ]}
-        >
-          <SymbolView name="clock" size={ICON_SIZE} tintColor={snoozeAccent} type="monochrome" />
-          <Animated.View style={labelStyle}>
-            <Text
-              numberOfLines={1}
-              className="text-xs font-t3-semibold"
-              style={{ color: snoozeAccent }}
-            >
-              {gt`Snooze`}
-            </Text>
+      <Animated.View pointerEvents="none" style={[styles.underlay, underlay]}>
+        <Animated.View style={[StyleSheet.absoluteFill, underlayContent]}>
+          <Animated.View
+            style={[
+              styles.actionRow,
+              isLeft ? styles.actionRowRightEdge : styles.actionRowLeftEdge,
+              clock,
+            ]}
+          >
+            <SymbolView name="clock" size={ICON_SIZE} tintColor={snoozeAccent} type="monochrome" />
+            <Animated.View style={labelStyle}>
+              <Text
+                numberOfLines={1}
+                className="text-xs font-t3-semibold"
+                style={{ color: snoozeAccent }}
+              >
+                {gt`Snooze`}
+              </Text>
+            </Animated.View>
           </Animated.View>
-        </Animated.View>
-        <Animated.View
-          style={[
-            styles.actionRow,
-            isLeft ? styles.actionRowRightEdge : styles.actionRowLeftEdge,
-            check,
-          ]}
-        >
-          <SymbolView
-            name="checkmark"
-            size={ICON_SIZE}
-            tintColor={settleAccent}
-            type="monochrome"
-          />
-          <Animated.View style={labelStyle}>
-            <Text
-              numberOfLines={1}
-              className="text-xs font-t3-semibold"
-              style={{ color: settleAccent }}
-            >
-              {gt`Settle`}
-            </Text>
+          <Animated.View
+            style={[
+              styles.actionRow,
+              isLeft ? styles.actionRowRightEdge : styles.actionRowLeftEdge,
+              check,
+            ]}
+          >
+            <SymbolView
+              name="checkmark"
+              size={ICON_SIZE}
+              tintColor={settleAccent}
+              type="monochrome"
+            />
+            <Animated.View style={labelStyle}>
+              <Text
+                numberOfLines={1}
+                className="text-xs font-t3-semibold"
+                style={{ color: settleAccent }}
+              >
+                {gt`Settle`}
+              </Text>
+            </Animated.View>
           </Animated.View>
         </Animated.View>
       </Animated.View>
@@ -241,14 +246,10 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     position: "absolute",
     top: 4,
+    left: 2,
+    right: 2,
     borderRadius: 14,
     borderWidth: 1,
-  },
-  underlayLeftEdge: {
-    left: 2,
-  },
-  underlayRightEdge: {
-    right: 2,
   },
   actionRow: {
     position: "absolute",

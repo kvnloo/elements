@@ -30,7 +30,8 @@ class FakeSession:
 
 
 CARD = node(desc="thread", bounds=(0, 400, 1000, 600))
-has_cards = lambda ns: any(n is CARD for n in ns)  # noqa: E731
+def has_cards(ns):
+    return any(n is CARD for n in ns)
 nosleep = lambda _s: None  # noqa: E731
 
 

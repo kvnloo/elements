@@ -139,7 +139,7 @@ def main():
         labels = " | ".join(n.label for n in nodes)
         found = [t for t in CARD_TITLES if t.lower() in labels.lower()]
         check("openui-cards", len(found) >= 1, {"found": found, "wanted": list(CARD_TITLES)})
-        fonts = wait_for(lambda n: any(FONTS_LOADED.search(label_of(x)) for x in n), tries=6)
+        fonts = wait_for(lambda n: bool([x for x in n if FONTS_LOADED.search(label_of(x))]), tries=6)
         check("openui-section", in_section(nodes) or in_section(fonts))
         check("openui-fonts", any(FONTS_LOADED.search(label_of(x)) for x in fonts), [x.label for x in fonts if "font" in x.label.lower()])
         cards_shot = shot("openui-cards")
@@ -164,7 +164,7 @@ def main():
         s.tap(*btn.center)
         focus("pdf-tapped")
 
-        nodes = wait_for(lambda n: any(has_id(x, "z0-gallery-pdf-preview") or has_id(x, "z0-gallery-pdf-error") for x in n), tries=15, delay=1.0)
+        nodes = wait_for(lambda n: bool([x for x in n if has_id(x, "z0-gallery-pdf-preview") or has_id(x, "z0-gallery-pdf-error")]), tries=15, delay=1.0)
         errored = any(has_id(x, "z0-gallery-pdf-error") for x in nodes)
         mounted = any(has_id(x, "z0-gallery-pdf-preview") for x in nodes)
         check("pdf-open", mounted and not errored, {"mounted": mounted, "error": errored})
