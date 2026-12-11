@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { Platform, StatusBar } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
+import { ReducedMotionConfig, ReduceMotion } from "react-native-reanimated";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import {
   CommonActions,
@@ -321,6 +322,8 @@ function AppContent() {
 
   return (
     <>
+      {/* Every withTiming/withSpring without an inline reduceMotion follows the system setting. */}
+      <ReducedMotionConfig mode={ReduceMotion.System} />
       <SplashScreenCoordinator />
       <QuickActionsLanguage />
       <SubscriptionUsageCoordinator />

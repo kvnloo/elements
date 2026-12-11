@@ -20,7 +20,7 @@
       "id": "dialog:App.tsx",
       "kind": "dialog",
       "file": "apps/mobile/src/App.tsx",
-      "line": 347,
+      "line": 350,
       "reach": {
         "tapPath": "opened by App.tsx (see journeys)"
       }
@@ -2375,7 +2375,7 @@
       "id": "modal:z0/dock/LiveActivityDockPill.tsx",
       "kind": "modal",
       "file": "apps/mobile/src/z0/dock/LiveActivityDockPill.tsx",
-      "line": 131,
+      "line": 133,
       "reach": {
         "tapPath": "opened by LiveActivityDockPill.tsx (see journeys)"
       }

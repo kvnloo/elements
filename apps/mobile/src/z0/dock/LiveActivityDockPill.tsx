@@ -14,7 +14,7 @@ import Animated, {
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
-import { useReduceMotionEnabled } from "../../lib/appState";
+import { useAppActive, useReduceMotionEnabled } from "../../lib/appState";
 import {
   flattenThemeColor,
   themeColorWithAlpha,
@@ -59,7 +59,8 @@ export const LiveActivityDockPill = memo(function LiveActivityDockPill({
   const [anchorY, setAnchorY] = useState<number | null>(null);
   const window = useWindowDimensions();
 
-  const pulses = model.pulses && !reduceMotion;
+  const appActive = useAppActive();
+  const pulses = model.pulses && !reduceMotion && appActive;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drives ambient pulse on the Reanimated UI thread
   useEffect(() => {
     if (!pulses) {
@@ -74,6 +75,7 @@ export const LiveActivityDockPill = memo(function LiveActivityDockPill({
         false,
       ),
     );
+    return () => cancelAnimation(pulse);
   }, [pulses, pulse]);
 
   const dotStyle = useAnimatedStyle(() => ({
