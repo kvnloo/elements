@@ -200,18 +200,41 @@ def main():
             s.tap(*cards[0].center)
             tnodes = []
             body_texts = []
-            for _ in range(5):
-                time.sleep(1.5)
-                tnodes = s.dump()
-                body_texts = [
-                    (n.text or n.label).strip()
-                    for n in tnodes
-                    if height * 0.14 < n.bounds[1] < height * 0.80
-                    and len((n.text or n.label).strip()) >= 12
-                    and (n.text or n.label).strip().lower() != "load earlier activity"
-                ]
-                if body_texts:
-                    break
+
+            def thread_open(ns):
+                # Home also has 12+ char text, so text alone cannot prove the route changed.
+                return (
+                    not thread_cards(ns, width, height)
+                    and not any(has(n, "threads-handle") for n in ns)
+                    and not any(has(n, "attached-composer") and not has(n, "attached-composer-") for n in ns)
+                )
+
+            def poll_thread():
+                ns = []
+                opened = False
+                for _ in range(8):
+                    time.sleep(1.0)
+                    ns = s.dump()
+                    opened = thread_open(ns)
+                    if opened:
+                        break
+                return ns, opened
+
+            tnodes, opened = poll_thread()
+            retried = False
+            if not opened:
+                retried = True
+                s.swipe(*cards[0].center, *cards[0].center, 80)  # control: zero-move tap lost vs slow route
+                tnodes, opened = poll_thread()
+            check("thread-opened", opened, {"retried": retried})
+            body_texts = [
+                (n.text or n.label).strip()
+                for n in tnodes
+                if opened
+                and height * 0.14 < n.bounds[1] < height * 0.80
+                and len((n.text or n.label).strip()) >= 12
+                and (n.text or n.label).strip().lower() != "load earlier activity"
+            ]
             thread = shot("thread")
             shell_composers = [
                 n for n in tnodes if has(n, "attached-composer") and not has(n, "attached-composer-")

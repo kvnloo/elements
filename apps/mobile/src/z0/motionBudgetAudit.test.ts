@@ -12,7 +12,7 @@ const LAYOUT_KEY =
   /(?:^|[{,])\s*(width|height|minWidth|maxWidth|minHeight|maxHeight|top|left|right|bottom|(?:padding|margin)\w*)\s*(?::|,|(?=\s*\}))/gm;
 const HOOK = /use(?:AnimatedStyle|AnimatedProps)\(/g;
 
-type Exception = { count: number; reason: string; clearedElsewhere?: true };
+type Exception = { count: number; reason: string };
 // Irreducible: each container's size is what its layout (siblings, native glass, keyboard fit,
 // split panes) reads, so a transform would move pixels without moving the layout around them.
 const ALLOWLIST: Record<string, Exception> = {
@@ -61,22 +61,6 @@ const ALLOWLIST: Record<string, Exception> = {
   "features/voice-input/GlobalVoiceInputControl.tsx": {
     count: 1,
     reason: "pill grows toward the expanded width; scaleX would stretch its content",
-  },
-  // Being replaced by layout-free motion on another branch; these entries lapse once it lands.
-  "z0/composer/KeyboardDock.tsx": {
-    count: 1,
-    reason: "superseded by layout-free motion in flight",
-    clearedElsewhere: true,
-  },
-  "z0/motion/OneUiPullHeader.tsx": {
-    count: 1,
-    reason: "superseded by layout-free motion in flight",
-    clearedElsewhere: true,
-  },
-  "z0/swipe/ThreadCardSwipe.tsx": {
-    count: 1,
-    reason: "superseded by layout-free motion in flight",
-    clearedElsewhere: true,
   },
 };
 
@@ -140,10 +124,15 @@ const v = useAnimatedStyle(() => ({
     const counts = auditCounts();
     const expected: Record<string, number> = {};
     for (const [file, entry] of Object.entries(ALLOWLIST)) {
-      if (entry.clearedElsewhere && counts[file] === undefined) continue;
       expected[file] = entry.count;
     }
     expect(counts).toEqual(expected);
+  });
+
+  it("keeps swipe actions and SegmentedControl layout-free", () => {
+    const counts = auditCounts();
+    expect(counts["components/ui/SegmentedControl.shared.tsx"]).toBeUndefined();
+    expect(counts["features/home/thread-swipe-actions.tsx"]).toBe(2);
   });
 
   it("documents a reason for every exception", () => {
