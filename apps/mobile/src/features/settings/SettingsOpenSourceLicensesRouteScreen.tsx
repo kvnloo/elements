@@ -54,7 +54,6 @@ export function SettingsOpenSourceLicensesRouteScreen() {
   const messages = useMessages();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
-  const bottomPadding = useSettingsBottomPadding();
   const [query, setQuery] = useState("");
   const search = {
     value: query,
@@ -124,7 +123,6 @@ type LicenseDetailProps = StaticScreenProps<{ readonly entryKey: string }>;
 export function SettingsOpenSourceLicenseRouteScreen({ route }: LicenseDetailProps) {
   const gt = useGT();
   const messages = useMessages();
-  const insets = useSafeAreaInsets();
   const bottomPadding = useSettingsBottomPadding();
   const manifest = useMobileThirdPartyLicenses();
   const entry = manifest

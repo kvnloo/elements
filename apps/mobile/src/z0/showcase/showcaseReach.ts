@@ -115,12 +115,14 @@ export const SHOWCASE_ROUTE_REACH: Readonly<Record<string, ParamsFactory>> = {
     viaEnvironmentId: i.environmentId,
     environmentId: i.environmentId,
     threadId: i.threadId,
+    // oxlint-disable-next-line t3code/no-untranslated-copy -- showcase fixture data, not product copy.
     label: "Linked",
   }),
   LinkedThreadFullscreen: (i) => ({
     viaEnvironmentId: i.environmentId,
     environmentId: i.environmentId,
     threadId: i.threadId,
+    // oxlint-disable-next-line t3code/no-untranslated-copy -- showcase fixture data, not product copy.
     label: "Linked",
   }),
   ThreadGuestShare: thread,
