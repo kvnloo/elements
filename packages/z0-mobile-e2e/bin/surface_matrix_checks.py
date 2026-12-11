@@ -29,21 +29,24 @@ ALLOWLIST: dict[str, dict] = {
         "build has no such route, so the link cannot render a catalog there.",
     },
     "route:ConnectOnboarding": {
-        "skip": ALL_CHECKS,
+        "skip": (*ALL_CHECKS, "not-reached"),
         "reason": "Cloud-only route: without a signed-in T3 Connect session appLinking drops "
         "connect-onboarding and Android hands the URL to the browser (external legal WebView), "
         "which is not app UI.",
     },
     "route:SettingsAuth": {
-        "skip": ("bg-theme", "contrast"),
+        "skip": ("bg-theme", "contrast", "not-reached"),
         "reason": "Body is the native Clerk AuthView, themed once at build time from "
         "clerk-theme.json (light/dark by system scheme); it cannot follow the runtime theme. Its "
         "primary/primaryForeground pairs are 6.7:1 (light) and 4.6:1 (dark); the 2.4-2.8:1 the "
-        "matrix sampled is the dimmed empty-form Continue. Phase 3 device check (open): confirm.",
+        "matrix sampled is the dimmed empty-form Continue. Not user-reachable in the store build: it "
+        "ships without Clerk/relay config (hasCloudPublicConfig() false), so appLinking drops the "
+        "link to Home and no entry point exists.",
     },
     "route:SettingsWaitlist": {
-        "skip": ("bg-theme", "contrast"),
-        "reason": "Same native Clerk AuthView as SettingsAuth.",
+        "skip": ("bg-theme", "contrast", "not-reached"),
+        "reason": "Same native Clerk AuthView as SettingsAuth. Not user-reachable in the store "
+        "build: it ships without Clerk/relay config, so appLinking drops the link to Home.",
     },
 }
 
