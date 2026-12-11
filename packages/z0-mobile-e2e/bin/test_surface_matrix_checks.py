@@ -257,7 +257,9 @@ class SheetIndicesTest(unittest.TestCase):
         page = _n("[0,0][1080,2340]", _n("[0,100][1080,200]", text="behind"))
         scrim = _n("[0,0][1080,2340]", clickable="true")
         sheet = _n("[0,900][1080,2340]", _n("[0,950][1080,1000]", text="inside"))
-        keep, top = smc.sheet_indices(_dump(page, scrim, sheet), 7, 1080, 2340)
+        found = smc.sheet_indices(_dump(page, scrim, sheet), 7, 1080, 2340)
+        assert found is not None
+        keep, top = found
         self.assertEqual((top, len(keep)), (900, 2))  # sheet container + its child, not the page
 
     def test_none_without_scrim_pair(self):
