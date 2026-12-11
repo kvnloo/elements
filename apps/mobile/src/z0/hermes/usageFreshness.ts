@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
 import {
   FRESH_MAX_AGE_MS,
   ageSeconds,

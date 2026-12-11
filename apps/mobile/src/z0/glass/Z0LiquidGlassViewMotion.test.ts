@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import * as NodeFS from "node:fs";
+import * as NodeURL from "node:url";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -92,8 +92,8 @@ describe("Z0LiquidGlassView motion gate", () => {
   });
 
   it("native Z0MotionGate.kt SETTLE_MS stays equal to the TS twin (<=300ms native motion cap)", () => {
-    const kt = readFileSync(
-      fileURLToPath(
+    const kt = NodeFS.readFileSync(
+      NodeURL.fileURLToPath(
         new URL(
           "../../../modules/z0-window-glass/android/src/main/java/expo/modules/z0windowglass/Z0MotionGate.kt",
           import.meta.url,
