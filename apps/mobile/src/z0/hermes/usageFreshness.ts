@@ -49,11 +49,16 @@ export function usageBanner(input: UsageBannerInput): UsageBanner {
     : { kind: "stale", text: `Usage stale · ${age}s ago` };
 }
 
-/** The next failure count: a refresh whose usage stamp did not move to `now` counts as a failure. */
+/**
+ * The next failure count. The gateway is reachable when any source answered at `now` (an empty usage
+ * payload keeps the old stamp but is not an outage); only a refresh where nothing advanced counts.
+ */
 export function nextFailureCount(
   previousFailures: number,
-  nextUsage: Stamped<unknown> | null,
+  sources: ReadonlyArray<Stamped<unknown> | null>,
   now: number,
 ): number {
-  return nextUsage !== null && nextUsage.fetchedAt === now ? 0 : previousFailures + 1;
+  return sources.some((source) => source !== null && source.fetchedAt === now)
+    ? 0
+    : previousFailures + 1;
 }

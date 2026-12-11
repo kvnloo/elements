@@ -106,7 +106,11 @@ export async function refreshHermes(force = false): Promise<void> {
       ...s,
       snapshot: next,
       attempted: true,
-      usageFailures: nextFailureCount(s.usageFailures, next.usage, now),
+      usageFailures: nextFailureCount(
+        s.usageFailures,
+        [next.roster, next.board, next.routines, next.usage],
+        now,
+      ),
     }));
   } catch {
     // refreshSnapshot settles every source; a throw here is the client itself, so count a failure.

@@ -47,9 +47,16 @@ describe("usageBanner", () => {
 
 describe("nextFailureCount", () => {
   it("resets on an advanced stamp and counts a stalled one", () => {
-    expect(nextFailureCount(3, stamp({}, 9_000), 9_000)).toBe(0);
-    expect(nextFailureCount(0, stamp({}, 1_000), 9_000)).toBe(1);
-    expect(nextFailureCount(1, null, 9_000)).toBe(2);
+    expect(nextFailureCount(3, [null, null, null, stamp({}, 9_000)], 9_000)).toBe(0);
+    expect(nextFailureCount(0, [stamp({}, 1_000), null, null, stamp({}, 1_000)], 9_000)).toBe(1);
+    expect(nextFailureCount(1, [null, null, null, null], 9_000)).toBe(2);
+  });
+
+  it("an empty usage payload on a reachable gateway is not an outage", () => {
+    // roster answered at now, usage kept its (null) previous stamp
+    expect(nextFailureCount(0, [stamp([], 9_000), null, null, null], 9_000)).toBe(0);
+    const b = usageBanner({ usage: null, attempted: true, failures: 0, now: 9_000 });
+    expect(b.kind).not.toBe("unreachable");
   });
 });
 
