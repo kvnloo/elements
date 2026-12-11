@@ -2,11 +2,11 @@
 // loop is cancelled on unmount and while the app is backgrounded or inactive.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import { fileURLToPath } from "node:url";
+import * as NodeURL from "node:url";
 
 import { describe, expect, it } from "vite-plus/test";
 
-const SRC = NodePath.resolve(NodePath.dirname(fileURLToPath(import.meta.url)), "..");
+const SRC = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)), "..");
 const read = (file: string) => NodeFS.readFileSync(NodePath.join(SRC, file), "utf8");
 
 describe("ambient motion contract", () => {

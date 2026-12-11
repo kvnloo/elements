@@ -4,7 +4,7 @@
  * Usage: node scripts/mobile-showcase-fixture.ts <rootDir>
  */
 import * as NodeFSP from "node:fs/promises";
-import NodeProcess from "node:process";
+import * as NodeProcess from "node:process";
 
 import {
   buildShowcasePairingUrl,
@@ -38,7 +38,7 @@ const stop = () => {
   for (const child of children) child.kill();
   NodeProcess.exit(0);
 };
-NodeProcess.on("SIGTERM", stop);
-NodeProcess.on("SIGINT", stop);
+NodeProcess.default.on("SIGTERM", stop);
+NodeProcess.default.on("SIGINT", stop);
 // @effect-diagnostics-next-line globalTimers:off - a plain timer is the keep-alive for this standalone CLI script.
 setInterval(() => {}, 60_000);

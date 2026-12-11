@@ -3,16 +3,16 @@
 // outside the allowlist, or when an allowlisted site disappears (so the baseline only goes down).
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
-import { fileURLToPath } from "node:url";
+import * as NodeURL from "node:url";
 
 import { describe, expect, it } from "vite-plus/test";
 
-const SRC = NodePath.resolve(NodePath.dirname(fileURLToPath(import.meta.url)), "..");
+const SRC = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)), "..");
 const LAYOUT_KEY =
   /(?:^|[{,])\s*(width|height|minWidth|maxWidth|minHeight|maxHeight|top|left|right|bottom|(?:padding|margin)\w*)\s*(?::|,(?!\s*$)|(?=\s*\}))/gm;
 const HOOK = /use(?:AnimatedStyle|AnimatedProps)\(/g;
 
-type Exception = { count: number; reason: string; clearedByPr186?: true };
+type Exception = { count: number; reason: string; clearedElsewhere?: true };
 // Irreducible: each container's size is what its layout (siblings, native glass, keyboard fit,
 // split panes) reads, so a transform would move pixels without moving the layout around them.
 const ALLOWLIST: Record<string, Exception> = {
@@ -62,10 +62,22 @@ const ALLOWLIST: Record<string, Exception> = {
     count: 1,
     reason: "pill grows toward the expanded width; scaleX would stretch its content",
   },
-  // PR #186 replaces these with layout-free motion; the entries lapse once it merges.
-  "z0/composer/KeyboardDock.tsx": { count: 1, reason: "cleared by PR #186", clearedByPr186: true },
-  "z0/motion/OneUiPullHeader.tsx": { count: 1, reason: "cleared by PR #186", clearedByPr186: true },
-  "z0/swipe/ThreadCardSwipe.tsx": { count: 1, reason: "cleared by PR #186", clearedByPr186: true },
+  // Being replaced by layout-free motion on another branch; these entries lapse once it lands.
+  "z0/composer/KeyboardDock.tsx": {
+    count: 1,
+    reason: "superseded by layout-free motion in flight",
+    clearedElsewhere: true,
+  },
+  "z0/motion/OneUiPullHeader.tsx": {
+    count: 1,
+    reason: "superseded by layout-free motion in flight",
+    clearedElsewhere: true,
+  },
+  "z0/swipe/ThreadCardSwipe.tsx": {
+    count: 1,
+    reason: "superseded by layout-free motion in flight",
+    clearedElsewhere: true,
+  },
 };
 
 function walk(dir: string): string[] {
@@ -123,7 +135,7 @@ const u = useAnimatedStyle(() => ({ height }));`;
     const counts = auditCounts();
     const expected: Record<string, number> = {};
     for (const [file, entry] of Object.entries(ALLOWLIST)) {
-      if (entry.clearedByPr186 && counts[file] === undefined) continue;
+      if (entry.clearedElsewhere && counts[file] === undefined) continue;
       expected[file] = entry.count;
     }
     expect(counts).toEqual(expected);
