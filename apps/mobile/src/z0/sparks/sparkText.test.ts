@@ -31,6 +31,14 @@ describe("sanitizeSparkText", () => {
       "Root then done",
     );
   });
+  it("handles arrow functions inside tag attributes", () => {
+    expect(sanitizeSparkText("Use <Pressable onPress={() => go()}>tap</Pressable> ok")).toBe(
+      "Use tap ok",
+    );
+  });
+  it("leaves comparisons in prose alone", () => {
+    expect(sanitizeSparkText("loop while i<n and a < b")).toBe("loop while i<n and a < b");
+  });
   it("returns empty for nullish", () => {
     expect(sanitizeSparkText(null)).toBe("");
     expect(sanitizeSparkText(undefined)).toBe("");

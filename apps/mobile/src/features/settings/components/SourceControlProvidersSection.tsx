@@ -21,6 +21,7 @@ import { useState } from "react";
 import { Platform, View } from "react-native";
 import { tryOpenExternalUrl } from "../../../lib/openExternalUrl";
 
+import { sourceControlProviderInteractive } from "./sourceControlProviderState";
 import { AppText as Text } from "../../../components/ui/AppText";
 import { Button } from "../../../components/ui/Button";
 import { SecretTextInput } from "../../../components/ui/SecretTextInput";
@@ -45,13 +46,6 @@ const hasToken = (token: SettingsSecretValue | undefined) =>
 
 export const sourceControlProviderReady = (item: SourceControlProviderDiscoveryItem) =>
   item.status === "available" && item.auth.status === "authenticated";
-
-/**
- * Only providers the server actually has get a switch or a page; unavailable ones render dimmed
- * and inert so they never look live (R32 audit P0-3 / P1-8).
- */
-export const sourceControlProviderInteractive = (item: SourceControlProviderDiscoveryItem) =>
-  item.status === "available";
 
 /** The line under a provider's name: whether it works on this server, and what to do if not. */
 export function sourceControlProviderSummary(

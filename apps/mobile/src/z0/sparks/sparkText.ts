@@ -8,7 +8,10 @@ export function sanitizeSparkText(input: string | null | undefined): string {
   // Fenced code blocks (incl. unterminated) are code, not prose: drop them.
   text = text.replace(/```[\s\S]*?(```|$)/g, " ");
   // Raw JSX / HTML tags, including ones cut off by upstream truncation.
-  text = text.replace(/<\/?[A-Za-z][^<>]{0,400}(>|$)/g, " ");
+  // Closed tags (attributes may span lines or contain `=>`), then a tag cut off at the very end.
+  // A bare `i<n` or `a < b` in prose is not a tag and is left alone.
+  text = text.replace(/<\/?[A-Za-z][\w.:-]*(?:\s(?:[^<>]|(?<==)>){0,400}?)?\/?(?<!=)>/g, " ");
+  text = text.replace(/<\/?(?:[A-Z][\w.]*|[A-Za-z][\w.:-]*\s[^<>]{0,400})$/, " ");
   // Images and links keep their label only.
   text = text.replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1");
   text = text.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
