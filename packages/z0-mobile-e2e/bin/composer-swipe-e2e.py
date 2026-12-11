@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -28,13 +30,26 @@ sys.path.insert(0, str(Path.home() / "workspace/repos/chatgpt-driver"))
 import fsd  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from composer_swipe_checks import reveal_threads, thread_cards  # noqa: E402
+from composer_swipe_checks import (  # noqa: E402
+    adb_reverse_setup,
+    cold_start_extra,
+    reveal_threads,
+    start_fixture,
+    teardown_fixture,
+    thread_cards,
+    wait_for_thread_cards,
+)
 
 from e2e_env import Z0_COMPONENT, Z0_PKG  # noqa: E402
 
 PKG = Z0_PKG
 COMPONENT = Z0_COMPONENT
 KEYCODE_DEL = 67
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+def adb_run(argv):
+    subprocess.run(argv, check=True, capture_output=True, text=True, timeout=30)
 
 
 def load(path):
@@ -55,6 +70,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--serial", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument(
+        "--showcase-fixture",
+        action="store_true",
+        help="opt-in: boot scripts/mobile-showcase-fixture.ts, adb-reverse its ports and cold-start the app with "
+        "--es showcasePairingUrl so Home is populated. Default off (use when the device is already paired).",
+    )
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -67,12 +88,21 @@ def main():
         print(("PASS " if ok else "FAIL ") + name, detail if detail is not None else "", flush=True)
 
     s = fsd.Session(args.serial, name_prefix="z0-composer-e2e", log=lambda *a: print("FSD", *a, flush=True))
+    fixture_proc, fixture_ports = None, []
     try:
-        s.sh(f"am force-stop {PKG}")
+        launch_extra = ""
+        if args.showcase_fixture:
+            fixture_dir = tempfile.mkdtemp(prefix="z0-composer-fixture-")
+            fixture_proc, info = start_fixture(REPO_ROOT, fixture_dir)
+            fixture_ports = info["ports"]
+            receipt["fixture"] = {"ports": fixture_ports}
+            adb_reverse_setup(adb_run, args.serial, fixture_ports)
+            launch_extra = cold_start_extra(info["extra"])
+        s.sh(f"am force-stop {PKG}")  # the pairing extra is only read from a cold-started intent
         time.sleep(0.5)
         s.sh("logcat -c")
         s.open()
-        s.launch(COMPONENT, PKG)
+        s.launch(COMPONENT, PKG, launch_extra)
         nodes = []
         for _ in range(20):
             time.sleep(3)
@@ -96,6 +126,11 @@ def main():
 
         focus("launched")
         width, height = dims(nodes)
+        if args.showcase_fixture:
+            nodes, cards_rec = wait_for_thread_cards(s, width, height)
+            receipt["fixture"].update(cards_rec)
+            check("fixture-thread-cards", cards_rec["ok"], cards_rec)
+            width, height = dims(nodes) if nodes else (width, height)
         home = shot("home")
         composers = [n for n in nodes if has(n, "attached-composer") and not has(n, "attached-composer-")]
         check(
@@ -345,7 +380,12 @@ def main():
         focus("end")
         check("focus-display-0-untouched", all(f[1:] == ["0", "0"] or tuple(f[1:]) == ("0", "0") for f in receipt["focus"]), receipt["focus"])
     finally:
-        s.close()
+        try:
+            s.close()
+        finally:
+            if args.showcase_fixture:
+                failed = teardown_fixture(fixture_proc, adb_run, args.serial, fixture_ports)
+                receipt.setdefault("fixture", {})["reverse_remove_failed"] = failed
         receipt["ok"] = not receipt["failures"]
         (out / "composer_swipe_receipt.json").write_text(json.dumps(receipt, indent=2))
     sys.exit(0 if receipt["ok"] else 1)
