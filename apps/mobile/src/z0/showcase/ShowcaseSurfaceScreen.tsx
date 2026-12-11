@@ -14,6 +14,9 @@ import { flattenThemeColor } from "../../lib/mobileTheme";
 import { solidButtonColors } from "../../lib/themeInk";
 import { Z0GlassPopover } from "../glass/Z0GlassPopover";
 import { resolveShowcaseFamily, type ShowcaseFamily } from "./showcaseFamilies";
+import { showcaseRouteName } from "./showcaseReach";
+import { ShowcaseRouteRedirect } from "./ShowcaseRouteRedirect";
+import { SHOWCASE_STATE_RENDERERS } from "./ShowcaseStates";
 
 const POPOVER_ITEMS = [
   { id: "one", title: "Rename thread" },
@@ -37,6 +40,8 @@ export function ShowcaseSurfaceScreen() {
   const raw = (route.params as { readonly id?: unknown } | undefined)?.id;
   const id = typeof raw === "string" ? raw : undefined;
   const family = resolveShowcaseFamily(id);
+  const routeName = showcaseRouteName(id);
+  const stateRenderer = id ? SHOWCASE_STATE_RENDERERS[id] : undefined;
   const { themeVariables: theme, themeAppearance } = useAppearancePreferences();
   const dark = themeAppearance === "dark";
   const screen = flattenThemeColor(theme["--color-screen"], dark ? "#000000" : "#ffffff");
@@ -55,7 +60,13 @@ export function ShowcaseSurfaceScreen() {
           {id}
         </Text>
       ) : null}
-      <Family family={family} />
+      {routeName ? (
+        <ShowcaseRouteRedirect name={routeName} />
+      ) : stateRenderer ? (
+        stateRenderer()
+      ) : (
+        <Family family={family} />
+      )}
     </ScrollView>
   );
 }
