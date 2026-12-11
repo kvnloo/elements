@@ -4,7 +4,7 @@
  * Usage: node scripts/mobile-showcase-fixture.ts <rootDir>
  */
 import * as NodeFSP from "node:fs/promises";
-import * as NodeProcess from "node:process";
+import NodeProcess from "node:process";
 
 import {
   buildShowcasePairingUrl,
