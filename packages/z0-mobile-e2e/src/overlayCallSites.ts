@@ -5,11 +5,7 @@ import * as NodePath from "node:path";
 import type { Surface, SurfaceManifest } from "./surfaceInventory.js";
 
 /**
- * Static per-call-site proof that every overlay surface in surfaces.json is on-theme.
- * Family-proxy capture (one showcase cell per shared primitive) says nothing about a call
- * site that styles over the primitive, so this walks EVERY non-route surface file and fails
- * it unless it (a) is a primitive that sources its surface from theme tokens, or (b) is a
- * call site with no local colour / transparency / opacity override of the overlay surface.
+ * Per-call-site proof: every overlay file is a themed primitive or paints no local override.
  */
 
 /** Hard-coded colour in an overlay-bearing file. */
