@@ -79,7 +79,7 @@ class Allowlist(unittest.TestCase):
     def test_every_entry_has_reason_and_known_checks(self):
         for sid, entry in smc.ALLOWLIST.items():
             self.assertTrue(entry["reason"].strip(), sid)
-            self.assertTrue(set(entry["skip"]) <= set(smc.ALL_CHECKS), sid)
+            self.assertTrue(set(entry["skip"]) <= set(smc.KNOWN_CHECKS), sid)
 
     def test_unlisted_surface_skips_nothing(self):
         self.assertEqual(smc.skipped_checks("route:Settings"), ())

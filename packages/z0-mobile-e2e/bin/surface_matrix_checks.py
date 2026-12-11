@@ -19,6 +19,7 @@ NOT_FOUND_PROBE = "__surface-matrix-not-found__"
 _SAMPLE_URL = re.compile(r"^[a-z][a-z0-9+.-]*://\S", re.IGNORECASE)
 
 ALL_CHECKS = ("blank", "bg-theme", "contrast", "touch", "clipped")
+KNOWN_CHECKS = (*ALL_CHECKS, "not-reached")
 
 # Surfaces the matrix cannot grade honestly. Never add a surface here to hide an app defect:
 # every entry needs a reason that says why the capture is not a rendering of the app's own UI.
@@ -29,7 +30,7 @@ ALLOWLIST: dict[str, dict] = {
         "build has no such route, so the link cannot render a catalog there.",
     },
     "route:ConnectOnboarding": {
-        "skip": (*ALL_CHECKS, "not-reached"),
+        "skip": KNOWN_CHECKS,
         "reason": "Cloud-only route: without a signed-in T3 Connect session appLinking drops "
         "connect-onboarding and Android hands the URL to the browser (external legal WebView), "
         "which is not app UI.",
