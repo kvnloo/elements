@@ -204,7 +204,8 @@ def main():
             def thread_open(ns):
                 # Home also has 12+ char text, so text alone cannot prove the route changed.
                 return (
-                    not thread_cards(ns, width, height)
+                    any((n.text or n.label).strip() for n in ns)  # blank dump must not pass
+                    and not thread_cards(ns, width, height)
                     and not any(has(n, "threads-handle") for n in ns)
                     and not any(has(n, "attached-composer") and not has(n, "attached-composer-") for n in ns)
                 )
