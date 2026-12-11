@@ -314,6 +314,7 @@ class Wiring(unittest.TestCase):
         self.assertLess(i_u1, i_long)
         self.assertLess(i_u2, i_open)
         self.assertIn('check("undo-restores-card"', self.src)
+        self.assertIn('check("undo-restores-card-after-short"', self.src)
 
     def test_no_display_zero_commands(self):
         self.assertNotIn("--display 0", self.src)

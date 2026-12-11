@@ -220,6 +220,7 @@ def main():
             # Undo restores the snoozed card so the settle swipe and the open-thread step still have one.
             nodes, undo_short = undo_swipe(s, width, height)
             receipt["undo-after-short"] = undo_short
+            check("undo-restores-card-after-short", undo_short["restored"], undo_short)
             cards = thread_cards(nodes, width, height)
             if cards:
                 y = (cards[0].bounds[1] + cards[0].bounds[3]) // 2
