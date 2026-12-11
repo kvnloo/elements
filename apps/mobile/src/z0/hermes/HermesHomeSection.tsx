@@ -48,6 +48,7 @@ export function HermesHomeSection(props: {
   const screenBg = flattenThemeColor(theme["--color-screen"], dark ? "#0c0c0a" : "#ffffff");
   const cardBg = theme["--color-grouped-card"];
   const flatCard = flattenThemeColor(cardBg, screenBg);
+  const primary = flattenThemeColor(theme["--color-primary"], screenBg);
   const badge = tintedPrimaryBadge(theme, screenBg, flatCard);
   const primaryText = themeColorWithContrast(theme["--color-primary-text"], flatCard, 4.5);
   const foreground = themeColorWithContrast(theme["--color-foreground"], flatCard, 4.5);
