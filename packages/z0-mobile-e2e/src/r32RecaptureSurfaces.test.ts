@@ -3,7 +3,13 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 
-import { R32_RECAPTURE_ROUTES, recaptureLink, type SurfaceEntry } from "./r32RecaptureSurfaces.js";
+import {
+  R32_RECAPTURE_ROUTES,
+  recaptureArtifactNames,
+  recaptureLink,
+  recaptureMatrixArgs,
+  type SurfaceEntry,
+} from "./r32RecaptureSurfaces.js";
 
 const PKG_ROOT = NodePath.resolve(import.meta.dirname, "..");
 const REPO_ROOT = NodePath.resolve(PKG_ROOT, "../..");
@@ -50,5 +56,36 @@ describe("R32 recapture surfaces resolve to real routes (zero 'Route not found')
     for (const route of ["GitCommit", "ThreadWorkspace", "SettingsScheduledTaskEdit"]) {
       expect(recaptureLink(surfaces, route)).toContain("showcase/surface?id=route%3A" + route);
     }
+  });
+});
+
+describe("R37 recapture covers SettingsLabs top AND scrolled-bottom (P1-3)", () => {
+  it("names SettingsLabs_{dark,light} and SettingsLabs_bottom_{dark,light}", () => {
+    const names = recaptureArtifactNames();
+    for (const n of [
+      "SettingsLabs_dark",
+      "SettingsLabs_light",
+      "SettingsLabs_bottom_dark",
+      "SettingsLabs_bottom_light",
+    ]) {
+      expect(names).toContain(n);
+    }
+    expect(names.filter((n) => n.includes("_bottom_"))).toHaveLength(2);
+  });
+
+  it("surface-matrix args select every recapture route and bottom-capture only SettingsLabs", () => {
+    const { only, bottomOf } = recaptureMatrixArgs();
+    const onlyRe = new RegExp(only);
+    const bottomRe = new RegExp(bottomOf);
+    for (const route of R32_RECAPTURE_ROUTES) expect(onlyRe.test(`route:${route}`)).toBe(true);
+    expect(onlyRe.test("route:SettingsLabsExtra")).toBe(false);
+    expect(bottomRe.test("route:SettingsLabs")).toBe(true);
+    expect(bottomRe.test("route:Home")).toBe(false);
+  });
+
+  it("surface-matrix.py implements --bottom-of with the #bottom cell key", () => {
+    const py = NodeFS.readFileSync(NodePath.join(PKG_ROOT, "bin/surface-matrix.py"), "utf8");
+    expect(py).toContain('"--bottom-of"');
+    expect(py).toContain("bottom_cell_key");
   });
 });

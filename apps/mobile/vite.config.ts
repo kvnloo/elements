@@ -47,6 +47,7 @@ const reactTests = [
   "src/features/settings/SettingsLabsRouteScreen.test.tsx",
   "src/features/settings/useSettingsBottomPadding.test.tsx",
   "src/features/settings/components/BranchNamingSettings.test.tsx",
+  "src/features/settings/components/SettingsProviderRow.test.tsx",
   "src/features/settings/components/SettingsDragHandle.test.tsx",
   "src/features/threads/ThreadMarkdownImage.test.tsx",
   "src/components/ui/FilePreviewSession.test.tsx",

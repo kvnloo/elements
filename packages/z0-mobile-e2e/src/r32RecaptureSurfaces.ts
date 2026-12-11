@@ -37,3 +37,26 @@ export function recaptureLink(
   if (reach.deepLink && !reach.needsParams) return reach.deepLink;
   return reach.showcaseLink ?? null;
 }
+
+/** Routes that are also captured scrolled to their end (P1-3: bottom-inset proof), as `<Route>_bottom`. */
+export const R37_BOTTOM_CAPTURE_ROUTES = ["SettingsLabs"] as const;
+
+/** The Director's artifact names for a recapture: every route, plus `<Route>_bottom` per bottom route. */
+export function recaptureArtifactNames(
+  themes: ReadonlyArray<string> = ["dark", "light"],
+): string[] {
+  const names: string[] = [];
+  for (const route of R32_RECAPTURE_ROUTES) {
+    for (const theme of themes) names.push(`${route}_${theme}`);
+    if ((R37_BOTTOM_CAPTURE_ROUTES as ReadonlyArray<string>).includes(route)) {
+      for (const theme of themes) names.push(`${route}_bottom_${theme}`);
+    }
+  }
+  return names;
+}
+
+/** `--only` / `--bottom-of` regexes for surface-matrix.py that cover exactly the recapture routes. */
+export function recaptureMatrixArgs(): { only: string; bottomOf: string } {
+  const alt = (names: ReadonlyArray<string>) => `^route:(${names.join("|")})$`;
+  return { only: alt(R32_RECAPTURE_ROUTES), bottomOf: alt(R37_BOTTOM_CAPTURE_ROUTES) };
+}
