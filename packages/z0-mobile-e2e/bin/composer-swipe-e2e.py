@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -28,13 +30,32 @@ sys.path.insert(0, str(Path.home() / "workspace/repos/chatgpt-driver"))
 import fsd  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from composer_swipe_checks import reveal_threads, thread_cards  # noqa: E402
+from composer_swipe_checks import (  # noqa: E402
+    adb_reverse_setup,
+    card_fingerprint,
+    clean_app_state,
+    cold_start_extra,
+    dismiss_blockers,
+    undo_swipe,
+    reveal_threads,
+    start_fixture,
+    teardown_fixture,
+    ensure_persisted_cards,
+    receipt_ok,
+    thread_cards,
+    wait_for_thread_cards,
+)
 
 from e2e_env import Z0_COMPONENT, Z0_PKG  # noqa: E402
 
 PKG = Z0_PKG
 COMPONENT = Z0_COMPONENT
 KEYCODE_DEL = 67
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+def adb_run(argv):
+    subprocess.run(argv, check=True, capture_output=True, text=True, timeout=30)
 
 
 def load(path):
@@ -55,6 +76,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--serial", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument(
+        "--showcase-fixture",
+        action="store_true",
+        help="opt-in: boot scripts/mobile-showcase-fixture.ts, adb-reverse its ports and cold-start the app with "
+        "--es showcasePairingUrl so Home is populated. Default off (use when the device is already paired).",
+    )
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -67,12 +94,24 @@ def main():
         print(("PASS " if ok else "FAIL ") + name, detail if detail is not None else "", flush=True)
 
     s = fsd.Session(args.serial, name_prefix="z0-composer-e2e", log=lambda *a: print("FSD", *a, flush=True))
+    fixture_proc, fixture_ports = None, []
     try:
-        s.sh(f"am force-stop {PKG}")
+        launch_extra = ""
+        if args.showcase_fixture:
+            fixture_dir = tempfile.mkdtemp(prefix="z0-composer-fixture-")
+            fixture_proc, info = start_fixture(REPO_ROOT, fixture_dir, stderr_path=out / "fixture.stderr.log")
+            fixture_ports = info["ports"]
+            receipt["fixture"] = {"ports": fixture_ports}
+            adb_reverse_setup(adb_run, args.serial, fixture_ports)
+            launch_extra = cold_start_extra(info["extra"])
+        s.sh(f"am force-stop {PKG}")  # the pairing extra is only read from a cold-started intent
+        if args.showcase_fixture:
+            # Only the fresh loopback fixture may be paired: dead environments from earlier runs break threads/preview.
+            receipt["fixture"]["clean_state"] = clean_app_state(s.sh, PKG)
         time.sleep(0.5)
         s.sh("logcat -c")
         s.open()
-        s.launch(COMPONENT, PKG)
+        s.launch(COMPONENT, PKG, launch_extra)
         nodes = []
         for _ in range(20):
             time.sleep(3)
@@ -81,6 +120,9 @@ def main():
                 break
         if not nodes:
             raise RuntimeError("app never rendered an accessibility tree")
+        if args.showcase_fixture:
+            nodes, tapped = dismiss_blockers(s, nodes)
+            receipt["fixture"]["dismissed_modals"] = tapped
 
         def focus(tag):
             receipt["focus"].append([tag, *s.focus()])
@@ -96,6 +138,11 @@ def main():
 
         focus("launched")
         width, height = dims(nodes)
+        if args.showcase_fixture:
+            nodes, cards_rec = wait_for_thread_cards(s, width, height)
+            receipt["fixture"].update(cards_rec)
+            check("fixture-thread-cards", cards_rec["ok"], cards_rec)
+            width, height = dims(nodes) if nodes else (width, height)
         home = shot("home")
         composers = [n for n in nodes if has(n, "attached-composer") and not has(n, "attached-composer-")]
         check(
@@ -159,6 +206,8 @@ def main():
             check("reveal-threads", reveal.get("revealed"), reveal)
             focus("after-reveal-threads")
             nodes = s.dump()
+        nodes, scroll_rec = ensure_persisted_cards(s, nodes, width, height)
+        receipt["scroll-to-persisted"] = scroll_rec
         cards = thread_cards(nodes, width, height)
         check("thread-card-found", bool(cards), [list(c.bounds) for c in cards[:2]])
         if cards:
@@ -175,23 +224,31 @@ def main():
             cancel_diff = diff_pct(load(base), load(cancel), card_top, card_bot)
             cancel_receipts = [n for n in s.dump() if has(n, "z0-swipe-receipt")]
             check("swipe-cancel", cancel_diff < 3.0 and not cancel_receipts, round(cancel_diff, 2))
+            swiped_fp = card_fingerprint(nodes, card)  # before the swipe: proves the row is back on a full viewport
             s.swipe(x0, y, x0 + int(100 * dp), y, 500)  # 64dp <= 100dp < 176dp: Snooze
-            time.sleep(1.2)
-            short = shot("swipe-short-snooze")
-            receipt_nodes = [n for n in s.dump() if has(n, "z0-swipe-receipt")]
-            check("swipe-short", diff_pct(load(base), load(short), 0.15, 0.7) > 1.0 or bool(receipt_nodes), len(receipt_nodes))
+            time.sleep(0.8)
+            post_nodes = s.dump()  # the receipt auto-dismisses after 5s: undo straight from this dump, shots/focus after
+            receipt_nodes = [n for n in post_nodes if has(n, "z0-swipe-receipt")]
+            # Undo restores the snoozed card so the settle swipe and the open-thread step still have one.
+            nodes, undo_short = undo_swipe(s, width, height, nodes=post_nodes, swiped_fp=swiped_fp)
+            check("swipe-short", bool(receipt_nodes), len(receipt_nodes))
             focus("after-short")
-            nodes = s.dump()
+            receipt["undo-after-short"] = undo_short
+            check("undo-restores-card-after-short", undo_short["restored"], undo_short)
             cards = thread_cards(nodes, width, height)
             if cards:
                 y = (cards[0].bounds[1] + cards[0].bounds[3]) // 2
+            swiped_fp = card_fingerprint(nodes, cards[0]) if cards else frozenset()
             s.swipe(x0, y, x0 + int(220 * dp), y, 700)  # >= 176dp: Settle
-            time.sleep(1.2)
-            long_ = shot("swipe-long-settle")
-            receipt_nodes = [n for n in s.dump() if has(n, "z0-swipe-receipt")]
-            check("swipe-long", bool(receipt_nodes) or diff_pct(load(short), load(long_), 0.15, 0.7) > 1.0, len(receipt_nodes))
+            time.sleep(0.8)
+            post_nodes = s.dump()
+            receipt_nodes = [n for n in post_nodes if has(n, "z0-swipe-receipt")]
+            nodes, undo_long = undo_swipe(s, width, height, nodes=post_nodes, swiped_fp=swiped_fp)
+            check("swipe-long", bool(receipt_nodes), len(receipt_nodes))
             check("undo-receipt", bool(receipt_nodes), [n.label for n in receipt_nodes])
             focus("after-long")
+            receipt["undo-after-long"] = undo_long
+            check("undo-restores-card", undo_long["restored"], undo_long)
 
         # Thread: exactly one composer.
         nodes = s.dump()
@@ -345,8 +402,13 @@ def main():
         focus("end")
         check("focus-display-0-untouched", all(f[1:] == ["0", "0"] or tuple(f[1:]) == ("0", "0") for f in receipt["focus"]), receipt["focus"])
     finally:
-        s.close()
-        receipt["ok"] = not receipt["failures"]
+        try:
+            s.close()
+        finally:
+            if args.showcase_fixture:
+                failed = teardown_fixture(fixture_proc, adb_run, args.serial, fixture_ports)
+                receipt.setdefault("fixture", {})["reverse_remove_failed"] = failed
+        receipt["ok"] = receipt_ok(receipt)
         (out / "composer_swipe_receipt.json").write_text(json.dumps(receipt, indent=2))
     sys.exit(0 if receipt["ok"] else 1)
 
