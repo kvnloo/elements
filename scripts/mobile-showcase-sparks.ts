@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - Host-side fixture for the S22+ conformance matrix.
+// @effect-diagnostics nodeBuiltinImport:off globalDate:off - Host-side fixture for the S22+ conformance matrix.
 /**
  * Showcase Recent Sparks. A fresh showcase environment has no `<baseDir>/sparks/captured.jsonl`, so
  * Home rendered the empty "Connect your history..." state and the R32 P0-2 markdown stripping in
