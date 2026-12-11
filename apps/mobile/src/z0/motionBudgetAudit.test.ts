@@ -9,7 +9,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 const SRC = NodePath.resolve(NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)), "..");
 const LAYOUT_KEY =
-  /(?:^|[{,])\s*(width|height|minWidth|maxWidth|minHeight|maxHeight|top|left|right|bottom|(?:padding|margin)\w*)\s*(?::|,(?!\s*$)|(?=\s*\}))/gm;
+  /(?:^|[{,])\s*(width|height|minWidth|maxWidth|minHeight|maxHeight|top|left|right|bottom|(?:padding|margin)\w*)\s*(?::|,|(?=\s*\}))/gm;
 const HOOK = /use(?:AnimatedStyle|AnimatedProps)\(/g;
 
 type Exception = { count: number; reason: string; clearedElsewhere?: true };
@@ -17,7 +17,7 @@ type Exception = { count: number; reason: string; clearedElsewhere?: true };
 // split panes) reads, so a transform would move pixels without moving the layout around them.
 const ALLOWLIST: Record<string, Exception> = {
   "components/ComposerSurface.tsx": {
-    count: 4,
+    count: 5,
     reason: "editor box hangs from the row top; transforms tore the text from its frame",
   },
   "components/ui/Toast.tsx": {
@@ -127,8 +127,13 @@ const t = useAnimatedStyle(() => ({
   paddingTop: 2,
   opacity: 1,
 }));
-const u = useAnimatedStyle(() => ({ height }));`;
-    expect(layoutKeys(source)).toEqual(["maxHeight", "paddingTop", "height"]);
+const u = useAnimatedStyle(() => ({ height }));
+const v = useAnimatedStyle(() => ({
+  opacity: 1,
+  height,
+  top: 0,
+}));`;
+    expect(layoutKeys(source)).toEqual(["maxHeight", "paddingTop", "height", "height", "top"]);
   });
 
   it("matches the allowlisted baseline (ratchet down only)", () => {
