@@ -1,9 +1,6 @@
 /**
- * Hermes memory probe for profiling builds. Strictly inert unless the build sets
- * `EXPO_PUBLIC_Z0_MEMPROBE=1`: no timers, no listeners, nothing allocated. When on, it prints one
- * `Z0MEMPROBE {json}` line per call, which `adb logcat -s ReactNativeJS` shows in release builds
- * too: apps/mobile/babel.config.js and metro.config.js add no console-stripping plugin or minifier
- * drop_console, and babel-preset-expo does not strip console by default (grepped, not device-tested).
+ * Inert unless EXPO_PUBLIC_Z0_MEMPROBE=1: no timers, no listeners, no allocations.
+ * Logs `Z0MEMPROBE {json}` via console (no strip config found; not device-tested).
  */
 export const MEMPROBE_SETTLE_MS = 12_000;
 export const MEMPROBE_PREFIX = "Z0MEMPROBE ";
