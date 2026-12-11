@@ -33,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from composer_swipe_checks import (  # noqa: E402
     adb_reverse_setup,
     cold_start_extra,
+    undo_swipe,
     reveal_threads,
     start_fixture,
     teardown_fixture,
@@ -216,7 +217,9 @@ def main():
             receipt_nodes = [n for n in s.dump() if has(n, "z0-swipe-receipt")]
             check("swipe-short", diff_pct(load(base), load(short), 0.15, 0.7) > 1.0 or bool(receipt_nodes), len(receipt_nodes))
             focus("after-short")
-            nodes = s.dump()
+            # Undo restores the snoozed card so the settle swipe and the open-thread step still have one.
+            nodes, undo_short = undo_swipe(s, width, height)
+            receipt["undo-after-short"] = undo_short
             cards = thread_cards(nodes, width, height)
             if cards:
                 y = (cards[0].bounds[1] + cards[0].bounds[3]) // 2
@@ -227,6 +230,9 @@ def main():
             check("swipe-long", bool(receipt_nodes) or diff_pct(load(short), load(long_), 0.15, 0.7) > 1.0, len(receipt_nodes))
             check("undo-receipt", bool(receipt_nodes), [n.label for n in receipt_nodes])
             focus("after-long")
+            nodes, undo_long = undo_swipe(s, width, height)
+            receipt["undo-after-long"] = undo_long
+            check("undo-restores-card", undo_long["restored"], undo_long)
 
         # Thread: exactly one composer.
         nodes = s.dump()

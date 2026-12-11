@@ -236,6 +236,51 @@ class Cards(unittest.TestCase):
         self.assertEqual(s.calls[0][0], "tap")
 
 
+class UndoSession(FakeSession):
+    """Two cards; a swipe consumed one and left a receipt with Undo; tapping Undo restores it."""
+
+    def __init__(self, swiped):
+        self.undo = node((900, 2000, 1050, 2100), desc="Undo")
+        self.cards = [CARD, node((0, 820, 1000, 1020), desc="Second")]
+        self.swiped = swiped
+        self.calls = []
+
+    def dump(self):
+        return [self.cards[1], self.undo] if self.swiped else list(self.cards)
+
+    def tap(self, x, y):
+        self.calls.append(("tap", x, y))
+        if (x, y) == self.undo.center:
+            self.swiped = False
+
+
+class UndoRestoresCard(unittest.TestCase):
+    """Regression: snooze + settle swipes used to consume both fixture cards before the open step."""
+
+    def test_undo_restores_swiped_card(self):
+        s = UndoSession(swiped=True)
+        nodes, rec = c.undo_swipe(s, W, H, sleep=lambda _s: None)
+        self.assertEqual(rec, {"undone": True, "cards_before": 1, "cards_after": 2, "restored": True})
+        self.assertEqual(len(c.thread_cards(nodes, W, H)), 2)
+
+    def test_two_cards_survive_both_swipes_with_undo(self):
+        s = UndoSession(swiped=False)
+        for _ in range(2):  # short snooze, then long settle, each followed by Undo
+            s.swiped = True
+            _, rec = c.undo_swipe(s, W, H, sleep=lambda _s: None)
+            self.assertTrue(rec["restored"])
+        self.assertEqual(len(c.thread_cards(s.dump(), W, H)), 2)
+
+    def test_no_receipt_means_no_tap(self):
+        s = UndoSession(swiped=False)
+        _, rec = c.undo_swipe(s, W, H, sleep=lambda _s: None)
+        self.assertFalse(rec["undone"])
+        self.assertEqual(s.calls, [])
+
+    def test_find_undo_ignores_non_clickable_and_other_labels(self):
+        self.assertIsNone(c.find_undo([node((0, 0, 9, 9), clickable=False, desc="Undo"), node((0, 0, 9, 9), desc="Undone")]))
+
+
 class Wiring(unittest.TestCase):
     """Static checks on composer-swipe-e2e.py (cannot import it: needs fsd/numpy/PIL)."""
 
@@ -259,6 +304,16 @@ class Wiring(unittest.TestCase):
         fin = [n for n in ast.walk(self.tree) if isinstance(n, ast.Try) and n.finalbody and
                any("teardown_fixture" in ast.unparse(x) for x in n.finalbody)]
         self.assertTrue(fin, "teardown_fixture must be called from a finally block")
+
+    def test_undo_runs_after_each_destructive_swipe_before_open(self):
+        i_short = self.src.index('"swipe-short-snooze"')
+        i_u1 = self.src.index("undo_swipe(s, width, height)", i_short)
+        i_long = self.src.index('"swipe-long-settle"')
+        i_u2 = self.src.index("undo_swipe(s, width, height)", i_long)
+        i_open = self.src.index("s.tap(*cards[0].center)")
+        self.assertLess(i_u1, i_long)
+        self.assertLess(i_u2, i_open)
+        self.assertIn('check("undo-restores-card"', self.src)
 
     def test_no_display_zero_commands(self):
         self.assertNotIn("--display 0", self.src)

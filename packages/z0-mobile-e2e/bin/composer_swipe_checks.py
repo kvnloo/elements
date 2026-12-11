@@ -198,6 +198,30 @@ def wait_for_thread_cards(session, width, height, timeout=CARDS_TIMEOUT_S, inter
     return nodes, {"ok": n_cards > 0, "thread_cards": n_cards, "polls": polls, "elapsed_s": round(clock() - t0, 2)}
 
 
+def find_undo(nodes):
+    """The swipe receipt's clickable Undo control (SwipeReceiptBar), or None."""
+    return next((n for n in nodes if n.clickable and (n.label or "").strip().lower() == "undo"), None)
+
+
+def undo_swipe(session, width, height, nodes=None, settle=1.2, sleep=time.sleep):
+    """Tap Undo on the swipe receipt and report whether a thread card came back.
+
+    The snooze/settle swipes are destructive: on a fixture with only two cards they would leave
+    nothing for the open-thread step ("no thread card to open"). Undo restores the swiped card.
+    Returns (nodes, {"undone": bool, "cards_before": int, "cards_after": int, "restored": bool}).
+    """
+    nodes = session.dump() if nodes is None else nodes
+    before = len(thread_cards(nodes, width, height))
+    btn = find_undo(nodes)
+    if btn is None:
+        return nodes, {"undone": False, "cards_before": before, "cards_after": before, "restored": False}
+    session.tap(*btn.center)
+    sleep(settle)
+    nodes = session.dump()
+    after = len(thread_cards(nodes, width, height))
+    return nodes, {"undone": True, "cards_before": before, "cards_after": after, "restored": after > before}
+
+
 def teardown_fixture(proc, run, serial, ports):
     """finally-block teardown: stop the fixture subprocess, then remove adb reverse bindings."""
     stop_fixture(proc)
