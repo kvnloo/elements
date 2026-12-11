@@ -171,3 +171,11 @@ export function formatNextScheduledTaskRun(
   });
   return resolve(msg`Next run ${{ date }} at ${{ time }}`);
 }
+
+/** The Model row has nothing to pick: no catalog models and no saved selection to show. */
+export function scheduledTaskModelRowIsEmpty(
+  modelOptionCount: number,
+  shownSelection: unknown,
+): boolean {
+  return modelOptionCount === 0 && (shownSelection === null || shownSelection === undefined);
+}

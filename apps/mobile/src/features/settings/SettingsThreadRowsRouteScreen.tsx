@@ -21,7 +21,6 @@ import { AsyncResult } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";
 import { useState, type ReactNode } from "react";
 import { Pressable, ScrollView, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -46,6 +45,7 @@ import { THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME } from "../threads/thread-list-v2
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
 import { ThreadRowLayoutLanes } from "./ThreadRowLayoutLanes";
+import { useSettingsBottomPadding } from "./useSettingsBottomPadding";
 
 const SAMPLE_ENVIRONMENT_ID = EnvironmentId.make("thread-rows-sample");
 const SAMPLE_NOW = Date.parse("2026-01-02T12:00:00Z");
@@ -232,7 +232,7 @@ function HeightSketch(props: { readonly sameHeight: boolean }) {
 
 export function SettingsThreadRowsRouteScreen() {
   const gt = useGT();
-  const insets = useSafeAreaInsets();
+  const bottomPadding = useSettingsBottomPadding();
   const preferences = useAtomValue(mobilePreferencesAtom);
   const ready = AsyncResult.isSuccess(preferences) && !preferences.waiting;
   const save = useAtomCommand(saveMobilePreferences);
@@ -271,7 +271,7 @@ export function SettingsThreadRowsRouteScreen() {
       <ScreenScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerClassName="gap-6 px-5 pt-4"
-        contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+        contentContainerStyle={{ paddingBottom: bottomPadding }}
         scrollEnabled={!dragging}
       >
         <SettingsSection

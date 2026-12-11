@@ -24,6 +24,7 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { AppText as Text, AppTextInput, type AppTextInputProps } from "../../components/ui/AppText";
 import { FrostedCutout } from "../../components/ui/FrostedCutout";
+import { pairingScanBackdrop } from "./pairingScanBackdrop";
 import { buildPairingUrl, extractPairingUrlFromQrPayload, parsePairingUrl } from "./pairing";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -301,23 +302,21 @@ function PairingScanCard(props: {
 }) {
   const gt = useGT();
   const light = useAppearancePreferences().themeAppearance === "light";
+  const scanBackdrop = pairingScanBackdrop(useUniwindTheme());
   return (
     <Pressable
       accessibilityRole={props.cameraActive ? undefined : "button"}
       accessibilityLabel={props.cameraActive ? undefined : gt`Scan QR code`}
       disabled={props.cameraActive}
       onPress={props.onScanPress}
-      className={cn(
-        "overflow-hidden rounded-[26px] border-continuous",
-        light ? "bg-white" : "bg-black",
-      )}
+      className={cn("overflow-hidden rounded-[26px] border-continuous", "bg-grouped-card")}
       style={{ height: SCAN_CARD_HEIGHT }}
     >
       <Svg accessibilityElementsHidden height="100%" style={StyleSheet.absoluteFill} width="100%">
         <Defs>
           <RadialGradient id="pairing-scan-backdrop" cx="50%" cy="50%" r="50%">
-            <Stop offset="0%" stopColor={light ? "#f4f4f5" : "#2e2e2e"} />
-            <Stop offset="100%" stopColor={light ? "#d9d9dc" : "#0e0e0e"} />
+            <Stop offset="0%" stopColor={scanBackdrop.center} />
+            <Stop offset="100%" stopColor={scanBackdrop.edge} />
           </RadialGradient>
         </Defs>
         <Rect fill="url(#pairing-scan-backdrop)" height="100%" width="100%" />
@@ -433,6 +432,7 @@ function PairingInputRow({
         {label}
       </Text>
       <AppTextInput
+        placeholderColor={useUniwindTheme()["--color-placeholder"]}
         {...inputProps}
         accessibilityLabel={label}
         autoCapitalize="none"

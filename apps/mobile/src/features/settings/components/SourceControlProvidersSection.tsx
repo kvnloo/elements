@@ -46,6 +46,13 @@ const hasToken = (token: SettingsSecretValue | undefined) =>
 export const sourceControlProviderReady = (item: SourceControlProviderDiscoveryItem) =>
   item.status === "available" && item.auth.status === "authenticated";
 
+/**
+ * Only providers the server actually has get a switch or a page; unavailable ones render dimmed
+ * and inert so they never look live (R32 audit P0-3 / P1-8).
+ */
+export const sourceControlProviderInteractive = (item: SourceControlProviderDiscoveryItem) =>
+  item.status === "available";
+
 /** The line under a provider's name: whether it works on this server, and what to do if not. */
 export function sourceControlProviderSummary(
   item: SourceControlProviderDiscoveryItem,
@@ -151,7 +158,9 @@ function EnvironmentProviders(props: {
             description={sourceControlProviderSummary(item, messages)}
             ready={sourceControlProviderReady(item)}
             separated={index > 0}
-            {...(definition?.credentials || definition?.settings
+            unavailable={!sourceControlProviderInteractive(item)}
+            {...(sourceControlProviderInteractive(item) &&
+            (definition?.credentials || definition?.settings)
               ? {
                   onPress: () =>
                     navigation.navigate("SettingsSourceControlProvider", {
@@ -160,16 +169,20 @@ function EnvironmentProviders(props: {
                     }),
                 }
               : {})}
-            toggle={{
-              accessibilityLabel: gt`Offer ${{ provider: item.label }} when adding or publishing a project`,
-              value: isSourceControlProviderOffered(offered, item.kind),
-              disabled,
-              onValueChange: (value) =>
-                void updateSettings({
-                  environmentId,
-                  input: { patch: { offeredSourceControlProviders: { [item.kind]: value } } },
-                }),
-            }}
+            {...(sourceControlProviderInteractive(item)
+              ? {
+                  toggle: {
+                    accessibilityLabel: gt`Offer ${{ provider: item.label }} when adding or publishing a project`,
+                    value: isSourceControlProviderOffered(offered, item.kind),
+                    disabled,
+                    onValueChange: (value: boolean) =>
+                      void updateSettings({
+                        environmentId,
+                        input: { patch: { offeredSourceControlProviders: { [item.kind]: value } } },
+                      }),
+                  },
+                }
+              : {})}
           />
         );
       })}

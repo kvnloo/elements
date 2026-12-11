@@ -27,6 +27,7 @@ import {
   formatSparkSourceLabel,
   sparkSourceBrand,
 } from "./sparksHelpers";
+import { sanitizeSparkText } from "./sparkText";
 import { useRecentSparks } from "./useRecentSparks";
 
 const RAIL_CARD_WIDTH = 264;
@@ -260,13 +261,13 @@ export function RecentSparksRail(props: {
                         {mediaBadge}
                       </Text>
                     </View>
-                    {spark.snippet ? (
+                    {sanitizeSparkText(spark.snippet) ? (
                       <Text
                         numberOfLines={2}
                         ellipsizeMode="tail"
                         style={{ fontSize: 13, lineHeight: 17, color: foreground }}
                       >
-                        {spark.snippet}
+                        {sanitizeSparkText(spark.snippet)}
                       </Text>
                     ) : null}
                   </View>
@@ -284,7 +285,7 @@ export function RecentSparksRail(props: {
                   ellipsizeMode="tail"
                   style={{ fontSize: 15, fontWeight: "600", lineHeight: 20, color: foreground }}
                 >
-                  {spark.title}
+                  {sanitizeSparkText(spark.title)}
                 </Text>
 
                 <Text numberOfLines={1} style={{ fontSize: 12, color: gold }}>

@@ -22,7 +22,7 @@ export function FitSheet({
     // Material sheet drags follow the first nested-scrolling native view, and a header's
     // Compose button is one, so the content renders first in a reversed column.
     <SheetContainer avoidsKeyboard={avoidsKeyboard}>
-      <ScreenContent fitToContents>
+      <ScreenContent fitToContents seamless>
         <ScrollView
           {...scrollProps}
           nestedScrollEnabled

@@ -27,6 +27,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { cn } from "../../lib/cn";
+import { projectPathLabel } from "../../lib/projectPathLabel";
 import { runtimeConnectionErrorText } from "../connection/environmentStatusText";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { Button } from "../../components/ui/Button";
@@ -627,7 +628,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                                   other: part`${{ count: scope.projects.length }} workspaces`,
                                 },
                               )}`
-                            : selectionTarget.workspaceRoot}
+                            : projectPathLabel(selectionTarget.workspaceRoot)}
                         </Text>
                       </View>
                       <SymbolView

@@ -28,6 +28,7 @@ import {
   resolveSparkPrompts,
   sparkSourceBrand,
 } from "./sparksHelpers";
+import { sanitizeSparkText } from "./sparkText";
 
 export interface RecentSparksDeckProps {
   readonly open: boolean;
@@ -264,13 +265,13 @@ export function RecentSparksDeck(props: RecentSparksDeckProps) {
                             {mediaBadge}
                           </Text>
                         </View>
-                        {spark.snippet ? (
+                        {sanitizeSparkText(spark.snippet) ? (
                           <Text
                             numberOfLines={2}
                             ellipsizeMode="tail"
                             style={{ fontSize: 14, lineHeight: 19, color: foreground }}
                           >
-                            {spark.snippet}
+                            {sanitizeSparkText(spark.snippet)}
                           </Text>
                         ) : null}
                       </View>
@@ -294,16 +295,16 @@ export function RecentSparksDeck(props: RecentSparksDeckProps) {
                           color: foreground,
                         }}
                       >
-                        {spark.title}
+                        {sanitizeSparkText(spark.title)}
                       </Text>
 
-                      {spark.thumbnailUrl && spark.snippet ? (
+                      {spark.thumbnailUrl && sanitizeSparkText(spark.snippet) ? (
                         <Text
                           numberOfLines={2}
                           ellipsizeMode="tail"
                           style={{ fontSize: 14, lineHeight: 20, color: muted }}
                         >
-                          {spark.snippet}
+                          {sanitizeSparkText(spark.snippet)}
                         </Text>
                       ) : null}
 

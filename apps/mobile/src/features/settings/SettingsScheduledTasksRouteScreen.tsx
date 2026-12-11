@@ -99,6 +99,7 @@ import {
 import {
   formatNextScheduledTaskRun,
   formatScheduledTaskInterval,
+  scheduledTaskModelRowIsEmpty,
 } from "./scheduledTaskPresentation";
 import { useSettingsBottomPadding } from "./useSettingsBottomPadding";
 
@@ -106,6 +107,7 @@ type ScheduledTaskRoutes = {
   SettingsScheduledTaskNew: undefined;
   SettingsScheduledTaskEdit: undefined;
   SettingsScheduledTaskModel: undefined;
+  SettingsProviderAccounts: undefined;
   SettingsScheduledTaskBranch: undefined;
   SettingsScheduledTaskThread: undefined;
 };
@@ -404,6 +406,8 @@ function PickerRow(props: {
   readonly onPress: () => void;
   readonly disabled?: boolean;
   readonly borderTop?: boolean;
+  /** False for a row whose only content is an empty state; it then carries no disclosure chevron. */
+  readonly chevron?: boolean;
 }) {
   const gt = useGT();
   return (
@@ -429,12 +433,14 @@ function PickerRow(props: {
       >
         {props.value}
       </Text>
-      <SymbolView
-        name="chevron.right"
-        size={14}
-        tintColorClassName="accent-chevron"
-        type="monochrome"
-      />
+      {props.chevron === false ? null : (
+        <SymbolView
+          name="chevron.right"
+          size={14}
+          tintColorClassName="accent-chevron"
+          type="monochrome"
+        />
+      )}
     </Pressable>
   );
 }
@@ -1015,9 +1021,15 @@ function TaskForm({
                   option.selection.model === shownSelection?.model,
               )?.label ??
               shownSelection?.model ??
-              (modelOptions.length ? gt`Choose model` : gt`No models available`)
+              (modelOptions.length ? gt`Choose model` : gt`No models. Add a provider`)
             }
-            onPress={() => navigation.navigate("SettingsScheduledTaskModel")}
+            // An empty model list is a dead end for the picker, so point at provider settings instead.
+            chevron={!scheduledTaskModelRowIsEmpty(modelOptions.length, shownSelection)}
+            onPress={() =>
+              scheduledTaskModelRowIsEmpty(modelOptions.length, shownSelection)
+                ? navigation.navigate("SettingsProviderAccounts")
+                : navigation.navigate("SettingsScheduledTaskModel")
+            }
             // The saved selection only seeds new threads; bound runs ignore it.
             disabled={
               saving || dictationPending || environmentUnavailable || draft.threadId !== null

@@ -158,7 +158,7 @@ export function ThreadWorkspaceSheet({ route }: StaticScreenProps<WorkspaceTarge
               onPress={() => setSelection(project.id)}
               className={
                 selection === project.id
-                  ? "rounded-xl border border-primary bg-subtle p-3"
+                  ? "rounded-xl border border-primary bg-input p-3"
                   : "rounded-xl border border-subtle-strong p-3"
               }
             >
@@ -168,6 +168,11 @@ export function ThreadWorkspaceSheet({ route }: StaticScreenProps<WorkspaceTarge
               </Text>
             </Pressable>
           ))}
+          {projects.length === 0 ? (
+            <Text className="text-sm text-foreground-muted">
+              <T>No other projects on this environment. Add a project to move this thread.</T>
+            </Text>
+          ) : null}
           {!current?.isScratch ? (
             <Pressable
               accessibilityRole="radio"
@@ -176,7 +181,7 @@ export function ThreadWorkspaceSheet({ route }: StaticScreenProps<WorkspaceTarge
               onPress={() => setSelection("scratch")}
               className={
                 selection === "scratch"
-                  ? "rounded-xl border border-primary bg-subtle p-3"
+                  ? "rounded-xl border border-primary bg-input p-3"
                   : "rounded-xl border border-subtle-strong p-3"
               }
             >
@@ -208,9 +213,9 @@ export function ThreadWorkspaceSheet({ route }: StaticScreenProps<WorkspaceTarge
       {content}
     </View>
   ) : (
-    <View collapsable={false} className="flex-1 bg-header">
+    <View collapsable={false} className="flex-1 bg-sheet-solid">
       <AppBar sheet title={title} hideBottomBorder onBack={close} />
-      <ScreenContent>{content}</ScreenContent>
+      <ScreenContent seamless>{content}</ScreenContent>
     </View>
   );
 }

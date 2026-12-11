@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Platform, View, type LayoutChangeEvent } from "react-native";
 
 import { useAdaptiveWorkspaceLayout } from "../../features/layout/adaptive-workspace-context";
+import { screenContentBackdropClass } from "./screenSurface";
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 
 const SURFACE_CLASS_NAMES = {
@@ -20,6 +21,7 @@ export function ScreenContent({
   surface = "sheet",
   insetHorizontal,
   fitToContents = false,
+  seamless = false,
   onLayout,
 }: {
   readonly children: ReactNode;
@@ -27,6 +29,8 @@ export function ScreenContent({
   /** Keeps the card off the window edge. Defaults to on wherever the workspace is split. */
   readonly insetHorizontal?: boolean;
   readonly fitToContents?: boolean;
+  /** A sheet body: no rounded card or toolbar-tone backdrop, so it matches its header band. */
+  readonly seamless?: boolean;
   readonly onLayout?: (event: LayoutChangeEvent) => void;
 }) {
   const { layout } = useAdaptiveWorkspaceLayout();
@@ -44,10 +48,15 @@ export function ScreenContent({
 
   return (
     <View
-      className={[fitToContents ? "shrink" : "flex-1", glass ? "" : "bg-header"].join(" ").trim()}
+      className={[
+        fitToContents ? "shrink" : "flex-1",
+        glass ? "" : screenContentBackdropClass(seamless),
+      ]
+        .join(" ")
+        .trim()}
     >
       <View
-        className={`overflow-hidden rounded-t-[28px] ${glass ? "" : SURFACE_CLASS_NAMES[surface]}`}
+        className={`overflow-hidden ${seamless ? "" : "rounded-t-[28px]"} ${glass ? "" : SURFACE_CLASS_NAMES[surface]}`}
         collapsable={false}
         onLayout={onLayout}
         style={{
