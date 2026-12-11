@@ -1,6 +1,7 @@
 import { PermissionsAndroid, Platform } from "react-native";
 
 import type { VoicePeer } from "./continuous-voice";
+import { outboundAudioPackets } from "./mic-to-wire";
 
 /** Native WebRTC media. react-native-webrtc is required lazily so a flag-off build never loads it. */
 export async function createVoicePeer(
@@ -100,6 +101,10 @@ export async function createVoicePeer(
     },
     async answer(sdp) {
       if (!closed) await peer.setRemoteDescription({ type: "answer", sdp });
+    },
+    async outboundPackets() {
+      if (closed || typeof peer.getStats !== "function") return undefined;
+      return outboundAudioPackets(await peer.getStats());
     },
     mute(value) {
       for (const track of stream.getAudioTracks()) track.enabled = !value && !closed;
