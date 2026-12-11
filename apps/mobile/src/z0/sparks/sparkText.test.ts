@@ -42,6 +42,8 @@ describe("sanitizeSparkText", () => {
   it("does not eat prose after a bare less-than", () => {
     expect(sanitizeSparkText("loop while i<n and done")).toBe("loop while i<n and done");
     expect(sanitizeSparkText("until i<N")).toBe("until i<N");
+    expect(sanitizeSparkText("when x<y and y>z")).toBe("when x<y and y>z");
+    expect(sanitizeSparkText("<b>bold</b> text")).toBe("bold text");
     expect(sanitizeSparkText('Root <ReducedMotionConfig reducedMotion="user"')).toBe("Root");
   });
   it("returns empty for nullish", () => {

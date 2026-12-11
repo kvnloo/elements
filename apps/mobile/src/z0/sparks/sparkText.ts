@@ -10,7 +10,10 @@ export function sanitizeSparkText(input: string | null | undefined): string {
   // Raw JSX / HTML tags, including ones cut off by upstream truncation.
   // Closed tags (attributes may span lines or contain `=>`), then a tag cut off at the very end.
   // A bare `i<n` or `a < b` in prose is not a tag and is left alone.
-  text = text.replace(/<\/?[A-Za-z][\w.:-]*(?:\s(?:[^<>]|(?<==)>){0,400}?)?\/?(?<!=)>/g, " ");
+  text = text.replace(
+    /(?:<\/|(?<!\w)<)[A-Za-z][\w.:-]*(?:\s(?:[^<>]|(?<==)>){0,400}?)?\/?(?<!=)>/g,
+    " ",
+  );
   text = text.replace(
     /(?<!\w)<\/?(?:[A-Z][\w.]*|[A-Za-z][\w.:-]*\s+\w+=[^<>]{0,400}|[A-Za-z][\w.:-]*\s+\w+)$/,
     " ",
