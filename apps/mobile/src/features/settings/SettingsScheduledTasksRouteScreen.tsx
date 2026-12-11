@@ -227,7 +227,7 @@ function FormField(props: {
         keyboardType={props.keyboardType}
         placeholder={props.placeholder}
         placeholderTextColorClassName="accent-foreground-muted"
-        className="min-h-8 font-sans text-base text-foreground"
+        className="min-h-[44px] font-sans text-base text-foreground"
       />
     </View>
   );
