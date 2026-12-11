@@ -11,6 +11,7 @@ vi.mock("react-native", () => ({ View: harness.Passthrough }));
 vi.mock("expo-image", () => ({
   Image: (props: { source: { uri: string } }) => <img alt="" src={props.source.uri} />,
 }));
+vi.mock("../lib/useMonogramInk", () => ({ useMonogramInk: () => undefined }));
 vi.mock("./ui/AppSymbol", () => ({ SymbolView: () => null }));
 vi.mock("./ui/AppText", () => ({
   AppText: ({ children }: { children?: ReactNode }) => <span>{children}</span>,

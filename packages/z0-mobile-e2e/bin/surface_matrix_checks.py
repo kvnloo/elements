@@ -110,3 +110,162 @@ def ellipsis_nodes(nodes: Sequence) -> list[str]:
         for n in nodes
         if (n.label.endswith("…") or n.label.endswith("...")) and not is_intentional_ellipsis(n)
     ]
+
+
+# ---- foreground-only grading: modal scrim and floating tab bar -------------------------------
+
+SCRIM_ROW_TOLERANCE = 90  # summed |dRGB| from the sheet's bottom colour that still counts as sheet
+MIN_SHEET_ROWS = 48  # px; a sheet shorter than this is not a sheet
+
+
+def sheet_top_px(row_colors: Sequence[Sequence[int]]) -> int | None:
+    """First pixel row of the foreground sheet, from one dominant colour per screen row.
+
+    The sheet is the bottom region whose rows stay close to the bottom row's surface colour (header
+    and body tints are near each other); the dimmed scrim above it is far from that colour. Scan up
+    from the bottom and stop at the first row that is not. Returns None (grade the whole screen)
+    when the sheet is too short or reaches the top, i.e. no clear boundary, so uncertainty can only
+    make the matrix stricter, never hide a node.
+    """
+    n = len(row_colors)
+    if n < 2 * MIN_SHEET_ROWS:
+        return None
+    bottom = row_colors[-1]
+    top = n
+    while top > 0 and sum(abs(a - b) for a, b in zip(row_colors[top - 1], bottom)) <= SCRIM_ROW_TOLERANCE:
+        top -= 1
+    return top if MIN_SHEET_ROWS <= n - top <= n - MIN_SHEET_ROWS else None
+
+
+def drop_behind_sheet(nodes: Sequence, sheet_top: int | None) -> tuple[list, list[str]]:
+    """Split nodes into (graded, hidden-behind-scrim labels).
+
+    Only a node lying wholly above the sheet is dropped. Anything inside or straddling the sheet
+    stays graded, so every text/touch node of the sheet itself is still checked.
+    """
+    if sheet_top is None:
+        return list(nodes), []
+    kept, hidden = [], []
+    for n in nodes:
+        if n.bounds[3] <= sheet_top and n.bounds != (0, 0, 0, 0):
+            hidden.append(n.label[:40])
+        else:
+            kept.append(n)
+    return kept, hidden
+
+
+MIN_TAB_BAR_TABS = 3
+TAB_BAR_REGION = 0.80  # bar lives in the bottom 20% of the screen
+
+
+def find_tab_bar(nodes: Sequence, width: int, height: int) -> tuple[int, int, int, int] | None:
+    """Bounds of the floating bottom tab bar: >=3 clickable siblings in the bottom fifth that
+    share one top/bottom edge. None when the screen has no such bar (sheets, fullscreen routes)."""
+    rows: dict[tuple[int, int], list] = {}
+    for n in nodes:
+        x1, y1, x2, y2 = n.bounds
+        if not getattr(n, "clickable", False) or y2 <= y1 or y1 < height * TAB_BAR_REGION or x2 - x1 >= width * 0.9:
+            continue
+        rows.setdefault((y1, y2), []).append(n)
+    best = max(rows.values(), key=len, default=[])
+    if len(best) < MIN_TAB_BAR_TABS:
+        return None
+    return (min(n.bounds[0] for n in best), min(n.bounds[1] for n in best),
+            max(n.bounds[2] for n in best), max(n.bounds[3] for n in best))
+
+
+def _intersects(a: Sequence[int], b: Sequence[int]) -> bool:
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def drop_behind_tab_bar(nodes: Sequence, bar: Sequence[int] | None) -> tuple[list, list[str]]:
+    """Exclude scrolled content drawn under the translucent bar; the bar and its tabs stay graded.
+
+    The hidden labels are returned so the matrix can report them: content that cannot scroll clear
+    of the bar is an app defect to fix with bottom padding, not something to silence.
+    """
+    if bar is None:
+        return list(nodes), []
+    kept, hidden = [], []
+    for n in nodes:
+        in_bar = _contains(bar, n.bounds)
+        if in_bar or not _intersects(n.bounds, bar) or n.bounds == (0, 0, 0, 0):
+            kept.append(n)
+        elif n.bounds[3] - n.bounds[1] >= (bar[3] - bar[1]) * 4:
+            kept.append(n)  # a full-height scroller/container that merely spans the bar
+        else:
+            hidden.append(n.label[:40])
+    return kept, hidden
+
+
+# ---- blank / reach decisions ------------------------------------------------------------------
+
+BLANK_SHARE = 0.985
+
+
+def is_meaningful(node) -> bool:
+    return bool(node.label.strip()) or "ProgressBar" in getattr(node, "cls", "") or bool(getattr(node, "editable", False))
+
+
+def is_blank(share: float, nodes: Sequence) -> bool:
+    """A near-uniform capture is blank only when nothing rendered: a compact banner or spinner
+    covers <1.5% of a 1080x2340 screen yet is real UI, while an empty white/black screen has no
+    labelled, progress or editable node at all."""
+    return share > BLANK_SHARE and not any(is_meaningful(n) for n in nodes)
+
+
+REACH_FAILURE_MARKERS = ("Showcase fixture not ready", "Showcase render failure", "Something went wrong")
+# RenderErrorBoundary's own demo renders "Showcase render failure" on purpose, and that text is how
+# the capture proves the boundary was reached.
+RENDER_FAILURE_DEMO = {"state:components/RenderErrorBoundary.tsx": "Showcase render failure"}
+
+
+def reach_failures(surface_id: str, nodes: Sequence) -> list[str]:
+    """`not-reached` when a fixture/crash marker shows (minus the demo exemption), or when nothing
+    labelled rendered at all; for the exempt surface its own marker must be present."""
+    labels = [n.label or "" for n in nodes]
+    demo = RENDER_FAILURE_DEMO.get(surface_id)
+    markers = [m for m in REACH_FAILURE_MARKERS if m != demo]
+    if any(m in lab for lab in labels for m in markers):
+        return ["not-reached"]
+    if demo is not None:
+        return [] if any(demo in lab for lab in labels) else ["not-reached"]
+    return [] if any(is_meaningful(n) for n in nodes) else ["not-reached"]
+
+
+# ---- spec preset and completeness -------------------------------------------------------------
+
+SPEC_THEMES = ("t3-chat", "grove", "ocean", "ember", "iris")
+SPEC_MODES = ("light", "dark")
+SPEC_SCALE_THEMES = ("t3-chat-light", "t3-chat-dark")
+SPEC_BASE_SCALE = "1.0"
+SPEC_EXTRA_SCALES = ("0.65", "0.85", "1.3", "2.0")
+
+
+def spec_combos() -> list[tuple[str, str]]:
+    """The card spec's 18 (theme, scale) combos: 10 themes at 1.0 + 2 themes at 4 more scales."""
+    out = [(f"{t}-{m}", SPEC_BASE_SCALE) for t in SPEC_THEMES for m in SPEC_MODES]
+    out += [(t, s) for t in SPEC_SCALE_THEMES for s in SPEC_EXTRA_SCALES]
+    return out
+
+
+def completeness(surface_ids: Iterable[str], cells: Sequence[dict], combos: Sequence[tuple[str, str]]) -> dict:
+    """Honest completion summary: every surface x combo captured exactly, and none failing."""
+    by_cell = {c["cell"]: c for c in cells}
+    surface_ids = list(surface_ids)
+    missing, failing = [], []
+    for sid in surface_ids:
+        for theme, scale in combos:
+            key = f"{sid}|{theme}|{scale}"
+            c = by_cell.get(key)
+            if c is None:
+                missing.append(key)
+            elif not c.get("pass"):
+                failing.append(key)
+    return {
+        "expected": len(surface_ids) * len(combos),
+        "missing": missing,
+        "failing": failing,
+        "failing_surfaces": sorted({k.split("|")[0] for k in failing}),
+        "complete": not missing and not failing,
+    }

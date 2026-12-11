@@ -6,7 +6,6 @@ import { getRecordingPermissionsAsync, requestRecordingPermissionsAsync } from "
 import { useState } from "react";
 import { Linking, Platform, useWindowDimensions, View } from "react-native";
 import Reanimated, { ReduceMotion, useAnimatedStyle, withTiming } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { type AppSymbolName } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -45,6 +44,7 @@ import {
   deviceMicrophoneOrder,
   localVoiceTranscriberAtom,
 } from "../voice-input/VoiceInputProvider";
+import { useSettingsBottomPadding } from "./useSettingsBottomPadding";
 
 type MicrophonePermission = "checking" | "granted" | "ask" | "denied";
 
@@ -236,7 +236,7 @@ export function SettingsVoiceRouteScreen() {
       environment.serverConfig?.environment.capabilities.cloudVoiceTranscription === true,
   );
   const methodEnvironment = sheetEnvironment ?? grantEnvironment;
-  const insets = useSafeAreaInsets();
+  const bottomPadding = useSettingsBottomPadding();
   const preferencesResult = useAtomValue(mobilePreferencesAtom);
   const savePreferences = useAtomCommand(saveMobilePreferences);
   const ready = AsyncResult.isSuccess(preferencesResult) && !preferencesResult.waiting;
@@ -291,7 +291,7 @@ export function SettingsVoiceRouteScreen() {
         showsVerticalScrollIndicator={false}
         className="flex-1"
         contentContainerClassName="gap-3 px-5 pt-4"
-        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
+        contentContainerStyle={{ paddingBottom: bottomPadding }}
       >
         <SettingsSection title={gt`Transcribe on`}>
           <ListChoiceRow
