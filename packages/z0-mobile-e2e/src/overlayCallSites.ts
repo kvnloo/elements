@@ -108,6 +108,26 @@ export const CALL_SITE_ALLOWLIST: ReadonlyArray<Allow> = [
     reason:
       "status data colours (ok/warn/bad/info, dark+light pairs) and a media-viewer close glyph on a dark scrim",
   },
+  {
+    file: "apps/mobile/src/features/hermes/HermesRouteScreen.tsx",
+    reason: "opacity-50 is the disabled state of two buttons, not the alert or its container",
+  },
+  {
+    file: "apps/mobile/src/features/home/HostPressurePill.tsx",
+    reason: "opacity-50 dims only the Stop button while stopping; the toast surface is untouched",
+  },
+  {
+    file: "apps/mobile/src/features/pull-requests/PullRequestFiles.tsx",
+    reason: "opacity-40 dims a 44dp placeholder icon slot, not a menu surface",
+  },
+  {
+    file: "apps/mobile/src/features/pull-requests/PullRequestListRow.tsx",
+    reason: "opacity-50 is the busy state of a row action, not the menu container",
+  },
+  {
+    file: "apps/mobile/src/z0/glass/Z0GlassPopover.tsx",
+    reason: "opacity 0.45 applies only to disabled items inside the opaque themed popover",
+  },
 ];
 
 export interface CallSiteVerdict {
@@ -128,6 +148,11 @@ function stripComments(src: string): string {
 
 export function judgeSurface(repoRoot: string, s: Surface): CallSiteVerdict {
   const raw = NodeFS.readFileSync(NodePath.join(repoRoot, s.file), "utf8");
+  return judgeSource(s, raw);
+}
+
+/** Pure judge over a file's source; exported so tests can pin fixtures. */
+export function judgeSource(s: Surface, raw: string): CallSiteVerdict {
   const src = stripComments(raw);
   const role = PRIMITIVE_FILE_RE.test(s.file) ? "primitive" : "call-site";
   const allowed = CALL_SITE_ALLOWLIST.find((a) => a.file === s.file);
@@ -137,6 +162,9 @@ export function judgeSurface(repoRoot: string, s: Surface): CallSiteVerdict {
   const bad = BAD_SURFACE_RE.exec(src)?.[0];
   if (color) return { ...base, ok: false, why: `colour literal ${color}` };
   if (bad) return { ...base, ok: false, why: `non-token surface ${bad}` };
+  if (OPACITY_OVERRIDE_RE.test(src)) {
+    return { ...base, ok: false, why: "opacity override on an overlay site" };
+  }
   const native = NATIVE_PRESENTER_RE.test(src);
   const themed = THEMED_SURFACE_RE.test(src);
   const presenter = PRESENTER_IMPORT_RE.test(src);
@@ -161,9 +189,7 @@ export function judgeSurface(repoRoot: string, s: Surface): CallSiteVerdict {
     };
   }
   // No colour, no bg-*, no backgroundColor/opacity override: the site paints nothing of its own.
-  return OPACITY_OVERRIDE_RE.test(src)
-    ? { ...base, ok: false, why: "opacity override on an overlay site" }
-    : { ...base, ok: true, why: "paints no surface of its own (layout/contract only)" };
+  return { ...base, ok: true, why: "paints no surface of its own (layout/contract only)" };
 }
 
 export function judgeAllCallSites(repoRoot: string, manifest: SurfaceManifest): CallSiteVerdict[] {
