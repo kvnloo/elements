@@ -62,10 +62,14 @@ def reveal_threads(session, nodes, width, height, has_cards, settle=2.5, sleep=t
     return nodes, rec
 
 
-SKIP_ROWS = ("draft", "unsent", "set up your sparks", "hermes \u00b7")
+# "sends on reconnect" is the subtitle of an Unsent outbox row (its "Unsent" header is a sibling node, not inside the
+# row bounds), so match the subtitle too; an Unsent row is not a ThreadCardSwipe row and swiping it moves nothing.
+SKIP_ROWS = ("draft", "unsent", "sends on reconnect", "set up your sparks", "hermes \u00b7")
+CARD_BAND = (0.15, 0.7)
+WIDE_BAND_BOTTOM = 0.86  # above the attached composer (~0.88h); only used to detect rows hidden below CARD_BAND
 
 
-def thread_cards(nodes, width, height):
+def thread_cards(nodes, width, height, bottom=CARD_BAND[1]):
     """Persisted thread rows only: Draft, Unsent, onboarding banner and Hermes session rows are not ThreadCardSwipe rows."""
 
     def skipped(n):
@@ -76,8 +80,51 @@ def thread_cards(nodes, width, height):
         n
         for n in nodes
         if n.clickable and (n.bounds[2] - n.bounds[0]) > width * 0.8 and 120 < (n.bounds[3] - n.bounds[1]) < 520
-        and height * 0.15 < n.bounds[1] < height * 0.7 and not skipped(n)
+        and height * CARD_BAND[0] < n.bounds[1] < height * bottom and not skipped(n)
     ]
+
+
+def _row_shaped(n, width):
+    return n.clickable and (n.bounds[2] - n.bounds[0]) > width * 0.8 and 120 < (n.bounds[3] - n.bounds[1]) < 520
+
+
+def ensure_persisted_cards(session, nodes, width, height, attempts=3, settle=1.2, sleep=time.sleep):
+    """Make sure a persisted (swipeable) thread row is inside the CARD_BAND, scrolling the Home list if needed.
+
+    r36 regression: Hermes + Unsent rows filled the band above 0.7*height while the real fixture rows
+    ("Make remote coding feel local", ...) sat below it, so the harness swiped the Unsent row (no-op).
+    When the narrow band has no persisted row but more list is visible below it (a persisted row in the widened
+    band, or a skipped Unsent row), scroll up (VD only, never Display 0) and re-dump, at most `attempts` times.
+    Returns (nodes, {"scrolls": int, "found": bool}).
+    """
+    scrolls = 0
+    while not thread_cards(nodes, width, height) and scrolls < attempts:
+        hidden_below = thread_cards(nodes, width, height, WIDE_BAND_BOTTOM) or any(
+            _row_shaped(n, width) and height * CARD_BAND[0] < n.bounds[1] < height * WIDE_BAND_BOTTOM for n in nodes
+        )
+        if not hidden_below:
+            break  # nothing to scroll to: an empty Home is not fixed by scrolling
+        session.swipe(width // 2, int(height * 0.78), width // 2, int(height * 0.3), 350)
+        sleep(settle)
+        nodes = session.dump()
+        scrolls += 1
+    return nodes, {"scrolls": scrolls, "found": bool(thread_cards(nodes, width, height))}
+
+
+REQUIRED_CHECKS = ("composer-in-thread", "thread-messages-rendered")
+
+
+def receipt_ok(receipt):
+    """True only when the run proved something: non-empty checks, no failures, required thread checks present + passing.
+
+    An empty `checks` map used to give ok=true (`not failures`), e.g. when the run died before the first check.
+    """
+    checks = receipt.get("checks") or {}
+    if not checks or receipt.get("failures"):
+        return False
+    if any(not v.get("ok") for v in checks.values()):
+        return False
+    return all(name in checks and checks[name].get("ok") for name in REQUIRED_CHECKS)
 
 
 # --- --showcase-fixture pairing (offline-testable; every device/process call is injected) -------------------
@@ -191,6 +238,7 @@ def wait_for_thread_cards(session, width, height, timeout=CARDS_TIMEOUT_S, inter
         polls += 1
         nodes = session.dump()
         nodes, _ = reveal_threads(session, nodes, width, height, lambda ns: bool(thread_cards(ns, width, height)), sleep=sleep)
+        nodes, _ = ensure_persisted_cards(session, nodes, width, height, sleep=sleep)
         n_cards = len(thread_cards(nodes, width, height))
         if n_cards > 0 or clock() - t0 >= timeout:
             break

@@ -37,6 +37,8 @@ from composer_swipe_checks import (  # noqa: E402
     reveal_threads,
     start_fixture,
     teardown_fixture,
+    ensure_persisted_cards,
+    receipt_ok,
     thread_cards,
     wait_for_thread_cards,
 )
@@ -195,6 +197,8 @@ def main():
             check("reveal-threads", reveal.get("revealed"), reveal)
             focus("after-reveal-threads")
             nodes = s.dump()
+        nodes, scroll_rec = ensure_persisted_cards(s, nodes, width, height)
+        receipt["scroll-to-persisted"] = scroll_rec
         cards = thread_cards(nodes, width, height)
         check("thread-card-found", bool(cards), [list(c.bounds) for c in cards[:2]])
         if cards:
@@ -393,7 +397,7 @@ def main():
             if args.showcase_fixture:
                 failed = teardown_fixture(fixture_proc, adb_run, args.serial, fixture_ports)
                 receipt.setdefault("fixture", {})["reverse_remove_failed"] = failed
-        receipt["ok"] = not receipt["failures"]
+        receipt["ok"] = receipt_ok(receipt)
         (out / "composer_swipe_receipt.json").write_text(json.dumps(receipt, indent=2))
     sys.exit(0 if receipt["ok"] else 1)
 

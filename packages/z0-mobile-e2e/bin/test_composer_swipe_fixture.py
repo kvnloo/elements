@@ -281,6 +281,125 @@ class UndoRestoresCard(unittest.TestCase):
         self.assertIsNone(c.find_undo([node((0, 0, 9, 9), clickable=False, desc="Undo"), node((0, 0, 9, 9), desc="Undone")]))
 
 
+def r36_home_layout():
+    """Home dump reconstructed from profile-r36/evidence/comp/card-rest.png (1080x2340, S22+ 0.65 font scale).
+
+    Six Hermes session rows, then the Unsent outbox row (the only row the old filter found: [21,1488,1059,1652]),
+    then the real persisted fixture rows, which start below 0.7*height = 1638.
+    """
+    hermes = [
+        node((21, 520 + 150 * i, 1059, 650 + 150 * i), text=f"default Hermes session {i} Hermes \u00b7 api_server \u00b7 note")
+        for i in range(6)
+    ]
+    unsent = node((21, 1488, 1059, 1652))
+    unsent_title = node((100, 1510, 900, 1560), clickable=False, text="Ship the offline launch checklist before touchdown")
+    unsent_sub = node((100, 1565, 700, 1600), clickable=False, text="Sends on reconnect")
+    real_1 = node((21, 1668, 1059, 1820))
+    real_1_t = node((120, 1690, 800, 1730), clickable=False, text="Make remote coding feel local")
+    real_2 = node((21, 1830, 1059, 1990))
+    real_2_t = node((120, 1850, 800, 1890), clickable=False, text="Make Suspense transitions buttery")
+    return [*hermes, unsent, unsent_title, unsent_sub, real_1, real_1_t, real_2, real_2_t], real_1, real_2
+
+
+class ScrollSession(FakeSession):
+    """Scrolling the list up by one swipe moves every row up by `shift` px (r36 layout)."""
+
+    def __init__(self, shift=700):
+        self.layout, self.real_1, self.real_2 = r36_home_layout()
+        self.shift, self.scrolled, self.calls = shift, 0, []
+
+    def dump(self):
+        dy = -self.shift * self.scrolled
+        return [
+            node((n.bounds[0], n.bounds[1] + dy, n.bounds[2], n.bounds[3] + dy), clickable=n.clickable, text=n.text)
+            for n in self.layout
+        ]
+
+    def swipe(self, *a):
+        self.calls.append(("swipe", *a))
+        self.scrolled += 1
+
+
+class UnsentRowTrap(unittest.TestCase):
+    """r36 composer-swipe: the Unsent row was swiped (1 -> 1, nothing moved) instead of a persisted fixture row."""
+
+    def test_unsent_row_is_not_a_thread_card(self):
+        nodes, _, _ = r36_home_layout()
+        self.assertEqual(c.thread_cards(nodes, W, H), [])  # Hermes + Unsent skipped; real rows are below 0.7*H
+
+    def test_old_selection_would_have_been_the_unsent_row(self):
+        nodes, _, _ = r36_home_layout()
+        self.assertEqual(
+            [list(n.bounds) for n in nodes if n.bounds == (21, 1488, 1059, 1652)], [[21, 1488, 1059, 1652]]
+        )
+        self.assertIn("sends on reconnect", c.SKIP_ROWS)
+
+    def test_scrolls_until_a_persisted_row_is_in_band(self):
+        s = ScrollSession()
+        nodes, rec = c.ensure_persisted_cards(s, s.dump(), W, H, sleep=lambda _s: None)
+        self.assertTrue(rec["found"])
+        self.assertEqual(rec["scrolls"], 1)
+        cards = c.thread_cards(nodes, W, H)
+        self.assertEqual(len(cards), 2)
+        self.assertGreater(cards[0].bounds[1], 0)
+        self.assertTrue(all(sw[0] == "swipe" for sw in s.calls))
+
+    def test_no_scroll_when_a_persisted_row_is_already_in_band(self):
+        s = FakeSession([[CARD]])
+        _, rec = c.ensure_persisted_cards(s, [CARD], W, H, sleep=lambda _s: None)
+        self.assertEqual(rec, {"scrolls": 0, "found": True})
+        self.assertEqual(s.calls, [])
+
+    def test_empty_home_does_not_scroll(self):
+        s = FakeSession([[]])
+        _, rec = c.ensure_persisted_cards(s, [], W, H, sleep=lambda _s: None)
+        self.assertEqual(rec, {"scrolls": 0, "found": False})
+        self.assertEqual(s.calls, [])
+
+    def test_scroll_is_bounded_when_only_unsent_rows_exist(self):
+        unsent = node((21, 1100, 1059, 1260), text="Ship it Sends on reconnect")
+        s = FakeSession([[unsent]])
+        _, rec = c.ensure_persisted_cards(s, [unsent], W, H, attempts=3, sleep=lambda _s: None)
+        self.assertFalse(rec["found"])
+        self.assertEqual(rec["scrolls"], 3)
+
+    def test_wait_for_thread_cards_scrolls_past_unsent(self):
+        s = ScrollSession()
+        t = [0.0]
+        _, rec = c.wait_for_thread_cards(s, W, H, clock=lambda: t[0], sleep=lambda x: t.__setitem__(0, t[0] + x))
+        self.assertTrue(rec["ok"])
+        self.assertEqual(rec["thread_cards"], 2)
+
+
+class ReceiptOk(unittest.TestCase):
+    PASS = {"ok": True, "detail": None}
+
+    def receipt(self, **checks):
+        return {"checks": checks, "failures": [k for k, v in checks.items() if not v["ok"]]}
+
+    def test_empty_checks_is_never_ok(self):
+        self.assertFalse(c.receipt_ok({"checks": {}, "failures": []}))
+        self.assertFalse(c.receipt_ok({"failures": []}))
+
+    def test_requires_thread_checks(self):
+        self.assertFalse(c.receipt_ok(self.receipt(**{"composer-home": self.PASS})))
+        self.assertFalse(c.receipt_ok(self.receipt(**{"composer-in-thread": self.PASS})))
+
+    def test_all_pass_with_required_checks_is_ok(self):
+        r = self.receipt(**{"composer-in-thread": self.PASS, "thread-messages-rendered": self.PASS, "x": self.PASS})
+        self.assertTrue(c.receipt_ok(r))
+
+    def test_any_failure_is_not_ok(self):
+        bad = {"ok": False, "detail": 1}
+        r = self.receipt(**{"composer-in-thread": self.PASS, "thread-messages-rendered": self.PASS, "swipe-short": bad})
+        self.assertFalse(c.receipt_ok(r))
+
+    def test_required_check_failing_is_not_ok(self):
+        bad = {"ok": False, "detail": 1}
+        r = self.receipt(**{"composer-in-thread": bad, "thread-messages-rendered": self.PASS})
+        self.assertFalse(c.receipt_ok(r))
+
+
 class Wiring(unittest.TestCase):
     """Static checks on composer-swipe-e2e.py (cannot import it: needs fsd/numpy/PIL)."""
 
@@ -315,6 +434,11 @@ class Wiring(unittest.TestCase):
         self.assertLess(i_u2, i_open)
         self.assertIn('check("undo-restores-card"', self.src)
         self.assertIn('check("undo-restores-card-after-short"', self.src)
+
+    def test_receipt_ok_uses_guard_and_scroll_runs_before_card_pick(self):
+        self.assertIn('receipt["ok"] = receipt_ok(receipt)', self.src)
+        self.assertNotIn('receipt["ok"] = not receipt["failures"]', self.src)
+        self.assertLess(self.src.index("ensure_persisted_cards(s, nodes"), self.src.index('check("thread-card-found"'))
 
     def test_no_display_zero_commands(self):
         self.assertNotIn("--display 0", self.src)
