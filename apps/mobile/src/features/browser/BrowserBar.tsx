@@ -191,7 +191,10 @@ function BrowserBar(
           ) : null}
           {/* On a tablet the address stays a readable width, centered between the buttons. */}
           <View className="min-w-0 flex-1 items-center">
-            <Glass ink={ink} className="h-11 w-full max-w-2xl flex-row items-center rounded-full">
+            <Glass
+              ink={ink}
+              className="h-[44px] w-full max-w-2xl flex-row items-center rounded-full"
+            >
               <TextInput
                 accessibilityLabel={gt({ context: "browser address bar" })`Address`}
                 editable={props.editable}
@@ -206,7 +209,7 @@ function BrowserBar(
                   props.onSubmit(value);
                 }}
                 placeholder={gt`Enter a URL`}
-                placeholderTextColor={themeColorWithAlpha(inkColor, 0.45)}
+                placeholderTextColor={themeColorWithAlpha(inkColor, 0.6)}
                 selectionColor={themeVariables["--color-primary"]}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -216,7 +219,7 @@ function BrowserBar(
                 lineBreakModeIOS="middle"
                 numberOfLines={1}
                 textAlign={draft === null ? "center" : "left"}
-                className="h-11 min-w-0 flex-1 pl-3 font-sans text-[15px]"
+                className="h-[44px] min-w-0 flex-1 pl-3 font-sans text-[15px]"
                 style={{ color: inkColor }}
               />
               <Pressable
@@ -224,7 +227,7 @@ function BrowserBar(
                 accessibilityLabel={gt`Reload page`}
                 disabled={!props.editable}
                 onPress={props.onReload}
-                className="h-11 w-9 items-center justify-center"
+                className="h-[44px] w-[44px] items-center justify-center"
               >
                 <SymbolView
                   name="arrow.clockwise"
@@ -347,7 +350,7 @@ function RoundButton(props: {
 }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={props.label} onPress={props.onPress}>
-      <Glass ink={props.ink} className="size-10 items-center justify-center rounded-full">
+      <Glass ink={props.ink} className="size-[44px] items-center justify-center rounded-full">
         <SymbolView
           name={props.icon}
           size={17}

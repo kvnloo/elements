@@ -36,6 +36,9 @@ vi.mock("@react-navigation/native", () => ({
   usePreventRemove: () => {},
 }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
+vi.mock("../layout/workspace/WorkspaceTabsContext", () => ({
+  useWorkspaceTabControls: () => null,
+}));
 vi.mock("@expo/ui/community/datetime-picker", () => ({
   DateTimePicker: (props: NonNullable<typeof mocks.timePicker>) => {
     mocks.timePicker = props;

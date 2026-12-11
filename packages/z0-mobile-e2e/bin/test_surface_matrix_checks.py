@@ -95,5 +95,154 @@ class Allowlist(unittest.TestCase):
         self.assertEqual(smc.probe_link("elements://settings/about"), "elements://settings/about")
 
 
+W = 1080
+SCRIM = (20, 20, 20)
+SHEET = (250, 250, 250)
+
+
+class Sheet(unittest.TestCase):
+    def rows(self, top):
+        return [SCRIM] * top + [SHEET] * (H - top)
+
+    def test_finds_sheet_top_below_scrim(self):
+        self.assertEqual(smc.sheet_top_px(self.rows(900)), 900)
+
+    def test_no_boundary_grades_everything(self):
+        self.assertIsNone(smc.sheet_top_px([SHEET] * H))
+        self.assertIsNone(smc.sheet_top_px([SHEET] * 10))
+
+    def test_thin_strip_is_not_a_sheet(self):
+        self.assertIsNone(smc.sheet_top_px([SCRIM] * 2000 + [SHEET] * 10))
+
+    def test_header_tint_and_varied_scrim_content(self):
+        header, body = (240, 225, 243), (250, 245, 252)
+        varied = [(170 + (i % 7) * 3, 160, 172) for i in range(820)]  # dimmed content behind
+        rows = varied + [header] * 160 + [body] * (H - 980)
+        self.assertEqual(smc.sheet_top_px(rows), 820)
+
+    def test_only_nodes_wholly_behind_scrim_are_dropped(self):
+        behind = N("Local folder", (0, 300, 600, 420))
+        inside = N("Branch", (0, 1000, 600, 1100), clickable=True)
+        straddle = N("Header", (0, 850, 600, 950))
+        kept, hidden = smc.drop_behind_sheet([behind, inside, straddle], 900)
+        self.assertEqual(hidden, ["Local folder"])
+        self.assertEqual(kept, [inside, straddle])
+
+    def test_sheet_nodes_still_fail_checks(self):
+        tiny = N("Create branch", (0, 1000, 600, 1040), clickable=True)
+        kept, _ = smc.drop_behind_sheet([N("bg", (0, 0, 600, 100)), tiny], 900)
+        self.assertEqual(smc.small_touch_targets(kept, DPI, H), [["Create branch", 15.2]])
+
+    def test_unknown_sheet_hides_nothing(self):
+        n = N("x")
+        self.assertEqual(smc.drop_behind_sheet([n], None), ([n], []))
+
+
+class TabBar(unittest.TestCase):
+    def bar(self):
+        return [N(f"tab{i}", (100 + i * 200, 2100, 280 + i * 200, 2240), clickable=True) for i in range(4)]
+
+    def test_finds_bar_from_aligned_clickable_tabs(self):
+        self.assertEqual(smc.find_tab_bar(self.bar(), W, H), (100, 2100, 880, 2240))
+
+    def test_no_bar_without_three_aligned_tabs(self):
+        two = self.bar()[:2] + [N("x", (0, 2000, 100, 2200), clickable=True)]
+        self.assertIsNone(smc.find_tab_bar(two, W, H))
+        self.assertIsNone(smc.find_tab_bar([], W, H))
+
+    def test_full_width_rows_are_not_tabs(self):
+        rows = [N("r", (0, 2100, W, 2240), clickable=True) for _ in range(4)]
+        self.assertIsNone(smc.find_tab_bar(rows, W, H))
+
+    def test_occluded_row_dropped_but_bar_and_clear_rows_graded(self):
+        tabs = self.bar()
+        bar = smc.find_tab_bar(tabs, W, H)
+        occluded = N("GitLab", (50, 2080, 600, 2200))
+        clear = N("Github", (50, 1800, 600, 1900))
+        scroller = N("", (0, 0, W, 2340))
+        kept, hidden = smc.drop_behind_tab_bar([*tabs, occluded, clear, scroller], bar)
+        self.assertEqual(hidden, ["GitLab"])
+        self.assertEqual(kept, [*tabs, clear, scroller])
+
+    def test_no_bar_drops_nothing(self):
+        n = N("x", (0, 2100, 100, 2200))
+        self.assertEqual(smc.drop_behind_tab_bar([n], None), ([n], []))
+
+
+class Blank(unittest.TestCase):
+    def test_compact_banner_with_text_is_not_blank(self):
+        self.assertFalse(smc.is_blank(0.99, [N("Something failed to send")]))
+
+    def test_spinner_is_not_blank(self):
+        spinner = N("")
+        spinner.cls = "android.widget.ProgressBar"
+        self.assertFalse(smc.is_blank(0.999, [spinner]))
+
+    def test_empty_uniform_screen_is_blank(self):
+        self.assertTrue(smc.is_blank(0.999, []))
+        self.assertTrue(smc.is_blank(0.99, [N("   ")]))
+
+    def test_varied_screen_is_not_blank(self):
+        self.assertFalse(smc.is_blank(0.6, []))
+
+
+class Reach(unittest.TestCase):
+    def test_fixture_not_ready_fails_everywhere(self):
+        n = [N("Showcase fixture not ready")]
+        self.assertEqual(smc.reach_failures("route:A", n), ["not-reached"])
+        self.assertEqual(smc.reach_failures("state:components/RenderErrorBoundary.tsx", n), ["not-reached"])
+
+    def test_render_failure_fails_other_surfaces(self):
+        self.assertEqual(smc.reach_failures("route:A", [N("Showcase render failure")]), ["not-reached"])
+
+    def test_render_error_boundary_demo_passes_and_needs_its_text(self):
+        sid = "state:components/RenderErrorBoundary.tsx"
+        self.assertEqual(smc.reach_failures(sid, [N("Showcase render failure")]), [])
+        self.assertEqual(smc.reach_failures(sid, [N("Hello")]), ["not-reached"])
+
+    def test_crash_text_fails_even_the_exempt_surface(self):
+        sid = "state:components/RenderErrorBoundary.tsx"
+        self.assertEqual(smc.reach_failures(sid, [N("Showcase render failure"), N("Something went wrong")]), ["not-reached"])
+
+    def test_positive_reach_requires_some_content(self):
+        self.assertEqual(smc.reach_failures("route:A", []), ["not-reached"])
+        self.assertEqual(smc.reach_failures("route:A", [N("Settings")]), [])
+
+    def test_reach_accepts_spinner_only_and_editable_only_screens(self):
+        spinner = N("")
+        spinner.cls = "android.widget.ProgressBar"
+        self.assertEqual(smc.reach_failures("state:components/LoadingScreen.tsx", [spinner]), [])
+        self.assertEqual(smc.reach_failures("route:A", [N("", editable=True)]), [])
+        self.assertEqual(smc.reach_failures("route:A", [N("")]), ["not-reached"])
+
+
+class Spec(unittest.TestCase):
+    def test_spec_is_18_combos(self):
+        combos = smc.spec_combos()
+        self.assertEqual(len(combos), 18)
+        self.assertEqual(len(set(combos)), 18)
+        self.assertEqual(sum(s == "1.0" for _, s in combos), 10)
+        self.assertEqual(sorted(s for t, s in combos if s != "1.0"), ["0.65"] * 2 + ["0.85"] * 2 + ["1.3"] * 2 + ["2.0"] * 2)
+        self.assertEqual(126 * len(combos), 2268)
+
+    def test_completeness_reports_missing_and_failing(self):
+        combos = [("t3-chat-light", "1.0"), ("t3-chat-dark", "1.0")]
+        cells = [
+            {"cell": "a|t3-chat-light|1.0", "pass": True},
+            {"cell": "a|t3-chat-dark|1.0", "pass": False},
+            {"cell": "b|t3-chat-light|1.0", "pass": True},
+        ]
+        r = smc.completeness(["a", "b"], cells, combos)
+        self.assertEqual(r["expected"], 4)
+        self.assertEqual(r["missing"], ["b|t3-chat-dark|1.0"])
+        self.assertEqual(r["failing_surfaces"], ["a"])
+        self.assertFalse(r["complete"])
+
+    def test_completeness_true_only_when_all_present_and_passing(self):
+        combos = smc.spec_combos()
+        cells = [{"cell": f"s|{t}|{sc}", "pass": True} for t, sc in combos]
+        self.assertTrue(smc.completeness(["s"], cells, combos)["complete"])
+
+
 if __name__ == "__main__":
     unittest.main()

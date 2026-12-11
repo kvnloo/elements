@@ -6,7 +6,6 @@ import Constants from "expo-constants";
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import { useRef, useState } from "react";
 import { Pressable, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -20,10 +19,11 @@ import {
 import { SettingsRow } from "./components/SettingsRow";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsScreen } from "./components/SettingsScreen";
+import { useSettingsBottomPadding } from "./useSettingsBottomPadding";
 
 export function SettingsAboutRouteScreen() {
   const gt = useGT();
-  const insets = useSafeAreaInsets();
+  const bottomPadding = useSettingsBottomPadding();
 
   return (
     <SettingsScreen title={gt`About`}>
@@ -32,7 +32,7 @@ export function SettingsAboutRouteScreen() {
         showsVerticalScrollIndicator={false}
         className="flex-1"
         contentContainerClassName="gap-6 px-5 pt-4"
-        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
+        contentContainerStyle={{ paddingBottom: bottomPadding }}
       >
         <AppSettingsSection />
       </ScrollView>

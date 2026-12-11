@@ -1,5 +1,10 @@
 #!/usr/bin/env node
-/** Writes packages/z0-mobile-e2e/surfaces.json from apps/mobile/src. `--check` exits 1 on drift. */
+/**
+ * Writes packages/z0-mobile-e2e/surfaces.json from apps/mobile/src, formatted with `vp fmt`.
+ * `--check` compares parsed JSON (not bytes) and exits 1 on drift, so it agrees with
+ * `pnpm run fmt:check` on the committed, vp-formatted file.
+ */
+import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
@@ -10,15 +15,21 @@ const here = NodePath.dirname(NodeURL.fileURLToPath(import.meta.url));
 const pkgRoot = NodePath.resolve(here, "..");
 const repoRoot = NodePath.resolve(pkgRoot, "..", "..");
 const target = NodePath.join(pkgRoot, "surfaces.json");
-const next = `${JSON.stringify(buildSurfaceInventory(repoRoot), null, 2)}\n`;
+const next = buildSurfaceInventory(repoRoot);
 
 if (process.argv.includes("--check")) {
-  const current = NodeFS.existsSync(target) ? NodeFS.readFileSync(target, "utf8") : "";
-  if (current !== next) {
+  const current = NodeFS.existsSync(target)
+    ? JSON.parse(NodeFS.readFileSync(target, "utf8"))
+    : null;
+  if (JSON.stringify(current) !== JSON.stringify(next)) {
     console.error("surfaces.json is stale: run packages/z0-mobile-e2e/bin/surface-inventory");
     process.exit(1);
   }
 } else {
-  NodeFS.writeFileSync(target, next);
+  NodeFS.writeFileSync(target, `${JSON.stringify(next, null, 2)}\n`);
+  NodeChildProcess.execFileSync("pnpm", ["exec", "vp", "fmt", target], {
+    cwd: repoRoot,
+    stdio: "ignore",
+  });
   console.log(`wrote ${target}`);
 }
