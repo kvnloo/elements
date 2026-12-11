@@ -4,6 +4,8 @@ import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { keyboardDockStyle } from "../motion/layoutFreeMotion";
+
 const CLOSED_MIN_PAD = 8;
 
 /**
@@ -20,11 +22,14 @@ export function KeyboardDock({
 }) {
   const insets = useSafeAreaInsets();
   const { height, progress } = useReanimatedKeyboardAnimation();
-  const lift = useAnimatedStyle(() => ({
-    transform: [{ translateY: height.value }],
-    paddingBottom: Math.max(insets.bottom, CLOSED_MIN_PAD) * (1 - progress.value),
-  }));
-  return <Animated.View style={[styles.stick, style, lift]}>{children}</Animated.View>;
+  const pad = Math.max(insets.bottom, CLOSED_MIN_PAD);
+  // Static pad + translate: the pad that used to animate away is folded into translateY.
+  const lift = useAnimatedStyle(() => keyboardDockStyle(height.value, progress.value, pad));
+  return (
+    <Animated.View style={[styles.stick, style, { paddingBottom: pad }, lift]}>
+      {children}
+    </Animated.View>
+  );
 }
 
 const styles = StyleSheet.create({

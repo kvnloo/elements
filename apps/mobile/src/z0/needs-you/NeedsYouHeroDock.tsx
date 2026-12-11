@@ -4,7 +4,7 @@ import { buildHeroDock } from "@t3tools/z0-cards/needs-you";
 import { T, useGT, Var } from "gt-react-native";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { View } from "react-native";
-import Animated, { LinearTransition } from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut, ReduceMotion } from "react-native-reanimated";
 
 import { AppText } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
@@ -93,7 +93,8 @@ export function NeedsYouHeroDock({
   return (
     <View ref={cardRef} collapsable={false}>
       <Animated.View
-        layout={LinearTransition}
+        entering={FadeIn.duration(160).reduceMotion(ReduceMotion.System)}
+        exiting={FadeOut.duration(120).reduceMotion(ReduceMotion.System)}
         accessibilityLiveRegion="polite"
         className="mx-3.5 my-2 gap-2 rounded-[20px] border border-border bg-card-alt p-4"
       >
