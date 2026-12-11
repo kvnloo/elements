@@ -54,7 +54,9 @@
       "line": 247,
       "reach": {
         "deepLink": "elements://settings/environments/:environmentId",
-        "needsParams": ["environmentId"],
+        "needsParams": [
+          "environmentId"
+        ],
         "showcaseLink": "elements://showcase/surface?id=route%3ASettingsEnvironmentDetail"
       },
       "presentation": "settingsPage",
@@ -470,7 +472,9 @@
       "line": 430,
       "reach": {
         "deepLink": "elements://settings/open-source-licenses/:entryKey",
-        "needsParams": ["entryKey"],
+        "needsParams": [
+          "entryKey"
+        ],
         "showcaseLink": "elements://showcase/surface?id=route%3ASettingsOpenSourceLicense"
       },
       "presentation": "settingsPage",
@@ -664,7 +668,13 @@
       "line": 610,
       "reach": {
         "deepLink": "elements://issues/:environmentId/:projectId/:tracker/:scope/:issueKey",
-        "needsParams": ["environmentId", "projectId", "tracker", "scope", "issueKey"],
+        "needsParams": [
+          "environmentId",
+          "projectId",
+          "tracker",
+          "scope",
+          "issueKey"
+        ],
         "showcaseLink": "elements://showcase/surface?id=route%3AIssue"
       },
       "presentation": "pageRoute"
@@ -840,7 +850,9 @@
       "line": 692,
       "reach": {
         "deepLink": "elements://new/draft/attachments/:attachmentId",
-        "needsParams": ["attachmentId"],
+        "needsParams": [
+          "attachmentId"
+        ],
         "showcaseLink": "elements://showcase/surface?id=route%3ANewTaskAttachment"
       },
       "presentation": "pageRoute"
@@ -905,7 +917,9 @@
       "line": 721,
       "reach": {
         "deepLink": "elements://environments/:environmentId/local-preview",
-        "needsParams": ["environmentId"],
+        "needsParams": [
+          "environmentId"
+        ],
         "showcaseLink": "elements://showcase/surface?id=route%3AThreadLocalPreview"
       },
       "presentation": "immersiveRoute"
