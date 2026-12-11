@@ -554,6 +554,8 @@ const config: ExpoConfig = {
     // Mods run in reverse order; expo-widgets must create and wipe the target before assets are added.
     ...(!isIosPersonalTeamBuild ? ["./plugins/withWidgetLogoAsset.cjs", widgetsPlugin] : []),
     "./plugins/withAndroidNetworkSecurityConfig.cjs",
+    // No-op unless Z0_PROFILEABLE=1 (perfetto/heapprofd profiling build).
+    "./plugins/withAndroidProfileable.cjs",
     "./plugins/withAndroidGradleHeap.cjs",
     "./plugins/withAndroidReleaseSigning.cjs",
     "./plugins/withAndroidInputBackground.cjs",
