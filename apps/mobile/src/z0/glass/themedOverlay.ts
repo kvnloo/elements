@@ -9,7 +9,10 @@ import type { GlassModeTokens } from "./glassV2";
  * theme, so every overlay is opaque and on-theme in all 10 theme variants. The glass modes
  * (obsidian/vibrant/...) stay as an accent flavour for the dock, never as an overlay surface.
  */
-export function useOverlayTokens(): GlassModeTokens & { readonly scrim: string } {
+export function useOverlayTokens(): GlassModeTokens & {
+  readonly scrim: string;
+  readonly danger: string;
+} {
   const { themeVariables: theme, themeAppearance } = useAppearancePreferences();
   return useMemo(() => {
     const dark = themeAppearance === "dark";
@@ -48,6 +51,7 @@ export function useOverlayTokens(): GlassModeTokens & { readonly scrim: string }
         4.5,
       ),
       scrim: dark ? "rgba(0,0,0,0.62)" : "rgba(0,0,0,0.38)",
+      danger: themeColorWithContrast(theme["--color-danger-foreground"] ?? ink, surface, 4.5),
     };
   }, [theme, themeAppearance]);
 }

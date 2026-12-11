@@ -4,6 +4,7 @@ import { AppRegistry } from "react-native";
 import { lazyScreen } from "../lib/lazyScreen";
 import { modalRoute } from "../features/layout/route-options";
 import { Z0LIVE_ENABLED } from "./flag";
+import { SHOWCASE_SCREENS } from "./showcase/routes";
 
 // Every screen module loads on first navigation (or first mini-app launch), so the card gallery,
 // call, Hermes and surface trees do not run before Home's first paint.
@@ -100,4 +101,5 @@ const screens = {
 export const Z0_SCREENS = {
   ...hermesScreens,
   ...(Z0LIVE_ENABLED ? screens : {}),
-} as typeof screens & typeof hermesScreens;
+  ...SHOWCASE_SCREENS,
+} as typeof screens & typeof hermesScreens & typeof SHOWCASE_SCREENS;

@@ -8,6 +8,7 @@ import Svg, { Rect, Text } from "react-native-svg";
 import { useResolveClassNames } from "uniwind";
 
 import { countGlyphs, projectIconColorClassNames, type ProjectIconGlyph } from "../lib/projectIcon";
+import { useMonogramInk } from "../lib/useMonogramInk";
 
 const TILE_SIZE = 48;
 
@@ -137,6 +138,7 @@ function MonogramTile(props: { readonly text: string; readonly color: ProjectIco
   const classNames = projectIconColorClassNames(props.color);
   const background = useResolveClassNames(classNames.background);
   const foreground = useResolveClassNames(`font-mono ${classNames.text}`);
+  const ink = useMonogramInk(classNames.text);
   const fontSize = TILE_SIZE * (countGlyphs(props.text) === 1 ? 0.6 : 0.515625);
   return (
     <>
@@ -150,7 +152,7 @@ function MonogramTile(props: { readonly text: string; readonly color: ProjectIco
         x={TILE_SIZE / 2}
         y={TILE_SIZE / 2 + fontSize * 0.36}
         textAnchor="middle"
-        fill={String(foreground.color)}
+        fill={ink ?? String(foreground.color)}
         fontFamily={typeof foreground.fontFamily === "string" ? foreground.fontFamily : undefined}
         fontWeight="700"
         fontSize={fontSize}
