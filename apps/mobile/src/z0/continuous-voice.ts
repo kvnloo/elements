@@ -7,6 +7,7 @@
 import * as Schema from "effect/Schema";
 
 import { drivingMode } from "./actions/drivingMode";
+import { MicToWireProbe } from "./mic-to-wire";
 import { laneContext, turboLane } from "./turboLane";
 import { isZ0ActionId, runZ0Action } from "./actions/z0Action";
 import { isZ0VoiceTool, runZ0VoiceTool, z0ActionVoiceTools } from "./actions/z0ActionVoice";
@@ -17,6 +18,8 @@ export interface VoicePeer {
   mute(value: boolean): void;
   send(event: object): void;
   close(): void;
+  /** Cumulative outbound audio RTP packets (WebRTC getStats); omitted when unavailable. */
+  outboundPackets?(): Promise<number | undefined>;
 }
 
 /** One answered ask: the lane the broker says produced it and ms from the final transcript to the reply. */
@@ -122,6 +125,12 @@ export class ContinuousVoice {
   private eventCounter = 0;
   private userPartial = "";
   private assistantPartial = "";
+
+  // Phone-side mic-to-wire latency (J3): best-effort observation, never blocks a turn.
+  private micToWire = new MicToWireProbe(
+    () => this.peer,
+    (sample) => void this.observation("mic_to_wire", "", sample).catch(() => {}),
+  );
 
   constructor(private io: VoiceIO) {}
 
@@ -351,6 +360,7 @@ export class ContinuousVoice {
     if (event.type === "input_audio_buffer.speech_stopped") {
       this.user = false;
       this.clearTranscriptWatchdog();
+      if (!this.state.muted) this.micToWire.speechEnded();
       if (!this.speechTranscriptArrived && !this.state.muted) {
         this.transcriptTimeout = setTimeout(() => {
           this.transcriptTimeout = undefined;
@@ -691,6 +701,7 @@ export class ContinuousVoice {
   async stop(note?: string, options: { cancelWork?: boolean } = {}): Promise<void> {
     ++this.generation;
     clearInterval(this.timer);
+    this.micToWire.cancel();
     clearTimeout(this.timeout);
     clearTimeout(this.quick);
     this.clearTranscriptWatchdog();
