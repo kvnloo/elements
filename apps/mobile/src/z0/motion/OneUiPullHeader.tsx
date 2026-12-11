@@ -45,7 +45,7 @@ export const OneUiPullHeader = memo(function OneUiPullHeader({
   const progress = useSharedValue(expanded ? 1 : 0);
   const [open, setOpen] = useState(expanded);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drives Reanimated spring height from external scroll/pull state
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- drives Reanimated progress from external scroll/pull state
   useEffect(() => {
     // The panel keeps its static slot until the collapse slide finishes, so only
     // transform/opacity animate; the slot itself changes size once, never per frame.
