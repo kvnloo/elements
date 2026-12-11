@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Pressable, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
+  cancelAnimation,
   Easing,
   ReduceMotion,
   runOnJS,
@@ -20,7 +21,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
-import { useReduceMotionEnabled } from "../../lib/appState";
+import { useAppActive, useReduceMotionEnabled } from "../../lib/appState";
 import {
   flattenThemeColor,
   themeColorWithAlpha,
@@ -68,6 +69,7 @@ export function CalmSparkCanvas(props: CalmSparkCanvasProps) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const reduceMotion = useReduceMotionEnabled();
+  const appActive = useAppActive();
   const {
     themeVariables: theme,
     themeAppearance,
@@ -97,7 +99,8 @@ export function CalmSparkCanvas(props: CalmSparkCanvasProps) {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- idle float for the spark; stops under reduce-motion
   useEffect(() => {
-    if (reduceMotion || hero === null) {
+    if (reduceMotion || !appActive || hero === null) {
+      cancelAnimation(orbBob);
       orbBob.set(0);
       return;
     }
@@ -110,7 +113,8 @@ export function CalmSparkCanvas(props: CalmSparkCanvasProps) {
         -1,
       ),
     );
-  }, [hero, orbBob, reduceMotion]);
+    return () => cancelAnimation(orbBob);
+  }, [appActive, hero, orbBob, reduceMotion]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a feed that goes away closes any open burst
   useEffect(() => {

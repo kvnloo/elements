@@ -4,7 +4,8 @@
  * Usage: node scripts/mobile-showcase-fixture.ts <rootDir>
  */
 import * as NodeFSP from "node:fs/promises";
-import * as NodeProcess from "node:process";
+// oxlint-disable-next-line t3code/namespace-node-imports -- the namespace object has no `.on`; signal handlers live on the default export.
+import NodeProcess from "node:process";
 
 import {
   buildShowcasePairingUrl,

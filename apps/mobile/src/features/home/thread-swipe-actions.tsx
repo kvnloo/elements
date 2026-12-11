@@ -617,7 +617,7 @@ function SwipeActionSlot({
   readonly children: ReactNode;
   readonly translation: SharedValue<number>;
 }) {
-  const style = useAnimatedStyle(() => ({ opacity: actionOpacity.value, height: "100%" }));
+  const style = useAnimatedStyle(() => ({ opacity: actionOpacity.value }));
   const attach = useCallback(() => {
     activeTranslationRef.current = translation;
     return () => {
@@ -626,7 +626,7 @@ function SwipeActionSlot({
   }, [activeTranslationRef, translation]);
 
   return (
-    <Animated.View ref={attach} style={style}>
+    <Animated.View ref={attach} style={[{ height: "100%" }, style]}>
       {children}
     </Animated.View>
   );
