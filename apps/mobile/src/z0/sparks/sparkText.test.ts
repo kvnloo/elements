@@ -39,6 +39,11 @@ describe("sanitizeSparkText", () => {
   it("leaves comparisons in prose alone", () => {
     expect(sanitizeSparkText("loop while i<n and a < b")).toBe("loop while i<n and a < b");
   });
+  it("does not eat prose after a bare less-than", () => {
+    expect(sanitizeSparkText("loop while i<n and done")).toBe("loop while i<n and done");
+    expect(sanitizeSparkText("until i<N")).toBe("until i<N");
+    expect(sanitizeSparkText('Root <ReducedMotionConfig reducedMotion="user"')).toBe("Root");
+  });
   it("returns empty for nullish", () => {
     expect(sanitizeSparkText(null)).toBe("");
     expect(sanitizeSparkText(undefined)).toBe("");

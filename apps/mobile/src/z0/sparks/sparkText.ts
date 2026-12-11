@@ -11,7 +11,10 @@ export function sanitizeSparkText(input: string | null | undefined): string {
   // Closed tags (attributes may span lines or contain `=>`), then a tag cut off at the very end.
   // A bare `i<n` or `a < b` in prose is not a tag and is left alone.
   text = text.replace(/<\/?[A-Za-z][\w.:-]*(?:\s(?:[^<>]|(?<==)>){0,400}?)?\/?(?<!=)>/g, " ");
-  text = text.replace(/<\/?(?:[A-Z][\w.]*|[A-Za-z][\w.:-]*\s[^<>]{0,400})$/, " ");
+  text = text.replace(
+    /(?<!\w)<\/?(?:[A-Z][\w.]*|[A-Za-z][\w.:-]*\s+\w+=[^<>]{0,400}|[A-Za-z][\w.:-]*\s+\w+)$/,
+    " ",
+  );
   // Images and links keep their label only.
   text = text.replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1");
   text = text.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
