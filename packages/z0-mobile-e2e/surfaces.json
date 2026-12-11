@@ -54,7 +54,8 @@
       "line": 247,
       "reach": {
         "deepLink": "elements://settings/environments/:environmentId",
-        "needsParams": ["environmentId"]
+        "needsParams": ["environmentId"],
+        "showcaseLink": "elements://showcase/surface?id=route%3ASettingsEnvironmentDetail"
       },
       "presentation": "settingsPage",
       "settings": true
@@ -87,7 +88,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 263,
       "reach": {
-        "tapPath": "navigate(\"SettingsSourceControlProvider\") (screen SettingsSourceControlProviderRouteScreen)"
+        "tapPath": "navigate(\"SettingsSourceControlProvider\") (screen SettingsSourceControlProviderRouteScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3ASettingsSourceControlProvider"
       },
       "presentation": "settingsPage",
       "settings": true
@@ -98,7 +100,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 267,
       "reach": {
-        "tapPath": "navigate(\"SettingsIssueTracker\") (screen SettingsIssueTrackerRouteScreen)"
+        "tapPath": "navigate(\"SettingsIssueTracker\") (screen SettingsIssueTrackerRouteScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3ASettingsIssueTracker"
       },
       "presentation": "settingsPage",
       "settings": true
@@ -307,7 +310,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 361,
       "reach": {
-        "tapPath": "navigate(\"SettingsVoice\") (screen SettingsVoiceRouteScreen)"
+        "tapPath": "navigate(\"SettingsVoice\") (screen SettingsVoiceRouteScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3ASettingsVoice"
       },
       "presentation": "settingsPage",
       "settings": true
@@ -318,7 +322,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 366,
       "reach": {
-        "tapPath": "navigate(\"SettingsVoiceModels\") (screen SettingsVoiceModelsRouteScreen)"
+        "tapPath": "navigate(\"SettingsVoiceModels\") (screen SettingsVoiceModelsRouteScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3ASettingsVoiceModels"
       },
       "settings": true
     },
@@ -361,7 +366,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 388,
       "reach": {
-        "tapPath": "navigate(\"SettingsScheduledTaskEdit\") (screen SettingsScheduledTaskEditRouteScreen)"
+        "tapPath": "navigate(\"SettingsScheduledTaskEdit\") (screen SettingsScheduledTaskEditRouteScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3ASettingsScheduledTaskEdit"
       },
       "presentation": "settingsPage",
       "settings": true
@@ -372,7 +378,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 392,
       "reach": {
-        "tapPath": "navigate(\"SettingsScheduledTaskBranch\") (screen ScheduledTaskBranchPickerRouteScreen)"
+        "tapPath": "navigate(\"SettingsScheduledTaskBranch\") (screen ScheduledTaskBranchPickerRouteScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3ASettingsScheduledTaskBranch"
       },
       "presentation": "settingsPage",
       "settings": true
@@ -383,7 +390,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 396,
       "reach": {
-        "tapPath": "navigate(\"SettingsScheduledTaskThread\") (screen ScheduledTaskThreadPickerRouteScreen)"
+        "tapPath": "navigate(\"SettingsScheduledTaskThread\") (screen ScheduledTaskThreadPickerRouteScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3ASettingsScheduledTaskThread"
       },
       "presentation": "settingsPage",
       "settings": true
@@ -394,7 +402,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 400,
       "reach": {
-        "tapPath": "navigate(\"SettingsScheduledTaskModel\") (screen ScheduledTaskModelPickerRouteScreen)"
+        "tapPath": "navigate(\"SettingsScheduledTaskModel\") (screen ScheduledTaskModelPickerRouteScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3ASettingsScheduledTaskModel"
       },
       "settings": true
     },
@@ -437,7 +446,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 421,
       "reach": {
-        "tapPath": "navigate(\"SettingsUsageAccount\") (screen UsageLimitAccountScreen)"
+        "tapPath": "navigate(\"SettingsUsageAccount\") (screen UsageLimitAccountScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3ASettingsUsageAccount"
       },
       "presentation": "settingsPage",
       "settings": true
@@ -460,7 +470,8 @@
       "line": 430,
       "reach": {
         "deepLink": "elements://settings/open-source-licenses/:entryKey",
-        "needsParams": ["entryKey"]
+        "needsParams": ["entryKey"],
+        "showcaseLink": "elements://showcase/surface?id=route%3ASettingsOpenSourceLicense"
       },
       "presentation": "settingsPage",
       "settings": true
@@ -522,7 +533,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 548,
       "reach": {
-        "tapPath": "navigate(\"Home\") (screen WorkspaceRootScreen)"
+        "tapPath": "navigate(\"Home\") (screen WorkspaceRootScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AHome"
       },
       "presentation": "pageRoute"
     },
@@ -532,7 +544,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 562,
       "reach": {
-        "tapPath": "navigate(\"PullRequest\") (screen PullRequestRouteScreen)"
+        "tapPath": "navigate(\"PullRequest\") (screen PullRequestRouteScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3APullRequest"
       },
       "presentation": "pageRoute"
     },
@@ -542,7 +555,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 570,
       "reach": {
-        "tapPath": "navigate(\"PullRequestGuideStop\") (screen PullRequestGuideStopScreen)"
+        "tapPath": "navigate(\"PullRequestGuideStop\") (screen PullRequestGuideStopScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3APullRequestGuideStop"
       },
       "presentation": "pageRoute"
     },
@@ -552,7 +566,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 574,
       "reach": {
-        "tapPath": "navigate(\"PullRequestFile\") (screen PullRequestFileRouteScreen)"
+        "tapPath": "navigate(\"PullRequestFile\") (screen PullRequestFileRouteScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3APullRequestFile"
       },
       "presentation": "pageRoute"
     },
@@ -562,7 +577,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 578,
       "reach": {
-        "tapPath": "navigate(\"PullRequestFiles\") (screen PullRequestFilesSheet)"
+        "tapPath": "navigate(\"PullRequestFiles\") (screen PullRequestFilesSheet)",
+        "showcaseLink": "elements://showcase/surface?id=route%3APullRequestFiles"
       },
       "presentation": "sheetRoute"
     },
@@ -572,7 +588,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 582,
       "reach": {
-        "tapPath": "navigate(\"PullRequestReviewers\") (screen PullRequestReviewersScreen)"
+        "tapPath": "navigate(\"PullRequestReviewers\") (screen PullRequestReviewersScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3APullRequestReviewers"
       },
       "presentation": "sheetRoute"
     },
@@ -582,7 +599,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 586,
       "reach": {
-        "tapPath": "navigate(\"PullRequestLabels\") (screen PullRequestLabelsScreen)"
+        "tapPath": "navigate(\"PullRequestLabels\") (screen PullRequestLabelsScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3APullRequestLabels"
       }
     },
     {
@@ -591,7 +609,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 590,
       "reach": {
-        "tapPath": "navigate(\"PullRequestFilterSearch\") (screen PullRequestFilterSearchScreen)"
+        "tapPath": "navigate(\"PullRequestFilterSearch\") (screen PullRequestFilterSearchScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3APullRequestFilterSearch"
       }
     },
     {
@@ -600,7 +619,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 594,
       "reach": {
-        "tapPath": "navigate(\"PullRequestDiscussion\") (screen PullRequestDiscussionScreen)"
+        "tapPath": "navigate(\"PullRequestDiscussion\") (screen PullRequestDiscussionScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3APullRequestDiscussion"
       },
       "presentation": "pageRoute"
     },
@@ -610,7 +630,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 598,
       "reach": {
-        "tapPath": "navigate(\"PullRequestInlineComment\") (screen PullRequestInlineCommentScreen)"
+        "tapPath": "navigate(\"PullRequestInlineComment\") (screen PullRequestInlineCommentScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3APullRequestInlineComment"
       },
       "presentation": "sheetRoute"
     },
@@ -620,7 +641,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 602,
       "reach": {
-        "tapPath": "navigate(\"PullRequestReview\") (screen PullRequestReviewSheet)"
+        "tapPath": "navigate(\"PullRequestReview\") (screen PullRequestReviewSheet)",
+        "showcaseLink": "elements://showcase/surface?id=route%3APullRequestReview"
       },
       "presentation": "sheetRoute"
     },
@@ -630,7 +652,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 606,
       "reach": {
-        "tapPath": "navigate(\"PullRequestEdit\") (screen PullRequestEditScreen)"
+        "tapPath": "navigate(\"PullRequestEdit\") (screen PullRequestEditScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3APullRequestEdit"
       },
       "presentation": "sheetRoute"
     },
@@ -641,7 +664,8 @@
       "line": 610,
       "reach": {
         "deepLink": "elements://issues/:environmentId/:projectId/:tracker/:scope/:issueKey",
-        "needsParams": ["environmentId", "projectId", "tracker", "scope", "issueKey"]
+        "needsParams": ["environmentId", "projectId", "tracker", "scope", "issueKey"],
+        "showcaseLink": "elements://showcase/surface?id=route%3AIssue"
       },
       "presentation": "pageRoute"
     },
@@ -651,7 +675,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 615,
       "reach": {
-        "tapPath": "navigate(\"IssueEdit\") (screen IssueEditScreen)"
+        "tapPath": "navigate(\"IssueEdit\") (screen IssueEditScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AIssueEdit"
       },
       "presentation": "sheetRoute"
     },
@@ -661,7 +686,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 619,
       "reach": {
-        "tapPath": "navigate(\"IssueLabels\") (screen IssueLabelsScreen)"
+        "tapPath": "navigate(\"IssueLabels\") (screen IssueLabelsScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AIssueLabels"
       }
     },
     {
@@ -670,7 +696,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 623,
       "reach": {
-        "tapPath": "navigate(\"IssueAssignees\") (screen IssueAssigneesScreen)"
+        "tapPath": "navigate(\"IssueAssignees\") (screen IssueAssigneesScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AIssueAssignees"
       }
     },
     {
@@ -679,7 +706,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 627,
       "reach": {
-        "tapPath": "navigate(\"IssueFilterSearch\") (screen IssueFilterSearchScreen)"
+        "tapPath": "navigate(\"IssueFilterSearch\") (screen IssueFilterSearchScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AIssueFilterSearch"
       }
     },
     {
@@ -688,7 +716,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 631,
       "reach": {
-        "tapPath": "navigate(\"Thread\") (screen ThreadRouteScreen)"
+        "tapPath": "navigate(\"Thread\") (screen ThreadRouteScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AThread"
       },
       "presentation": "pageRoute"
     },
@@ -698,7 +727,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 636,
       "reach": {
-        "tapPath": "navigate(\"NewTaskProject\") (screen NewTaskRouteScreen)"
+        "tapPath": "navigate(\"NewTaskProject\") (screen NewTaskRouteScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3ANewTaskProject"
       },
       "presentation": "pageRoute"
     },
@@ -798,7 +828,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 687,
       "reach": {
-        "tapPath": "navigate(\"NewTaskFile\") (screen ThreadFileScreen)"
+        "tapPath": "navigate(\"NewTaskFile\") (screen ThreadFileScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3ANewTaskFile"
       },
       "presentation": "pageRoute"
     },
@@ -809,7 +840,8 @@
       "line": 692,
       "reach": {
         "deepLink": "elements://new/draft/attachments/:attachmentId",
-        "needsParams": ["attachmentId"]
+        "needsParams": ["attachmentId"],
+        "showcaseLink": "elements://showcase/surface?id=route%3ANewTaskAttachment"
       },
       "presentation": "pageRoute"
     },
@@ -828,7 +860,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 702,
       "reach": {
-        "tapPath": "navigate(\"ThreadTerminal\") (screen ThreadTerminalRouteScreen)"
+        "tapPath": "navigate(\"ThreadTerminal\") (screen ThreadTerminalRouteScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AThreadTerminal"
       },
       "presentation": "pageRoute"
     },
@@ -838,7 +871,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 707,
       "reach": {
-        "tapPath": "navigate(\"ThreadInspectorFullscreen\") (screen createNativeStackScreen)"
+        "tapPath": "navigate(\"ThreadInspectorFullscreen\") (screen createNativeStackScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AThreadInspectorFullscreen"
       },
       "presentation": "modalRoute"
     },
@@ -848,7 +882,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 711,
       "reach": {
-        "tapPath": "navigate(\"ThreadDevicePreview\") (screen DevicePreviewRouteScreen)"
+        "tapPath": "navigate(\"ThreadDevicePreview\") (screen DevicePreviewRouteScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AThreadDevicePreview"
       },
       "presentation": "immersiveRoute"
     },
@@ -858,7 +893,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 716,
       "reach": {
-        "tapPath": "navigate(\"ThreadBrowserPreview\") (screen BrowserPreviewRouteScreen)"
+        "tapPath": "navigate(\"ThreadBrowserPreview\") (screen BrowserPreviewRouteScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AThreadBrowserPreview"
       },
       "presentation": "immersiveRoute"
     },
@@ -869,7 +905,8 @@
       "line": 721,
       "reach": {
         "deepLink": "elements://environments/:environmentId/local-preview",
-        "needsParams": ["environmentId"]
+        "needsParams": ["environmentId"],
+        "showcaseLink": "elements://showcase/surface?id=route%3AThreadLocalPreview"
       },
       "presentation": "immersiveRoute"
     },
@@ -879,7 +916,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 726,
       "reach": {
-        "tapPath": "navigate(\"ThreadReview\") (screen ReviewSheet)"
+        "tapPath": "navigate(\"ThreadReview\") (screen ReviewSheet)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AThreadReview"
       },
       "presentation": "pageRoute"
     },
@@ -889,7 +927,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 731,
       "reach": {
-        "tapPath": "navigate(\"ThreadReviewComment\") (screen ReviewCommentComposerSheet)"
+        "tapPath": "navigate(\"ThreadReviewComment\") (screen ReviewCommentComposerSheet)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AThreadReviewComment"
       },
       "presentation": "sheetRoute"
     },
@@ -899,7 +938,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 736,
       "reach": {
-        "tapPath": "navigate(\"ThreadFiles\") (screen ThreadFilesTreeScreen)"
+        "tapPath": "navigate(\"ThreadFiles\") (screen ThreadFilesTreeScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AThreadFiles"
       },
       "presentation": "pageRoute"
     },
@@ -909,7 +949,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 741,
       "reach": {
-        "tapPath": "navigate(\"ThreadFile\") (screen ThreadFileScreen)"
+        "tapPath": "navigate(\"ThreadFile\") (screen ThreadFileScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AThreadFile"
       },
       "presentation": "pageRoute"
     },
@@ -919,7 +960,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 746,
       "reach": {
-        "tapPath": "navigate(\"ThreadMcpApp\") (screen McpAppFullscreenScreen)"
+        "tapPath": "navigate(\"ThreadMcpApp\") (screen McpAppFullscreenScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AThreadMcpApp"
       },
       "presentation": "modalRoute"
     },
@@ -929,7 +971,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 751,
       "reach": {
-        "tapPath": "navigate(\"ThreadAttachment\") (screen AttachmentFileScreen)"
+        "tapPath": "navigate(\"ThreadAttachment\") (screen AttachmentFileScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AThreadAttachment"
       },
       "presentation": "pageRoute"
     },
@@ -939,7 +982,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 756,
       "reach": {
-        "tapPath": "navigate(\"ThreadSettingsSheet\") (screen ExistingThreadSettingsRouteScreen)"
+        "tapPath": "navigate(\"ThreadSettingsSheet\") (screen ExistingThreadSettingsRouteScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AThreadSettingsSheet"
       }
     },
     {
@@ -948,7 +992,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 760,
       "reach": {
-        "tapPath": "navigate(\"ThreadQueue\") (screen ThreadQueueSheet)"
+        "tapPath": "navigate(\"ThreadQueue\") (screen ThreadQueueSheet)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AThreadQueue"
       },
       "presentation": "sheetRoute"
     },
@@ -958,7 +1003,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 764,
       "reach": {
-        "tapPath": "navigate(\"WorkflowRun\") (screen WorkflowRunRouteScreen)"
+        "tapPath": "navigate(\"WorkflowRun\") (screen WorkflowRunRouteScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AWorkflowRun"
       },
       "presentation": "pageRoute"
     },
@@ -968,7 +1014,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 769,
       "reach": {
-        "tapPath": "navigate(\"WorkflowStep\") (screen WorkflowStepSheet)"
+        "tapPath": "navigate(\"WorkflowStep\") (screen WorkflowStepSheet)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AWorkflowStep"
       },
       "presentation": "sheetRoute"
     },
@@ -978,7 +1025,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 773,
       "reach": {
-        "tapPath": "navigate(\"ThreadBackgroundWork\") (screen ThreadBackgroundWorkSheet)"
+        "tapPath": "navigate(\"ThreadBackgroundWork\") (screen ThreadBackgroundWorkSheet)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AThreadBackgroundWork"
       },
       "presentation": "sheetRoute"
     },
@@ -988,7 +1036,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 777,
       "reach": {
-        "tapPath": "navigate(\"ThreadAgents\") (screen ThreadAgentsSheet)"
+        "tapPath": "navigate(\"ThreadAgents\") (screen ThreadAgentsSheet)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AThreadAgents"
       },
       "presentation": "sheetRoute"
     },
@@ -998,7 +1047,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 781,
       "reach": {
-        "tapPath": "navigate(\"LinkedThread\") (screen LinkedThreadSheet)"
+        "tapPath": "navigate(\"LinkedThread\") (screen LinkedThreadSheet)",
+        "showcaseLink": "elements://showcase/surface?id=route%3ALinkedThread"
       },
       "presentation": "sheetRoute"
     },
@@ -1008,7 +1058,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 786,
       "reach": {
-        "tapPath": "navigate(\"LinkedThreadFullscreen\") (screen createNativeStackScreen)"
+        "tapPath": "navigate(\"LinkedThreadFullscreen\") (screen createNativeStackScreen)",
+        "showcaseLink": "elements://showcase/surface?id=route%3ALinkedThreadFullscreen"
       },
       "presentation": "modalRoute"
     },
@@ -1018,7 +1069,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 790,
       "reach": {
-        "tapPath": "navigate(\"ThreadGuestShare\") (screen ThreadGuestShareSheet)"
+        "tapPath": "navigate(\"ThreadGuestShare\") (screen ThreadGuestShareSheet)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AThreadGuestShare"
       },
       "presentation": "sheetRoute"
     },
@@ -1028,7 +1080,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 794,
       "reach": {
-        "tapPath": "navigate(\"ThreadWorkspaceFolder\") (screen ThreadWorkspaceFolderRoute)"
+        "tapPath": "navigate(\"ThreadWorkspaceFolder\") (screen ThreadWorkspaceFolderRoute)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AThreadWorkspaceFolder"
       },
       "presentation": "pageRoute"
     },
@@ -1038,7 +1091,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 798,
       "reach": {
-        "tapPath": "navigate(\"ThreadWorkspace\") (screen ThreadWorkspaceSheet)"
+        "tapPath": "navigate(\"ThreadWorkspace\") (screen ThreadWorkspaceSheet)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AThreadWorkspace"
       },
       "presentation": "sheetRoute"
     },
@@ -1048,7 +1102,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 802,
       "reach": {
-        "tapPath": "navigate(\"ThreadHandoff\") (screen ThreadHandoffSheet)"
+        "tapPath": "navigate(\"ThreadHandoff\") (screen ThreadHandoffSheet)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AThreadHandoff"
       },
       "presentation": "sheetRoute"
     },
@@ -1058,7 +1113,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 806,
       "reach": {
-        "tapPath": "navigate(\"GitOverview\") (screen GitOverviewSheet)"
+        "tapPath": "navigate(\"GitOverview\") (screen GitOverviewSheet)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AGitOverview"
       },
       "presentation": "sheetRoute"
     },
@@ -1068,7 +1124,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 811,
       "reach": {
-        "tapPath": "navigate(\"ThreadPullRequests\") (screen ThreadPullRequestsSheet)"
+        "tapPath": "navigate(\"ThreadPullRequests\") (screen ThreadPullRequestsSheet)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AThreadPullRequests"
       },
       "presentation": "sheetRoute"
     },
@@ -1078,7 +1135,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 816,
       "reach": {
-        "tapPath": "navigate(\"GitCommit\") (screen GitCommitSheet)"
+        "tapPath": "navigate(\"GitCommit\") (screen GitCommitSheet)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AGitCommit"
       },
       "presentation": "sheetRoute"
     },
@@ -1088,7 +1146,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 821,
       "reach": {
-        "tapPath": "navigate(\"GitBranches\") (screen GitBranchesSheet)"
+        "tapPath": "navigate(\"GitBranches\") (screen GitBranchesSheet)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AGitBranches"
       },
       "presentation": "sheetRoute"
     },
@@ -1098,7 +1157,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 826,
       "reach": {
-        "tapPath": "navigate(\"GitConfirm\") (screen GitConfirmSheet)"
+        "tapPath": "navigate(\"GitConfirm\") (screen GitConfirmSheet)",
+        "showcaseLink": "elements://showcase/surface?id=route%3AGitConfirm"
       },
       "presentation": "sheetRoute"
     },
@@ -1185,7 +1245,8 @@
       "file": "apps/mobile/src/components/LoadingScreen.tsx",
       "line": 1,
       "reach": {
-        "tapPath": "empty/error/loading state rendered by a parent of LoadingScreen.tsx"
+        "tapPath": "empty/error/loading state rendered by a parent of LoadingScreen.tsx",
+        "showcaseLink": "elements://showcase/surface?id=state%3Acomponents%2FLoadingScreen.tsx"
       }
     },
     {
@@ -1203,7 +1264,8 @@
       "file": "apps/mobile/src/components/RenderErrorBoundary.tsx",
       "line": 1,
       "reach": {
-        "tapPath": "empty/error/loading state rendered by a parent of RenderErrorBoundary.tsx"
+        "tapPath": "empty/error/loading state rendered by a parent of RenderErrorBoundary.tsx",
+        "showcaseLink": "elements://showcase/surface?id=state%3Acomponents%2FRenderErrorBoundary.tsx"
       }
     },
     {
@@ -1257,7 +1319,8 @@
       "file": "apps/mobile/src/components/ui/EmptyState.tsx",
       "line": 1,
       "reach": {
-        "tapPath": "empty/error/loading state rendered by a parent of EmptyState.tsx"
+        "tapPath": "empty/error/loading state rendered by a parent of EmptyState.tsx",
+        "showcaseLink": "elements://showcase/surface?id=state%3Acomponents%2Fui%2FEmptyState.tsx"
       }
     },
     {
@@ -1266,7 +1329,8 @@
       "file": "apps/mobile/src/components/ui/ErrorBanner.tsx",
       "line": 1,
       "reach": {
-        "tapPath": "empty/error/loading state rendered by a parent of ErrorBanner.tsx"
+        "tapPath": "empty/error/loading state rendered by a parent of ErrorBanner.tsx",
+        "showcaseLink": "elements://showcase/surface?id=state%3Acomponents%2Fui%2FErrorBanner.tsx"
       }
     },
     {
@@ -1338,7 +1402,8 @@
       "file": "apps/mobile/src/components/ui/LoadingStrip.tsx",
       "line": 1,
       "reach": {
-        "tapPath": "empty/error/loading state rendered by a parent of LoadingStrip.tsx"
+        "tapPath": "empty/error/loading state rendered by a parent of LoadingStrip.tsx",
+        "showcaseLink": "elements://showcase/surface?id=state%3Acomponents%2Fui%2FLoadingStrip.tsx"
       }
     },
     {
@@ -1617,7 +1682,8 @@
       "file": "apps/mobile/src/features/files/WorkspaceFilePreviewError.tsx",
       "line": 1,
       "reach": {
-        "tapPath": "empty/error/loading state rendered by a parent of WorkspaceFilePreviewError.tsx"
+        "tapPath": "empty/error/loading state rendered by a parent of WorkspaceFilePreviewError.tsx",
+        "showcaseLink": "elements://showcase/surface?id=state%3Afeatures%2Ffiles%2FWorkspaceFilePreviewError.tsx"
       }
     },
     {
@@ -1698,7 +1764,8 @@
       "file": "apps/mobile/src/features/layout/WorkspaceEmptyDetail.tsx",
       "line": 1,
       "reach": {
-        "tapPath": "empty/error/loading state rendered by a parent of WorkspaceEmptyDetail.tsx"
+        "tapPath": "empty/error/loading state rendered by a parent of WorkspaceEmptyDetail.tsx",
+        "showcaseLink": "elements://showcase/surface?id=state%3Afeatures%2Flayout%2FWorkspaceEmptyDetail.tsx"
       }
     },
     {
@@ -1770,7 +1837,8 @@
       "file": "apps/mobile/src/features/layout/workspace/WorkspaceListEmptyDetail.tsx",
       "line": 1,
       "reach": {
-        "tapPath": "empty/error/loading state rendered by a parent of WorkspaceListEmptyDetail.tsx"
+        "tapPath": "empty/error/loading state rendered by a parent of WorkspaceListEmptyDetail.tsx",
+        "showcaseLink": "elements://showcase/surface?id=state%3Afeatures%2Flayout%2Fworkspace%2FWorkspaceListEmptyDetail.tsx"
       }
     },
     {
@@ -1833,7 +1901,8 @@
       "file": "apps/mobile/src/features/pull-requests/PullRequestOverviewLoading.tsx",
       "line": 1,
       "reach": {
-        "tapPath": "empty/error/loading state rendered by a parent of PullRequestOverviewLoading.tsx"
+        "tapPath": "empty/error/loading state rendered by a parent of PullRequestOverviewLoading.tsx",
+        "showcaseLink": "elements://showcase/surface?id=state%3Afeatures%2Fpull-requests%2FPullRequestOverviewLoading.tsx"
       }
     },
     {
@@ -1991,7 +2060,8 @@
       "file": "apps/mobile/src/features/threads/ComposerErrorNotice.tsx",
       "line": 1,
       "reach": {
-        "tapPath": "empty/error/loading state rendered by a parent of ComposerErrorNotice.tsx"
+        "tapPath": "empty/error/loading state rendered by a parent of ComposerErrorNotice.tsx",
+        "showcaseLink": "elements://showcase/surface?id=state%3Afeatures%2Fthreads%2FComposerErrorNotice.tsx"
       }
     },
     {

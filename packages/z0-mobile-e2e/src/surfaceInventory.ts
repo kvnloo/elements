@@ -2,6 +2,26 @@
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
+const SHOWCASE_REACH_FILE = "apps/mobile/src/z0/showcase/showcaseReach.ts";
+
+/** Route names and state ids declared in the pure reach table (read as text: apps/mobile is CJS). */
+interface ReachTable {
+  routes: Set<string>;
+  states: Set<string>;
+}
+
+function showcaseReachTable(repoRoot: string): ReachTable {
+  const source = NodeFS.readFileSync(NodePath.join(repoRoot, SHOWCASE_REACH_FILE), "utf8");
+  const table = source.split("SHOWCASE_ROUTE_REACH")[1]?.split(/^};/m)[0] ?? "";
+  const routes = new Set(Array.from(table.matchAll(/^ {2}([A-Za-z0-9]+):/gm), (m) => m[1]!));
+  const states = new Set(Array.from(source.matchAll(/"(state:[^"]+)"/g), (m) => m[1]!));
+  return { routes, states };
+}
+
+function showcaseReachLink(scheme: string, surfaceId: string): string {
+  return `${scheme}://showcase/surface?id=${encodeURIComponent(surfaceId)}`;
+}
+
 /**
  * Every user-visible surface of apps/mobile, generated from source so coverage never depends on
  * which screens an agent happened to open. `surfaces.json` is the committed output; the test in
@@ -31,6 +51,8 @@ export interface Surface {
     readonly deepLink?: string;
     readonly tapPath?: string;
     readonly needsParams?: ReadonlyArray<string>;
+    /** EXPO_PUBLIC_SHOWCASE=1 deep link that opens the route/state with fixture data. */
+    readonly showcaseLink?: string;
   };
   readonly presentation?: string;
   readonly settings?: boolean;
@@ -101,7 +123,7 @@ function presentationOf(optionsExpr: string): string | undefined {
 }
 
 /** Routes declared with `Name: createNativeStackScreen({ screen, linking, options })`. */
-function routesIn(file: string, source: string): Surface[] {
+function routesIn(file: string, source: string, reach: ReachTable): Surface[] {
   const out: Surface[] = [];
   const re = /^\s{2,}([A-Za-z0-9_]+):\s*createNativeStackScreen\(\{/gm;
   for (const m of source.matchAll(re)) {
@@ -131,12 +153,17 @@ function routesIn(file: string, source: string): Surface[] {
       kind: "route",
       file,
       line: lineOf(source, start),
-      reach: linking
-        ? {
-            deepLink: `${SCHEME}://${linking}`,
-            ...(needsParams.length > 0 ? { needsParams } : {}),
-          }
-        : { tapPath: `navigate("${name}")${screen ? ` (screen ${screen})` : ""}` },
+      reach: {
+        ...(linking
+          ? {
+              deepLink: `${SCHEME}://${linking}`,
+              ...(needsParams.length > 0 ? { needsParams } : {}),
+            }
+          : { tapPath: `navigate("${name}")${screen ? ` (screen ${screen})` : ""}` }),
+        ...(reach.routes.has(name)
+          ? { showcaseLink: showcaseReachLink(SCHEME, `route:${name}`) }
+          : {}),
+      },
       ...(presentation ? { presentation } : {}),
       ...(isSettings ? { settings: true } : {}),
     });
@@ -146,9 +173,10 @@ function routesIn(file: string, source: string): Surface[] {
 
 export function buildSurfaceInventory(repoRoot: string): SurfaceManifest {
   const surfaces: Surface[] = [];
+  const reach = showcaseReachTable(repoRoot);
   for (const file of sourceFiles(repoRoot)) {
     const source = NodeFS.readFileSync(NodePath.join(repoRoot, file), "utf8");
-    surfaces.push(...routesIn(file, source));
+    surfaces.push(...routesIn(file, source, reach));
 
     const kinds = new Set<SurfaceKind>();
     for (const { kind, re } of OVERLAY_PATTERNS) {
@@ -176,12 +204,18 @@ export function buildSurfaceInventory(repoRoot: string): SurfaceManifest {
       });
     }
     if (STATE_FILE_RE.test(base)) {
+      const stateId = `state:${file.slice(SRC.length + 1)}`;
       surfaces.push({
-        id: `state:${file.slice(SRC.length + 1)}`,
+        id: stateId,
         kind: "state",
         file,
         line: 1,
-        reach: { tapPath: `empty/error/loading state rendered by a parent of ${base}` },
+        reach: {
+          tapPath: `empty/error/loading state rendered by a parent of ${base}`,
+          ...(reach.states.has(stateId)
+            ? { showcaseLink: showcaseReachLink(SCHEME, stateId) }
+            : {}),
+        },
         ...(/settings/i.test(file) ? { settings: true } : {}),
       });
     }
