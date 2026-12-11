@@ -5,7 +5,7 @@ import { ageSeconds, freshnessOf, type Stamped } from "@t3tools/z0-hermes/freshn
 import { boardCard, kanbanActions } from "@t3tools/z0-hermes/kanban";
 import { routineActions, type Routine } from "@t3tools/z0-hermes/routines";
 import { useEffect, useState } from "react";
-import { Pressable, ScrollView, Switch, View } from "react-native";
+import { AppState, Pressable, ScrollView, Switch, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppBar } from "../components/ui/AppBar";
@@ -22,8 +22,7 @@ import {
   refreshHermes,
   setResumeLock,
 } from "./hermes-store";
-
-const POLL_MS = 20_000;
+import { HERMES_POLL_MS, usageBanner } from "./hermes/usageFreshness";
 
 function useNow(intervalMs: number): number {
   const [now, setNow] = useState(() => Date.now());
@@ -79,7 +78,7 @@ function Section({
 export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
-  const { link, snapshot, resumeLock } = hermesStore.useStore((s) => s);
+  const { link, snapshot, resumeLock, attempted, usageFailures } = hermesStore.useStore((s) => s);
   const now = useNow(5_000);
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -88,8 +87,15 @@ export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- timer/polling synced with the gateway.
   useEffect(() => {
     void loadHermes().then(() => refreshHermes(true));
-    const id = setInterval(() => void refreshHermes(), POLL_MS);
-    return () => clearInterval(id);
+    const id = setInterval(() => void refreshHermes(), HERMES_POLL_MS);
+    // Timers freeze while backgrounded; refetch the moment the app is foregrounded again.
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next === "active") void refreshHermes();
+    });
+    return () => {
+      clearInterval(id);
+      sub.remove();
+    };
   }, []);
 
   const act = async (run: () => Promise<unknown>) => {
@@ -172,6 +178,7 @@ export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
   const card = boardCard(board, new Date(now).toISOString(), 12);
   const rows = card?.kind === "list" ? card.body.rows : [];
   const usage = snapshot.usage?.value;
+  const banner = usageBanner({ usage: snapshot.usage, attempted, failures: usageFailures, now });
 
   return (
     <ScrollView
@@ -199,14 +206,22 @@ export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
           <Text style={{ fontSize: 13, fontWeight: "600" }}>Open Ripple HQ ↗</Text>
         </Pressable>
       </View>
-      {usage ? (
-        <Section title="Usage today" right={<Age stamped={snapshot.usage} now={now} />}>
+      <Section title="Usage today" right={<Age stamped={snapshot.usage} now={now} />}>
+        {banner.text ? (
+          <Text
+            accessibilityRole="alert"
+            style={{ color: banner.kind === "unreachable" ? "#e5484d" : "#e5a50a", fontSize: 12 }}
+          >
+            {banner.text}
+          </Text>
+        ) : null}
+        {usage ? (
           <Text>
             {usage.sessions} sessions · {usage.inputTokens.toLocaleString()} in ·{" "}
             {usage.outputTokens.toLocaleString()} out
           </Text>
-        </Section>
-      ) : null}
+        ) : null}
+      </Section>
 
       <Section title="Bots" right={<Age stamped={snapshot.roster} now={now} />}>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>

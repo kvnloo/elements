@@ -4,7 +4,7 @@
  */
 
 export const MOTION_DEADBAND = 0.012;
-export const MOTION_SETTLE_MS = 450;
+export const MOTION_SETTLE_MS = 300;
 
 export interface MotionEligibilityInput {
   readonly attached: boolean;

@@ -7,6 +7,7 @@ import { EMPTY_SNAPSHOT, refreshSnapshot, type GatewaySnapshot } from "@t3tools/
 import { needsRefetch } from "@t3tools/z0-hermes/freshness";
 import * as SecureStore from "expo-secure-store";
 
+import { nextFailureCount } from "./hermes/usageFreshness";
 import { createStore } from "./store";
 
 const LINK_KEY = "z0.hermes.gateway";
@@ -17,6 +18,10 @@ export interface HermesState {
   readonly snapshot: GatewaySnapshot;
   readonly refreshing: boolean;
   readonly resumeLock: boolean;
+  /** A refresh finished since the link was set, so an empty snapshot means "failed", not "loading". */
+  readonly attempted: boolean;
+  /** Consecutive finished refreshes whose usage fetch did not advance the stamp. */
+  readonly usageFailures: number;
 }
 
 export const hermesStore = createStore<HermesState>({
@@ -24,6 +29,8 @@ export const hermesStore = createStore<HermesState>({
   snapshot: EMPTY_SNAPSHOT,
   refreshing: false,
   resumeLock: false,
+  attempted: false,
+  usageFailures: 0,
 });
 
 const client = (link: GatewayLink) =>
@@ -55,13 +62,25 @@ export async function connectHermes(input: string): Promise<boolean> {
   const link = parseGatewayLink(input);
   if (!link) return false;
   await SecureStore.setItemAsync(LINK_KEY, JSON.stringify(link));
-  hermesStore.set((s) => ({ ...s, link, snapshot: EMPTY_SNAPSHOT }));
+  hermesStore.set((s) => ({
+    ...s,
+    link,
+    snapshot: EMPTY_SNAPSHOT,
+    attempted: false,
+    usageFailures: 0,
+  }));
   return true;
 }
 
 export async function disconnectHermes(): Promise<void> {
   await SecureStore.deleteItemAsync(LINK_KEY);
-  hermesStore.set((s) => ({ ...s, link: null, snapshot: EMPTY_SNAPSHOT }));
+  hermesStore.set((s) => ({
+    ...s,
+    link: null,
+    snapshot: EMPTY_SNAPSHOT,
+    attempted: false,
+    usageFailures: 0,
+  }));
 }
 
 export async function setResumeLock(enabled: boolean): Promise<void> {
@@ -83,7 +102,15 @@ export async function refreshHermes(force = false): Promise<void> {
   hermesStore.set((s) => ({ ...s, refreshing: true }));
   try {
     const next = await refreshSnapshot(client(link), hermesStore.get().snapshot, now);
-    hermesStore.set((s) => ({ ...s, snapshot: next }));
+    hermesStore.set((s) => ({
+      ...s,
+      snapshot: next,
+      attempted: true,
+      usageFailures: nextFailureCount(s.usageFailures, next.usage, now),
+    }));
+  } catch {
+    // refreshSnapshot settles every source; a throw here is the client itself, so count a failure.
+    hermesStore.set((s) => ({ ...s, attempted: true, usageFailures: s.usageFailures + 1 }));
   } finally {
     hermesStore.set((s) => ({ ...s, refreshing: false }));
   }

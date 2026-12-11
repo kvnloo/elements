@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -81,12 +83,28 @@ describe("Z0LiquidGlassView motion gate", () => {
     gate.onSensorSample(0.2, 0, 1000);
     expect(shouldRunFrameLoop(base, gate, 1000 + MOTION_SETTLE_MS - 1)).toBe(true);
     expect(shouldRunFrameLoop(base, gate, 1000 + MOTION_SETTLE_MS)).toBe(false);
-    expect(MOTION_SETTLE_MS).toBeLessThanOrEqual(500);
+    expect(MOTION_SETTLE_MS).toBe(300);
     const callbacks = simulateVsyncs(base, gate, 1000, 3000);
-    // 120Hz * 0.45s ~= 54 callbacks, then it stops by itself (no re-post).
+    // 120Hz * 0.3s ~= 36 callbacks, then it stops by itself (no re-post).
     expect(callbacks).toBeGreaterThan(0);
     expect(callbacks).toBeLessThanOrEqual(Math.ceil((MOTION_SETTLE_MS / 1000) * 120) + 2);
     expect(simulateVsyncs(base, gate, 4000, 1000)).toBe(0);
+  });
+
+  it("native Z0MotionGate.kt SETTLE_MS stays equal to the TS twin (<=300ms native motion cap)", () => {
+    const kt = readFileSync(
+      fileURLToPath(
+        new URL(
+          "../../../modules/z0-window-glass/android/src/main/java/expo/modules/z0windowglass/Z0MotionGate.kt",
+          import.meta.url,
+        ),
+      ),
+      "utf8",
+    );
+    const match = /const val SETTLE_MS = (\d+)L/.exec(kt);
+    expect(match).not.toBeNull();
+    expect(Number(match?.[1])).toBe(MOTION_SETTLE_MS);
+    expect(MOTION_SETTLE_MS).toBeLessThanOrEqual(300);
   });
 
   it("prop transition pulse wakes once and then settles (water without prism)", () => {
