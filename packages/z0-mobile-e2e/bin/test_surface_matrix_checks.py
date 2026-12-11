@@ -244,5 +244,26 @@ class Spec(unittest.TestCase):
         self.assertTrue(smc.completeness(["s"], cells, combos)["complete"])
 
 
+def _dump(*kids):
+    return "<displays><display id='7'><node bounds='[0,0][1080,2340]'>" + "".join(kids) + "</node></display></displays>"
+
+
+def _n(b, inner="", clickable="false", text=""):
+    return f"<node bounds='{b}' clickable='{clickable}' text='{text}'>{inner}</node>"
+
+
+class SheetIndicesTest(unittest.TestCase):
+    def test_scopes_to_sheet_subtree(self):
+        page = _n("[0,0][1080,2340]", _n("[0,100][1080,200]", text="behind"))
+        scrim = _n("[0,0][1080,2340]", clickable="true")
+        sheet = _n("[0,900][1080,2340]", _n("[0,950][1080,1000]", text="inside"))
+        keep, top = smc.sheet_indices(_dump(page, scrim, sheet), 7, 1080, 2340)
+        self.assertEqual((top, len(keep)), (900, 2))  # sheet container + its child, not the page
+
+    def test_none_without_scrim_pair(self):
+        full = _n("[0,0][1080,2340]", _n("[0,100][1080,200]"))
+        self.assertIsNone(smc.sheet_indices(_dump(full), 7, 1080, 2340))
+
+
 if __name__ == "__main__":
     unittest.main()
