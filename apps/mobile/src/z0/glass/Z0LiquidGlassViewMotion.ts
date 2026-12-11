@@ -1,13 +1,6 @@
 /**
- * Pure idle-free motion gate for the Android Z0LiquidGlassView (J4/J6/A2).
- *
- * This is the TypeScript reference of `Z0MotionGate.kt`; both must stay line-for-line
- * equivalent. Time is injected so the policy is unit-testable without a device:
- *
- * - At rest nothing runs: no Choreographer vsync callback and no invalidate().
- * - A tilt delta above the deadband, or a prop transition (pulse), wakes the frame loop.
- * - Once motion stops the loop keeps running for at most SETTLE_MS, then stops by itself.
- * - Sub-deadband sensor noise never refreshes the settle timer.
+ * Pure idle-free motion gate; TS twin of `Z0MotionGate.kt`, keep them equivalent.
+ * Nothing runs at rest; tilt past the deadband or a pulse runs the loop for SETTLE_MS, then stops.
  */
 
 export const MOTION_DEADBAND = 0.012;
