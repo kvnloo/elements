@@ -179,6 +179,8 @@ export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
   const rows = card?.kind === "list" ? card.body.rows : [];
   const usage = snapshot.usage?.value;
   const banner = usageBanner({ usage: snapshot.usage, attempted, failures: usageFailures, now });
+  const bannerTone =
+    banner.kind === "unreachable" ? "text-xs text-destructive" : "text-xs text-warning-foreground";
 
   return (
     <ScrollView
@@ -208,10 +210,7 @@ export function Z0HermesScreen(_props: StaticScreenProps<undefined>) {
       </View>
       <Section title="Usage today" right={<Age stamped={snapshot.usage} now={now} />}>
         {banner.text ? (
-          <Text
-            accessibilityRole="alert"
-            style={{ color: banner.kind === "unreachable" ? "#e5484d" : "#e5a50a", fontSize: 12 }}
-          >
+          <Text accessibilityRole="alert" className={bannerTone}>
             {banner.text}
           </Text>
         ) : null}
