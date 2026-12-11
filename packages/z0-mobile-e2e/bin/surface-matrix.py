@@ -145,6 +145,11 @@ def main():
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--only", default="", help="regex over surface id")
     ap.add_argument("--budget-min", type=float, default=15.0, help="release the lease after this long")
+    ap.add_argument("--spec-matrix", action="store_true",
+                    help="card spec preset: 10 themes at 1.0 + t3-chat-light/dark at 0.65,0.85,1.3,2.0 (18 combos)")
+    ap.add_argument("--check-complete", action="store_true",
+                    help="offline: read <out>/matrix.json, exit 1 unless every surface has every combo and 0 fail")
+    ap.add_argument("--flush-every", type=int, default=10, help="cells between matrix.json flushes")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -156,6 +161,12 @@ def main():
     ]
     if a.limit:
         surfaces = surfaces[: a.limit]
+    if a.spec_matrix:
+        combos = smc.spec_combos()
+    else:
+        combos = [(t, sc) for sc in a.scales.split(",") for t in a.themes.split(",")]
+    if a.check_complete:
+        return check_complete(out / "matrix.json", surfaces, combos)
     tokens = theme_tokens(APP_CSS)
     matrix_path = out / "matrix.json"
     matrix = json.loads(matrix_path.read_text()) if matrix_path.exists() else {"cells": []}
@@ -173,21 +184,30 @@ def main():
         try:
             s.open()
             dpi_scale = s.dpi / 160.0
-            for scale in a.scales.split(","):
-                adb(a.serial, "shell", "settings", "put", "system", "font_scale", scale)
-                for theme in a.themes.split(","):
+            # Group by scale then theme so each font_scale / theme switch happens once.
+            pending = sorted(set(combos), key=lambda c: (c[1], c[0]))
+            cur_scale = cur_theme = None
+            for theme, scale in pending:
+                todo = [sf for sf in surfaces if f"{sf['id']}|{theme}|{scale}" not in done]
+                if not todo:
+                    continue
+                if scale != cur_scale:
+                    adb(a.serial, "shell", "settings", "put", "system", "font_scale", scale)
+                    cur_scale, cur_theme = scale, None
+                if theme != cur_theme:
                     set_theme(s, theme)
-                    for sf in surfaces:
-                        cell = f"{sf['id']}|{theme}|{scale}"
-                        if cell in done:
-                            continue
-                        if time.time() > deadline:
-                            raise TimeoutError("lease budget used; rerun resumes")
-                        matrix["cells"].append(capture(s, sf, theme, scale, cell, out, tokens, dpi_scale))
-                        matrix_path.write_text(json.dumps(matrix, indent=1))
+                    cur_theme = theme
+                for sf in todo:
+                    cell = f"{sf['id']}|{theme}|{scale}"
+                    if time.time() > deadline:
+                        raise TimeoutError("lease budget used; rerun resumes")
+                    matrix["cells"].append(capture(s, sf, theme, scale, cell, out, tokens, dpi_scale))
+                    if len(matrix["cells"]) % max(1, a.flush_every) == 0:
+                        flush_matrix(matrix_path, matrix)
         except TimeoutError as e:
             print(e)
         finally:
+            flush_matrix(matrix_path, matrix)
             adb(a.serial, "shell", "settings", "put", "system", "font_scale", orig_scale or "1.0")
             try:
                 s.close()
@@ -196,6 +216,27 @@ def main():
             print("restored font_scale", orig_scale, "->", adb(a.serial, "shell", "settings", "get", "system", "font_scale"))
     cells = matrix["cells"]
     print(f"{sum(c['pass'] for c in cells)}/{len(cells)} cells pass")
+
+
+def flush_matrix(path, matrix):
+    """Compact + atomic: a crash mid-write must not corrupt the resume state."""
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(matrix, separators=(",", ":")))
+    os.replace(tmp, path)
+
+
+def check_complete(path, surfaces, combos):
+    """Offline completeness gate over an existing matrix.json (no device, no lease)."""
+    cells = json.loads(path.read_text())["cells"] if path.exists() else []
+    r = smc.completeness([s["id"] for s in surfaces], cells, combos)
+    print(f"{r['expected'] - len(r['missing'])}/{r['expected']} cells captured; "
+          f"{len(r['failing'])} failing across {len(r['failing_surfaces'])} surfaces; "
+          f"{'COMPLETE' if r['complete'] else 'INCOMPLETE'}")
+    for key in (r["missing"][:20]):
+        print("  missing", key)
+    for sid in r["failing_surfaces"][:50]:
+        print("  failing", sid)
+    raise SystemExit(0 if r["complete"] else 1)
 
 
 def set_theme(s, theme):
@@ -227,11 +268,21 @@ def capture(s, sf, theme, scale, cell, out, tokens, dpi_scale):
     fails, detail = [], {}
     dom, share = dominant(img)
     detail["dominant"] = dom
-    if share > 0.985:
+    if smc.is_blank(share, nodes):
         fails.append("blank")
-    # A fixture/render miss is an unreached surface, never a pass (earlier probes passed "fixture not ready").
-    if any(m in (n.label or "") for n in nodes for m in ("Showcase fixture not ready", "Showcase render failure", "Something went wrong")):
-        fails.append("not-reached")
+    # A fixture/render miss, or nothing rendered, is an unreached surface, never a pass.
+    fails += smc.reach_failures(sf["id"], nodes)
+    # Grade the foreground only: drop nodes wholly behind a modal/sheet scrim, and scrolled content
+    # drawn under the floating tab bar. Both lists are recorded so nothing is hidden silently.
+    if sf.get("presentation") in ("sheetRoute", "modalRoute"):
+        rows = np.median(img[:, :: max(1, img.shape[1] // 24)], axis=1)
+        nodes, behind = smc.drop_behind_sheet(nodes, smc.sheet_top_px(rows.astype(int).tolist()))
+        if behind:
+            detail["behind_scrim"] = behind[:12]
+    else:
+        nodes, occluded = smc.drop_behind_tab_bar(nodes, smc.find_tab_bar(nodes, img.shape[1], img.shape[0]))
+        if occluded:
+            detail["under_tab_bar"] = occluded[:12]
     tk = tokens.get(theme, {})
     want = tk.get("screen")
     if want and sf.get("presentation") not in ("sheetRoute", "modalRoute"):

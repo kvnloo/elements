@@ -3,14 +3,17 @@
 
 A surface that was not reached is a FAIL (never a skip). Family-proxy gets ZERO credit.
 
-  direct          route + state surfaces: a matrix.json cell whose `surface` equals the id.
-                  Other kinds also count as direct when an overlay-explorer cell rendered text
-                  owned by the surface's file (labels grepped in apps/mobile/src).
+  direct-pass     route + state surfaces: >=1 matrix.json cell whose `surface` equals the id and
+                  EVERY such cell has pass == true. Other kinds count when overlay-explorer cells
+                  rendered text owned by the surface's file (labels grepped in apps/mobile/src)
+                  and all of those cells passed.
+  direct-fail     the surface was captured but at least one captured cell failed. Reached is not
+                  passing: reported separately, and makes `pass` false.
   static-callsite non-route/non-state surfaces whose source overlayCallSites.test.ts judged ok
                   (--callsites <json>, written by `Z0_CALLSITES_OUT=<json> vp test run
                   src/overlayCallSites.test.ts`).
 
-`pass` is true only when 0 surfaces are unreached.
+`pass` is true only when 0 surfaces are unreached AND 0 are direct-fail.
 Run: surface-coverage.py --matrix <dir>/matrix.json [--overlays <dir>/overlays.json ...]
      [--callsites callsites.json] --out coverage.json
 """
@@ -55,22 +58,35 @@ def unreached_reason(s: dict) -> str:
     return "no overlay-explorer cell rendered text owned by " + s["file"] + " and no passing static verdict"
 
 
+def _passed(cell) -> bool:
+    """Cells are dicts with `pass`; a bare id carries no verdict and is never credited."""
+    return bool(cell.get("pass")) if isinstance(cell, dict) else False
+
+
+def _direct_row(row: dict, got: list) -> dict:
+    ok = bool(got) and all(_passed(c) for c in got)
+    proof = "direct-pass" if ok else "direct-fail"
+    reason = "" if ok else f"captured but {sum(not _passed(c) for c in got)}/{len(got)} cell(s) failed"
+    row.update(status=proof, proof=proof, reason=reason)
+    return row
+
+
 def build_rows(surfaces: list[dict], by_surface: dict, by_file: dict, callsites: dict[str, bool]) -> list[dict]:
     rows = []
     for s in surfaces:
         sid, kind = s["id"], s["kind"]
         if kind in DIRECT_ONLY_KINDS:
             got = by_surface.get(sid, [])
-            row = {"id": sid, "kind": kind, "cells": len(got), "cell_pass": sum(c["pass"] for c in got)}
+            row = {"id": sid, "kind": kind, "cells": len(got), "cell_pass": sum(_passed(c) for c in got)}
             if got:
-                row.update(status="direct", proof="direct", reason="")
+                _direct_row(row, got)
             else:
                 row.update(status="not-reached", proof="none", reason=unreached_reason(s))
         else:
             hits = by_file.get(s["file"], [])
-            row = {"id": sid, "kind": kind, "cells": len(hits)}
+            row = {"id": sid, "kind": kind, "cells": len(hits), "cell_pass": sum(_passed(c) for c in hits)}
             if hits:
-                row.update(status="direct", proof="direct", reason="")
+                _direct_row(row, hits)
             elif callsites.get(s["file"]) is True:
                 row.update(status="static-callsite", proof="static-callsite", reason="")
             else:
@@ -81,15 +97,17 @@ def build_rows(surfaces: list[dict], by_surface: dict, by_file: dict, callsites:
 
 def summarize(rows: list[dict]) -> dict:
     n = len(rows)
-    direct = sum(r["proof"] == "direct" for r in rows)
+    direct_pass = sum(r["proof"] == "direct-pass" for r in rows)
+    direct_fail = sum(r["proof"] == "direct-fail" for r in rows)
     static = sum(r["proof"] == "static-callsite" for r in rows)
-    unreached = n - direct - static
+    unreached = n - direct_pass - direct_fail - static
     return {
         "total": n,
-        "direct": direct,
+        "direct_pass": direct_pass,
+        "direct_fail": direct_fail,
         "static_callsite": static,
         "unreached": unreached,
-        "pass": unreached == 0,
+        "pass": unreached == 0 and direct_fail == 0,
         "surfaces": rows,
     }
 
@@ -116,15 +134,18 @@ def main():
         for lab in c["detail"].get("new_labels", []):
             owners |= owner_files(lab, cache)
         for f in owners:
-            by_file[f].append(c["cell"])
+            by_file[f].append(c)
     callsites = json.loads(Path(a.callsites).read_text()) if a.callsites else {}
     out = summarize(build_rows(surfaces, by_surface, by_file, callsites))
     Path(a.out).write_text(json.dumps(out, indent=1))
-    print(f"surfaces direct {out['direct']} + static-callsite {out['static_callsite']} / {out['total']}; unreached (FAIL) {out['unreached']}")
+    print(
+        f"surfaces direct-pass {out['direct_pass']} + static-callsite {out['static_callsite']} / {out['total']}; "
+        f"direct-fail (FAIL) {out['direct_fail']}; unreached (FAIL) {out['unreached']}"
+    )
     kinds = defaultdict(lambda: [0, 0])
     for r in out["surfaces"]:
         kinds[r["kind"]][1] += 1
-        kinds[r["kind"]][0] += r["proof"] != "none"
+        kinds[r["kind"]][0] += r["proof"] in ("direct-pass", "static-callsite")
     for k, (c, t) in sorted(kinds.items()):
         print(f"  {k}: {c}/{t}")
     raise SystemExit(0 if out["pass"] else 1)
