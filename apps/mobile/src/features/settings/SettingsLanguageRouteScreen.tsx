@@ -1,7 +1,6 @@
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useGT } from "gt-react-native";
 import { useLanguagePreference } from "../../i18n/I18nProvider";
@@ -13,6 +12,7 @@ import { ListChoiceRow as SettingsChoiceRow } from "../../components/ui/ListChoi
 import { SettingsRow } from "./components/SettingsRow";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsScreen } from "./components/SettingsScreen";
+import { useSettingsBottomPadding } from "./useSettingsBottomPadding";
 
 /** General's row that opens the language picker, showing the current choice. */
 export function LanguageSettingsSection() {
@@ -34,7 +34,7 @@ export function LanguageSettingsSection() {
 
 export function SettingsLanguageRouteScreen() {
   const gt = useGT();
-  const insets = useSafeAreaInsets();
+  const bottomPadding = useSettingsBottomPadding();
   const preferencesResult = useAtomValue(mobilePreferencesAtom);
   const savePreferences = useAtomCommand(saveMobilePreferences);
   const preferencesReady = AsyncResult.isSuccess(preferencesResult) && !preferencesResult.waiting;
@@ -51,7 +51,7 @@ export function SettingsLanguageRouteScreen() {
         showsVerticalScrollIndicator={false}
         className="flex-1"
         contentContainerClassName="gap-3 px-5 pt-4"
-        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
+        contentContainerStyle={{ paddingBottom: bottomPadding }}
       >
         <SettingsSection>
           {options.map((option, index) => (

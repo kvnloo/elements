@@ -208,6 +208,13 @@ class Reach(unittest.TestCase):
         self.assertEqual(smc.reach_failures("route:A", []), ["not-reached"])
         self.assertEqual(smc.reach_failures("route:A", [N("Settings")]), [])
 
+    def test_reach_accepts_spinner_only_and_editable_only_screens(self):
+        spinner = N("")
+        spinner.cls = "android.widget.ProgressBar"
+        self.assertEqual(smc.reach_failures("state:components/LoadingScreen.tsx", [spinner]), [])
+        self.assertEqual(smc.reach_failures("route:A", [N("", editable=True)]), [])
+        self.assertEqual(smc.reach_failures("route:A", [N("")]), ["not-reached"])
+
 
 class Spec(unittest.TestCase):
     def test_spec_is_18_combos(self):

@@ -2,7 +2,6 @@ import { useGT } from "gt-react-native";
 import { Platform } from "react-native";
 import { AndroidNavigationAppearanceSection } from "./appearance/sections/AndroidNavigationAppearanceSection";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SettingsScreen } from "./components/SettingsScreen";
 import { CodeAppearanceSection } from "./appearance/sections/CodeAppearanceSection";
@@ -12,10 +11,11 @@ import { ThemeAppearanceSection } from "./appearance/sections/ThemeAppearanceSec
 import { ToolCallsAppearanceSection } from "./appearance/sections/ToolCallsAppearanceSection";
 import { WindowGlassAppearanceSection } from "../../z0/glass/WindowGlassAppearanceSection";
 import { Z0InteractionSettingsSection } from "../../z0/settings/Z0InteractionSettingsSection";
+import { useSettingsBottomPadding } from "./useSettingsBottomPadding";
 
 export function SettingsAppearanceRouteScreen() {
   const gt = useGT();
-  const insets = useSafeAreaInsets();
+  const bottomPadding = useSettingsBottomPadding();
 
   return (
     <SettingsScreen title={gt`Appearance`}>
@@ -25,7 +25,7 @@ export function SettingsAppearanceRouteScreen() {
         className="flex-1"
         contentContainerClassName="gap-6 px-5 pt-4"
         contentContainerStyle={{
-          paddingBottom: Math.max(insets.bottom, 18) + 18,
+          paddingBottom: bottomPadding,
         }}
       >
         <ThemeAppearanceSection />

@@ -3,7 +3,6 @@ import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScroll
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import { Platform } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { DEFAULT_FOLLOW_UP_BEHAVIOR, type FollowUpBehavior } from "../../lib/followUpBehavior";
@@ -12,6 +11,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { ListChoiceRow as SettingsChoiceRow } from "../../components/ui/ListChoiceRow";
 import { SettingsSection } from "./components/SettingsSection";
 import { SettingsScreen } from "./components/SettingsScreen";
+import { useSettingsBottomPadding } from "./useSettingsBottomPadding";
 
 const FOLLOW_UP_OPTIONS: ReadonlyArray<{
   readonly behavior: FollowUpBehavior;
@@ -33,7 +33,7 @@ const FOLLOW_UP_OPTIONS: ReadonlyArray<{
 export function SettingsFollowUpRouteScreen() {
   const gt = useGT();
   const m = useMessages();
-  const insets = useSafeAreaInsets();
+  const bottomPadding = useSettingsBottomPadding();
   const preferencesResult = useAtomValue(mobilePreferencesAtom);
   const savePreferences = useAtomCommand(saveMobilePreferences);
   const preferencesReady = AsyncResult.isSuccess(preferencesResult) && !preferencesResult.waiting;
@@ -47,7 +47,7 @@ export function SettingsFollowUpRouteScreen() {
       showsVerticalScrollIndicator={false}
       className="flex-1"
       contentContainerClassName="gap-3 px-5 pt-4"
-      contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
+      contentContainerStyle={{ paddingBottom: bottomPadding }}
     >
       <SettingsSection title={gt`While the agent is running`}>
         {FOLLOW_UP_OPTIONS.map((option, index) => (

@@ -22,6 +22,7 @@ import { ListRow } from "../../components/ui/ListRow";
 import { SettingsScreen } from "./components/SettingsScreen";
 
 import { getMobileThirdPartyLicenses } from "./mobileThirdPartyLicenses";
+import { useSettingsBottomPadding } from "./useSettingsBottomPadding";
 
 function useMobileThirdPartyLicenses() {
   return useMemo(() => {
@@ -53,6 +54,7 @@ export function SettingsOpenSourceLicensesRouteScreen() {
   const messages = useMessages();
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
+  const bottomPadding = useSettingsBottomPadding();
   const [query, setQuery] = useState("");
   const search = {
     value: query,
@@ -123,6 +125,7 @@ export function SettingsOpenSourceLicenseRouteScreen({ route }: LicenseDetailPro
   const gt = useGT();
   const messages = useMessages();
   const insets = useSafeAreaInsets();
+  const bottomPadding = useSettingsBottomPadding();
   const manifest = useMobileThirdPartyLicenses();
   const entry = manifest
     ? findThirdPartyLicenseEntry(manifest.entries, route.params.entryKey)
@@ -147,7 +150,7 @@ export function SettingsOpenSourceLicenseRouteScreen({ route }: LicenseDetailPro
         className="flex-1"
         contentInsetAdjustmentBehavior="automatic"
         contentContainerClassName="gap-5 px-5 pt-4"
-        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
+        contentContainerStyle={{ paddingBottom: bottomPadding }}
         showsVerticalScrollIndicator={false}
       >
         <View className="gap-2 px-1">

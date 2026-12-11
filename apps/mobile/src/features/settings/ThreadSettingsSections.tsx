@@ -13,7 +13,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 import type { ComponentProps } from "react";
 import { View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts";
 import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared-settings";
@@ -33,10 +32,11 @@ import {
   resolveMobileSettingsTargets,
   uniformMobileSetting,
 } from "./settings-scoped-server";
+import { useSettingsBottomPadding } from "./useSettingsBottomPadding";
 
 export function SettingsLabsRouteScreen() {
   const gt = useGT();
-  const insets = useSafeAreaInsets();
+  const bottomPadding = useSettingsBottomPadding();
 
   return (
     <SettingsScreen title={gt`Labs`}>
@@ -45,7 +45,7 @@ export function SettingsLabsRouteScreen() {
         showsVerticalScrollIndicator={false}
         className="flex-1"
         contentContainerClassName="gap-6 px-5 pt-4"
-        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
+        contentContainerStyle={{ paddingBottom: bottomPadding }}
       >
         <MachineBetaSection
           title={gt`Linked environments`}

@@ -230,7 +230,7 @@ def reach_failures(surface_id: str, nodes: Sequence) -> list[str]:
         return ["not-reached"]
     if demo is not None:
         return [] if any(demo in lab for lab in labels) else ["not-reached"]
-    return [] if any(n.label.strip() for n in nodes) else ["not-reached"]
+    return [] if any(is_meaningful(n) for n in nodes) else ["not-reached"]
 
 
 # ---- spec preset and completeness -------------------------------------------------------------
