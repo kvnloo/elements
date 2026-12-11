@@ -43,7 +43,7 @@ internal class Z0MotionGate {
 
   companion object {
     const val DEADBAND = 0.012f
-    const val SETTLE_MS = 450L
+    const val SETTLE_MS = 300L
 
     private fun live(attached: Boolean, windowVisible: Boolean, preset: String, kind: String) =
       attached && windowVisible && preset != "off" && kind != "preview"
