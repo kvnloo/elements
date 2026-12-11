@@ -137,6 +137,39 @@ def sheet_top_px(row_colors: Sequence[Sequence[int]]) -> int | None:
     return top if MIN_SHEET_ROWS <= n - top <= n - MIN_SHEET_ROWS else None
 
 
+def sheet_indices(raw: str, display_id, width: int, height: int) -> tuple[set[int], int] | None:
+    """Structural sheet finder: indices (in fsd node order) of the foreground sheet's subtree + its top.
+
+    A sheet/modal is a sibling pair in the view tree: a full-screen clickable scrim, then the sheet
+    container that is shorter than the screen and reaches the bottom. Everything outside that
+    container (the page the sheet was opened over) is hidden behind it, wherever its bounds lie.
+    None when no such pair exists (grade the whole screen, so uncertainty only makes it stricter).
+    """
+    import re as _re
+    import xml.etree.ElementTree as ET
+
+    root = ET.fromstring(raw[raw.index("<"):])
+    disp = next((d for d in root.iter("display") if d.attrib.get("id") == str(display_id)), None)
+    if disp is None:
+        return None
+    els = list(disp.iter("node"))
+    idx = {id(e): i for i, e in enumerate(els)}
+
+    def box(e):
+        m = _re.match(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", e.attrib.get("bounds", ""))
+        return tuple(map(int, m.groups())) if m else (0, 0, 0, 0)
+
+    for parent in disp.iter():
+        kids = [c for c in parent if c.tag == "node"]
+        for a, b in zip(kids, kids[1:]):
+            ax1, ay1, ax2, ay2 = box(a)
+            bx1, by1, bx2, by2 = box(b)
+            scrim = a.attrib.get("clickable") == "true" and ax2 - ax1 >= width * 0.9 and ay2 - ay1 >= height * 0.9
+            if scrim and by1 > 0 and by2 >= height - 2 and by2 - by1 < height * 0.97:
+                return {idx[id(e)] for e in b.iter("node")}, by1
+    return None
+
+
 def drop_behind_sheet(nodes: Sequence, sheet_top: int | None) -> tuple[list, list[str]]:
     """Split nodes into (graded, hidden-behind-scrim labels).
 
