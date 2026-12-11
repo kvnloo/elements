@@ -92,8 +92,10 @@ assert.ok(html.includes('1 / 2'));
 assert.ok(html.includes('Test note'));
 assert.ok(html.includes('aria-roledescription="carousel"'));
 assert.ok(html.includes('/shots/a.jpg'));
-console.log("PASS: stock OpenUI 1.0.2 positional Gallery parser, schema bounds, unsafe source rejection and production web panel SSR");
-console.log("NOT tested: browser interaction, host asset signing, Android UI, installed nightly");
+process.stdout.write(
+  "PASS: stock OpenUI 1.0.2 positional Gallery parser, schema bounds, unsafe source rejection and production web panel SSR\n",
+);
+process.stdout.write("NOT tested: browser interaction, host asset signing, Android UI, installed nightly\n");
 `,
 );
 const result = spawnSync(process.execPath, [join(out, "verify.mjs")], { stdio: "inherit" });
