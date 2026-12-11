@@ -22,8 +22,8 @@ const reachRoutes = new Set(
 );
 
 describe("R32 recapture surfaces resolve to real routes (zero 'Route not found')", () => {
-  for (const route of R32_RECAPTURE_ROUTES) {
-    it(`${route} has a valid link`, () => {
+  it.each([...R32_RECAPTURE_ROUTES])("%s has a valid link", (route) => {
+    {
       const link = recaptureLink(surfaces, route);
       expect(link, `${route} must have a deepLink or showcaseLink`).toBeTruthy();
       const entry = surfaces.find((s) => s.id === `route:${route}`)!;
@@ -34,8 +34,8 @@ describe("R32 recapture surfaces resolve to real routes (zero 'Route not found')
         expect(link).toBe(`elements://showcase/surface?id=${encodeURIComponent(`route:${route}`)}`);
         expect(reachRoutes.has(route), `${route} missing from SHOWCASE_ROUTE_REACH`).toBe(true);
       }
-    });
-  }
+    }
+  });
 
   it("never prefers a raw deep link that needs params", () => {
     const needs = surfaces.filter((s) => s.reach?.needsParams && s.reach.deepLink);

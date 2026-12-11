@@ -1,9 +1,6 @@
 /**
- * The R32 Director-flagged surfaces that the recapture must render with real, populated content.
- * The first S22+ recapture hand-built deep links for the parameterized routes (GitCommit,
- * ThreadWorkspace, SettingsScheduledTaskEdit) and for Home, which landed on "Route not found".
- * The only valid way to reach a route that needs params is the showcase link, whose params come from
- * `SHOWCASE_ROUTE_REACH`; `recaptureLink` is that rule (same as surface-matrix.py `reach_link`).
+ * R32 recapture surfaces. Routes that need params must be opened via the showcase link
+ * (params come from `SHOWCASE_ROUTE_REACH`); raw deep links render "Route not found".
  */
 export const R32_RECAPTURE_ROUTES = [
   "Home",
