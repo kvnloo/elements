@@ -30,8 +30,11 @@ from PIL import Image
 sys.path.insert(0, str(Path.home() / "workspace/repos/chatgpt-driver"))
 import fsd  # noqa: E402
 
-PKG = "com.z0.elements.z0live"
-COMPONENT = f"{PKG}/.MainActivity"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from e2e_env import Z0_COMPONENT, Z0_PKG, deep_link  # noqa: E402
+
+PKG = Z0_PKG
+COMPONENT = Z0_COMPONENT
 THEMES = ["elements", "Material You", "Desktop", "T3 Chat", "Grove", "Ocean", "Ember", "Iris"]
 GLASS = ["Solid", "Clear", "Frost", "Blurry", "Smoke", "Liquid"]
 FLICKER_MAX_PCT = 1.0
@@ -100,10 +103,10 @@ class Run:
         time.sleep(4)
 
     def open_settings(self):
-        """Home is the launch route; Settings is reached through the app's own t3code-z0live://settings
+        """Home is the launch route; Settings is reached through the app's own <scheme>://settings
         deep link (the linking config the Stack registers), delivered to our display only."""
         self.s.sh(f"am start --display {self.s.did} -W -a android.intent.action.VIEW "
-                  f"-d t3code-z0live://settings -n {COMPONENT}", timeout=40)
+                  f"-d {deep_link('settings')} -n {COMPONENT}", timeout=40)
         time.sleep(3)
         self.focus_ok("deeplink-settings")
 

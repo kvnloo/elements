@@ -7,7 +7,13 @@ interface Call {
   body?: unknown;
 }
 
-function harness(overrides: { inbox?: (cursor: number) => unknown; mint?: unknown } = {}) {
+function harness(
+  overrides: {
+    inbox?: (cursor: number) => unknown;
+    mint?: unknown;
+    outboundPackets?: () => Promise<number | undefined>;
+  } = {},
+) {
   const calls: Call[] = [];
   const sent: Record<string, unknown>[] = [];
   const states: VoiceState[] = [];
@@ -23,6 +29,7 @@ function harness(overrides: { inbox?: (cursor: number) => unknown; mint?: unknow
     close: () => {
       closed = true;
     },
+    ...(overrides.outboundPackets ? { outboundPackets: overrides.outboundPackets } : {}),
   };
   const io: VoiceIO = {
     request: async (path, body) => {
@@ -284,5 +291,51 @@ describe("ContinuousVoice", () => {
       unregister();
       clearEphemeralPalette();
     }
+  });
+});
+
+describe("ContinuousVoice mic_to_wire", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  const micToWirePosts = (calls: Call[]) =>
+    calls
+      .filter((c) => c.path === "/v1/events")
+      .flatMap((c) => (Array.isArray(c.body) ? c.body : []))
+      .filter((e) => (e as { type?: string }).type === "mic_to_wire") as Array<{
+      data: { mic_to_wire_ms: number };
+    }>;
+
+  it("posts one mic_to_wire observation when outbound packets advance after speech_stopped", async () => {
+    let packets = 100;
+    const h = harness({ outboundPackets: async () => packets });
+    await h.voice.start();
+    h.ready();
+    h.say({ type: "input_audio_buffer.speech_started" });
+    h.say({ type: "input_audio_buffer.speech_stopped" });
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(40);
+    expect(micToWirePosts(h.calls)).toHaveLength(0);
+    packets = 101;
+    await vi.advanceTimersByTimeAsync(40);
+    const posts = micToWirePosts(h.calls);
+    expect(posts).toHaveLength(1);
+    expect(posts[0]?.data.mic_to_wire_ms).toBeGreaterThan(0);
+    await h.voice.stop();
+  });
+
+  it("cancels the pending probe on stop(): no observation and no pending timers", async () => {
+    let packets = 100;
+    const h = harness({ outboundPackets: async () => packets });
+    await h.voice.start();
+    h.ready();
+    h.say({ type: "input_audio_buffer.speech_stopped" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    await h.voice.stop();
+    expect(vi.getTimerCount()).toBe(0);
+    packets = 150;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(micToWirePosts(h.calls)).toHaveLength(0);
   });
 });

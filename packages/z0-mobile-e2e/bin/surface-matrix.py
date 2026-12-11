@@ -37,6 +37,7 @@ import fsd  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import surface_matrix_checks as smc  # noqa: E402
+import surface_matrix_poll as smp  # noqa: E402
 
 LAST_RAW: list = [""]
 _parse_dump_xml = fsd.parse_dump_xml
@@ -161,6 +162,10 @@ def main():
     ap.add_argument("--check-complete", action="store_true",
                     help="offline: read <out>/matrix.json, exit 1 unless every surface has every combo and 0 fail")
     ap.add_argument("--flush-every", type=int, default=10, help="cells between matrix.json flushes")
+    ap.add_argument("--no-poll", action="store_true",
+                    help="keep the blind 5.0 s post-launch sleep (clean A/B baseline); default polls readiness, cap 5.0 s")
+    ap.add_argument("--retry-failed", action="store_true",
+                    help="re-capture cells recorded pass=false on resume (replaced in place, no duplicates)")
     a = ap.parse_args()
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -181,7 +186,8 @@ def main():
     tokens = theme_tokens(APP_CSS)
     matrix_path = out / "matrix.json"
     matrix = json.loads(matrix_path.read_text()) if matrix_path.exists() else {"cells": []}
-    done = {c["cell"] for c in matrix["cells"]}
+    done = smp.resume_done(matrix["cells"], a.retry_failed)
+    captured = 0
     deadline = time.time() + a.budget_min * 60
 
     with Lease():
@@ -212,8 +218,10 @@ def main():
                     cell = f"{sf['id']}|{theme}|{scale}"
                     if time.time() > deadline:
                         raise TimeoutError("lease budget used; rerun resumes")
-                    matrix["cells"].append(capture(s, sf, theme, scale, cell, out, tokens, dpi_scale))
-                    if len(matrix["cells"]) % max(1, a.flush_every) == 0:
+                    smp.upsert_cell(matrix["cells"], capture(s, sf, theme, scale, cell, out, tokens, dpi_scale,
+                                                             poll=not a.no_poll))
+                    captured += 1
+                    if captured % max(1, a.flush_every) == 0:
                         flush_matrix(matrix_path, matrix)
         except TimeoutError as e:
             print(e)
@@ -262,7 +270,7 @@ def set_theme(s, theme):
             time.sleep(1)
 
 
-def capture(s, sf, theme, scale, cell, out, tokens, dpi_scale):
+def capture(s, sf, theme, scale, cell, out, tokens, dpi_scale, poll=True):
     link = smc.probe_link(reach_link(sf)).replace("elements://", f"{SCHEME}://")
     extra = ""
     if PAIR and not PAIRED:  # first launch pairs the seeded fixture servers (persisted by the app)
@@ -273,7 +281,10 @@ def capture(s, sf, theme, scale, cell, out, tokens, dpi_scale):
     # CLEAR_TASK|NEW_TASK: recreate MainActivity so earlier cells' sheets are not stacked under this
     # one (their hidden nodes would be graded as this surface's foreground).
     s.sh(f"am start --display {s.did} -W -f 0x10008000 -a android.intent.action.VIEW -d {link} -n {COMPONENT}{extra}", timeout=40)
-    time.sleep(25 if extra else 5.0)
+    if extra or not poll:
+        time.sleep(25 if extra else 5.0)
+    else:  # bounded readiness poll: early exit only on a settled tree, cap == the old 5.0 s
+        smp.wait_ready(s.dump, lambda: LAST_RAW[0], PKG)
     png = out / (re.sub(r"[^A-Za-z0-9_.-]", "_", cell) + ".png")
     s.screencap(str(png))
     nodes = s.dump()

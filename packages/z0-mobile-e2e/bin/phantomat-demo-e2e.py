@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Z0 J6 on a FocusSafe virtual display (never Display 0): t3code-z0live://z0/phantomat-demo.
+"""Z0 J6 on a FocusSafe virtual display (never Display 0): <scheme>://z0/phantomat-demo.
 
 Run:  uv run --with pillow --with numpy packages/z0-mobile-e2e/bin/phantomat-demo-e2e.py \
         --serial RFCTA1RZAQY --out <persistent runs dir>
@@ -28,9 +28,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path.home() / "workspace/repos/chatgpt-driver"))
 import fsd  # noqa: E402
 
-PKG = "com.z0.elements.z0live"
-COMPONENT = f"{PKG}/.MainActivity"
-URL = "t3code-z0live://z0/phantomat-demo"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from e2e_env import Z0_COMPONENT, Z0_PKG, deep_link  # noqa: E402
+
+PKG = Z0_PKG
+COMPONENT = Z0_COMPONENT
+URL = deep_link("z0/phantomat-demo")
 
 
 def main():
