@@ -16,7 +16,6 @@ import {
 } from "@t3tools/contracts";
 import { useRef, useState } from "react";
 import { View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
   RUNTIME_MODE_CHOICES,
@@ -45,6 +44,7 @@ import {
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { AutoSettleSettingsRows } from "./ThreadSettingsSections";
 import { supportsSharedSettingsSync } from "@t3tools/client-runtime/state/shared-settings";
+import { useSettingsBottomPadding } from "./useSettingsBottomPadding";
 
 type SettingsPage = "threads" | "source-control" | "worktrees" | "maintenance";
 
@@ -187,7 +187,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
   const gt = useGT();
   const m = useMessages();
   const environmentMenu = useSettingsEnvironmentMenu();
-  const insets = useSafeAreaInsets();
+  const bottomPadding = useSettingsBottomPadding();
   const navigation = useNavigation();
   const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
@@ -300,7 +300,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
         showsVerticalScrollIndicator={false}
         className="flex-1"
         contentContainerClassName="gap-6 px-5 pt-4"
-        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
+        contentContainerStyle={{ paddingBottom: bottomPadding }}
       >
         {!hasConnectedSelection || reference === null ? (
           <Text className="px-2 text-base text-foreground-muted">

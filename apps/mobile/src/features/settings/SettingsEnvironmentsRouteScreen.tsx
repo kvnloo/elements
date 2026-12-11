@@ -6,7 +6,6 @@ import { managedRelaySessionAtom } from "@t3tools/client-runtime/relay";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useRef, useState } from "react";
 import { RefreshControl } from "../../components/ui/RefreshControl";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SettingsScreen } from "./components/SettingsScreen";
 import { CloudEnvironmentRows } from "../connection/CloudEnvironmentRows";
@@ -23,6 +22,7 @@ import {
   SHOWCASE_AVAILABLE_CLOUD_ENVIRONMENTS,
   SHOWCASE_CONNECTED_CLOUD_ENVIRONMENTS,
 } from "../showcase/showcaseEnvironmentRows";
+import { useSettingsBottomPadding } from "./useSettingsBottomPadding";
 
 const SHOWCASE_ENABLED = process.env.EXPO_PUBLIC_SHOWCASE === "1";
 
@@ -36,7 +36,7 @@ export function SettingsEnvironmentsRouteScreen() {
     onUpdateEnvironment,
   } = useRemoteConnections();
   const navigation = useNavigation();
-  const insets = useSafeAreaInsets();
+  const bottomPadding = useSettingsBottomPadding();
   const environmentSections = splitEnvironmentSections({
     connectedEnvironments,
     cloudEnvironments: null,
@@ -119,7 +119,7 @@ export function SettingsEnvironmentsRouteScreen() {
         className="flex-1"
         contentContainerClassName="px-5 pt-4"
         contentContainerStyle={{
-          paddingBottom: Math.max(insets.bottom, 18) + 18,
+          paddingBottom: bottomPadding,
         }}
         refreshControl={
           relaySession ? (

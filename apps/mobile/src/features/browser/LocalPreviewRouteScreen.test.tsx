@@ -3,9 +3,10 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 
-const { Children, loaded } = vi.hoisted(() => ({
+const { Children, loaded, canvases } = vi.hoisted(() => ({
   Children: ({ children }: { children?: ReactNode }) => <>{children}</>,
   loaded: [] as string[],
+  canvases: [] as unknown[],
 }));
 
 vi.mock("react-native", () => ({ View: Children }));
@@ -19,7 +20,7 @@ vi.mock("../../state/environments", () => ({
   useEnvironments: () => ({ presentationById: new Map() }),
 }));
 vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
-  useAppearancePreferences: () => ({ themeVariables: {} }),
+  useAppearancePreferences: () => ({ themeVariables: { "--color-sheet-solid": "#14141a" } }),
 }));
 vi.mock("./BrowserBar", () => ({
   BrowserChrome: (props: {
@@ -27,8 +28,9 @@ vi.mock("./BrowserBar", () => ({
   }) => <>{props.children({ topInset: 0, onScrollDirection: () => {} })}</>,
 }));
 vi.mock("./TunnelWebView", () => ({
-  TunnelWebView: ({ url }: { url: string }) => {
+  TunnelWebView: ({ url, style }: { url: string; style?: unknown }) => {
     loaded.push(url);
+    canvases.push(style);
     return null;
   },
 }));
@@ -52,6 +54,24 @@ it("gives the webview only web addresses from the route, on open and on a later 
     expect(show("https://example.com/docs")).toBe("https://example.com/docs");
     expect(show("file:///data/local/tmp/a.html")).toBe("");
     expect(show("intent://example.com#Intent;scheme=http;end")).toBe("");
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+it("paints the webview canvas with the themed sheet colour so dark themes never show white", () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const root = createRoot(document.createElement("div"));
+  canvases.length = 0;
+  try {
+    act(() =>
+      root.render(
+        <LocalPreviewRouteScreen
+          route={{ params: { environmentId: "env-1", url: "http://localhost:5173/" } }}
+        />,
+      ),
+    );
+    expect(canvases.at(-1)).toEqual({ backgroundColor: "#14141a" });
   } finally {
     act(() => root.unmount());
   }

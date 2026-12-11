@@ -134,7 +134,11 @@ export function PullRequestGuideStopScreen({ route }: StaticScreenProps<GuideSto
   return (
     <View className="flex-1 bg-screen">
       <AppBar
-        title={gt`Stop ${{ position: route.params.position + 1 }} of ${{ total: guide?.stops.length ?? "…" }}`}
+        title={
+          guide
+            ? gt`Stop ${{ position: route.params.position + 1 }} of ${{ total: guide.stops.length }}`
+            : gt`Stop ${{ position: route.params.position + 1 }}`
+        }
         onBack={() => navigation.goBack()}
         menus={[
           {

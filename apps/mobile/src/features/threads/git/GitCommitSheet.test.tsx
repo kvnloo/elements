@@ -105,6 +105,15 @@ vi.mock("../../../state/use-selected-thread-git-actions", () => ({
 }));
 vi.mock("../../../state/vcs", () => ({ vcsEnvironment: { status: () => null } }));
 
+vi.mock("../../settings/appearance/AppearancePreferencesProvider", async () => {
+  const { getMobileThemeVariables } = await import("../../../lib/mobileTheme");
+  return {
+    useAppearancePreferences: () => ({
+      themeVariables: getMobileThemeVariables("t3-chat", "dark"),
+    }),
+  };
+});
+
 import { GitCommitSheet } from "./GitCommitSheet";
 
 function openSheet() {

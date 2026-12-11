@@ -63,7 +63,10 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
   private var lightX = -0.58f
   private var lightY = -0.62f
   private var lightZ = 0.52f
-  private val startTimeMs = SystemClock.uptimeMillis()
+  // Shader clock only advances while the frame loop runs, so a settled view holds a static frame.
+  private var shaderClockMs = 0L
+  private var lastClockMs = 0L
+  private val motionGate = Z0MotionGate()
   private var lastThermalCheckMs = 0L
   private var thermalThrottled = false
 
@@ -78,6 +81,13 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
     override fun doFrame(frameTimeNanos: Long) {
       if (!choreographerRunning) return
       val now = SystemClock.uptimeMillis()
+      if (!motionGate.isMoving(now) || !canAnimateNow()) {
+        // Settled (or no longer eligible): stop, do NOT re-post. 0 vsync callbacks at rest.
+        stopChoreographer()
+        return
+      }
+      shaderClockMs += min(now - lastClockMs, 100L)
+      lastClockMs = now
       if (now - lastChoreographerMs >= 42L) {
         lastChoreographerMs = now
         invalidate()
@@ -97,6 +107,7 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
       kind = value
       applyPhotoBlur()
       syncRuntimeHooks()
+      wakeMotion()
       invalidate()
     }
   }
@@ -105,6 +116,7 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
     if (preset != value) {
       preset = value
       syncRuntimeHooks()
+      wakeMotion()
       invalidate()
     }
   }
@@ -113,6 +125,7 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
     if (material != value) {
       material = value
       syncRuntimeHooks()
+      wakeMotion()
       invalidate()
     }
   }
@@ -237,6 +250,7 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
   override fun onDetachedFromWindow() {
     stopChoreographer()
     unregisterSensor()
+    motionGate.reset()
     super.onDetachedFromWindow()
   }
 
@@ -265,18 +279,30 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
 
   private fun syncRuntimeHooks(windowVisible: Boolean = isShown) {
     val active = isAttachedToWindow && windowVisible && preset != "off"
+    // Static by default: the loop is started only by wakeMotion() (tilt delta / prop transition)
+    // and stops itself once settled (<= 24fps while awake). Here we only tear down.
+    if (!canAnimateNow(windowVisible)) {
+      stopChoreographer()
+      if (!active) motionGate.reset()
+    }
 
-    // Static by default; only water / prism animate, and only at <= 24fps.
-    val wantsAnimation = active && !reduceMotion && !thermalThrottled && (material == "water" || preset == "prism")
-    if (wantsAnimation) startChoreographer() else stopChoreographer()
-
-    val wantsSensor = active && !reduceMotion && (material == "quartz" || preset == "prism")
+    val wantsSensor = Z0MotionGate.wantsSensor(isAttachedToWindow, windowVisible, preset, material, kind, reduceMotion)
     if (wantsSensor) registerSensor() else unregisterSensor()
+  }
+
+  private fun canAnimateNow(windowVisible: Boolean = isShown): Boolean =
+    Z0MotionGate.canAnimate(isAttachedToWindow, windowVisible, preset, material, kind, reduceMotion, thermalThrottled)
+
+  /** Real motion or prop transition: run the loop for one settle window, then it stops itself. */
+  private fun wakeMotion() {
+    motionGate.pulse(SystemClock.uptimeMillis())
+    if (canAnimateNow()) startChoreographer()
   }
 
   private fun startChoreographer() {
     if (choreographerRunning) return
     choreographerRunning = true
+    lastClockMs = SystemClock.uptimeMillis()
     Choreographer.getInstance().postFrameCallback(frameCallback)
   }
 
@@ -312,12 +338,16 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
     lightX = lx / len
     lightY = ly / len
     lightZ = lz / len
-    if (material == "quartz" || preset == "prism") {
-      val now = SystemClock.uptimeMillis()
-      if (now - lastSensorInvalidateMs >= 42L) {
-        lastSensorInvalidateMs = now
-        invalidate()
-      }
+    val now = SystemClock.uptimeMillis()
+    // Thermal state is otherwise only re-read in onDraw, which never runs at rest (self-limits to 2s).
+    maybeUpdateThermalThrottle()
+    // Sub-deadband sensor noise is dropped: no invalidate, no vsync wake.
+    if (!motionGate.onSensorSample(rx, ry, now)) return
+    if (!canAnimateNow()) return
+    wakeMotion()
+    if (now - lastSensorInvalidateMs >= 42L) {
+      lastSensorInvalidateMs = now
+      invalidate()
     }
   }
 
@@ -373,7 +403,7 @@ class Z0LiquidGlassView(context: Context, appContext: AppContext) :
         density = resources.displayMetrics.density,
         intensity = intensity,
         radiusPx = radiusPx,
-        timeSec = if (reduceMotion || thermalThrottled) 0f else (SystemClock.uptimeMillis() - startTimeMs) / 1000f,
+        timeSec = if (reduceMotion || thermalThrottled) 0f else shaderClockMs / 1000f,
         lightX = lightX,
         lightY = lightY,
         lightZ = lightZ,

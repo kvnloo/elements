@@ -56,8 +56,8 @@ export function Notice(props: {
           accessibilityRole="button"
           accessibilityLabel={props.dismissLabel ?? gt`Dismiss message`}
           onPress={props.onDismiss}
-          hitSlop={10}
-          className="min-h-6 min-w-6 items-center justify-center active:opacity-60"
+          // 44dp target; negative margins keep the notice as compact as the 24dp button was.
+          className="-my-3 -mr-3 min-h-[44px] min-w-[44px] items-center justify-center active:opacity-60"
         >
           <SymbolView
             name="xmark"

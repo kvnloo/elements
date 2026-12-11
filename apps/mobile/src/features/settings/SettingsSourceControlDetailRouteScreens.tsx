@@ -14,7 +14,6 @@ import {
 import * as Option from "effect/Option";
 import { T, useGT, useMessages } from "gt-react-native";
 import type { ReactNode } from "react";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
@@ -37,6 +36,7 @@ import {
 } from "./components/SourceControlProvidersSection";
 import { AppSignInRow } from "./components/SourceControlSignInSection";
 import type { SettingsTarget } from "./settings-environment-filter";
+import { useSettingsBottomPadding } from "./useSettingsBottomPadding";
 
 /** The environment a detail page edits, once it is connected, and whether this session may. */
 function useDetailEnvironment(environmentId: EnvironmentId) {
@@ -55,7 +55,7 @@ function useDetailEnvironment(environmentId: EnvironmentId) {
 }
 
 function DetailPage(props: { readonly title: string; readonly children: ReactNode }) {
-  const insets = useSafeAreaInsets();
+  const bottomPadding = useSettingsBottomPadding();
   return (
     <SettingsScreen title={props.title}>
       <ScrollView
@@ -64,7 +64,7 @@ function DetailPage(props: { readonly title: string; readonly children: ReactNod
         keyboardShouldPersistTaps="handled"
         className="flex-1"
         contentContainerClassName="gap-6 px-5 pt-4"
-        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
+        contentContainerStyle={{ paddingBottom: bottomPadding }}
       >
         {props.children}
       </ScrollView>

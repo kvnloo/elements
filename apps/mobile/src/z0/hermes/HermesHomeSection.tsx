@@ -6,11 +6,8 @@ import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
-import {
-  flattenThemeColor,
-  themeColorWithAlpha,
-  themeColorWithContrast,
-} from "../../lib/mobileTheme";
+import { flattenThemeColor, themeColorWithContrast } from "../../lib/mobileTheme";
+import { tintedPrimaryBadge } from "../../lib/surfaceContrast";
 import { useHomeExtraFilters } from "../filters/homeFilterStore";
 import { z0Haptics } from "../gestures/z0Haptics";
 import {
@@ -52,6 +49,7 @@ export function HermesHomeSection(props: {
   const cardBg = theme["--color-grouped-card"];
   const flatCard = flattenThemeColor(cardBg, screenBg);
   const primary = flattenThemeColor(theme["--color-primary"], screenBg);
+  const badge = tintedPrimaryBadge(theme, screenBg, flatCard);
   const primaryText = themeColorWithContrast(theme["--color-primary-text"], flatCard, 4.5);
   const foreground = themeColorWithContrast(theme["--color-foreground"], flatCard, 4.5);
   const muted = themeColorWithContrast(theme["--color-foreground-muted"], flatCard, 3.2);
@@ -82,6 +80,8 @@ export function HermesHomeSection(props: {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Show all ${matching.length} Hermes chats`}
+            // 44dp touch target; the negative margin keeps the header row as tight as before.
+            style={{ minHeight: 44, justifyContent: "center", marginVertical: -14 }}
             onPress={() => {
               z0Haptics.tick();
               setExpanded(true);
@@ -94,6 +94,7 @@ export function HermesHomeSection(props: {
         ) : expanded && extraFilters.harness !== "hermes" && extraFilters.bot === null ? (
           <Pressable
             accessibilityRole="button"
+            style={{ minHeight: 44, justifyContent: "center", marginVertical: -14 }}
             onPress={() => {
               z0Haptics.tick();
               setExpanded(false);
@@ -140,10 +141,10 @@ export function HermesHomeSection(props: {
                   paddingHorizontal: 6,
                   paddingVertical: 2,
                   borderRadius: 6,
-                  backgroundColor: themeColorWithAlpha(primary, 0.18),
+                  backgroundColor: badge.background,
                 }}
               >
-                <Text style={{ fontSize: 10, fontWeight: "700", color: primaryText }}>
+                <Text style={{ fontSize: 10, fontWeight: "700", color: badge.text }}>
                   {conv.profile}
                 </Text>
               </View>

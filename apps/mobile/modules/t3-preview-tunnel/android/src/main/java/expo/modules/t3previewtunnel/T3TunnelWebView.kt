@@ -3,6 +3,7 @@ package expo.modules.t3previewtunnel
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
 import android.webkit.WebChromeClient
@@ -60,6 +61,9 @@ class T3TunnelWebView(context: Context, appContext: AppContext) : ExpoView(conte
     val webView = WebView(context)
     // The profile must be set before anything else touches this WebView.
     WebViewCompat.setProfile(webView, profile)
+    // Match iOS (isOpaque = false): until a page paints, the themed container shows through
+    // instead of the WebView's default white canvas flashing on dark themes.
+    webView.setBackgroundColor(Color.TRANSPARENT)
     webView.settings.javaScriptEnabled = true
     webView.settings.domStorageEnabled = true
     webView.webViewClient = object : WebViewClient() {
