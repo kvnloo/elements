@@ -191,7 +191,10 @@ function BrowserBar(
           ) : null}
           {/* On a tablet the address stays a readable width, centered between the buttons. */}
           <View className="min-w-0 flex-1 items-center">
-            <Glass ink={ink} className="h-[44px] w-full max-w-2xl flex-row items-center rounded-full">
+            <Glass
+              ink={ink}
+              className="h-[44px] w-full max-w-2xl flex-row items-center rounded-full"
+            >
               <TextInput
                 accessibilityLabel={gt({ context: "browser address bar" })`Address`}
                 editable={props.editable}

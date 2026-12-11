@@ -44,4 +44,5 @@ const stop = () => {
 };
 NodeProcess.on("SIGTERM", stop);
 NodeProcess.on("SIGINT", stop);
+// @effect-diagnostics-next-line globalTimers:off - a plain timer is the keep-alive for this standalone CLI script.
 setInterval(() => {}, 60_000);

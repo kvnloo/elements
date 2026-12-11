@@ -112,7 +112,13 @@ class Sheet(unittest.TestCase):
         self.assertIsNone(smc.sheet_top_px([SHEET] * 10))
 
     def test_thin_strip_is_not_a_sheet(self):
-        self.assertIsNone(smc.sheet_top_px([SCRIM] * 100 + [SHEET] * 10 + [SCRIM] * 2000))
+        self.assertIsNone(smc.sheet_top_px([SCRIM] * 2000 + [SHEET] * 10))
+
+    def test_header_tint_and_varied_scrim_content(self):
+        header, body = (240, 225, 243), (250, 245, 252)
+        varied = [(170 + (i % 7) * 3, 160, 172) for i in range(820)]  # dimmed content behind
+        rows = varied + [header] * 160 + [body] * (H - 980)
+        self.assertEqual(smc.sheet_top_px(rows), 820)
 
     def test_only_nodes_wholly_behind_scrim_are_dropped(self):
         behind = N("Local folder", (0, 300, 600, 420))

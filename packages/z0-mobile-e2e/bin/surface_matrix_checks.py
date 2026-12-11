@@ -114,29 +114,27 @@ def ellipsis_nodes(nodes: Sequence) -> list[str]:
 
 # ---- foreground-only grading: modal scrim and floating tab bar -------------------------------
 
-SCRIM_ROW_TOLERANCE = 24  # summed |dRGB| between a scrimmed row and the sheet's own surface
+SCRIM_ROW_TOLERANCE = 90  # summed |dRGB| from the sheet's bottom colour that still counts as sheet
 MIN_SHEET_ROWS = 48  # px; a sheet shorter than this is not a sheet
 
 
 def sheet_top_px(row_colors: Sequence[Sequence[int]]) -> int | None:
     """First pixel row of the foreground sheet, from one dominant colour per screen row.
 
-    A dimmed scrim is a uniform band above the sheet; the sheet is the bottom region whose surface
-    colour differs from it. Returns None (grade the whole screen) when no clear boundary exists, so
-    uncertainty can only make the matrix stricter, never hide a node.
+    The sheet is the bottom region whose rows stay close to the bottom row's surface colour (header
+    and body tints are near each other); the dimmed scrim above it is far from that colour. Scan up
+    from the bottom and stop at the first row that is not. Returns None (grade the whole screen)
+    when the sheet is too short or reaches the top, i.e. no clear boundary, so uncertainty can only
+    make the matrix stricter, never hide a node.
     """
     n = len(row_colors)
     if n < 2 * MIN_SHEET_ROWS:
         return None
-    top = row_colors[0]
-
-    def far(c) -> bool:
-        return sum(abs(a - b) for a, b in zip(c, top)) > SCRIM_ROW_TOLERANCE
-
-    for i in range(n):
-        if far(row_colors[i]) and all(far(c) for c in row_colors[i : i + MIN_SHEET_ROWS]):
-            return i if n - i >= MIN_SHEET_ROWS and i > 0 else None
-    return None
+    bottom = row_colors[-1]
+    top = n
+    while top > 0 and sum(abs(a - b) for a, b in zip(row_colors[top - 1], bottom)) <= SCRIM_ROW_TOLERANCE:
+        top -= 1
+    return top if MIN_SHEET_ROWS <= n - top <= n - MIN_SHEET_ROWS else None
 
 
 def drop_behind_sheet(nodes: Sequence, sheet_top: int | None) -> tuple[list, list[str]]:

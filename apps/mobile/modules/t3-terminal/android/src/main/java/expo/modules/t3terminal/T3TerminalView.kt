@@ -282,6 +282,9 @@ class T3TerminalView(context: Context, appContext: AppContext) : ExpoView(contex
     // This 1px EditText only owns the IME connection. TerminalCanvasView is the visible,
     // full-size control, so hide the proxy from accessibility rather than expose a 0.4dp target.
     inputView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    // A 1px view can't be tapped; focus (not click) is what raises the IME, so it needn't report clickable.
+    inputView.isClickable = false
+    inputView.isLongClickable = false
     inputView.isFocusableInTouchMode = true
     inputView.imeOptions = EditorInfo.IME_ACTION_SEND or
       EditorInfo.IME_FLAG_NO_EXTRACT_UI or
