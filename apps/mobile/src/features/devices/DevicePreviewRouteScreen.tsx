@@ -45,6 +45,7 @@ import {
   threadDevicePreviews,
   type ThreadDevicePreview,
 } from "./threadDevicePreviews";
+import { shouldCloseEmptyPreview } from "../browser/closeEmptyPreview";
 import { createShakeDetector } from "./shakeDetector";
 
 const OVERLAY_ENTERING = FadeIn.duration(160).reduceMotion(ReduceMotion.System);
@@ -116,7 +117,7 @@ export function DevicePreviewScreen({
   };
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the focused route through the navigator once the thread has no device previews
   useEffect(() => {
-    if (focused && state.data !== null && previews.length === 0) onClose();
+    if (shouldCloseEmptyPreview(focused && state.data !== null, previews.length)) onClose();
   }, [focused, state.data, previews.length, onClose]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to the Accelerometer while focused to toggle controls on a shake
   useEffect(() => {

@@ -99,9 +99,27 @@ def small_touch_targets(nodes: Sequence, dpi_scale: float, height: int) -> list[
     return out
 
 
+# A feed card shows a bounded snippet of a long server-supplied message and ends it with an
+# ellipsis on purpose (numberOfLines + ellipsizeMode="tail", or a server-side truncation). A
+# button, tab, header or chip label is short; only a long, many-word, non-interactive text node
+# counts as a preview, so a clipped control label still fails.
+PREVIEW_MIN_CHARS = 80
+PREVIEW_MIN_WORDS = 12
+
+
+def is_feed_preview(node) -> bool:
+    label = node.label
+    return (
+        len(label) >= PREVIEW_MIN_CHARS
+        and len(label.split()) >= PREVIEW_MIN_WORDS
+        and not getattr(node, "clickable", False)
+        and not getattr(node, "editable", False)
+    )
+
+
 def is_intentional_ellipsis(node) -> bool:
-    """A placeholder in an EditText, or a sample pairing URL spelled with a literal ellipsis."""
-    return bool(node.editable) or bool(_SAMPLE_URL.match(node.label))
+    """A placeholder in an EditText, a sample pairing URL, or a truncated feed-card snippet."""
+    return bool(node.editable) or bool(_SAMPLE_URL.match(node.label)) or is_feed_preview(node)
 
 
 def ellipsis_nodes(nodes: Sequence) -> list[str]:
@@ -135,6 +153,39 @@ def sheet_top_px(row_colors: Sequence[Sequence[int]]) -> int | None:
     while top > 0 and sum(abs(a - b) for a, b in zip(row_colors[top - 1], bottom)) <= SCRIM_ROW_TOLERANCE:
         top -= 1
     return top if MIN_SHEET_ROWS <= n - top <= n - MIN_SHEET_ROWS else None
+
+
+def sheet_indices(raw: str, display_id, width: int, height: int) -> tuple[set[int], int] | None:
+    """Structural sheet finder: indices (in fsd node order) of the foreground sheet's subtree + its top.
+
+    A sheet/modal is a sibling pair in the view tree: a full-screen clickable scrim, then the sheet
+    container that is shorter than the screen and reaches the bottom. Everything outside that
+    container (the page the sheet was opened over) is hidden behind it, wherever its bounds lie.
+    None when no such pair exists (grade the whole screen, so uncertainty only makes it stricter).
+    """
+    import re as _re
+    import xml.etree.ElementTree as ET
+
+    root = ET.fromstring(raw[raw.index("<"):])
+    disp = next((d for d in root.iter("display") if d.attrib.get("id") == str(display_id)), None)
+    if disp is None:
+        return None
+    els = list(disp.iter("node"))
+    idx = {id(e): i for i, e in enumerate(els)}
+
+    def box(e):
+        m = _re.match(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", e.attrib.get("bounds", ""))
+        return tuple(map(int, m.groups())) if m else (0, 0, 0, 0)
+
+    for parent in disp.iter():
+        kids = [c for c in parent if c.tag == "node"]
+        for a, b in zip(kids, kids[1:]):
+            ax1, ay1, ax2, ay2 = box(a)
+            bx1, by1, bx2, by2 = box(b)
+            scrim = a.attrib.get("clickable") == "true" and ax2 - ax1 >= width * 0.9 and ay2 - ay1 >= height * 0.9
+            if scrim and by1 > 0 and by2 >= height - 2 and by2 - by1 < height * 0.97:
+                return {idx[id(e)] for e in b.iter("node")}, by1
+    return None
 
 
 def drop_behind_sheet(nodes: Sequence, sheet_top: int | None) -> tuple[list, list[str]]:
@@ -178,8 +229,74 @@ def _intersects(a: Sequence[int], b: Sequence[int]) -> bool:
     return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
 
 
-def drop_behind_tab_bar(nodes: Sequence, bar: Sequence[int] | None) -> tuple[list, list[str]]:
+def _box(e) -> tuple[int, int, int, int]:
+    m = re.match(r"\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]", e.attrib.get("bounds", ""))
+    if not m:
+        return (0, 0, 0, 0)
+    a, b, c, d = map(int, m.groups())
+    return (a, b, c, d)
+
+
+def tab_bar_indices(raw: str, display_id, width: int, height: int) -> tuple[set[int], tuple[int, int, int, int]] | None:
+    """Structural tab-bar finder: indices (fsd node order) of the bar's own subtree + its bounds.
+
+    The bar is the container of >=3 equal-width clickable siblings sharing one top/bottom edge in the
+    bottom fifth. Climb to the outermost ancestor that is still a compact pill (narrower than 90% of
+    the screen, within the bottom region), so its backdrop wrappers belong to the bar, and nothing
+    else does: scrolled content that merely falls inside the bar's rectangle is NOT part of the bar.
+    None when the screen has no such bar (grade the whole screen).
+    """
+    import xml.etree.ElementTree as ET
+
+    root = ET.fromstring(raw[raw.index("<"):])
+    disp = next((d for d in root.iter("display") if d.attrib.get("id") == str(display_id)), None)
+    if disp is None:
+        return None
+    els = list(disp.iter("node"))
+    idx = {id(e): i for i, e in enumerate(els)}
+    parent_of = {id(c): p for p in disp.iter() for c in p if c.tag == "node"}
+
+    def compact(e) -> bool:
+        x1, y1, x2, y2 = _box(e)
+        return x2 - x1 < width * 0.9 and y2 > y1 and y1 >= height * TAB_BAR_REGION - 1
+
+    best = None
+    for p in disp.iter():
+        # A tab can lose `clickable` (the active one) yet stays focusable.
+        tabs = [
+            c for c in p
+            if c.tag == "node" and "true" in (c.attrib.get("clickable"), c.attrib.get("focusable")) and compact(c)
+        ]
+        groups: dict[tuple[int, int], list] = {}  # equal-height tabs; widths jitter by a pixel
+        for c in tabs:
+            b = _box(c)
+            groups.setdefault((b[1], b[3]), []).append(c)
+        for g in groups.values():
+            # Most tabs wins; a tie goes to the lowest group (the bar floats under page controls
+            # such as a segmented control that is also a row of equal clickables).
+            rank = (len(g), _box(g[0])[3])
+            if len(g) >= MIN_TAB_BAR_TABS and (best is None or rank > best[2]):
+                best = (p, g, rank)
+    if best is None:
+        return None
+    container = best[0]
+    if container.tag != "node":  # tabs sit directly under the display root: the tabs are the bar
+        keep = {i for t in best[1] for i in (idx[id(e)] for e in t.iter("node"))}
+        xs = [_box(t) for t in best[1]]
+        return keep, (min(b[0] for b in xs), min(b[1] for b in xs), max(b[2] for b in xs), max(b[3] for b in xs))
+    while id(container) in parent_of and compact(parent_of[id(container)]):
+        container = parent_of[id(container)]
+    return {idx[id(e)] for e in container.iter("node")}, _box(container)
+
+
+def drop_behind_tab_bar(
+    nodes: Sequence, bar: Sequence[int] | None, bar_nodes: set[int] | None = None
+) -> tuple[list, list[str]]:
     """Exclude scrolled content drawn under the translucent bar; the bar and its tabs stay graded.
+
+    With `bar_nodes` (from `tab_bar_indices`) membership is structural: only nodes of the bar's own
+    subtree are the bar, so content whose bounds merely fall inside the bar rect is dropped as
+    occluded. Without it, falls back to the bounds heuristic used by `find_tab_bar`.
 
     The hidden labels are returned so the matrix can report them: content that cannot scroll clear
     of the bar is an app defect to fix with bottom padding, not something to silence.
@@ -187,8 +304,8 @@ def drop_behind_tab_bar(nodes: Sequence, bar: Sequence[int] | None) -> tuple[lis
     if bar is None:
         return list(nodes), []
     kept, hidden = [], []
-    for n in nodes:
-        in_bar = _contains(bar, n.bounds)
+    for i, n in enumerate(nodes):
+        in_bar = (i in bar_nodes) if bar_nodes is not None else _contains(bar, n.bounds)
         if in_bar or not _intersects(n.bounds, bar) or n.bounds == (0, 0, 0, 0):
             kept.append(n)
         elif n.bounds[3] - n.bounds[1] >= (bar[3] - bar[1]) * 4:
@@ -231,6 +348,21 @@ def reach_failures(surface_id: str, nodes: Sequence) -> list[str]:
     if demo is not None:
         return [] if any(demo in lab for lab in labels) else ["not-reached"]
     return [] if any(is_meaningful(n) for n in nodes) else ["not-reached"]
+
+
+HOME_SURFACES = {"route:Home"}
+HOME_MARKER = re.compile(r"^(Recent sparks|HERMES ·)")
+
+
+def landed_on_home(surface_id: str, nodes: Sequence) -> list[str]:
+    """`not-reached` when a non-Home surface's foreground is the Home screen.
+
+    Pass the foreground nodes (after sheet/scrim filtering): a route that fell back to Home, or whose
+    sheet never mounted so Home shows through a bare scrim, must never pass as its own surface.
+    """
+    if surface_id in HOME_SURFACES:
+        return []
+    return ["not-reached"] if any(HOME_MARKER.match(n.label or "") for n in nodes) else []
 
 
 # ---- spec preset and completeness -------------------------------------------------------------

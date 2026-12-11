@@ -1617,7 +1617,7 @@
       "id": "menu:features/browser/BrowserPreviewRouteScreen.tsx",
       "kind": "menu",
       "file": "apps/mobile/src/features/browser/BrowserPreviewRouteScreen.tsx",
-      "line": 168,
+      "line": 169,
       "reach": {
         "tapPath": "opened by BrowserPreviewRouteScreen.tsx (see journeys)"
       }
@@ -1671,7 +1671,7 @@
       "id": "menu:features/devices/DevicePreviewRouteScreen.tsx",
       "kind": "menu",
       "file": "apps/mobile/src/features/devices/DevicePreviewRouteScreen.tsx",
-      "line": 376,
+      "line": 377,
       "reach": {
         "tapPath": "opened by DevicePreviewRouteScreen.tsx (see journeys)"
       }

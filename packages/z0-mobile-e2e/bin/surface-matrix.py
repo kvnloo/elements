@@ -38,6 +38,17 @@ import fsd  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import surface_matrix_checks as smc  # noqa: E402
 
+LAST_RAW: list = [""]
+_parse_dump_xml = fsd.parse_dump_xml
+
+
+def _stash_raw(raw, display_id):
+    LAST_RAW[0] = raw
+    return _parse_dump_xml(raw, display_id)
+
+
+fsd.parse_dump_xml = _stash_raw  # keep the XML so sheet nodes can be told apart structurally
+
 HERE = Path(__file__).resolve().parent
 PKG_ROOT = HERE.parent
 APP_CSS = PKG_ROOT.parent.parent / "apps/mobile/generated-uniwind-themes.css"
@@ -259,11 +270,14 @@ def capture(s, sf, theme, scale, cell, out, tokens, dpi_scale):
         PAIRED.append(1)
         s.sh(f"am force-stop {PKG}", timeout=20)  # the extra is only read from a cold-started intent
         time.sleep(1)
-    s.sh(f"am start --display {s.did} -W -a android.intent.action.VIEW -d {link} -n {COMPONENT}{extra}", timeout=40)
-    time.sleep(25 if extra else 2.5)
+    # CLEAR_TASK|NEW_TASK: recreate MainActivity so earlier cells' sheets are not stacked under this
+    # one (their hidden nodes would be graded as this surface's foreground).
+    s.sh(f"am start --display {s.did} -W -f 0x10008000 -a android.intent.action.VIEW -d {link} -n {COMPONENT}{extra}", timeout=40)
+    time.sleep(25 if extra else 5.0)
     png = out / (re.sub(r"[^A-Za-z0-9_.-]", "_", cell) + ".png")
     s.screencap(str(png))
     nodes = s.dump()
+    (out / (png.stem + ".xml")).write_text(LAST_RAW[0])
     img = np.asarray(Image.open(png).convert("RGB"))
     fails, detail = [], {}
     dom, share = dominant(img)
@@ -276,13 +290,25 @@ def capture(s, sf, theme, scale, cell, out, tokens, dpi_scale):
     # drawn under the floating tab bar. Both lists are recorded so nothing is hidden silently.
     if sf.get("presentation") in ("sheetRoute", "modalRoute"):
         rows = np.median(img[:, :: max(1, img.shape[1] // 24)], axis=1)
-        nodes, behind = smc.drop_behind_sheet(nodes, smc.sheet_top_px(rows.astype(int).tolist()))
+        found = smc.sheet_indices(LAST_RAW[0], s.did, img.shape[1], img.shape[0])
+        if found:
+            keep, top = found
+            behind = [n.label[:40] for i, n in enumerate(nodes) if i not in keep and n.label]
+            nodes = [n for i, n in enumerate(nodes) if i in keep]
+            detail["sheet_top"] = top
+        else:
+            nodes, behind = smc.drop_behind_sheet(nodes, smc.sheet_top_px(rows.astype(int).tolist()))
         if behind:
             detail["behind_scrim"] = behind[:12]
     else:
-        nodes, occluded = smc.drop_behind_tab_bar(nodes, smc.find_tab_bar(nodes, img.shape[1], img.shape[0]))
-        if occluded:
-            detail["under_tab_bar"] = occluded[:12]
+        tb = smc.tab_bar_indices(LAST_RAW[0], s.did, img.shape[1], img.shape[0])
+        if tb:
+            nodes, occluded = smc.drop_behind_tab_bar(nodes, tb[1], tb[0])
+            if occluded:
+                detail["under_tab_bar"] = occluded[:12]
+    # A non-Home surface whose foreground is Home fell back (or its sheet never mounted).
+    if "not-reached" not in fails:
+        fails += smc.landed_on_home(sf["id"], nodes)
     tk = tokens.get(theme, {})
     want = tk.get("screen")
     if want and sf.get("presentation") not in ("sheetRoute", "modalRoute"):
