@@ -74,6 +74,7 @@ import { useSidebarRowThreadKey } from "../threads/useSidebarRowThreadKey";
 import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import { NeedsYouHeroDock } from "../../z0/needs-you/NeedsYouHeroDock";
 import { Z0LIVE_ENABLED } from "../../z0/flag";
+import { emitMemProbe } from "../../z0/memProbe";
 import { OneUiPullHeader } from "../../z0/motion/OneUiPullHeader";
 import { useOneUiScrollExpand } from "../../z0/motion/useOneUiScrollExpand";
 import { Z0SwipePageContext } from "../../z0/swipe/swipeMode";
@@ -992,6 +993,10 @@ export function HomeScreen(props: HomeScreenProps) {
                   keyboardDismissMode="on-drag"
                   keyboardShouldPersistTaps="handled"
                   {...scrollGateHandlers}
+                  onMomentumScrollEnd={() => {
+                    scrollGateHandlers.onMomentumScrollEnd();
+                    emitMemProbe("home-scroll-end");
+                  }}
                   scrollEventThrottle={16}
                   contentContainerStyle={{
                     paddingLeft:

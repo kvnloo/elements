@@ -28,8 +28,8 @@ export function SegmentedControl<Value extends string | number>(
   const selectedPosition = useDerivedValue(() =>
     withTiming(selectedIndex, { duration: reduceMotion ? 0 : 160 }),
   );
+  // Only the offset animates; the segment width is a plain JS value and lays out statically.
   const selectionStyle = useAnimatedStyle(() => ({
-    width: segmentWidth,
     transform: [{ translateX: selectedPosition.value * segmentWidth * direction }],
   }));
   const { trackColor, selectedColor, selectedTextColor, mutedColor } = segmentedControlColors(
@@ -58,6 +58,7 @@ export function SegmentedControl<Value extends string | number>(
             style={[
               {
                 backgroundColor: selectedColor,
+                width: segmentWidth,
               },
               selectionStyle,
             ]}
