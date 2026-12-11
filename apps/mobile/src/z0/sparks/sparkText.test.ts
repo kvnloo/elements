@@ -43,6 +43,7 @@ describe("sanitizeSparkText", () => {
     expect(sanitizeSparkText("loop while i<n and done")).toBe("loop while i<n and done");
     expect(sanitizeSparkText("until i<N")).toBe("until i<N");
     expect(sanitizeSparkText("when x<y and y>z")).toBe("when x<y and y>z");
+    expect(sanitizeSparkText("returns Promise<void> now")).toBe("returns Promise<void> now");
     expect(sanitizeSparkText("<b>bold</b> text")).toBe("bold text");
     expect(sanitizeSparkText('Root <ReducedMotionConfig reducedMotion="user"')).toBe("Root");
   });
