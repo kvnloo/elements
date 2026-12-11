@@ -161,7 +161,7 @@ function main() {
     NodeFS.appendFileSync(NodePath.resolve(tsvArg), row + "\n");
   }
 
-  console.log(JSON.stringify({ receipt, scorecard, decision }, null, 2));
+  process.stdout.write(JSON.stringify({ receipt, scorecard, decision }, null, 2) + "\n");
 
   if (!receipt.allPass || receipt.coverage !== "complete" || decision?.verdict === "GATED") {
     NodeProcess.exit(1);

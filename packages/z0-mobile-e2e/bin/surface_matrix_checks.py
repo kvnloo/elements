@@ -39,7 +39,7 @@ ALLOWLIST: dict[str, dict] = {
         "reason": "Body is the native Clerk AuthView, themed once at build time from "
         "clerk-theme.json (light/dark by system scheme); it cannot follow the runtime theme. Its "
         "primary/primaryForeground pairs are 6.7:1 (light) and 4.6:1 (dark); the 2.4-2.8:1 the "
-        "matrix sampled is the dimmed empty-form Continue. TODO(Phase 3, device): confirm.",
+        "matrix sampled is the dimmed empty-form Continue. Phase 3 device check (open): confirm.",
     },
     "route:SettingsWaitlist": {
         "skip": ("bg-theme", "contrast"),

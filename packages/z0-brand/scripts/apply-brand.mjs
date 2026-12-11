@@ -720,7 +720,7 @@ async function runCheck(textTargets, sourceHash) {
     process.exitCode = 1;
     return;
   }
-  console.log("elements branding check passed.");
+  process.stdout.write("elements branding check passed.\n");
 }
 
 async function runApply(textTargets, brand, sourceHash) {
@@ -756,8 +756,8 @@ async function runApply(textTargets, brand, sourceHash) {
     files: manifestFiles,
   };
   await NodeFSP.writeFile(ASSETS_MANIFEST_PATH, `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
-  console.log(
-    `Applied elements branding (${textTargets.length} text targets, ${binaries.length} icon binaries).`,
+  process.stdout.write(
+    `Applied elements branding (${textTargets.length} text targets, ${binaries.length} icon binaries).\n`,
   );
 }
 

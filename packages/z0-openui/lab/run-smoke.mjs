@@ -59,7 +59,7 @@ const stubs = {
   // The host signs file paths through its asset route; SSR shows paths as given and no dialog.
   "utils.ts": 'export const cn = (...values: unknown[]) => values.filter(Boolean).join(" ");\n',
   "dialog.tsx":
-    "export const Dialog = (_: any) => null;\nexport const DialogPopup = (_: any) => null;\nexport const DialogTitle = (_: any) => null;\n",
+    "export const Dialog = (_: unknown) => null;\nexport const DialogPopup = (_: unknown) => null;\nexport const DialogTitle = (_: unknown) => null;\n",
   "imageSource.ts":
     'export const useOpenUiImage = (source: string) => ({ status: "ready" as const, url: source });\n',
 };
