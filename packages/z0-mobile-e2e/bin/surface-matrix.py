@@ -44,6 +44,9 @@ APP_CSS = PKG_ROOT.parent.parent / "apps/mobile/generated-uniwind-themes.css"
 PKG = os.environ.get("MATRIX_PKG", "com.z0.elements.preview")
 COMPONENT = f"{PKG}/.MainActivity"
 SCHEME = os.environ.get("MATRIX_SCHEME", "t3code-preview")
+# json-uri:... pairing extra printed by scripts/mobile-showcase-fixture.ts (needs `adb reverse` per port)
+PAIR = os.environ.get("MATRIX_PAIR", "")
+PAIRED: list = []
 LOCK = Path.home() / ".local/state/s22-chatgpt.lock"
 THEMES = ["t3-chat", "grove", "ocean", "ember", "iris"]
 THEME_LABEL = {"t3-chat": "T3 Chat", "grove": "Grove", "ocean": "Ocean", "ember": "Ember", "iris": "Iris"}
@@ -125,6 +128,14 @@ def adb(serial, *args):
     return subprocess.run(["adb", "-s", serial, *args], capture_output=True, text=True, timeout=30).stdout.strip()
 
 
+def reach_link(s):
+    """Plain deep link when the route needs no params; otherwise the EXPO_PUBLIC_SHOWCASE=1 link."""
+    r = s["reach"]
+    if s["kind"] == "route" and r.get("deepLink") and not r.get("needsParams"):
+        return r["deepLink"]
+    return r.get("showcaseLink")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--serial", default="RFCTA1RZAQY")
@@ -140,7 +151,7 @@ def main():
     manifest = json.loads((PKG_ROOT / "surfaces.json").read_text())
     surfaces = [
         s for s in manifest["surfaces"]
-        if s["kind"] == "route" and s["reach"].get("deepLink") and not s["reach"].get("needsParams")
+        if s["kind"] in ("route", "state") and reach_link(s)
         and re.search(a.only, s["id"])
     ]
     if a.limit:
@@ -200,9 +211,15 @@ def set_theme(s, theme):
 
 
 def capture(s, sf, theme, scale, cell, out, tokens, dpi_scale):
-    link = smc.probe_link(sf["reach"]["deepLink"]).replace("elements://", f"{SCHEME}://")
-    s.sh(f"am start --display {s.did} -W -a android.intent.action.VIEW -d {link} -n {COMPONENT}", timeout=40)
-    time.sleep(2.5)
+    link = smc.probe_link(reach_link(sf)).replace("elements://", f"{SCHEME}://")
+    extra = ""
+    if PAIR and not PAIRED:  # first launch pairs the seeded fixture servers (persisted by the app)
+        extra = f" --es showcasePairingUrl '{PAIR}'"
+        PAIRED.append(1)
+        s.sh(f"am force-stop {PKG}", timeout=20)  # the extra is only read from a cold-started intent
+        time.sleep(1)
+    s.sh(f"am start --display {s.did} -W -a android.intent.action.VIEW -d {link} -n {COMPONENT}{extra}", timeout=40)
+    time.sleep(25 if extra else 2.5)
     png = out / (re.sub(r"[^A-Za-z0-9_.-]", "_", cell) + ".png")
     s.screencap(str(png))
     nodes = s.dump()
@@ -212,6 +229,9 @@ def capture(s, sf, theme, scale, cell, out, tokens, dpi_scale):
     detail["dominant"] = dom
     if share > 0.985:
         fails.append("blank")
+    # A fixture/render miss is an unreached surface, never a pass (earlier probes passed "fixture not ready").
+    if any(m in (n.label or "") for n in nodes for m in ("Showcase fixture not ready", "Showcase render failure", "Something went wrong")):
+        fails.append("not-reached")
     tk = tokens.get(theme, {})
     want = tk.get("screen")
     if want and sf.get("presentation") not in ("sheetRoute", "modalRoute"):

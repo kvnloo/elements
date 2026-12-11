@@ -1,11 +1,11 @@
 /* oxlint-disable t3code/no-untranslated-copy -- dev/E2E-only surface gated by EXPO_PUBLIC_SHOWCASE; English-only. */
+import { useAtomValue } from "@effect/atom-react";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { useEffect } from "react";
 import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SHOWCASE_THREAD_ID } from "../../features/showcase/showcaseCaptureModel";
-import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentThreadShells } from "../../state/threads";
 import { showcaseRouteParams } from "./showcaseReach";
 
@@ -16,9 +16,9 @@ import { showcaseRouteParams } from "./showcaseReach";
 export function ShowcaseRouteRedirect(props: { readonly name: string }) {
   const { name } = props;
   const navigation = useNavigation();
-  const thread = appAtomRegistry
-    .get(environmentThreadShells.threadShellsAtom)
-    .find((shell) => String(shell.id) === SHOWCASE_THREAD_ID);
+  // Subscribe: fixture shells arrive after pairing, so a one-shot read would stay "not ready" forever.
+  const shells = useAtomValue(environmentThreadShells.threadShellsAtom);
+  const thread = shells.find((shell) => String(shell.id) === SHOWCASE_THREAD_ID);
   const environmentId = thread ? String(thread.environmentId) : null;
   const params =
     environmentId === null
