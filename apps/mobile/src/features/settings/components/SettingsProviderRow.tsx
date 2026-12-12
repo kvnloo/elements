@@ -19,7 +19,11 @@ export function SettingsProviderRow(props: {
   readonly description: string;
   readonly ready: boolean;
   readonly separated: boolean;
-  /** Not offered by this server: dimmed, no switch, no page behind it, labelled with a pill. */
+  /**
+   * Not offered by this server: no switch, no page behind it. Reads as secondary through a dimmed
+   * mark, a medium-weight muted label and the muted description. Never dim the row's text with
+   * opacity: that took the muted description to 3.4:1 on light themes (WCAG 1.4.3 needs 4.5:1).
+   */
   readonly unavailable?: boolean;
   /** Opens the integration's page; a row without one only reports. */
   readonly onPress?: () => void;
@@ -34,7 +38,9 @@ export function SettingsProviderRow(props: {
   const summary = (
     <View className="min-w-0 flex-1 gap-0.5">
       <View className="flex-row items-center gap-2 overflow-hidden">
-        <View className="size-5 items-center justify-center">
+        <View
+          className={cn("size-5 items-center justify-center", props.unavailable && "opacity-60")}
+        >
           {props.icon}
           <View className="absolute -top-1 -left-1">
             <ConnectionStatusDot
@@ -44,7 +50,14 @@ export function SettingsProviderRow(props: {
             />
           </View>
         </View>
-        <Text className="shrink-0 text-base font-t3-bold leading-snug text-foreground">
+        <Text
+          className={cn(
+            "shrink-0 text-base leading-snug",
+            props.unavailable
+              ? "font-t3-medium text-foreground-muted"
+              : "font-t3-bold text-foreground",
+          )}
+        >
           {props.label}
         </Text>
         {props.detail ? (
@@ -66,7 +79,6 @@ export function SettingsProviderRow(props: {
       className={cn(
         "flex-row items-center gap-3 bg-grouped-card px-4 py-3.5",
         props.separated && "border-t border-border-subtle",
-        props.unavailable && "opacity-60",
       )}
     >
       {props.onPress ? (

@@ -33,10 +33,13 @@ import {
   uniformMobileSetting,
 } from "./settings-scoped-server";
 import { useSettingsBottomPadding } from "./useSettingsBottomPadding";
+import { hasAnyLabsFeature } from "./labsAvailability";
 
 export function SettingsLabsRouteScreen() {
   const gt = useGT();
   const bottomPadding = useSettingsBottomPadding();
+  const { environments } = useEnvironments();
+  const empty = !hasAnyLabsFeature(environments);
 
   return (
     <SettingsScreen title={gt`Labs`}>
@@ -62,6 +65,16 @@ export function SettingsLabsRouteScreen() {
           description={gt`On a Mac, clone new worktrees from a checkout cached in the T3 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.`}
         />
         <AgentFeedbackSection />
+        {empty ? (
+          <View testID="settings-labs-empty" className="items-center gap-2 px-4 py-10">
+            <Text textRole="body" className="text-center font-t3-medium text-foreground">
+              {gt`No Labs features available`}
+            </Text>
+            <Text textRole="footnote" className="text-center text-foreground-muted">
+              {gt`Labs features show up here when a connected machine offers them. Connect a machine, or update the one you have, to see what you can try.`}
+            </Text>
+          </View>
+        ) : null}
       </ScrollView>
     </SettingsScreen>
   );
