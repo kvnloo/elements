@@ -8,7 +8,9 @@ Run tests: python3 -m unittest packages/z0-mobile-e2e/bin/test_surface_matrix_ch
 """
 from __future__ import annotations
 
+import hashlib
 import re
+from pathlib import Path
 from typing import Iterable, Sequence
 
 MIN_TOUCH_DP = 44
@@ -55,6 +57,30 @@ def skipped_checks(surface_id: str) -> tuple[str, ...]:
 def allowlist_reason(surface_id: str) -> str | None:
     entry = ALLOWLIST.get(surface_id)
     return entry["reason"] if entry else None
+
+
+# Mirrors SHOWCASE_DRAFT_ROUTES (apps/mobile/src/z0/showcase/showcaseReach.ts; a test pins the two). A bare
+# deep link to these has no draft to read, so it bounces to the project picker; only the showcase link
+# seeds a draft with the fixture project first.
+SHOWCASE_DRAFT_ROUTES: tuple[str, ...] = (
+    "NewTaskEnvironment",
+    "NewTaskBranch",
+    "NewTaskRepositories",
+    "NewTaskThreadSettings",
+)
+
+
+def reach_link(surface: dict) -> str | None:
+    """URL the matrix opens: the showcase link for draft-flow routes, else the plain deep link when it
+    needs no params, else the showcase link. Mirrors recaptureLink in r32RecaptureSurfaces.ts."""
+    r = surface["reach"]
+    show = r.get("showcaseLink")
+    is_route = surface["kind"] == "route"
+    if is_route and surface["id"].removeprefix("route:") in SHOWCASE_DRAFT_ROUTES and show:
+        return show
+    if is_route and r.get("deepLink") and not r.get("needsParams"):
+        return r["deepLink"]
+    return show
 
 
 def probe_link(deep_link: str) -> str:
@@ -445,6 +471,19 @@ def identical_captures(digests: dict[str, str]) -> list[tuple[str, str]]:
             if digests.get(twin) == digest:
                 out.append((key, twin))
     return out
+
+
+def identical_cell_pngs(out: Path, cells: Sequence[dict]) -> list[tuple[str, str]]:
+    """MUST_DIFFER pairs among recorded cells whose PNG files under `out` are byte-identical.
+
+    Run by both the capture run and --check-complete, so a draft seed that never landed fails the run
+    that captured it, not only a later offline gate."""
+    digests = {
+        c["cell"]: hashlib.md5((out / c["png"]).read_bytes()).hexdigest()
+        for c in cells
+        if c.get("png") and (out / c["png"]).exists()
+    }
+    return identical_captures(digests)
 
 
 BOTTOM_FLINGS = 6
