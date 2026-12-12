@@ -23,7 +23,10 @@ import { useReduceMotionEnabled } from "../../../lib/appState";
 import { colorWithAlphaHex } from "../../../z0/glass/windowGlass";
 import { Z0LiquidGlassView } from "../../../z0/glass/Z0LiquidGlassView";
 import { useWorkspaceConnectionState } from "../../../state/workspace";
-import { androidWorkspaceNavigationColors } from "./android-workspace-navigation-colors";
+import {
+  androidWorkspaceNavigationColors,
+  floatingPillBorder,
+} from "./android-workspace-navigation-colors";
 import {
   androidWorkspaceTabNavigationState,
   type AndroidWorkspaceNavigationTab,
@@ -141,6 +144,7 @@ export function AndroidWorkspaceNavigation(props: {
   if (!rail && keyboardVisible) return null;
 
   const floatingGlassPill = floating && windowGlassAvailable && windowGlass !== "off";
+  const pillBorder = floating && !floatingGlassPill ? floatingPillBorder(colors) : null;
   const nativeContainerColor = floatingGlassPill
     ? colorWithAlphaHex(containerColor, 0.22)
     : containerColor;
@@ -254,6 +258,21 @@ export function AndroidWorkspaceNavigation(props: {
               : { height: 80 * Math.max(1, scale) }
         }
       />
+      {pillBorder ? (
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            left: FLOATING_TABS.shadow,
+            top: FLOATING_TABS.shadow,
+            width: metrics.pill,
+            height: metrics.height,
+            borderRadius: metrics.height / 2,
+            borderWidth: pillBorder.width,
+            borderColor: pillBorder.color,
+          }}
+        />
+      ) : null}
     </View>
   );
 }

@@ -93,7 +93,9 @@ function platformThemeVariables(
   return {
     ...variables,
     ...Object.fromEntries(CARD_TEXT_ROLES.map(readableOnCard)),
-    "--color-header": frame,
+    // Light bars sit on the page surface: a tinted frame over a near-white body read as a
+    // lavender header band (R36 P1-4/P1-5). Dark keeps the frame so cards lift off both.
+    "--color-header": appearance === "light" ? variables["--color-sheet-solid"] : frame,
     "--color-header-foreground": variables["--color-drawer-foreground"],
     "--color-drawer": screen,
     "--color-grouped-card": groupedCard,

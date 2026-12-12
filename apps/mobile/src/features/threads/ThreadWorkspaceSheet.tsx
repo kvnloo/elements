@@ -18,6 +18,7 @@ import { SheetHeader } from "../../components/ui/SheetHeader";
 import { useProject, useProjects, useThreadShell } from "../../state/entities";
 import { projectEnvironment } from "../../state/projects";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { workspaceRowClassName } from "./threadWorkspaceRow";
 import { useCanMoveThreadWorkspace, type useMissingWorkspace } from "./useThreadWorkspace";
 
 type WorkspaceTarget = {
@@ -156,11 +157,7 @@ export function ThreadWorkspaceSheet({ route }: StaticScreenProps<WorkspaceTarge
               accessibilityState={{ checked: selection === project.id }}
               disabled={pending}
               onPress={() => setSelection(project.id)}
-              className={
-                selection === project.id
-                  ? "rounded-xl border border-primary bg-input p-3"
-                  : "rounded-xl border border-subtle-strong p-3"
-              }
+              className={workspaceRowClassName(selection === project.id)}
             >
               <Text className="font-t3-medium">{project.title}</Text>
               <Text className="font-mono text-xs text-foreground-secondary">
@@ -179,11 +176,7 @@ export function ThreadWorkspaceSheet({ route }: StaticScreenProps<WorkspaceTarge
               accessibilityState={{ checked: selection === "scratch" }}
               disabled={pending}
               onPress={() => setSelection("scratch")}
-              className={
-                selection === "scratch"
-                  ? "rounded-xl border border-primary bg-input p-3"
-                  : "rounded-xl border border-subtle-strong p-3"
-              }
+              className={workspaceRowClassName(selection === "scratch")}
             >
               <Text className="font-t3-medium">
                 <T>No project</T>

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -142,12 +143,7 @@ def adb(serial, *args):
     return subprocess.run(["adb", "-s", serial, *args], capture_output=True, text=True, timeout=30).stdout.strip()
 
 
-def reach_link(s):
-    """Plain deep link when the route needs no params; otherwise the EXPO_PUBLIC_SHOWCASE=1 link."""
-    r = s["reach"]
-    if s["kind"] == "route" and r.get("deepLink") and not r.get("needsParams"):
-        return r["deepLink"]
-    return r.get("showcaseLink")
+reach_link = smc.reach_link
 
 
 def main():
@@ -246,6 +242,8 @@ def main():
             print("restored font_scale", orig_scale, "->", adb(a.serial, "shell", "settings", "get", "system", "font_scale"))
     cells = matrix["cells"]
     print(f"{sum(c['pass'] for c in cells)}/{len(cells)} cells pass")
+    if identical_pairs(out, cells):
+        raise SystemExit(1)
 
 
 def flush_matrix(path, matrix):
@@ -255,10 +253,19 @@ def flush_matrix(path, matrix):
     os.replace(tmp, path)
 
 
+def identical_pairs(out, cells):
+    same = smc.identical_cell_pngs(out, cells)
+    for a, b in same:
+        print(f"  identical capture {a} == {b}")
+    return same
+
+
 def check_complete(path, surfaces, combos):
     """Offline completeness gate over an existing matrix.json (no device, no lease)."""
     cells = json.loads(path.read_text())["cells"] if path.exists() else []
     r = smc.completeness([s["id"] for s in surfaces], cells, combos)
+    if identical_pairs(path.parent, cells):
+        r["complete"] = False
     print(f"{r['expected'] - len(r['missing'])}/{r['expected']} cells captured; "
           f"{len(r['failing'])} failing across {len(r['failing_surfaces'])} surfaces; "
           f"{'COMPLETE' if r['complete'] else 'INCOMPLETE'}")

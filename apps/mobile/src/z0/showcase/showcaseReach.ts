@@ -92,6 +92,10 @@ export const SHOWCASE_ROUTE_REACH: Readonly<Record<string, ParamsFactory>> = {
   IssueFilterSearch: filterSearch("label"),
   Thread: thread,
   NewTaskProject: env,
+  NewTaskEnvironment: none,
+  NewTaskBranch: none,
+  NewTaskRepositories: none,
+  NewTaskThreadSettings: none,
   NewTaskFile: env,
   NewTaskAttachment: attachment,
   ThreadTerminal: withExtra(thread, { terminalId: "term-1" }),
@@ -126,8 +130,10 @@ export const SHOWCASE_ROUTE_REACH: Readonly<Record<string, ParamsFactory>> = {
     label: "Linked",
   }),
   ThreadGuestShare: thread,
-  ThreadWorkspaceFolder: thread,
-  ThreadWorkspace: thread,
+  ThreadWorkspaceFolder: withExtra(thread, { mode: "directory" }),
+  // `mode` picks the sheet body; without it ThreadWorkspace drew a bare CTA and no destination picker
+  // (R36 P1-5).
+  ThreadWorkspace: withExtra(thread, { mode: "project" }),
   ThreadHandoff: thread,
   GitOverview: thread,
   ThreadPullRequests: thread,
@@ -149,6 +155,24 @@ export const SHOWCASE_STATE_IDS = [
   "state:features/pull-requests/PullRequestOverviewLoading.tsx",
   "state:features/threads/ComposerErrorNotice.tsx",
 ] as const;
+
+/**
+ * Routes that read the new-task flow, which only a draft `Thread` route below them owns. Opened
+ * bare they bounce to the project picker and every capture reads "Choose project".
+ */
+export const SHOWCASE_DRAFT_ROUTES: ReadonlyArray<string> = [
+  "NewTaskEnvironment",
+  "NewTaskBranch",
+  "NewTaskRepositories",
+  "NewTaskThreadSettings",
+];
+
+/** Params of the draft `Thread` route that selects the fixture project for a draft-flow route. */
+export function showcaseDraftSeed(
+  ids: ShowcaseFixtureIds & { readonly projectId: string },
+): Params {
+  return { draft: { environmentId: ids.environmentId, projectId: ids.projectId } };
+}
 
 export function showcaseRouteParams(name: string, ids: ShowcaseFixtureIds): Params | null {
   const factory = Object.hasOwn(SHOWCASE_ROUTE_REACH, name) ? SHOWCASE_ROUTE_REACH[name] : null;

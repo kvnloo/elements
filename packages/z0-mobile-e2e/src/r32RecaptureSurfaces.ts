@@ -26,6 +26,13 @@ export interface SurfaceEntry {
   readonly reach?: SurfaceReach;
 }
 
+/**
+ * Routes whose raw deep link lands on the project picker (no draft to read), so the capture would
+ * show "Choose project". They open via the showcase link, which seeds a draft with the fixture
+ * project (`SHOWCASE_DRAFT_ROUTES`).
+ */
+export const DRAFT_FLOW_RECAPTURE_ROUTES = ["NewTaskBranch", "NewTaskThreadSettings"] as const;
+
 /** The URL the matrix/recapture must open for `route:<name>`, or null when it has no valid link. */
 export function recaptureLink(
   surfaces: ReadonlyArray<SurfaceEntry>,
@@ -34,7 +41,10 @@ export function recaptureLink(
   const surface = surfaces.find((entry) => entry.id === `route:${routeName}`);
   const reach = surface?.reach;
   if (!reach) return null;
-  if (reach.deepLink && !reach.needsParams) return reach.deepLink;
+  const draftFlow = (DRAFT_FLOW_RECAPTURE_ROUTES as ReadonlyArray<string>).includes(routeName);
+  if (reach.deepLink && !reach.needsParams && !(draftFlow && reach.showcaseLink)) {
+    return reach.deepLink;
+  }
   return reach.showcaseLink ?? null;
 }
 

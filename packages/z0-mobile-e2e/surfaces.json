@@ -738,7 +738,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 641,
       "reach": {
-        "deepLink": "elements://new/draft/environment"
+        "deepLink": "elements://new/draft/environment",
+        "showcaseLink": "elements://showcase/surface?id=route%3ANewTaskEnvironment"
       },
       "presentation": "pageRoute"
     },
@@ -748,7 +749,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 646,
       "reach": {
-        "deepLink": "elements://new/draft/branch"
+        "deepLink": "elements://new/draft/branch",
+        "showcaseLink": "elements://showcase/surface?id=route%3ANewTaskBranch"
       },
       "presentation": "pageRoute"
     },
@@ -758,7 +760,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 651,
       "reach": {
-        "deepLink": "elements://new/draft/repositories"
+        "deepLink": "elements://new/draft/repositories",
+        "showcaseLink": "elements://showcase/surface?id=route%3ANewTaskRepositories"
       },
       "presentation": "pageRoute"
     },
@@ -851,7 +854,8 @@
       "file": "apps/mobile/src/Stack.tsx",
       "line": 697,
       "reach": {
-        "deepLink": "elements://new/draft/settings"
+        "deepLink": "elements://new/draft/settings",
+        "showcaseLink": "elements://showcase/surface?id=route%3ANewTaskThreadSettings"
       }
     },
     {
@@ -2001,7 +2005,7 @@
       "id": "menu:features/settings/SettingsScheduledTasksRouteScreen.tsx",
       "kind": "menu",
       "file": "apps/mobile/src/features/settings/SettingsScheduledTasksRouteScreen.tsx",
-      "line": 276,
+      "line": 277,
       "reach": {
         "tapPath": "opened by SettingsScheduledTasksRouteScreen.tsx (see journeys)"
       },

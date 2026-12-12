@@ -1,4 +1,6 @@
 """Run: python3 -m unittest packages/z0-mobile-e2e/bin/test_surface_matrix_checks.py  (stdlib only)."""
+import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -417,6 +419,98 @@ class BottomCell(unittest.TestCase):
 
         key = smc.bottom_cell_key("route:SettingsLabs", "t3-chat-dark", "0.65")
         self.assertEqual(re.sub(r"[^A-Za-z0-9_.-]", "_", key), "route_SettingsLabs_bottom_t3-chat-dark_0.65")
+
+
+class IdenticalCaptures(unittest.TestCase):
+    BRANCH = "route:NewTaskBranch|t3-chat-light|1.0"
+    SETTINGS = "route:NewTaskThreadSettings|t3-chat-light|1.0"
+
+    def test_r36_md5_identical_pair_is_flagged(self):
+        self.assertEqual(
+            smc.identical_captures({self.BRANCH: "bf66e112", self.SETTINGS: "bf66e112"}),
+            [(self.BRANCH, self.SETTINGS)],
+        )
+
+    def test_distinct_captures_pass(self):
+        self.assertEqual(smc.identical_captures({self.BRANCH: "a", self.SETTINGS: "b"}), [])
+
+    def test_other_themes_are_not_cross_compared(self):
+        other = "route:NewTaskThreadSettings|t3-chat-dark|1.0"
+        self.assertEqual(smc.identical_captures({self.BRANCH: "a", other: "a"}), [])
+
+
+class IdenticalCellPngs(unittest.TestCase):
+    def _cells(self, tmp, branch: bytes, settings: bytes):
+        (tmp / "b.png").write_bytes(branch)
+        (tmp / "s.png").write_bytes(settings)
+        return [
+            {"cell": "route:NewTaskBranch|t3-chat-dark|1.0", "png": "b.png"},
+            {"cell": "route:NewTaskThreadSettings|t3-chat-dark|1.0", "png": "s.png"},
+        ]
+
+    def test_identical_pngs_fail_a_normal_run(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            self.assertEqual(len(smc.identical_cell_pngs(tmp, self._cells(tmp, b"x", b"x"))), 1)
+
+    def test_distinct_pngs_pass(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            self.assertEqual(smc.identical_cell_pngs(tmp, self._cells(tmp, b"x", b"y")), [])
+
+    def test_missing_png_is_not_a_match(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            cells = [{"cell": "route:NewTaskBranch|t|1.0", "png": "a.png"},
+                     {"cell": "route:NewTaskThreadSettings|t|1.0", "png": "b.png"}]
+            self.assertEqual(smc.identical_cell_pngs(Path(d), cells), [])
+
+
+class ReachLink(unittest.TestCase):
+    def surf(self, name, kind="route", **reach):
+        return {"id": f"{kind}:{name}", "kind": kind, "reach": reach}
+
+    def test_draft_routes_prefer_showcase_link_over_plain_deep_link(self):
+        for name in smc.SHOWCASE_DRAFT_ROUTES:
+            s = self.surf(name, deepLink=f"elements://new/draft/{name}", showcaseLink=f"elements://showcase/{name}")
+            self.assertEqual(smc.reach_link(s), f"elements://showcase/{name}")
+
+    def test_draft_route_without_showcase_link_falls_back_to_deep_link(self):
+        s = self.surf("NewTaskBranch", deepLink="elements://new/draft/branch")
+        self.assertEqual(smc.reach_link(s), "elements://new/draft/branch")
+
+    def test_plain_route_keeps_deep_link(self):
+        s = self.surf("SettingsLabs", deepLink="elements://settings/labs", showcaseLink="elements://showcase/x")
+        self.assertEqual(smc.reach_link(s), "elements://settings/labs")
+
+    def test_needs_params_route_uses_showcase_link(self):
+        s = self.surf("Thread", deepLink="elements://t/:id", needsParams=True, showcaseLink="elements://showcase/t")
+        self.assertEqual(smc.reach_link(s), "elements://showcase/t")
+
+    def test_state_surface_uses_showcase_link(self):
+        s = self.surf("NewTaskBranch", kind="state", deepLink="elements://d", showcaseLink="elements://showcase/s")
+        self.assertEqual(smc.reach_link(s), "elements://showcase/s")
+
+    def test_python_mirror_matches_app_and_recapture_lists(self):
+        root = Path(__file__).resolve().parents[3]
+        app = (root / "apps/mobile/src/z0/showcase/showcaseReach.ts").read_text()
+        block = app[app.index("SHOWCASE_DRAFT_ROUTES"):]
+        names = re.findall(r'"(\w+)"', block[: block.index("];")])
+        self.assertEqual(tuple(names), smc.SHOWCASE_DRAFT_ROUTES)
+        rec = (root / "packages/z0-mobile-e2e/src/r32RecaptureSurfaces.ts").read_text()
+        line = next(l for l in rec.splitlines() if "DRAFT_FLOW_RECAPTURE_ROUTES =" in l)
+        self.assertTrue(set(re.findall(r'"(\w+)"', line)) <= set(smc.SHOWCASE_DRAFT_ROUTES))
+
+    def test_real_manifest_draft_routes_resolve_to_showcase_links(self):
+        manifest = json.loads((Path(__file__).resolve().parents[1] / "surfaces.json").read_text())
+        for s in manifest["surfaces"]:
+            if s["id"] in ("route:NewTaskBranch", "route:NewTaskThreadSettings"):
+                self.assertEqual(smc.reach_link(s), s["reach"]["showcaseLink"])
 
 
 class SettleVerdict(unittest.TestCase):

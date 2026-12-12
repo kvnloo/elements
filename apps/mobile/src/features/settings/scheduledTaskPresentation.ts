@@ -179,3 +179,10 @@ export function scheduledTaskModelRowIsEmpty(
 ): boolean {
   return modelOptionCount === 0 && (shownSelection === null || shownSelection === undefined);
 }
+
+/** Value text of a picker row; an empty-state row that opens provider settings reads as a link. */
+export function pickerRowValueClassName(link: boolean): string {
+  return link
+    ? "min-w-0 flex-1 text-right text-primary-text underline"
+    : "min-w-0 flex-1 text-right text-foreground-muted";
+}
