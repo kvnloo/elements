@@ -12,9 +12,15 @@ export function threadSettingsEmptyKind(input: {
   return "none";
 }
 
-/** 44dp floor (min-h-11) so the row clears the matrix `touch` gate; link style as R36 P1-7. */
+/**
+ * Row floor in dp. `min-h-11` (2.75rem) compiles to 38.5dp under Uniwind's 14px root rem, so the S22+
+ * measured 105px = 40.0dp; 46 measures >= 120px (45.7dp), same as WORKSPACE_ROW_MIN_HEIGHT_DP.
+ */
+export const THREAD_SETTINGS_ADD_PROVIDER_MIN_HEIGHT_DP = 46;
+
+// Literal class (not interpolated) so Tailwind/Uniwind can see and emit it; keep in sync with the constant.
 export const THREAD_SETTINGS_ADD_PROVIDER_ROW_CLASS =
-  "mt-4 min-h-11 flex-row items-center justify-center gap-2 px-4 py-3 active:opacity-70";
+  "mt-4 min-h-[46px] flex-row items-center justify-center gap-2 px-4 py-3 active:opacity-70";
 export const THREAD_SETTINGS_ADD_PROVIDER_TEXT_CLASS = "text-sm text-primary-text underline";
 
 /** The sheet sits in a nested stack; `navigate` bubbles up to the root Providers settings page. */

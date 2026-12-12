@@ -110,6 +110,7 @@ import { useSearchToolbarInset } from "../../components/ui/useBarInset";
 import type { AppBarSearch } from "../../components/ui/AppBar";
 import { ModelRow, ChoiceRow } from "./ThreadSettingsRows";
 import {
+  THREAD_SETTINGS_ADD_PROVIDER_MIN_HEIGHT_DP,
   THREAD_SETTINGS_ADD_PROVIDER_ROW_CLASS,
   THREAD_SETTINGS_ADD_PROVIDER_TEXT_CLASS,
   openProviderSettings,
@@ -1253,6 +1254,7 @@ function ThreadSettingsMainContent(props: {
               accessibilityLabel={gt`Add a provider`}
               onPress={() => openProviderSettings(navigation)}
               className={THREAD_SETTINGS_ADD_PROVIDER_ROW_CLASS}
+              style={{ minHeight: THREAD_SETTINGS_ADD_PROVIDER_MIN_HEIGHT_DP }}
             >
               <Text className={THREAD_SETTINGS_ADD_PROVIDER_TEXT_CLASS}>
                 <T>Add a provider</T>

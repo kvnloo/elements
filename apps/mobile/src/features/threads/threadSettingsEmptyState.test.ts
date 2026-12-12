@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
+  THREAD_SETTINGS_ADD_PROVIDER_MIN_HEIGHT_DP,
   THREAD_SETTINGS_ADD_PROVIDER_ROW_CLASS,
   THREAD_SETTINGS_ADD_PROVIDER_TEXT_CLASS,
   openProviderSettings,
@@ -41,7 +42,13 @@ describe("Add a provider row", () => {
   });
 
   it("is a 44dp link-styled row on theme tokens (same text token as the Model row)", () => {
-    expect(THREAD_SETTINGS_ADD_PROVIDER_ROW_CLASS).toContain("min-h-11");
+    expect(THREAD_SETTINGS_ADD_PROVIDER_ROW_CLASS).toContain("min-h-[46px]");
+    expect(THREAD_SETTINGS_ADD_PROVIDER_ROW_CLASS).not.toContain("min-h-11");
+    expect(THREAD_SETTINGS_ADD_PROVIDER_MIN_HEIGHT_DP).toBeGreaterThanOrEqual(46);
+    // S22+ is 2.625x: floor(46 * 2.625) = 120px = 45.7dp, over the 44dp matrix gate.
+    expect(
+      Math.floor(THREAD_SETTINGS_ADD_PROVIDER_MIN_HEIGHT_DP * 2.625) / 2.625,
+    ).toBeGreaterThanOrEqual(44);
     expect(THREAD_SETTINGS_ADD_PROVIDER_TEXT_CLASS).toContain("text-primary-text");
     expect(THREAD_SETTINGS_ADD_PROVIDER_TEXT_CLASS).toContain("underline");
     const hardcoded = /\b(dark:|#[0-9a-f]{3,6}|bg-white|bg-black)/i;
