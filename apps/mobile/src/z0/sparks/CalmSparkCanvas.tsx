@@ -31,7 +31,7 @@ import { z0Haptics } from "../gestures/z0Haptics";
 import { colorWithAlphaHex } from "../glass/windowGlass";
 import { Z0LiquidGlassView } from "../glass/Z0LiquidGlassView";
 import { burstLayout, type BurstSlot } from "./burstLayout";
-import { calmMutedColor, calmScreenBg } from "./calmSparkColors";
+import { calmMutedColor } from "./calmSparkColors";
 import { SPARK_GOLD_DARK, SPARK_GOLD_LIGHT } from "./sparksHelpers";
 import { threadsHandleStyle } from "./threadsHandleLayout";
 import type { ZerSparkCard, ZerSparkHero, ZerSparksFeed } from "./zerSparks";
@@ -83,9 +83,9 @@ export function CalmSparkCanvas(props: CalmSparkCanvasProps) {
   const [open, setOpen] = useState(false);
   const [dismissed, setDismissed] = useState<ReadonlyArray<string>>([]);
 
-  const screenBg = calmScreenBg(theme, dark);
+  const screenBg = flattenThemeColor(theme["--color-screen"], dark ? "#0c0c0a" : "#ffffff");
   const foreground = themeColorWithContrast(theme["--color-foreground"], screenBg, 4.5);
-  const muted = calmMutedColor(theme, dark);
+  const muted = calmMutedColor(theme, screenBg);
   const gold = dark ? SPARK_GOLD_DARK : SPARK_GOLD_LIGHT;
   const cardBg = flattenThemeColor(theme["--color-card-alt"], dark ? "#161618" : "#f7f7f8");
 
