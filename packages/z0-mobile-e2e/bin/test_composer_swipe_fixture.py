@@ -260,7 +260,8 @@ class UndoRestoresCard(unittest.TestCase):
     def test_undo_restores_swiped_card(self):
         s = UndoSession(swiped=True)
         nodes, rec = c.undo_swipe(s, W, H, sleep=lambda _s: None)
-        self.assertEqual(rec, {"undone": True, "cards_before": 1, "cards_after": 2, "restored": True})
+        self.assertEqual({k: rec[k] for k in ("undone", "cards_before", "cards_after", "restored")},
+                         {"undone": True, "cards_before": 1, "cards_after": 2, "restored": True})
         self.assertEqual(len(c.thread_cards(nodes, W, H)), 2)
 
     def test_two_cards_survive_both_swipes_with_undo(self):
@@ -425,10 +426,10 @@ class Wiring(unittest.TestCase):
         self.assertTrue(fin, "teardown_fixture must be called from a finally block")
 
     def test_undo_runs_after_each_destructive_swipe_before_open(self):
-        i_short = self.src.index('"swipe-short-snooze"')
-        i_u1 = self.src.index("undo_swipe(s, width, height)", i_short)
-        i_long = self.src.index('"swipe-long-settle"')
-        i_u2 = self.src.index("undo_swipe(s, width, height)", i_long)
+        i_short = self.src.index("Snooze\n")
+        i_u1 = self.src.index("undo_swipe(s, width, height, nodes=post_nodes", i_short)
+        i_long = self.src.index("Settle\n", i_u1)
+        i_u2 = self.src.index("undo_swipe(s, width, height, nodes=post_nodes", i_long)
         i_open = self.src.index("s.tap(*cards[0].center)")
         self.assertLess(i_u1, i_long)
         self.assertLess(i_u2, i_open)

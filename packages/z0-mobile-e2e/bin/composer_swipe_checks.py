@@ -152,15 +152,22 @@ def parse_fixture_line(line):
     return {"ports": list(ports), "extra": extra}
 
 
-def start_fixture(repo_root, root_dir, popen=subprocess.Popen, timeout=FIXTURE_TIMEOUT_S, clock=time.monotonic):
+def start_fixture(repo_root, root_dir, popen=subprocess.Popen, timeout=FIXTURE_TIMEOUT_S, clock=time.monotonic, stderr_path=None):
     """Boot `node scripts/mobile-showcase-fixture.ts <root_dir>`; return (proc, {"ports", "extra"}).
 
     Kills the subprocess and raises RuntimeError if no valid JSON line arrives within `timeout`.
+    The fixture's stderr goes to `stderr_path` (e.g. <out>/fixture.stderr.log) so a crash or disconnect is never
+    silent; the open handle is exposed as `proc.stderr_log` and closed by `stop_fixture`. Without a path it is DEVNULL.
     """
+    err_log = open(stderr_path, "ab") if stderr_path else None
     proc = popen(
         ["node", "scripts/mobile-showcase-fixture.ts", str(root_dir)],
-        cwd=str(repo_root), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+        cwd=str(repo_root), stdout=subprocess.PIPE, stderr=err_log if err_log else subprocess.DEVNULL, text=True,
     )
+    try:
+        proc.stderr_log = err_log
+    except AttributeError:
+        pass
     lines = queue.Queue()
 
     def pump():
@@ -201,6 +208,12 @@ def stop_fixture(proc, grace=5.0):
                 proc.wait(timeout=grace)
             except Exception:
                 proc.kill()
+    except Exception:
+        pass
+    try:
+        log = getattr(proc, "stderr_log", None)
+        if log:
+            log.close()
     except Exception:
         pass
 
@@ -246,28 +259,116 @@ def wait_for_thread_cards(session, width, height, timeout=CARDS_TIMEOUT_S, inter
     return nodes, {"ok": n_cards > 0, "thread_cards": n_cards, "polls": polls, "elapsed_s": round(clock() - t0, 2)}
 
 
+def _label(n):
+    return " ".join(x for x in (_text(n, "label"), _text(n, "text"), _text(n, "desc")) if x)
+
+
+def _undo_text(n):
+    return any(v.lower() == "undo" for v in (_text(n, "label"), _text(n, "text"), _text(n, "desc")) if v)
+
+
+def _inside(m, n):
+    return m.bounds[0] >= n.bounds[0] and m.bounds[1] >= n.bounds[1] and m.bounds[2] <= n.bounds[2] and m.bounds[3] <= n.bounds[3]
+
+
+def _is_receipt(n):
+    return "z0-swipe-receipt" in f"{getattr(n, 'rid', '')} {_label(n)}"
+
+
+def has_receipt(nodes):
+    return any(_is_receipt(n) for n in nodes)
+
+
 def find_undo(nodes):
-    """The swipe receipt's clickable Undo control (SwipeReceiptBar), or None."""
-    return next((n for n in nodes if n.clickable and (n.label or "").strip().lower() == "undo"), None)
+    """The swipe receipt's Undo control (SwipeReceiptBar), or None.
+
+    1. a clickable node whose label/text/desc is "undo" (case-insensitive, exact: "Undone" never matches);
+    2. else inside a `z0-swipe-receipt` node: an "undo"-text child, returned as its smallest clickable ancestor
+       inside the receipt (the Pressable) or the child itself. A non-clickable "Undo" outside a receipt is ignored.
+    """
+    direct = next((n for n in nodes if n.clickable and _undo_text(n)), None)
+    if direct is not None:
+        return direct
+    for rec in (n for n in nodes if _is_receipt(n)):
+        kids = [m for m in nodes if m is not rec and _inside(m, rec)]
+        child = next((m for m in kids if _undo_text(m)), None)
+        if child is None:
+            continue
+        holders = [m for m in kids if m.clickable and _inside(child, m)]
+        return min(holders, key=lambda m: (m.bounds[2] - m.bounds[0]) * (m.bounds[3] - m.bounds[1])) if holders else child
+    return None
 
 
-def undo_swipe(session, width, height, nodes=None, settle=1.2, sleep=time.sleep):
-    """Tap Undo on the swipe receipt and report whether a thread card came back.
+def card_fingerprint(nodes, card):
+    """Frozenset of the lower-cased text/label lines inside `card.bounds` (title, preview, ...), card itself included."""
+    return frozenset(
+        v.lower() for m in nodes if m is card or _inside(m, card)
+        for v in (_text(m, "label"), _text(m, "text"), _text(m, "desc")) if v
+    )
 
-    The snooze/settle swipes are destructive: on a fixture with only two cards they would leave
-    nothing for the open-thread step ("no thread card to open"). Undo restores the swiped card.
-    Returns (nodes, {"undone": bool, "cards_before": int, "cards_after": int, "restored": bool}).
+
+def fingerprint_present(fp, nodes, width, height):
+    """True when some visible thread card carries every line of `fp` (an empty fingerprint is never present)."""
+    return bool(fp) and any(fp <= card_fingerprint(nodes, c) for c in thread_cards(nodes, width, height))
+
+
+def undo_swipe(session, width, height, nodes=None, settle=1.2, sleep=time.sleep, swiped_fp=None):
+    """Tap Undo on the swipe receipt and report whether the swiped thread card came back.
+
+    Pass the already-dumped post-swipe `nodes`: SwipeReceiptBar auto-dismisses after RECEIPT_MS (5s) and a screenshot +
+    focus check + second dump used to eat it. `swiped_fp` = card_fingerprint() of the swiped row taken BEFORE the swipe.
+    `restored` = undone AND receipt gone AND (cards_after > cards_before OR the fingerprint is back). The count alone
+    cannot hold on a full viewport (settling row 0 pulls row 7 up, undo pushes it off again: 7 -> 7). The fingerprint
+    only counts when it was absent right after the swipe (duplicate-titled rows cannot prove anything).
+    Returns (nodes, {"undone", "cards_before", "cards_after", "restored", "fingerprint_back", "receipt_gone"}).
     """
     nodes = session.dump() if nodes is None else nodes
     before = len(thread_cards(nodes, width, height))
+    rec = {"undone": False, "cards_before": before, "cards_after": before, "restored": False,
+           "fingerprint_back": False, "receipt_gone": not has_receipt(nodes)}
     btn = find_undo(nodes)
     if btn is None:
-        return nodes, {"undone": False, "cards_before": before, "cards_after": before, "restored": False}
+        return nodes, rec
+    unambiguous = bool(swiped_fp) and not fingerprint_present(swiped_fp, nodes, width, height)
     session.tap(*btn.center)
     sleep(settle)
     nodes = session.dump()
     after = len(thread_cards(nodes, width, height))
-    return nodes, {"undone": True, "cards_before": before, "cards_after": after, "restored": after > before}
+    back = unambiguous and fingerprint_present(swiped_fp, nodes, width, height)
+    gone = not has_receipt(nodes) and find_undo(nodes) is None
+    rec.update(undone=True, cards_after=after, fingerprint_back=back, receipt_gone=gone, restored=gone and (after > before or back))
+    return nodes, rec
+
+
+BLOCKER_LABELS = ("allow", "while using the app", "don't allow", "not now", "skip", "got it", "dismiss", "ok")
+
+
+def find_blocker(nodes):
+    """A clickable system/onboarding modal button (permission dialog, onboarding skip) or None. Exact label match."""
+    return next((n for n in nodes if n.clickable and _text(n, "label").lower() in BLOCKER_LABELS and n.bounds[3] > n.bounds[1]), None)
+
+
+def clean_app_state(sh, pkg):
+    """`pm clear` + re-grant POST_NOTIFICATIONS (the pair scripts/mobile-showcase.ts runs before its Android capture).
+
+    Only for --showcase-fixture: stale paired environments from dead fixtures left 36 duplicate threads and a
+    disconnected env (triageOnly list, no force-touch preview). Returns the sh outputs for the receipt.
+    """
+    return {"pm_clear": sh(f"pm clear {pkg}").strip(), "grant": sh(f"pm grant {pkg} android.permission.POST_NOTIFICATIONS").strip()}
+
+
+def dismiss_blockers(session, nodes, attempts=3, settle=1.0, sleep=time.sleep):
+    """After a pm-clear cold start, tap away permission/onboarding modals (max `attempts`). Returns (nodes, [labels])."""
+    tapped = []
+    for _ in range(attempts):
+        b = find_blocker(nodes)
+        if b is None:
+            break
+        tapped.append(b.label)
+        session.tap(*b.center)
+        sleep(settle)
+        nodes = session.dump()
+    return nodes, tapped
 
 
 def teardown_fixture(proc, run, serial, ports):

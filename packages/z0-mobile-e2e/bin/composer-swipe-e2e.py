@@ -32,7 +32,10 @@ import fsd  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from composer_swipe_checks import (  # noqa: E402
     adb_reverse_setup,
+    card_fingerprint,
+    clean_app_state,
     cold_start_extra,
+    dismiss_blockers,
     undo_swipe,
     reveal_threads,
     start_fixture,
@@ -96,12 +99,15 @@ def main():
         launch_extra = ""
         if args.showcase_fixture:
             fixture_dir = tempfile.mkdtemp(prefix="z0-composer-fixture-")
-            fixture_proc, info = start_fixture(REPO_ROOT, fixture_dir)
+            fixture_proc, info = start_fixture(REPO_ROOT, fixture_dir, stderr_path=out / "fixture.stderr.log")
             fixture_ports = info["ports"]
             receipt["fixture"] = {"ports": fixture_ports}
             adb_reverse_setup(adb_run, args.serial, fixture_ports)
             launch_extra = cold_start_extra(info["extra"])
         s.sh(f"am force-stop {PKG}")  # the pairing extra is only read from a cold-started intent
+        if args.showcase_fixture:
+            # Only the fresh loopback fixture may be paired: dead environments from earlier runs break threads/preview.
+            receipt["fixture"]["clean_state"] = clean_app_state(s.sh, PKG)
         time.sleep(0.5)
         s.sh("logcat -c")
         s.open()
@@ -114,6 +120,9 @@ def main():
                 break
         if not nodes:
             raise RuntimeError("app never rendered an accessibility tree")
+        if args.showcase_fixture:
+            nodes, tapped = dismiss_blockers(s, nodes)
+            receipt["fixture"]["dismissed_modals"] = tapped
 
         def focus(tag):
             receipt["focus"].append([tag, *s.focus()])
@@ -215,27 +224,29 @@ def main():
             cancel_diff = diff_pct(load(base), load(cancel), card_top, card_bot)
             cancel_receipts = [n for n in s.dump() if has(n, "z0-swipe-receipt")]
             check("swipe-cancel", cancel_diff < 3.0 and not cancel_receipts, round(cancel_diff, 2))
+            swiped_fp = card_fingerprint(nodes, card)  # before the swipe: proves the row is back on a full viewport
             s.swipe(x0, y, x0 + int(100 * dp), y, 500)  # 64dp <= 100dp < 176dp: Snooze
-            time.sleep(1.2)
-            short = shot("swipe-short-snooze")
-            receipt_nodes = [n for n in s.dump() if has(n, "z0-swipe-receipt")]
-            check("swipe-short", diff_pct(load(base), load(short), 0.15, 0.7) > 1.0 or bool(receipt_nodes), len(receipt_nodes))
-            focus("after-short")
+            time.sleep(0.8)
+            post_nodes = s.dump()  # the receipt auto-dismisses after 5s: undo straight from this dump, shots/focus after
+            receipt_nodes = [n for n in post_nodes if has(n, "z0-swipe-receipt")]
             # Undo restores the snoozed card so the settle swipe and the open-thread step still have one.
-            nodes, undo_short = undo_swipe(s, width, height)
+            nodes, undo_short = undo_swipe(s, width, height, nodes=post_nodes, swiped_fp=swiped_fp)
+            check("swipe-short", bool(receipt_nodes), len(receipt_nodes))
+            focus("after-short")
             receipt["undo-after-short"] = undo_short
             check("undo-restores-card-after-short", undo_short["restored"], undo_short)
             cards = thread_cards(nodes, width, height)
             if cards:
                 y = (cards[0].bounds[1] + cards[0].bounds[3]) // 2
+            swiped_fp = card_fingerprint(nodes, cards[0]) if cards else frozenset()
             s.swipe(x0, y, x0 + int(220 * dp), y, 700)  # >= 176dp: Settle
-            time.sleep(1.2)
-            long_ = shot("swipe-long-settle")
-            receipt_nodes = [n for n in s.dump() if has(n, "z0-swipe-receipt")]
-            check("swipe-long", bool(receipt_nodes) or diff_pct(load(short), load(long_), 0.15, 0.7) > 1.0, len(receipt_nodes))
+            time.sleep(0.8)
+            post_nodes = s.dump()
+            receipt_nodes = [n for n in post_nodes if has(n, "z0-swipe-receipt")]
+            nodes, undo_long = undo_swipe(s, width, height, nodes=post_nodes, swiped_fp=swiped_fp)
+            check("swipe-long", bool(receipt_nodes), len(receipt_nodes))
             check("undo-receipt", bool(receipt_nodes), [n.label for n in receipt_nodes])
             focus("after-long")
-            nodes, undo_long = undo_swipe(s, width, height)
             receipt["undo-after-long"] = undo_long
             check("undo-restores-card", undo_long["restored"], undo_long)
 
