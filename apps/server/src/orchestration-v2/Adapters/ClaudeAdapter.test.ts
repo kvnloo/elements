@@ -6863,6 +6863,52 @@ describe("ClaudeAdapter streaming, thinking, tool outputs, errors, usage & compa
   );
 
   it.effect.each([
+    { timeout: "default", environment: {}, lastQuietHeartbeat: 24 },
+    { timeout: "raised", environment: { BASH_MAX_TIMEOUT_MS: "1800000" }, lastQuietHeartbeat: 64 },
+  ] as const)("fails a turn whose Bash call heartbeats past the $timeout Bash timeout", (options) =>
+    Effect.gen(function* () {
+      const closeRequested = yield* Deferred.make<void>();
+      const h = yield* makeClaudeHarness({
+        environment: options.environment,
+        query: { onClose: () => Deferred.succeed(closeRequested, undefined).pipe(Effect.asVoid) },
+      });
+      yield* h.startTurn("Run the build.");
+      let frame = 0;
+      const heartbeat = (toolUseId: string, elapsedSeconds: number, toolName = "Bash") =>
+        h.claude.emitAndWait({
+          type: "tool_progress",
+          tool_use_id: toolUseId,
+          tool_name: toolName,
+          parent_tool_use_id: null,
+          elapsed_time_seconds: elapsedSeconds,
+          heartbeat: true,
+          uuid: `00000000-0000-4000-8000-${String(++frame).padStart(12, "0")}`,
+          session_id: NATIVE_SESSION,
+        });
+      // Two Bash calls that each run to the default 600s limit.
+      for (const toolUseId of ["toolu_bash_first", "toolu_bash_second"]) {
+        for (let index = 0; index < 20; index++) yield* heartbeat(toolUseId, (index + 1) * 30);
+      }
+      // A machine sleep shows up as one heartbeat with a large elapsed time.
+      for (let index = 0; index < 3; index++) yield* heartbeat("toolu_bash_slept", (index + 1) * 30);
+      yield* heartbeat("toolu_bash_slept", 1_800);
+      for (let index = 0; index < 80; index++) {
+        yield* heartbeat("toolu_agent", (index + 1) * 30, "Agent");
+      }
+      for (let index = 0; index < options.lastQuietHeartbeat; index++) {
+        yield* heartbeat("toolu_bash_hung", (index + 1) * 30);
+      }
+      assert.isEmpty(h.harness.terminals());
+      yield* heartbeat("toolu_bash_hung", (options.lastQuietHeartbeat + 1) * 30);
+      const terminal = yield* h.awaitTerminal(1);
+      assert.equal(terminal.status, "failed");
+      if (terminal.status !== "failed") return;
+      assert.equal(terminal.failure.code, "claude_bash_stalled");
+      assert.isTrue(yield* Deferred.isDone(closeRequested), "the query must be closed");
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect.each([
     {
       windowStatus: "allowed",
       expectedClass: "provider_error" as const,
