@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { loadPairing, type Z0Pairing } from "../pairing";
+import { loadSparksFeed } from "./showcaseSparks";
 import {
-  fetchRecentSparks,
   postSparkInteraction,
   UNCONNECTED_FEED,
   type ZerSparkInteraction,
@@ -30,7 +30,7 @@ export function useZerSparks(enabled: boolean): ZerSparksHandle {
     void (async () => {
       const pairing = await loadPairing().catch(() => null);
       pairingRef.current = pairing;
-      const next = await fetchRecentSparks(pairing);
+      const next = await loadSparksFeed(pairing);
       if (mine !== generation.current) return;
       setFeed(next);
       setSettled(true);
