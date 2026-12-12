@@ -11,6 +11,7 @@ import { ElementsIsland, type IslandStatusSummary } from "../../../z0/island/Ele
 import { GesturePager, type GesturePagerRef } from "../../../z0/nav/GesturePager";
 import { Z0RowWheelOverlay } from "../../../z0/gestures/Z0RowWheelOverlay";
 import { Z0ThreadPreviewOverlay } from "../../../z0/thread/Z0ThreadPreviewOverlay";
+import { Z0SwipePageContext } from "../../../z0/swipe/swipeMode";
 import { NAVIGATION_TAB_ICONS, WORKSPACE_TAB_LABELS } from "./navigation-tabs";
 import type { WorkspaceTab } from "./workspace-tabs-state";
 
@@ -87,8 +88,8 @@ export function Z0WorkspaceShell(props: {
             if (tab && tab !== props.selected) props.onSelect(tab);
           }}
         >
-          {props.tabs.map((tab) => (
-            <ShellPage key={tab} active={tab === props.selected}>
+          {props.tabs.map((tab, page) => (
+            <ShellPage key={tab} active={tab === props.selected} page={page}>
               {mounted.has(tab) ? props.renderTab(tab) : null}
             </ShellPage>
           ))}
@@ -102,7 +103,15 @@ export function Z0WorkspaceShell(props: {
   );
 }
 
-function ShellPage(props: { readonly active: boolean; readonly children: ReactNode }) {
+// Page 0 fails rightward pans in GesturePager, so only its rows may claim the card swipe.
+const FIRST_PAGE = { onFirstPage: true } as const;
+const LATER_PAGE = { onFirstPage: false } as const;
+
+function ShellPage(props: {
+  readonly active: boolean;
+  readonly page: number;
+  readonly children: ReactNode;
+}) {
   const activeRef = useRef(props.active);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the committed active flag for cleanups, as WorkspaceTabPanes does
   useLayoutEffect(() => {
@@ -112,7 +121,9 @@ function ShellPage(props: { readonly active: boolean; readonly children: ReactNo
     <NativeWorkspaceTabActivityContext
       value={{ active: props.active, isActive: () => activeRef.current }}
     >
-      <View className="flex-1">{props.children}</View>
+      <Z0SwipePageContext value={props.page === 0 ? FIRST_PAGE : LATER_PAGE}>
+        <View className="flex-1">{props.children}</View>
+      </Z0SwipePageContext>
     </NativeWorkspaceTabActivityContext>
   );
 }

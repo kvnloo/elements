@@ -396,6 +396,12 @@ export function createMobileThemeVariables(
     "--color-screen": c.canvas,
     "--color-sheet": withAlpha(c.chrome, 0.98),
     "--color-sheet-solid": c.chrome,
+    // Always alpha 1, even under window glass: popups, sheets and modals paint on this so the
+    // rows behind them never read through (`applyWindowGlass` keeps it opaque).
+    "--color-overlay-solid": flattenThemeColor(
+      c.chrome,
+      flattenThemeColor(c.canvas, appearance === "dark" ? "#000000" : "#ffffff"),
+    ),
     "--color-card": c.surface,
     "--color-grouped-card": groupedCard,
     "--color-card-alt": c.surfaceRaised,

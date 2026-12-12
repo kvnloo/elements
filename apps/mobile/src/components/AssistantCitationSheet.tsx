@@ -4,6 +4,7 @@ import { useState } from "react";
 import { T, useGT } from "gt-react-native";
 import { Platform, ScrollView, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { useOpenLinkedThread } from "../features/threads/useOpenLinkedThread";
 import { requestThreadMessageJump } from "../features/threads/threadMessageJump";
 import { copyTextWithHaptic } from "../lib/copyTextWithHaptic";
@@ -11,6 +12,7 @@ import { AppText as Text } from "./ui/AppText";
 import { ListActionRow } from "./ui/ListActionRow";
 import { ListSection } from "./ui/ListSection";
 import { Sheet } from "./ui/Sheet";
+import { z0OverlayEdgeColor } from "../z0/edgeSeparation";
 
 const CONTEXT_CHARS = 80;
 
@@ -38,6 +40,8 @@ export function AssistantCitationSheet(props: {
   const gt = useGT();
   const openLinkedThread = useOpenLinkedThread();
   const insets = useSafeAreaInsets();
+  const { themeVariables, themeAppearance } = useAppearancePreferences();
+  const quoteEdge = z0OverlayEdgeColor(themeVariables, themeAppearance === "dark");
   const citation = props.citation;
   const [comment, setComment] = useState(citation.comment ?? "");
   const commentChanged = comment.trim() !== (citation.comment ?? "");
@@ -65,7 +69,11 @@ export function AssistantCitationSheet(props: {
           paddingBottom: Math.max(20, insets.bottom),
         }}
       >
-        <View className="flex-row gap-3 rounded-2xl bg-grouped-card p-4">
+        {/* Opaque under window glass; the hairline separates it from a sheet of the same base. */}
+        <View
+          className="flex-row gap-3 rounded-2xl bg-overlay-solid p-4"
+          style={{ borderWidth: 1, borderColor: quoteEdge }}
+        >
           <View className="w-1 rounded-full bg-primary" />
           <Text selectable textRole="body" className="min-w-0 flex-1 text-foreground-muted">
             {contextBefore(citation.prefix)}

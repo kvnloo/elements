@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAdaptiveWorkspaceLayout } from "../features/layout/AdaptiveWorkspaceLayout";
 import { useSidebarWorkspaceTabs } from "../features/layout/workspace/useSystemWorkspaceTabBar";
 import { useAndroidFloatingTabs } from "../features/settings/appearance/AppearancePreferencesProvider";
-import { compactEditorInsets } from "../features/threads/compactEditorInsets";
+import { compactEditorFrame } from "../features/threads/compactEditorInsets";
 import {
   useDeviceType,
   useDuoBottomBarInset,
@@ -77,27 +77,29 @@ export function useCompactComposerEditor(text: ScaledTextRole, value: string, an
         })
       : target;
   });
+  // Hanging from the row top lets the text ride the growing edge and ignore the stale
+  // height measured while it still wrapped in the compact slot. Layout props only:
+  // Reanimated applies transforms frames ahead of layout, which tore the text from its frame.
   const editorStyle = useAnimatedStyle(() => {
-    const compactInsets = compactEditorInsets({
+    // Parked off the row, hidden, until the slot and row have both laid out (see compactEditorFrame).
+    const frame = compactEditorFrame({
       slotX: editorX.value,
       slotWidth: editorWidth.value,
       rowWidth: rowWidth.value,
       isRTL,
+      isExpanded,
+      progress: expansion.value,
+      compactBottom,
+      expandedInset: EXPANDED_EDITOR_INSET,
     });
-    const progress = expansion.value;
-    // Hanging from the row top lets the text ride the growing edge and ignore the stale
-    // height measured while it still wrapped in the compact slot. Layout props only:
-    // Reanimated applies transforms frames ahead of layout, which tore the text from its frame.
     return {
       position: "absolute",
       overflow: "hidden",
-      // The compact slot is unknown until its first layout, so the editor would draw over the + button.
-      opacity: isExpanded || editorWidth.value > 0 ? 1 : 0,
+      opacity: frame.opacity,
       height,
-      top: compactBottom * (1 - progress),
-      left: compactInsets.left + (EXPANDED_EDITOR_INSET - compactInsets.left) * progress,
-      // Snapping the far edge keeps the line from rewrapping while the near edge moves.
-      right: isExpanded ? EXPANDED_EDITOR_INSET : compactInsets.right,
+      top: frame.top,
+      left: frame.left,
+      right: frame.right,
     };
   });
   const containerStyle = useAnimatedStyle(() => ({

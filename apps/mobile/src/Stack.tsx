@@ -53,6 +53,7 @@ import { useNativeLayoutMetrics } from "./native/native-layout-metrics";
 import { isPresentedRoute } from "./native/workspace-stack-projection";
 import { workspaceDetailRouter } from "./features/layout/workspace/workspace-detail-selection";
 import { Z0LIVE_ENABLED } from "./z0/flag";
+import { androidRouteAnimation, threadMorphDrives } from "./z0/nav/routeTransition";
 import { Z0_SCREENS } from "./z0/routes";
 
 import {
@@ -928,30 +929,24 @@ export const RootStack = RootStackConfig.with(function AdaptiveRootStack({ Navig
                 usesSplitView,
               )
             : undefined;
-        // On Android Glass mode, crossfade translucent routes instead of sliding transparent screens over each other.
-        const glassFadeAnimation =
-          Platform.OS === "android" &&
-          splitAnimation === undefined &&
-          windowGlass !== "off" &&
-          (route.name === "Thread" ||
-            route.name.startsWith("NewTask") ||
-            route.name.startsWith("Settings") ||
-            route.name === "Z0Call")
-            ? ("fade" as const)
-            : undefined;
-        // Z0LIVE compact Thread windows own their UI-thread open/close morph; disable the native
-        // transition so RESET does not clash with useThreadWindowMorph.
-        const z0ThreadMorphAnimation =
-          Platform.OS === "android" && Z0LIVE_ENABLED && !usesSplitView && route.name === "Thread"
-            ? ("none" as const)
-            : undefined;
         return {
           ...(title === undefined ? {} : { title }),
           // In release builds react-native-screens decides the iOS status bar style, and its
           // "auto" style can follow the phone's appearance instead of the app's theme.
           ...(Platform.OS === "ios" ? { statusBarStyle: theme.dark ? "light" : "dark" } : {}),
           ...(Platform.OS === "android"
-            ? { animation: z0ThreadMorphAnimation ?? splitAnimation ?? glassFadeAnimation }
+            ? {
+                animation: androidRouteAnimation({
+                  routeName: route.name,
+                  splitAnimation,
+                  glass: windowGlass !== "off",
+                  morphDrives: threadMorphDrives({
+                    android: true,
+                    z0live: Z0LIVE_ENABLED,
+                    usesSplitView,
+                  }),
+                }),
+              }
             : {}),
         };
       }}

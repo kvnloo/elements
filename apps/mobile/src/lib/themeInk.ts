@@ -27,6 +27,7 @@ const SURFACE_VARIABLES = [
   "--color-grouped-card",
   "--color-card-alt",
   "--color-sheet-solid",
+  "--color-overlay-solid",
 ] as const;
 
 function pick(theme: ThemeVars, name: string, fallback: string): string {

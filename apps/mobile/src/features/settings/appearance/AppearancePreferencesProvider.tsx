@@ -57,7 +57,7 @@ import {
   type EphemeralPalette,
 } from "../../../z0/actions/ephemeralPalette";
 import { resolveGlassSource } from "../../../z0/glass/pywalSource";
-import { TIER_BLUR_SCALE, useGlassTier } from "../../../z0/glass/useGlassTier";
+import { useGlassTier, useTierBlurScale } from "../../../z0/glass/useGlassTier";
 import {
   applyElementsBrandAccent,
   DEFAULT_WINDOW_GLASS_INTENSITY,
@@ -472,6 +472,8 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
   );
   const glassTier = useGlassTier(isWindowGlassAvailable && windowGlass !== "off");
   const reducedMotion = useReduceMotionEnabled();
+  // Thermal tier changes ease the backdrop blur instead of snapping it in one frame.
+  const glassBlurScale = useTierBlurScale(glassTier, reducedMotion);
   const readableThemes = useMemo(
     () =>
       resolveThemeVariablesByAppearance(
@@ -826,7 +828,7 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
                 blurRadius={
                   (backdropPhotoUri && !windowGlassBlurSupported
                     ? blurStrengthToDp(windowGlassBlurStrength)
-                    : (windowGlassPlan?.blurDp ?? 0)) * TIER_BLUR_SCALE[glassTier]
+                    : (windowGlassPlan?.blurDp ?? 0)) * glassBlurScale
                 }
                 tintColor={glassRootColor}
                 accentColor={themeVariables["--color-primary"]}

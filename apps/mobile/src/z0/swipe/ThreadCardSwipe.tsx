@@ -1,4 +1,3 @@
-import { mirrorThumbOffset } from "@t3tools/z0-gestures/handedness";
 import {
   adaptiveSwipeGeometry,
   arbitrateCardSwipe,
@@ -21,28 +20,40 @@ import Animated, {
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
+  withSequence,
   withTiming,
 } from "react-native-reanimated";
+import { useResolveClassNames } from "uniwind";
 
 import { swipeUnderlayContentStyle, swipeUnderlayWindowStyle } from "../motion/layoutFreeMotion";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { SwipeableScrollGateContext } from "../../features/home/thread-swipe-actions";
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
-import { flattenThemeColor, themeColorWithAlpha } from "../../lib/mobileTheme";
-import { useZ0Handedness } from "../gestures/useZ0Handedness";
+import { useReduceMotionEnabled } from "../../lib/appState";
+import {
+  flattenThemeColor,
+  themeColorToNativeColor,
+  themeColorWithAlpha,
+} from "../../lib/mobileTheme";
 import { z0Haptics } from "../gestures/z0Haptics";
 import { criticalProgress } from "../nav/pagerMotion";
+import {
+  CARD_SWIPE_ACTIVE_OFFSET_X,
+  CARD_SWIPE_FAIL_OFFSET_X,
+  CARD_SWIPE_FAIL_OFFSET_Y,
+} from "./cardSwipeDirection";
 
 /** Cross-fade between the snooze clock and the settle check. */
 const MORPH_MS = 120;
 const RETURN_MS = 160;
 const ICON_SIZE = 18;
-const ACTIVE_OFFSET_X_RIGHT: [number, number] = [-1e5, 14];
-const ACTIVE_OFFSET_X_LEFT: [number, number] = [-14, 1e5];
-const FAIL_OFFSET_X_RIGHT: [number, number] = [-10, 1e5];
-const FAIL_OFFSET_X_LEFT: [number, number] = [-1e5, 10];
-const FAIL_OFFSET_Y: [number, number] = [-12, 12];
+/** Settle completion wash: sweeps across the whole card in the swipe direction, then lifts. */
+const WASH_IN_MS = 140;
+const WASH_HOLD_MS = 160;
+const WASH_OUT_MS = 220;
+const WASH_ALPHA = 0.3;
 
 export type SwipeCommit = "snooze" | "settle";
 
@@ -64,6 +75,10 @@ export function useScreenReaderEnabled(): boolean {
   return enabled;
 }
 
+function colorString(resolved: unknown, fallback: string): string {
+  return typeof resolved === "string" && resolved.length > 0 ? resolved : fallback;
+}
+
 function fireHaptic(kind: DetentHaptic) {
   if (kind === "medium") z0Haptics.confirm();
   else if (kind === "light") z0Haptics.detent();
@@ -71,8 +86,9 @@ function fireHaptic(kind: DetentHaptic) {
 }
 
 /**
- * Two-detent card swipe: a short drag arms Snooze, a long one arms Settle, and release commits the
- * armed detent. Uses a rounded clipping frame and opaque-backed high-contrast action pills so
+ * Two-detent card swipe: a short RIGHTWARD drag arms Snooze, a long one arms Settle, and release
+ * commits the armed detent. The direction does not follow handedness, and a leftward drag never
+ * claims the card. A Settle commit washes the full card in the success green. Uses a rounded clipping frame and opaque-backed high-contrast action pills so
  * the swipe tray reads cleanly against live wallpapers without rectangular bleed.
  */
 export function ThreadCardSwipe({
@@ -85,8 +101,7 @@ export function ThreadCardSwipe({
   readonly onCommit: (action: SwipeCommit) => void;
 }) {
   const gt = useGT();
-  const handed = useZ0Handedness();
-  const isLeft = handed.layout.isLeft;
+  const reducedMotion = useReduceMotionEnabled();
   const scrollGateEnabled = use(SwipeableScrollGateContext);
   const { width: screenWidth } = useWindowDimensions();
   const { themeVariables: theme, themeAppearance } = useAppearancePreferences();
@@ -102,6 +117,11 @@ export function ThreadCardSwipe({
   const settleFill = flattenThemeColor(themeColorWithAlpha(settleAccent, 0.26), pillBase);
   const snoozeBorder = themeColorWithAlpha(snoozeAccent, 0.5);
   const settleBorder = themeColorWithAlpha(settleAccent, 0.55);
+  const success = themeColorToNativeColor(
+    colorString(useResolveClassNames("text-adaptive-emerald-600-400").color, settleAccent),
+  );
+  const washFill = themeColorWithAlpha(flattenThemeColor(success, pillBase), WASH_ALPHA);
+  const washRim = themeColorWithAlpha(flattenThemeColor(success, pillBase), 0.6);
 
   const x = useSharedValue(0);
   const detent = useSharedValue<SwipeDetent>("none");
@@ -110,24 +130,39 @@ export function ThreadCardSwipe({
   const swipeGeom = useSharedValue<SwipeGeometry | undefined>(undefined);
   /** 0 = snooze clock, 1 = settle check. */
   const mix = useSharedValue(0);
+  /** Settle wash: `sweep` 0..1 slides it across the card, `wash` is its opacity. */
+  const sweep = useSharedValue(0);
+  const wash = useSharedValue(0);
+
+  const playSettleWash = () => {
+    "worklet";
+    sweep.set(reducedMotion ? 1 : 0);
+    if (!reducedMotion)
+      sweep.set(withTiming(1, { duration: WASH_IN_MS, easing: criticalProgress }));
+    wash.set(
+      withSequence(
+        withTiming(1, { duration: reducedMotion ? 0 : WASH_IN_MS / 2 }),
+        withDelay(WASH_HOLD_MS, withTiming(0, { duration: WASH_OUT_MS })),
+      ),
+    );
+  };
 
   const pan = usePanGesture({
     enabled: scrollGateEnabled,
-    // Right-handed claims rightward past 14dp; left-handed mirrors to leftward past 14dp.
-    activeOffsetX: isLeft ? ACTIVE_OFFSET_X_LEFT : ACTIVE_OFFSET_X_RIGHT,
-    failOffsetX: isLeft ? FAIL_OFFSET_X_LEFT : FAIL_OFFSET_X_RIGHT,
-    failOffsetY: FAIL_OFFSET_Y,
+    // Rightward past 14dp in both handedness modes; leftward past 10dp fails the card pan.
+    activeOffsetX: CARD_SWIPE_ACTIVE_OFFSET_X,
+    failOffsetX: CARD_SWIPE_FAIL_OFFSET_X,
+    failOffsetY: CARD_SWIPE_FAIL_OFFSET_Y,
     onBegin: (event) => {
       const width = cardWidth.get() > 0 ? cardWidth.get() : screenWidth;
-      const effectiveStartX = isLeft ? screenWidth - event.absoluteX : event.absoluteX;
-      swipeGeom.set(adaptiveSwipeGeometry(width, effectiveStartX, screenWidth));
-      blocked.set(arbitrateCardSwipe({ x: effectiveStartX }, { dx: 0, dy: 0 }) === "yield");
+      swipeGeom.set(adaptiveSwipeGeometry(width, event.absoluteX, screenWidth));
+      blocked.set(arbitrateCardSwipe({ x: event.absoluteX }, { dx: 0, dy: 0 }) === "yield");
     },
     onUpdate: (event) => {
       if (blocked.get()) return;
       const geom = swipeGeom.get();
       const previous = detent.get();
-      const dx = mirrorThumbOffset(event.translationX, isLeft);
+      const dx = event.translationX;
       let next = nextDetent(previous, dx, geom);
       if (next === "snooze" && !canSnooze) next = "none";
       if (next !== previous) {
@@ -140,19 +175,19 @@ export function ThreadCardSwipe({
     },
     onDeactivate: (event) => {
       const geom = swipeGeom.get();
-      const dx = mirrorThumbOffset(event.translationX, isLeft);
-      const vx = mirrorThumbOffset(event.velocityX, isLeft);
-      let action = blocked.get() ? "cancel" : commitAction(detent.get(), vx, dx, geom);
+      const dx = event.translationX;
+      let action = blocked.get() ? "cancel" : commitAction(detent.get(), event.velocityX, dx, geom);
       if (event.canceled || (action === "snooze" && !canSnooze)) action = "cancel";
       detent.set("none");
       x.set(withTiming(0, { duration: RETURN_MS, easing: criticalProgress }));
       mix.set(withTiming(0, { duration: MORPH_MS }));
+      if (action === "settle") playSettleWash();
       if (action !== "cancel") runOnJS(onCommit)(action);
     },
   });
 
   const card = useAnimatedStyle(() => ({
-    transform: [{ translateX: isLeft ? -x.get() : x.get() }],
+    transform: [{ translateX: x.get() }],
   }));
   // Full-width underlay slid in with translateX (GPU-only); `clip` hides the unrevealed part.
   const underlay = useAnimatedStyle(() => ({
@@ -161,19 +196,28 @@ export function ThreadCardSwipe({
     ...swipeUnderlayWindowStyle(
       x.get(),
       cardWidth.get() > 0 ? cardWidth.get() : screenWidth,
-      isLeft,
+      false,
       interpolate(x.get(), [4, 20], [0, 1], Extrapolation.CLAMP),
     ),
   }));
   // Counter-translate so the action rows stay pinned to the revealed edge.
   const underlayContent = useAnimatedStyle(() =>
-    swipeUnderlayContentStyle(x.get(), cardWidth.get() > 0 ? cardWidth.get() : screenWidth, isLeft),
+    swipeUnderlayContentStyle(x.get(), cardWidth.get() > 0 ? cardWidth.get() : screenWidth, false),
   );
   const labelStyle = useAnimatedStyle(() => ({
     opacity: interpolate(x.get(), [42, 68], [0, 1], Extrapolation.CLAMP),
   }));
   const clock = useAnimatedStyle(() => ({ opacity: 1 - mix.get() }));
   const check = useAnimatedStyle(() => ({ opacity: mix.get() }));
+  // GPU-only: translateX sweep plus opacity; the colour itself never animates.
+  const washStyle = useAnimatedStyle(() => ({
+    opacity: wash.get(),
+    transform: [
+      {
+        translateX: (sweep.get() - 1) * (cardWidth.get() > 0 ? cardWidth.get() : screenWidth),
+      },
+    ],
+  }));
 
   return (
     <View
@@ -185,13 +229,7 @@ export function ThreadCardSwipe({
     >
       <Animated.View pointerEvents="none" style={[styles.underlay, underlay]}>
         <Animated.View style={[StyleSheet.absoluteFill, underlayContent]}>
-          <Animated.View
-            style={[
-              styles.actionRow,
-              isLeft ? styles.actionRowRightEdge : styles.actionRowLeftEdge,
-              clock,
-            ]}
-          >
+          <Animated.View style={[styles.actionRow, styles.actionRowLeftEdge, clock]}>
             <SymbolView name="clock" size={ICON_SIZE} tintColor={snoozeAccent} type="monochrome" />
             <Animated.View style={labelStyle}>
               <Text
@@ -203,13 +241,7 @@ export function ThreadCardSwipe({
               </Text>
             </Animated.View>
           </Animated.View>
-          <Animated.View
-            style={[
-              styles.actionRow,
-              isLeft ? styles.actionRowRightEdge : styles.actionRowLeftEdge,
-              check,
-            ]}
-          >
+          <Animated.View style={[styles.actionRow, styles.actionRowLeftEdge, check]}>
             <SymbolView
               name="checkmark"
               size={ICON_SIZE}
@@ -231,6 +263,11 @@ export function ThreadCardSwipe({
       <GestureDetector gesture={pan}>
         <Animated.View style={card}>{children}</Animated.View>
       </GestureDetector>
+      <Animated.View
+        pointerEvents="none"
+        testID="thread-card-settle-wash"
+        style={[styles.wash, { backgroundColor: washFill, borderColor: washRim }, washStyle]}
+      />
     </View>
   );
 }
@@ -262,8 +299,9 @@ const styles = StyleSheet.create({
     left: 14,
     flexDirection: "row",
   },
-  actionRowRightEdge: {
-    right: 14,
-    flexDirection: "row-reverse",
+  wash: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: 16,
+    borderWidth: 1,
   },
 });

@@ -22,6 +22,9 @@ import {
 
 export { placePopover } from "./popoverPlacement";
 
+/** Dim backdrop behind the menu; the same scrim `Z0ThreadPreviewOverlay` lays under its window. */
+export const POPOVER_SCRIM = "rgba(0,0,0,0.42)";
+
 export interface Z0GlassPopoverItem {
   readonly id: string;
   readonly title: string;
@@ -89,7 +92,11 @@ export function Z0GlassPopover(props: {
         {props.children}
       </Pressable>
       <Modal transparent visible={placed !== null} animationType="fade" onRequestClose={close}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Dismiss" />
+        <Pressable
+          style={[StyleSheet.absoluteFill, { backgroundColor: POPOVER_SCRIM }]}
+          onPress={close}
+          accessibilityLabel="Dismiss"
+        />
         {placed ? (
           <View
             pointerEvents="box-none"

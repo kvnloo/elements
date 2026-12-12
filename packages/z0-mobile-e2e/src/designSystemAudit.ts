@@ -212,14 +212,18 @@ export function runDesignSystemAudit(repoRoot: string): DesignSystemAuditReport 
 
   // 4. Glass transitions crossfade on Android to avoid transparent slide-bleed.
   const stackTsx = readUtf8(repoRoot, "apps/mobile/src/Stack.tsx") ?? "";
+  const routeTransition = readUtf8(repoRoot, "apps/mobile/src/z0/nav/routeTransition.ts") ?? "";
   const hasCrossfade =
-    stackTsx.includes("glassFadeAnimation") && !stackTsx.includes('animation: "none"');
+    stackTsx.includes("androidRouteAnimation(") &&
+    !stackTsx.includes('animation: "none"') &&
+    /if \(input\.glass[^)]*\) return "fade";/.test(routeTransition);
   if (!hasCrossfade) {
     violations.push({
       id: "stack-glass-transition",
       severity: "critical",
       file: "apps/mobile/src/Stack.tsx",
-      detail: "Android stack routes still snap with animation:'none' or lack glassFadeAnimation",
+      detail:
+        "Android stack routes still snap with animation:'none' or skip the androidRouteAnimation glass crossfade",
     });
   }
   checks.push({
