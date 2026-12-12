@@ -20,9 +20,9 @@ On an unpublished draft app Play rejects `completed` releases; the script then r
 `readback` opens a throwaway edit and deletes it.
 
 --assets-dir layout (exact Play sizes are checked before any API call):
-  icon.png                      512x512 PNG
-  feature-graphic.{png,jpg}     1024x500, no alpha
-  phone-screenshots/*.{png,jpg} 2-8 images, each side 320-3840 px, long side at most 2x the short side
+  icon.png | icon-512.png                                        512x512 PNG
+  feature-graphic.{png,jpg} | feature-graphic-1024x500.{png,jpg}  1024x500, no alpha
+  phone-screenshots/ | screenshots/  *.{png,jpg} 2-8 images, each side 320-3840 px, long side at most 2x the short side
 Data Safety CSV: the sample CSV from the Play Console help article, one row per response.
 """
 
@@ -33,6 +33,7 @@ import io
 import json
 import os
 import pathlib
+import socket
 import struct
 import sys
 
@@ -50,6 +51,10 @@ CSV_HEADER = [
     "Answer requirement",
     "Human-friendly question label",
 ]
+
+
+UPLOAD_CHUNK = 8 * 1024 * 1024
+SOCKET_TIMEOUT = 300
 
 
 class PlayInputError(Exception):
@@ -74,7 +79,7 @@ def service():
 def media(path, mimetype):
     from googleapiclient.http import MediaFileUpload
 
-    return MediaFileUpload(str(path), mimetype=mimetype, resumable=True)
+    return MediaFileUpload(str(path), mimetype=mimetype, resumable=True, chunksize=UPLOAD_CHUNK)
 
 
 def sha256(path):
@@ -147,7 +152,7 @@ def load_assets(assets_dir):
     problems = []
     found = {}
 
-    icon = first_existing(root, ["icon.png"])
+    icon = first_existing(root, ["icon.png", "icon-512.png"])
     if icon is None:
         problems.append("icon.png missing")
     else:
@@ -157,7 +162,7 @@ def load_assets(assets_dir):
         found["icon"] = [icon]
 
     feature = first_existing(
-        root, ["feature-graphic.png", "feature-graphic.jpg", "feature-graphic.jpeg", "featureGraphic.png", "featureGraphic.jpg"]
+        root, ["feature-graphic.png", "feature-graphic.jpg", "feature-graphic.jpeg", "feature-graphic-1024x500.png", "feature-graphic-1024x500.jpg", "featureGraphic.png", "featureGraphic.jpg"]
     )
     if feature is None:
         problems.append("feature-graphic.{png,jpg} missing")
@@ -169,7 +174,7 @@ def load_assets(assets_dir):
             problems.append(f"{feature.name} has an alpha channel; Play needs 24-bit PNG or JPEG")
         found["featureGraphic"] = [feature]
 
-    shots_dir = next((root / n for n in ("phone-screenshots", "phoneScreenshots") if (root / n).is_dir()), None)
+    shots_dir = next((root / n for n in ("phone-screenshots", "phoneScreenshots", "screenshots") if (root / n).is_dir()), None)
     shots = sorted(p for p in shots_dir.iterdir() if p.suffix.lower() in (".png", ".jpg", ".jpeg")) if shots_dir else []
     if not 2 <= len(shots) <= 8:
         problems.append(f"phone-screenshots needs 2-8 images, found {len(shots)}")
@@ -257,7 +262,7 @@ def push_listing(edits, edit, listing):
         packageName=PACKAGE, editId=edit, language=language, body={"language": language, **body}
     ).execute()
     details = {"contactEmail": listing["contactEmail"], "contactWebsite": listing["contactWebsite"]}
-    edits.details().update(packageName=PACKAGE, editId=edit, body=details).execute()
+    edits.details().patch(packageName=PACKAGE, editId=edit, body=details).execute()
 
 
 def push_images(edits, edit, language, assets):
@@ -461,6 +466,7 @@ COMMANDS = {
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
+    socket.setdefaulttimeout(SOCKET_TIMEOUT)
     try:
         COMMANDS[args.cmd](service, args)
     except PlayInputError as error:

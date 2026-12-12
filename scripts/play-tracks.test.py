@@ -3,11 +3,15 @@
 import contextlib
 import importlib.util
 import io
+import socket
+import sys
 import json
 import pathlib
 import struct
 import tempfile
+import types
 import unittest
+from unittest import mock
 import zlib
 
 SCRIPT = pathlib.Path(__file__).resolve().with_name("play-tracks.py")
@@ -15,6 +19,7 @@ spec = importlib.util.spec_from_file_location("play_tracks", SCRIPT)
 pt = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pt)
 
+ORIGINAL_MEDIA = pt.media
 HEADER = ",".join(f'"{h}"' if "," in h else h for h in pt.CSV_HEADER)
 
 
@@ -140,12 +145,12 @@ class PlayTracksTest(unittest.TestCase):
     def test_listing_updates_listing_and_contact_then_commits(self):
         fake = Fake()
         self.run_cmd(fake, "listing", "--listing", str(self.listing))
-        self.assertEqual(fake.names(), ["edits.insert", "listings.update", "details.update", "edits.commit"])
+        self.assertEqual(fake.names(), ["edits.insert", "listings.update", "details.patch", "edits.commit"])
         listing = fake.get("listings.update")[0]
         self.assertEqual(listing["language"], "en-US")
         self.assertEqual(listing["body"]["title"], "elements")
         self.assertEqual(
-            fake.get("details.update")[0]["body"],
+            fake.get("details.patch")[0]["body"],
             {"contactEmail": "help@example.com", "contactWebsite": "https://elements-launch.vercel.app"},
         )
 
@@ -303,12 +308,54 @@ class PlayTracksTest(unittest.TestCase):
         self.assertEqual(names.count("edits.insert"), 2)
         sync_edit = names[1 : names.index("edits.commit") + 1]
         self.assertEqual(sync_edit[0], "edits.insert")
-        for step in ("listings.update", "details.update", "images.upload", "bundles.upload", "tracks.update"):
+        for step in ("listings.update", "details.patch", "images.upload", "bundles.upload", "tracks.update"):
             self.assertIn(step, sync_edit)
         self.assertLess(sync_edit.index("listings.update"), sync_edit.index("tracks.update"))
         release = fake.get("tracks.update")[0]["body"]["releases"][0]
         self.assertEqual(release["releaseNotes"][0]["text"], "notes from listing")
         self.assertEqual(names[-4:], ["edits.insert", "testers.get", "tracks.get", "edits.delete"])
+
+    def test_listing_patches_details_never_update(self):
+        fake = Fake()
+        self.run_cmd(fake, "listing", "--listing", str(self.listing))
+        self.assertEqual(len(fake.get("details.patch")), 1)
+        self.assertEqual(fake.get("details.update"), [])
+
+    def test_media_uploads_in_8mb_resumable_chunks(self):
+        seen = {}
+
+        class FakeUpload:
+            def __init__(self, filename, **kwargs):
+                seen.update(kwargs)
+
+        module = types.ModuleType("googleapiclient.http")
+        module.MediaFileUpload = FakeUpload
+        with mock.patch.dict(sys.modules, {"googleapiclient": types.ModuleType("googleapiclient"), "googleapiclient.http": module}):
+            ORIGINAL_MEDIA("x.aab", "application/octet-stream")
+        self.assertEqual(seen["chunksize"], 8 * 1024 * 1024)
+        self.assertTrue(seen["resumable"])
+
+    def test_main_raises_socket_timeout_to_300s(self):
+        before = socket.getdefaulttimeout()
+        self.addCleanup(socket.setdefaulttimeout, before)
+        socket.setdefaulttimeout(60)
+        self.run_cmd(Fake(), "listing", "--listing", str(self.listing))
+        self.assertEqual(socket.getdefaulttimeout(), 300)
+
+    def test_images_accept_store_assets_naming(self):
+        store = self.tmp / "store-assets"
+        (store / "screenshots").mkdir(parents=True)
+        png(store / "icon-512.png", 512, 512)
+        png(store / "feature-graphic-1024x500.png", 1024, 500)
+        for n in range(2):
+            png(store / "screenshots" / f"{n}.png", 1080, 1920)
+        found = pt.load_assets(store)
+        self.assertEqual(found["icon"][0].name, "icon-512.png")
+        self.assertEqual(found["featureGraphic"][0].name, "feature-graphic-1024x500.png")
+        self.assertEqual(len(found["phoneScreenshots"]), 2)
+        fake = Fake()
+        self.run_cmd(fake, "images", "--assets-dir", str(store))
+        self.assertEqual(len(fake.get("images.upload")), 4)
 
 
 if __name__ == "__main__":
