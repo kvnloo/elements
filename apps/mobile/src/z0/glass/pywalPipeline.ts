@@ -6,7 +6,12 @@ import { mixHex, type DesktopColors } from "./desktopColors";
  */
 export type PywalSource = "desktop" | "match-screen" | "one-ui-accent" | "living-night";
 
-export const DEGENERATE_LUMINANCE = 0.02;
+/**
+ * A seed is degenerate when it carries no colour data at all: every channel at or below this
+ * (the black Wallpaper Engine swatch). Dark but real seeds (#121212, #1a1a2e) stay usable;
+ * neutral vs chromatic is decided separately from luminance. Matches PywalExtractor.kt.
+ */
+export const DEGENERATE_CHANNEL_MAX = 10;
 export const BLACK_ARGB = -16777216;
 
 export const LIVING_NIGHT: DesktopColors = {
@@ -54,7 +59,11 @@ export function argbToHex(argb: number): string {
 }
 
 export function isDegenerateSeed(hex: string): boolean {
-  return relativeLuminance(hex) < DEGENERATE_LUMINANCE;
+  const m = /^#([\da-f]{6})$/iu.exec(hex.trim());
+  if (!m) return true;
+  return [0, 2, 4].every(
+    (o) => Number.parseInt(m[1]!.slice(o, o + 2), 16) <= DEGENERATE_CHANNEL_MAX,
+  );
 }
 
 export function isDegenerateWallpaper(argb: ReadonlyArray<number> | null | undefined): boolean {

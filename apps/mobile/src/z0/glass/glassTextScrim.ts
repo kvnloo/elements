@@ -1,4 +1,4 @@
-import type { ViewStyle } from "react-native";
+import type { TextStyle, ViewStyle } from "react-native";
 
 /**
  * Text on the clear glass scene is only audited as readable over `glassTextScrim`
@@ -17,8 +17,30 @@ export const GLASS_TEXT_SCRIM_SHAPES = {
   { radius: number; bleedX: number; bleedY: number }
 >;
 
-/** Card inset on the glass Home list: wider gutters than the solid list so glass shows between rows. */
-export const GLASS_ROW_CARD_GUTTER = { marginHorizontal: 12, marginVertical: 4 } as const;
+/** Horizontal bleed of a text plate: padding cancelled by a negative margin, so text never moves. */
+export const GLASS_TEXT_PLATE_BLEED = 4;
+
+/**
+ * Compact plate painted on the text node itself, never a full-width slab, and adds no view.
+ * `block` (column parents that stretch) hugs the glyphs with `alignSelf: "flex-start"`; `inline`
+ * (row, centered or end-aligned parents, which already size text to its content) keeps the
+ * parent's cross-axis alignment. The bleed is padding cancelled by margin, so text never moves.
+ * Undefined when glass is off, so the solid tree and layout are unchanged.
+ */
+export function glassTextPlateStyle(
+  scrim: string | undefined,
+  placement: "block" | "inline" = "block",
+): TextStyle | undefined {
+  if (scrim === undefined) return undefined;
+  return {
+    backgroundColor: scrim,
+    borderRadius: 6,
+    ...(placement === "block" ? { alignSelf: "flex-start" as const } : {}),
+    marginHorizontal: -GLASS_TEXT_PLATE_BLEED,
+    paddingHorizontal: GLASS_TEXT_PLATE_BLEED,
+    overflow: "hidden",
+  };
+}
 
 export function glassTextScrimStyle(
   scrim: string | undefined,

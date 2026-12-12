@@ -22,12 +22,12 @@ export function parse(color: string): Rgba | null {
   }
   const rgb = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?/iu.exec(native);
   if (rgb) {
-    return [
-      Number(rgb[1]),
-      Number(rgb[2]),
-      Number(rgb[3]),
-      rgb[4] === undefined ? 1 : Number(rgb[4]),
-    ];
+    const channels = [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
+    const alpha = rgb[4] === undefined ? 1 : Number(rgb[4]);
+    // `1.2.3` and friends parse to NaN; a color we cannot read is no color at all.
+    if (!channels.every(Number.isFinite) || !Number.isFinite(alpha)) return null;
+    const [r, g, b] = channels.map((channel) => Math.min(255, Math.max(0, channel)));
+    return [r!, g!, b!, Math.min(1, Math.max(0, alpha))];
   }
   return null;
 }
@@ -121,6 +121,11 @@ export interface ContrastAuditOptions {
    * background is judged on this scrim rather than on the thin body tint alone.
    */
   readonly glassTextScrim?: string;
+  /**
+   * Clear glass: every text role sits on a compact local plate (`glassTextScrim`), so text on
+   * any translucent background is judged on plate over that background over the scene.
+   */
+  readonly textPlates?: boolean;
 }
 
 /** Lowest contrast for each (text, background) pair across every backdrop in play. */
@@ -160,7 +165,13 @@ function filledBackgrounds(
     const scene = over(screen, backdrop);
     if (textScrim && backgroundColor[3] === 0) return over(textScrim, scene);
     const card = over(parse(variables["--color-card"]) ?? screen, scene);
-    return over(backgroundColor, ON_CARD.has(background) ? card : scene);
+    const filled = over(backgroundColor, ON_CARD.has(background) ? card : scene);
+    if (textScrim && options.textPlates && backgroundColor[3] < 1) {
+      return ON_CARD.has(background)
+        ? over(backgroundColor, over(textScrim, card))
+        : over(textScrim, filled);
+    }
+    return filled;
   });
 }
 

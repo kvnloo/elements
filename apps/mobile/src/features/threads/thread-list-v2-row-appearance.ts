@@ -1,9 +1,9 @@
 import { msg } from "gt-react-native";
-import type { ViewStyle } from "react-native";
+import type { TextStyle, ViewStyle } from "react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 import type { MobileThemeVariables } from "../../lib/mobileTheme";
-import { GLASS_ROW_CARD_GUTTER } from "../../z0/glass/glassTextScrim";
+import { glassTextPlateStyle } from "../../z0/glass/glassTextScrim";
 
 export const THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME = "px-5 py-2.5";
 export const THREAD_LIST_V2_ROW_DIVIDERS = true;
@@ -32,27 +32,25 @@ export function getThreadListV2RowAppearance(
   theme: MobileThemeVariables,
   sidebarPane: boolean,
   selected: boolean,
-  /** `glassTextScrim`: the clear glass screen gives row text no backing of its own. */
+  /**
+   * `glassTextScrim` when this row's background is see-through: text gets a compact plate.
+   * The row itself never becomes a slab; undefined (solid) keeps the appearance unchanged.
+   */
   textScrim?: string,
 ) {
   const selectedBackgroundColor = theme["--color-thread-selected"];
-  const glassRow = !sidebarPane && textScrim !== undefined;
   const style: ViewStyle | undefined = sidebarPane
     ? {
         backgroundColor: selected ? selectedBackgroundColor : theme["--color-drawer"],
         borderRadius: THREAD_LIST_V2_SIDEBAR_ROW_STYLE.borderRadius,
       }
-    : glassRow
-      ? { backgroundColor: textScrim, borderRadius: THREAD_LIST_V2_SIDEBAR_ROW_STYLE.borderRadius }
-      : undefined;
+    : undefined;
   const swipeContainerStyle: ViewStyle | undefined = sidebarPane
     ? THREAD_LIST_V2_SIDEBAR_ROW_CONTAINER_STYLE
-    : glassRow
-      ? { ...THREAD_LIST_V2_SIDEBAR_ROW_CONTAINER_STYLE, ...GLASS_ROW_CARD_GUTTER }
-      : undefined;
+    : undefined;
 
   return {
-    className: sidebarPane || glassRow ? undefined : "bg-screen",
+    className: sidebarPane ? undefined : "bg-screen",
     interactionClassName: sidebarPane ? "bg-thread-hover" : "bg-row-hover",
     interactionOpacity: selected ? 0 : 1,
     pressFeedback: {},
@@ -70,15 +68,17 @@ export function getThreadListV2RowAppearance(
       ? "accent-drawer-foreground-muted"
       : "accent-foreground-tertiary",
     style,
-    cardStyle: sidebarPane ? { ...style, ...THREAD_LIST_V2_SIDEBAR_ROW_STYLE } : style,
+    cardStyle: sidebarPane ? { ...style, ...THREAD_LIST_V2_SIDEBAR_ROW_STYLE } : undefined,
     swipeContainerStyle,
     swipeBackgroundColor: theme[sidebarPane ? "--color-drawer" : "--color-screen"],
     providerIconSurfaceColor: sidebarPane
       ? selected
         ? selectedBackgroundColor
         : theme["--color-drawer"]
-      : glassRow
-        ? textScrim
-        : theme["--color-screen"],
+      : theme["--color-screen"],
+    /** Plate for text whose parent is a row or centers it. */
+    textPlateStyle: glassTextPlateStyle(textScrim, "inline") as TextStyle | undefined,
+    /** Plate for text in a stretching column. */
+    textPlateBlockStyle: glassTextPlateStyle(textScrim, "block") as TextStyle | undefined,
   };
 }

@@ -28,7 +28,8 @@ import {
   themeColorWithContrast,
 } from "../../lib/mobileTheme";
 import { z0Haptics } from "../gestures/z0Haptics";
-import { glassTextScrimBackground, glassTextScrimStyle } from "../glass/glassTextScrim";
+import { GlassScrim } from "../glass/GlassScrimView";
+import { glassTextScrimBackground } from "../glass/glassTextScrim";
 import { colorWithAlphaHex } from "../glass/windowGlass";
 import { Z0LiquidGlassView } from "../glass/Z0LiquidGlassView";
 import { burstLayout, type BurstSlot } from "./burstLayout";
@@ -203,9 +204,9 @@ export function CalmSparkCanvas(props: CalmSparkCanvasProps) {
             alignItems: "center",
           }}
         >
-          <View style={glassTextScrimStyle(glassTextScrim, "pill")}>
+          <GlassScrim scrim={glassTextScrim} shape="pill" align="center">
             <Text style={{ fontSize: 13, letterSpacing: 2.4, color: muted }}>elements</Text>
-          </View>
+          </GlassScrim>
         </View>
 
         {/* Spark + burst anchor */}
@@ -286,11 +287,11 @@ export function CalmSparkCanvas(props: CalmSparkCanvasProps) {
                 hookStyle,
               ]}
             >
-              <View style={glassTextScrimStyle(glassTextScrim, "pill")}>
+              <GlassScrim scrim={glassTextScrim} shape="pill" align="center">
                 <Text numberOfLines={1} style={{ fontSize: 14, color: muted, textAlign: "center" }}>
                   {hero.hook}
                 </Text>
-              </View>
+              </GlassScrim>
             </Animated.View>
           ) : null}
 
@@ -305,11 +306,11 @@ export function CalmSparkCanvas(props: CalmSparkCanvasProps) {
                 alignItems: "center",
               }}
             >
-              <View style={glassTextScrimStyle(glassTextScrim, "card")}>
+              <GlassScrim scrim={glassTextScrim} shape="card" align="center">
                 <Text style={{ fontSize: 14, color: muted, textAlign: "center", lineHeight: 20 }}>
                   {feed.setupHint ?? "Connect your history and ideas will float up here."}
                 </Text>
-              </View>
+              </GlassScrim>
             </View>
           ) : null}
         </View>

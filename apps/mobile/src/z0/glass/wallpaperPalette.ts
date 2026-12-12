@@ -20,6 +20,8 @@ export const ACCENT_SATURATION_MAX = 0.8;
 export const SECONDARY_HUE_SHIFT = 24;
 // Below this a seed has no hue worth keeping; it stays grey instead of being pushed to 52%.
 export const NEUTRAL_SATURATION_MAX = 0.08;
+// HSL saturation explodes near black, so neutrality also needs real chroma (max - min channel).
+export const NEUTRAL_CHROMA_MAX = 0.04;
 export const TEXT_CONTRAST = 4.5;
 export const CONTROL_CONTRAST = 3;
 
@@ -74,6 +76,18 @@ export function hslToHex({ h, s, l }: Hsl): string {
     .join("")}`;
 }
 
+/**
+ * Grey vs chromatic, judged on chroma and saturation and never on luminance: #121212 is a
+ * neutral dark seed, #1a1a2e a chromatic one. Unparseable seeds count as neutral.
+ */
+export function isNeutralSeed(seed: string): boolean {
+  const hex = normalizeSeed(seed);
+  if (!hex) return true;
+  const channels = rgbOf(hex);
+  const chroma = (Math.max(...channels) - Math.min(...channels)) / 255;
+  return chroma < NEUTRAL_CHROMA_MAX || hexToHsl(hex).s < NEUTRAL_SATURATION_MAX;
+}
+
 function ratio(first: string, second: string): number {
   return contrast(rgbOf(first), rgbOf(second));
 }
@@ -91,14 +105,14 @@ function withContrast(color: Hsl, against: string, minimum: number, lighter: boo
 
 /**
  * The one paired light/dark generator every wallpaper source feeds (native WallpaperColors,
- * a picked frame, a desktop seed). Returns null for seeds that carry no colour (black,
- * unparseable), so callers fall through to the next source instead of inventing a hue.
+ * a picked image, a desktop seed). Returns null only for seeds that carry no colour data (black,
+ * unparseable); dark seeds are valid, and neutral ones stay grey instead of gaining a hue.
  */
 export function generateWallpaperPalettes(seed: string): WallpaperPaletteSet | null {
   const hex = normalizeSeed(seed);
   if (!hex || isDegenerateSeed(hex)) return null;
   const { h, s } = hexToHsl(hex);
-  const neutral = s < NEUTRAL_SATURATION_MAX;
+  const neutral = isNeutralSeed(hex);
   const body = neutral ? 0 : Math.min(s, BODY_SATURATION_MAX);
   const accent = neutral ? 0 : Math.min(ACCENT_SATURATION_MAX, Math.max(ACCENT_SATURATION_MIN, s));
   const secondaryHue = h + SECONDARY_HUE_SHIFT;
@@ -152,15 +166,22 @@ export function wallpaperPaletteSetToPalettes(set: WallpaperPaletteSet): Materia
 }
 
 /**
- * Where the wallpaper palette came from. `frame` is a user-picked image and is never reported
- * as automatic detection.
+ * Where the wallpaper palette came from. `manual-image` is a user-picked image and is never
+ * reported as automatic detection. `android-wallpaper` is what WallpaperManager reports; under a
+ * live wallpaper it is metadata, not the current frame, so the record carries `stale`.
  */
 export type WallpaperPaletteSource =
+  | "manual-image"
   | "android-wallpaper"
-  | "scene-cache"
-  | "frame"
   | "system-accent"
   | "fallback";
+
+/**
+ * What the user asked for. `desktop`: the saved Desktop slot holds desktop/extracted colours
+ * (existing semantics). `manual-image`: a picked image stays authoritative until replaced or
+ * cleared. `follow-wallpaper`: automatic tracking only.
+ */
+export type WallpaperIntent = "desktop" | "manual-image" | "follow-wallpaper";
 
 export interface WallpaperEffectiveGlass {
   readonly body: number;
@@ -169,7 +190,12 @@ export interface WallpaperEffectiveGlass {
 
 export interface WallpaperPaletteRecord {
   readonly source: WallpaperPaletteSource;
-  readonly sceneId?: string;
+  readonly intent: WallpaperIntent;
+  /**
+   * True when the winning seed is Android-reported metadata while a live wallpaper runs: it
+   * describes a static preview, not what is on screen.
+   */
+  readonly stale: boolean;
   readonly acquiredAt: number;
   readonly rawSeed: string | null;
   readonly generatedLight: DesktopColors;
@@ -191,88 +217,91 @@ export interface WallpaperDiagnostics {
 export interface WallpaperSourceCandidate {
   readonly seed: string | null;
   readonly acquiredAt: number;
-  readonly sceneId?: string;
 }
 
 export interface WallpaperSourceInputs {
-  /** Fresh Android WallpaperColors primary (ARGB int as hex, or null when the OS gave none). */
+  /** Android WallpaperColors primary (or null when the OS gave none). */
   readonly androidWallpaper?: WallpaperSourceCandidate | null;
-  /** A palette cached or pushed for the scene currently on screen. */
-  readonly sceneCache?: WallpaperSourceCandidate | null;
-  /** A frame the user picked from their gallery. */
-  readonly frame?: WallpaperSourceCandidate | null;
+  /** An image the user picked; only ever set or cleared by the user's own actions. */
+  readonly manualImage?: WallpaperSourceCandidate | null;
   /** The system accent (One UI); ignored when it is monochrome. */
   readonly systemAccent?: WallpaperSourceCandidate | null;
-  /** Native peek diagnostics; a live wallpaper demotes the static WallpaperColors seed. */
+  /** Native peek diagnostics from the latest event; a live wallpaper marks Android seeds stale. */
   readonly diagnostics?: WallpaperDiagnostics | null;
+  /** Defaults to `manual-image` when a manual image is present, else `follow-wallpaper`. */
+  readonly intent?: WallpaperIntent;
   readonly now: number;
 }
 
 // Explicit, honestly-labelled last resort when no source carries colour.
 export const WALLPAPER_FALLBACK_SEED = "#d7b986";
 
-type CandidateKey = "androidWallpaper" | "sceneCache" | "frame" | "systemAccent";
+type CandidateKey = "androidWallpaper" | "manualImage" | "systemAccent";
 
-const SOURCE_ORDER = [
-  ["android-wallpaper", "androidWallpaper"],
-  ["scene-cache", "sceneCache"],
-  ["frame", "frame"],
-  ["system-accent", "systemAccent"],
-] as const satisfies ReadonlyArray<readonly [WallpaperPaletteSource, CandidateKey]>;
-
-// A live wallpaper (e.g. Wallpaper Engine) leaves WallpaperColors describing a stale static
-// image, so the scene-matched cache and the user's imported frame win over it.
-const LIVE_SOURCE_ORDER = [
-  ["scene-cache", "sceneCache"],
-  ["frame", "frame"],
+const AUTOMATIC_ORDER = [
   ["android-wallpaper", "androidWallpaper"],
   ["system-accent", "systemAccent"],
 ] as const satisfies ReadonlyArray<readonly [WallpaperPaletteSource, CandidateKey]>;
+
+// A picked image outranks every automatic source, static or live; wallpaper events never touch it.
+const MANUAL_FIRST_ORDER = [
+  ["manual-image", "manualImage"],
+  ...AUTOMATIC_ORDER,
+] as const satisfies ReadonlyArray<readonly [WallpaperPaletteSource, CandidateKey]>;
+
+/** Effective intent: an explicit one wins; otherwise a picked image means manual-image. */
+export function resolveWallpaperIntent(inputs: WallpaperSourceInputs): WallpaperIntent {
+  return inputs.intent ?? (inputs.manualImage?.seed ? "manual-image" : "follow-wallpaper");
+}
 
 /** One-line provenance for diagnostics: active source, live state, component, raw OS return. */
 export function wallpaperProvenance(
   source: WallpaperPaletteSource,
   diagnostics: WallpaperDiagnostics | null | undefined,
+  stale = false,
 ): string {
-  if (!diagnostics) return `active=${source}; live=unknown; wallpaperManager=unread`;
+  const active = `active=${source}${stale ? " (stale)" : ""}`;
+  if (!diagnostics) return `${active}; live=unknown; wallpaperManager=unread`;
   const raw = diagnostics.wallpaperRaw.length ? `[${diagnostics.wallpaperRaw.join(",")}]` : "";
   return [
-    `active=${source}`,
+    active,
     `live=${diagnostics.isLiveWallpaper}`,
     `component=${diagnostics.wallpaperComponent ?? "none"}`,
     `wallpaperManager=${diagnostics.wallpaperStatus}${raw}`,
   ].join("; ");
 }
 
-/** Picks the first source whose seed yields a palette and records where it came from. */
+/** Picks the first source (in intent order) whose seed yields a palette, and says where from. */
 export function selectWallpaperPalette(
   inputs: WallpaperSourceInputs,
   effectiveGlass: WallpaperEffectiveGlass | null = null,
 ): WallpaperPaletteRecord {
-  const order = inputs.diagnostics?.isLiveWallpaper ? LIVE_SOURCE_ORDER : SOURCE_ORDER;
+  const intent = resolveWallpaperIntent(inputs);
+  const order = intent === "follow-wallpaper" ? AUTOMATIC_ORDER : MANUAL_FIRST_ORDER;
   for (const [source, key] of order) {
     const candidate = inputs[key];
     if (!candidate?.seed) continue;
-    if (source === "system-accent" && hexToHslSafe(candidate.seed).s < NEUTRAL_SATURATION_MAX) {
-      continue;
-    }
-    if (source === "scene-cache" && !candidate.sceneId) continue;
+    if (source === "system-accent" && isNeutralSeed(candidate.seed)) continue;
     const generated = generateWallpaperPalettes(candidate.seed);
     if (!generated) continue;
+    const stale = source === "android-wallpaper" && inputs.diagnostics?.isLiveWallpaper === true;
     return {
       source,
-      ...(candidate.sceneId ? { sceneId: candidate.sceneId } : {}),
+      intent,
+      stale,
       acquiredAt: candidate.acquiredAt,
       rawSeed: normalizeSeed(candidate.seed),
       generatedLight: generated.light,
       generatedDark: generated.dark,
       effectiveGlass,
-      provenance: wallpaperProvenance(source, inputs.diagnostics),
+      provenance: wallpaperProvenance(source, inputs.diagnostics, stale),
     };
   }
   const fallback = generateWallpaperPalettes(WALLPAPER_FALLBACK_SEED)!;
   return {
     source: "fallback",
+    intent,
+    stale: false,
     acquiredAt: inputs.now,
     rawSeed: null,
     generatedLight: fallback.light,
@@ -280,11 +309,6 @@ export function selectWallpaperPalette(
     effectiveGlass,
     provenance: wallpaperProvenance("fallback", inputs.diagnostics),
   };
-}
-
-function hexToHslSafe(seed: string): Hsl {
-  const hex = normalizeSeed(seed);
-  return hex ? hexToHsl(hex) : { h: 0, s: 0, l: 0 };
 }
 
 /** Android `WallpaperColors` hands back ARGB ints; this keeps the raw swatch as a seed. */
@@ -300,12 +324,14 @@ export function argbSeed(argb: number | null | undefined): string | null {
 export function seedFromDesktopColorsJson(json: string | null): string | null {
   if (!json) return null;
   try {
-    const record = JSON.parse(json) as Record<string, unknown>;
+    const parsed = JSON.parse(json) as unknown;
+    if (parsed === null || typeof parsed !== "object") return null;
+    const record = parsed as Record<string, unknown>;
     const read = (value: unknown) => (typeof value === "string" ? normalizeSeed(value) : null);
     const seed = read(record.seed);
     const accent = read(record.accentSeed);
-    if (seed && accent && hexToHsl(seed).s < NEUTRAL_SATURATION_MAX) {
-      return hexToHsl(accent).s >= NEUTRAL_SATURATION_MAX ? accent : seed;
+    if (seed && accent && isNeutralSeed(seed)) {
+      return isNeutralSeed(accent) ? seed : accent;
     }
     return seed ?? read(record.primary) ?? read(record.mPrimary);
   } catch {
@@ -313,13 +339,18 @@ export function seedFromDesktopColorsJson(json: string | null): string | null {
   }
 }
 
-/** Native extractor tag -> honest provenance: a gallery pick is a frame, never automatic. */
+/**
+ * Native extractor tag -> honest provenance: a gallery pick is a manual image, never automatic.
+ * Legacy `frame` tags read as manual-image; untagged (dotfiles) payloads are not wallpaper.
+ */
 export function sourceFromDesktopColorsJson(json: string | null): WallpaperPaletteSource | null {
   if (!json) return null;
   try {
-    const record = JSON.parse(json) as Record<string, unknown>;
-    if (record.source === "wallpaper_manager") return "android-wallpaper";
-    if (record.source === "image_quantize") return "frame";
+    const record = JSON.parse(json) as unknown;
+    if (record === null || typeof record !== "object") return null;
+    const tag = (record as Record<string, unknown>).source;
+    if (tag === "wallpaper_manager") return "android-wallpaper";
+    if (tag === "image_quantize" || tag === "frame") return "manual-image";
     return null;
   } catch {
     return null;
@@ -330,7 +361,9 @@ export function sourceFromDesktopColorsJson(json: string | null): WallpaperPalet
 export function wallpaperDiagnosticsFromJson(json: string | null): WallpaperDiagnostics | null {
   if (!json) return null;
   try {
-    const record = JSON.parse(json) as Record<string, unknown>;
+    const parsed = JSON.parse(json) as unknown;
+    if (parsed === null || typeof parsed !== "object") return null;
+    const record = parsed as Record<string, unknown>;
     if (typeof record.isLiveWallpaper !== "boolean") return null;
     return {
       isLiveWallpaper: record.isLiveWallpaper,
@@ -348,10 +381,14 @@ export function wallpaperDiagnosticsFromJson(json: string | null): WallpaperDiag
 
 export const WALLPAPER_REFRESH_MIN_MS = 30_000;
 
-/** Lets a refresh through at most once per `intervalMs`; forced refreshes (new events) bypass. */
+/**
+ * Throttles *polling* (resume/focus peeks) to once per `intervalMs`. Explicit OS change events
+ * never go through it: their payload is consumed directly.
+ */
 export function createRefreshGate(intervalMs = WALLPAPER_REFRESH_MIN_MS) {
   let last = Number.NEGATIVE_INFINITY;
   return (now: number, force = false): boolean => {
+    if (!Number.isFinite(now)) return false;
     if (!force && now - last < intervalMs) return false;
     last = now;
     return true;
@@ -360,22 +397,31 @@ export function createRefreshGate(intervalMs = WALLPAPER_REFRESH_MIN_MS) {
 
 export interface WallpaperPaletteTracker {
   readonly current: () => WallpaperPaletteRecord;
-  /** WallpaperColors read or pushed by the OS; null when it reported no usable seed. */
+  /**
+   * WallpaperColors read or pushed by the OS (peek payload). Replaces the Android seed and the
+   * diagnostics wholesale (null clears both); never touches a manually picked image.
+   */
   readonly androidColors: (json: string | null, now: number) => WallpaperPaletteRecord;
-  /** A payload from the saved Desktop slot; only extractor-tagged payloads count as wallpaper. */
+  /**
+   * A payload from the saved Desktop slot. An image pick sets the manual image; any other
+   * replacement (system extraction, dotfiles push, clear) ends manual-image intent.
+   */
   readonly savedColors: (json: string | null, now: number) => WallpaperPaletteRecord;
   readonly systemAccent: (seed: string | null, now: number) => WallpaperPaletteRecord;
-  readonly sceneColors: (sceneId: string, seed: string, now: number) => WallpaperPaletteRecord;
+  /** Explicitly drop the picked image and go back to following the wallpaper. */
+  readonly clearManualImage: (now: number) => WallpaperPaletteRecord;
 }
 
 /** Keeps the latest candidate per source and re-resolves the record after every event. */
 export function createWallpaperPaletteTracker(now: number): WallpaperPaletteTracker {
   const inputs: { -readonly [K in keyof WallpaperSourceInputs]: WallpaperSourceInputs[K] } = {
-    now,
+    now: Number.isFinite(now) ? now : 0,
   };
+  // A NaN/Infinity clock reading must never become a candidate timestamp.
+  const stamp = (at: number) => (Number.isFinite(at) ? at : inputs.now);
   let record = selectWallpaperPalette(inputs);
   const update = (at: number) => {
-    inputs.now = at;
+    inputs.now = Number.isFinite(at) ? at : inputs.now;
     record = selectWallpaperPalette(inputs);
     return record;
   };
@@ -383,39 +429,140 @@ export function createWallpaperPaletteTracker(now: number): WallpaperPaletteTrac
     current: () => record,
     androidColors: (json, at) => {
       const seed = seedFromDesktopColorsJson(json);
-      inputs.androidWallpaper = seed ? { seed, acquiredAt: at } : null;
-      inputs.diagnostics = wallpaperDiagnosticsFromJson(json) ?? inputs.diagnostics;
+      inputs.androidWallpaper = seed ? { seed, acquiredAt: stamp(at) } : null;
+      inputs.diagnostics = wallpaperDiagnosticsFromJson(json);
       return update(at);
     },
     savedColors: (json, at) => {
       const source = sourceFromDesktopColorsJson(json);
       const seed = seedFromDesktopColorsJson(json);
-      if (source === "frame") inputs.frame = seed ? { seed, acquiredAt: at } : null;
-      else if (source === "android-wallpaper") {
-        inputs.androidWallpaper = seed ? { seed, acquiredAt: at } : null;
+      if (source === "manual-image" && seed) {
+        inputs.manualImage = { seed, acquiredAt: stamp(at) };
+        inputs.intent = "manual-image";
+      } else {
+        // Explicit Desktop-slot replacement (system extraction, dotfiles push) ends the pick;
+        // the Desktop theme owns those colours. A cleared slot means follow the wallpaper.
+        inputs.manualImage = null;
+        if (source === "android-wallpaper") {
+          inputs.androidWallpaper = seed ? { seed, acquiredAt: stamp(at) } : null;
+        }
+        inputs.intent = json ? "desktop" : "follow-wallpaper";
       }
       return update(at);
     },
     systemAccent: (seed, at) => {
-      inputs.systemAccent = seed ? { seed, acquiredAt: at } : null;
+      inputs.systemAccent = seed ? { seed, acquiredAt: stamp(at) } : null;
       return update(at);
     },
-    sceneColors: (sceneId, seed, at) => {
-      inputs.sceneCache = { seed, sceneId, acquiredAt: at };
+    clearManualImage: (at) => {
+      inputs.manualImage = null;
+      inputs.intent = "follow-wallpaper";
       return update(at);
     },
   };
 }
 
 const WALLPAPER_SOURCE_LABELS: Record<WallpaperPaletteSource, string> = {
+  "manual-image": "picked image",
   "android-wallpaper": "system wallpaper",
-  "scene-cache": "scene cache",
-  frame: "imported frame",
   "system-accent": "system accent",
   fallback: "fallback",
 };
 
-/** Honest provenance label: an imported frame is never described as automatic detection. */
-export function wallpaperSourceLabel(source: WallpaperPaletteSource): string {
-  return WALLPAPER_SOURCE_LABELS[source];
+/**
+ * Honest provenance label: a picked image is never described as automatic detection, and
+ * Android metadata under a live wallpaper says it may be stale.
+ */
+export function wallpaperSourceLabel(source: WallpaperPaletteSource, stale = false): string {
+  const label = WALLPAPER_SOURCE_LABELS[source] ?? WALLPAPER_SOURCE_LABELS.fallback;
+  return stale ? `${label}, may be stale (live wallpaper)` : label;
+}
+
+export interface WallpaperEventControllerDeps {
+  readonly tracker: WallpaperPaletteTracker;
+  /** Native one-shot read; may resolve `null` (no change) or reject (module gone). */
+  readonly peek: () => Promise<string | null>;
+  readonly publish: (record: WallpaperPaletteRecord) => void;
+  readonly now: () => number;
+  readonly setTimer: (run: () => void, ms: number) => unknown;
+  readonly clearTimer: (handle: unknown) => void;
+  readonly intervalMs?: number;
+}
+
+export interface WallpaperEventController {
+  /** Native `onWallpaperColorsChanged`: the payload is authoritative and supersedes pending peeks. */
+  readonly wallpaperEvent: (json: string | null) => void;
+  /** Native Desktop-slot event (pick, extraction, dotfiles push). */
+  readonly desktopEvent: (json: string | null) => void;
+  /** Unconditional one-shot read (startup). */
+  readonly peekNow: () => void;
+  /** Throttled resume/focus poll with a single trailing read. */
+  readonly poll: () => void;
+  readonly dispose: () => void;
+}
+
+/**
+ * Orders wallpaper samples. Every event or peek takes a generation; a peek that resolves after
+ * a newer event or peek is dropped, so an older WallpaperManager read never overwrites a newer
+ * payload. Only polling is throttled; events always apply.
+ */
+export function createWallpaperEventController(
+  deps: WallpaperEventControllerDeps,
+): WallpaperEventController {
+  const gate = createRefreshGate(deps.intervalMs);
+  let disposed = false;
+  let generation = 0;
+  let trailing: unknown = null;
+  const applyAndroid = (json: string | null) => {
+    if (!disposed) deps.publish(deps.tracker.androidColors(json, deps.now()));
+  };
+  const peekNow = () => {
+    if (disposed) return;
+    const token = ++generation;
+    let pending: Promise<string | null>;
+    try {
+      pending = deps.peek();
+    } catch {
+      return;
+    }
+    pending
+      .then((json) => {
+        if (disposed || token !== generation || json === null) return;
+        applyAndroid(json);
+      })
+      .catch(() => {
+        // Activity destroyed / module gone mid-request: keep the last good record.
+      });
+  };
+  return {
+    wallpaperEvent: (json) => {
+      if (disposed) return;
+      generation += 1;
+      applyAndroid(json);
+    },
+    desktopEvent: (json) => {
+      if (!disposed) deps.publish(deps.tracker.savedColors(json, deps.now()));
+    },
+    peekNow: () => {
+      gate(deps.now(), true);
+      peekNow();
+    },
+    poll: () => {
+      if (disposed) return;
+      if (gate(deps.now())) {
+        peekNow();
+        return;
+      }
+      if (trailing !== null) return;
+      trailing = deps.setTimer(() => {
+        trailing = null;
+        if (!disposed && gate(deps.now(), true)) peekNow();
+      }, deps.intervalMs ?? WALLPAPER_REFRESH_MIN_MS);
+    },
+    dispose: () => {
+      disposed = true;
+      if (trailing !== null) deps.clearTimer(trailing);
+      trailing = null;
+    },
+  };
 }

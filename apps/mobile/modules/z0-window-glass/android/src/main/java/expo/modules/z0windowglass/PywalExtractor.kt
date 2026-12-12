@@ -164,8 +164,13 @@ object PywalExtractor {
     val surfaceVariant = hslToColor(baseHsl[0], min(baseHsl[1], 0.30f), 0.16f)
     val outline = hslToColor(baseHsl[0], min(baseHsl[1], 0.28f), 0.32f)
     val onSurface = hslToColor(baseHsl[0], min(baseHsl[1], 0.18f), 0.90f)
-    val primary = hslToColor(accHsl[0], max(accHsl[1], 0.52f).coerceAtMost(0.92f), accHsl[2].coerceIn(0.60f, 0.72f))
-    val secondary = hslToColor((accHsl[0] + 24f) % 360f, max(accHsl[1] * 0.85f, 0.42f).coerceAtMost(0.85f), 0.66f)
+    // Neutral (grey) accents stay grey: hue 0 at 52% saturation would invent red. Decided on
+    // chroma/saturation, never on luminance, so dark seeds like #1a1a2e keep their hue.
+    val neutralAccent = isNeutral(accentArgb, accHsl[1])
+    val accentSat = if (neutralAccent) 0f else max(accHsl[1], 0.52f).coerceAtMost(0.92f)
+    val secondarySat = if (neutralAccent) 0f else max(accHsl[1] * 0.85f, 0.42f).coerceAtMost(0.85f)
+    val primary = hslToColor(accHsl[0], accentSat, accHsl[2].coerceIn(0.60f, 0.72f))
+    val secondary = hslToColor((accHsl[0] + 24f) % 360f, secondarySat, 0.66f)
     val onPrimary = if (relativeLuminance(primary) > 0.35) Color.rgb(16, 20, 23) else Color.rgb(245, 246, 248)
 
     return JSONObject().apply {
@@ -181,6 +186,15 @@ object PywalExtractor {
       put("accentSeed", hexNoHash(accentArgb))
       put("source", source)
     }.toString()
+  }
+
+  // Mirrors isNeutralSeed in wallpaperPalette.ts: chroma < 0.04 or HSL saturation < 0.08.
+  private fun isNeutral(argb: Int, saturation: Float): Boolean {
+    val r = Color.red(argb)
+    val g = Color.green(argb)
+    val b = Color.blue(argb)
+    val chroma = (max(r, max(g, b)) - min(r, min(g, b))) / 255f
+    return chroma < 0.04f || saturation < 0.08f
   }
 
   private fun isDegenerateBlack(argb: Int): Boolean {

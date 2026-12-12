@@ -1,9 +1,9 @@
 import { msg } from "gt-react-native";
-import type { ViewStyle } from "react-native";
+import type { TextStyle, ViewStyle } from "react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 import type { MobileThemeVariables } from "../../lib/mobileTheme";
-import { GLASS_ROW_CARD_GUTTER } from "../../z0/glass/glassTextScrim";
+import { glassTextPlateStyle } from "../../z0/glass/glassTextScrim";
 
 export const THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME = "px-3 py-2.5";
 export const THREAD_LIST_V2_ROW_DIVIDERS = false;
@@ -34,20 +34,19 @@ export function getThreadListV2RowAppearance(
   theme: MobileThemeVariables,
   sidebarPane: boolean,
   selected: boolean,
-  /** `glassTextScrim`: the clear glass screen gives row text no backing of its own. */
+  /**
+   * `glassTextScrim` when this row's background is see-through: text gets a compact plate.
+   * The row itself never becomes a slab; undefined (solid) keeps the appearance unchanged.
+   */
   textScrim?: string,
 ) {
   const selectedBackgroundColor = theme["--color-thread-selected"];
   const backgroundColor = theme[sidebarPane ? "--color-drawer" : "--color-screen"];
-  const glassCard = !sidebarPane && textScrim !== undefined;
-  const restingColor = glassCard ? textScrim : backgroundColor;
   const style: ViewStyle = {
-    backgroundColor: selected ? selectedBackgroundColor : restingColor,
+    backgroundColor: selected ? selectedBackgroundColor : backgroundColor,
     borderRadius: THREAD_LIST_V2_SIDEBAR_ROW_STYLE.borderRadius,
   };
-  const swipeContainerStyle: ViewStyle = glassCard
-    ? { ...THREAD_LIST_V2_SIDEBAR_ROW_CONTAINER_STYLE, ...GLASS_ROW_CARD_GUTTER }
-    : THREAD_LIST_V2_SIDEBAR_ROW_CONTAINER_STYLE;
+  const swipeContainerStyle = THREAD_LIST_V2_SIDEBAR_ROW_CONTAINER_STYLE;
 
   return {
     className: undefined,
@@ -75,6 +74,10 @@ export function getThreadListV2RowAppearance(
     cardStyle: sidebarPane ? { ...style, ...THREAD_LIST_V2_SIDEBAR_ROW_STYLE } : style,
     swipeContainerStyle,
     swipeBackgroundColor: backgroundColor,
-    providerIconSurfaceColor: selected ? selectedBackgroundColor : restingColor,
+    providerIconSurfaceColor: selected ? selectedBackgroundColor : backgroundColor,
+    /** Plate for text whose parent is a row or centers it. */
+    textPlateStyle: glassTextPlateStyle(textScrim, "inline") as TextStyle | undefined,
+    /** Plate for text in a stretching column. */
+    textPlateBlockStyle: glassTextPlateStyle(textScrim, "block") as TextStyle | undefined,
   };
 }

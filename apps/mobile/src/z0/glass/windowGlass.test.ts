@@ -25,6 +25,7 @@ import {
   windowGlassLabel,
   windowGlassRootColor,
   WINDOW_GLASS_BODY_ALPHA,
+  CLEAR_TINT_MAX,
 } from "./windowGlass";
 import { minimumTextContrast } from "./themeContrastAudit";
 import { PYWAL_PRESETS, desktopColorsToPalettes, parseDesktopColors } from "./desktopColors";
@@ -83,17 +84,24 @@ describe("resolveWindowGlassPlan", () => {
           const asked = resolveWindowGlassPlan(mode, blur)!;
           const readable = readableWindowGlassPlan(variables, asked)!;
           expect(readable.tint).toBe(WINDOW_GLASS_BODY_ALPHA[mode][appearance]);
-          expect(readable.tint).toBeGreaterThanOrEqual(0.2);
-          expect(readable.tint).toBeLessThanOrEqual(0.58);
-          expect(readable.pane).toBeGreaterThanOrEqual(asked.pane);
+          if (mode === "clear") {
+            expect(readable.tint).toBeLessThanOrEqual(CLEAR_TINT_MAX);
+            expect(readable.pane).toBe(0);
+          } else {
+            expect(readable.tint).toBeGreaterThanOrEqual(0.2);
+            expect(readable.tint).toBeLessThanOrEqual(0.58);
+            expect(readable.pane).toBeGreaterThanOrEqual(asked.pane);
+          }
           const theme = resolveReadableTheme(variables, asked);
           const ratio = minimumTextContrast(
             theme.variables,
             ["--color-foreground", "--color-header-foreground"],
-            { glassRootColor: theme.glassRootColor, glassTextScrim: theme.glassTextScrim },
+            theme.auditOptions,
           );
           expect(ratio).toBeGreaterThanOrEqual(4.5);
-          expect(combinedGlassAlpha(readable.tint, readable.pane)).toBeGreaterThan(readable.tint);
+          expect(combinedGlassAlpha(readable.tint, readable.plate ?? readable.pane)).toBeGreaterThan(
+            readable.tint,
+          );
         }
       }
     }

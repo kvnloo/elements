@@ -18,6 +18,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import { useReduceMotionEnabled } from "../../lib/appState";
 import { themeColorWithAlpha } from "../../lib/mobileTheme";
+import { GlassScrim } from "../glass/GlassScrimView";
 import { glassTextScrimStyle } from "../glass/glassTextScrim";
 import { z0Haptics } from "../gestures/z0Haptics";
 import { pullHeaderPanelStyle } from "./layoutFreeMotion";
@@ -110,7 +111,7 @@ export const OneUiPullHeader = memo(function OneUiPullHeader({
               onPress={() => setExpandedSafe(false)}
               style={styles.viewingInner}
             >
-              <View style={[styles.viewingCard, glassTextScrimStyle(glassTextScrim, "card")]}>
+              <GlassScrim scrim={glassTextScrim} shape="card">
                 <Text className="text-3xl font-t3-bold tracking-tight" style={{ color: fg }}>
                   elements
                 </Text>
@@ -125,7 +126,7 @@ export const OneUiPullHeader = memo(function OneUiPullHeader({
                     {gt`Tap or scroll up to collapse`}
                   </Text>
                 </View>
-              </View>
+              </GlassScrim>
             </Pressable>
           </Animated.View>
         </View>
@@ -138,7 +139,13 @@ export const OneUiPullHeader = memo(function OneUiPullHeader({
           onPress={() => setExpandedSafe(!expanded)}
           style={styles.compactRow}
         >
-          <View style={[styles.brandRow, glassTextScrimStyle(glassTextScrim, "pill")]}>
+          <View
+            style={
+              glassTextScrim === undefined
+                ? styles.brandRow
+                : [styles.brandRow, glassTextScrimStyle(glassTextScrim, "pill")]
+            }
+          >
             <Text className="text-xl font-t3-semibold tracking-tight" style={{ color: fg }}>
               elements
             </Text>
@@ -176,9 +183,6 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
     paddingTop: 12,
     justifyContent: "flex-end",
-  },
-  viewingCard: {
-    alignSelf: "flex-start",
   },
   pullPill: {
     marginTop: 14,

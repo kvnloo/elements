@@ -89,10 +89,9 @@ import {
   subscribeWallpaperColors,
 } from "../../../z0/glass/native-window-glass";
 import {
-  createRefreshGate,
+  createWallpaperEventController,
   createWallpaperPaletteTracker,
   wallpaperPaletteSetToPalettes,
-  WALLPAPER_REFRESH_MIN_MS,
   type WallpaperPaletteRecord,
 } from "../../../z0/glass/wallpaperPalette";
 import { Z0LiquidGlassView } from "../../../z0/glass/Z0LiquidGlassView";
@@ -247,59 +246,53 @@ const desktopColorPalettesAtom = Atom.make((get): MaterialYouPalettes | null => 
 }).pipe(Atom.withLabel("mobile:desktop-color-palettes"));
 
 /**
- * Wallpaper seed provenance. OS wallpaper-color events and resume refreshes are throttled to one
- * native read per WALLPAPER_REFRESH_MIN_MS; a trailing read keeps the last event from being lost.
+ * Wallpaper seed provenance. OS wallpaper-color events carry the peek payload and are consumed
+ * directly; only resume/focus polling is throttled (one native read per WALLPAPER_REFRESH_MIN_MS,
+ * with a trailing read). Every Android sample takes a generation token, so a late peek can never
+ * overwrite a newer event. Wallpaper events never touch a manually picked image.
  */
 const wallpaperPaletteRecordAtom = Atom.make((get): WallpaperPaletteRecord => {
   const tracker = createWallpaperPaletteTracker(Date.now());
   tracker.systemAccent(readSystemColorPalettes()?.dark.primary ?? null, Date.now());
   const initial = tracker.savedColors(readDesktopColorsJson(), Date.now());
   let disposed = false;
-  let trailing: ReturnType<typeof setTimeout> | null = null;
-  const gate = createRefreshGate();
-  const publish = (record: WallpaperPaletteRecord) => {
-    if (!disposed) get.setSelf(record);
-  };
-  const peek = () => {
-    void peekWallpaperColors().then((json) => {
-      if (json !== null) publish(tracker.androidColors(json, Date.now()));
-    });
-  };
-  const refresh = () => {
-    if (gate(Date.now())) {
-      peek();
-      return;
-    }
-    if (trailing !== null) return;
-    trailing = setTimeout(() => {
-      trailing = null;
-      if (gate(Date.now(), true)) peek();
-    }, WALLPAPER_REFRESH_MIN_MS);
-  };
-  const onResume = () => {
-    tracker.systemAccent(readSystemColorPalettes()?.dark.primary ?? null, Date.now());
-    refresh();
-  };
-  const unsubscribeWallpaper = subscribeWallpaperColors((json) => {
-    if (json === null) publish(tracker.androidColors(null, Date.now()));
-    else refresh();
+  const controller = createWallpaperEventController({
+    tracker,
+    peek: peekWallpaperColors,
+    publish: (record) => {
+      if (!disposed) get.setSelf(record);
+    },
+    now: Date.now,
+    setTimer: (run, ms) => setTimeout(run, ms),
+    clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
   });
-  const unsubscribeDesktop = subscribeDesktopColors((json) =>
-    publish(tracker.savedColors(json, Date.now())),
-  );
+  const onResume = () => {
+    if (disposed) return;
+    tracker.systemAccent(readSystemColorPalettes()?.dark.primary ?? null, Date.now());
+    controller.poll();
+  };
+  const unsubscribeWallpaper = subscribeWallpaperColors(controller.wallpaperEvent);
+  const unsubscribeDesktop = subscribeDesktopColors(controller.desktopEvent);
   const change = AppState.addEventListener("change", (state) => {
     if (state === "active") onResume();
   });
   const focus = AppState.addEventListener("focus", onResume);
-  gate(Date.now(), true);
-  peek();
+  controller.peekNow();
   get.addFinalizer(() => {
     disposed = true;
-    if (trailing !== null) clearTimeout(trailing);
-    unsubscribeWallpaper();
-    unsubscribeDesktop();
-    change.remove();
-    focus.remove();
+    controller.dispose();
+    for (const teardown of [
+      unsubscribeWallpaper,
+      unsubscribeDesktop,
+      () => change.remove(),
+      () => focus.remove(),
+    ]) {
+      try {
+        teardown();
+      } catch {
+        // One failing native teardown must not leak the rest.
+      }
+    }
   });
   return initial;
 }).pipe(Atom.withLabel("mobile:wallpaper-palette-record"));
@@ -592,7 +585,9 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
   const wallpaperPaletteRecord = useMemo<WallpaperPaletteRecord>(
     () => ({
       ...wallpaperSeedRecord,
-      effectiveGlass: readablePlan ? { body: readablePlan.tint, local: readablePlan.pane } : null,
+      effectiveGlass: readablePlan
+        ? { body: readablePlan.tint, local: readablePlan.plate ?? readablePlan.pane }
+        : null,
     }),
     [wallpaperSeedRecord, readablePlan],
   );
@@ -777,7 +772,8 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
   const extractSystemWallpaperColors = useCallback(async (): Promise<boolean> => {
     const json = await extractWallpaperColors();
     if (!json) return false;
-    void savePreferences(createMobileThemePairPatch("wallpaper"));
+    // Extraction fills the Desktop slot, so it keeps Desktop-theme semantics (E-4).
+    void savePreferences(createMobileThemePairPatch("desktop"));
     return true;
   }, [savePreferences]);
 
@@ -785,7 +781,7 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
     async (uri: string): Promise<boolean> => {
       const json = await extractColorsFromImageUri(uri);
       if (!json) return false;
-      void savePreferences(createMobileThemePairPatch("wallpaper"));
+      void savePreferences(createMobileThemePairPatch("desktop"));
       if (storedPreferences?.matchMyScreenOptIn === true) {
         const seeds = seedsFromColorsJson(json);
         if (seeds.length > 0) void savePreferences({ matchMyScreenColors: seeds });

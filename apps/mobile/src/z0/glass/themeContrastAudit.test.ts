@@ -85,10 +85,7 @@ const PAINTED = cases().flatMap(([name, variables]) =>
 describe("text contrast as painted", () => {
   it.each(PAINTED)("$name: every text role reaches 4.5:1", ({ variables, mode, blur }) => {
     const theme = resolveReadableTheme(variables, resolveWindowGlassPlan(mode, blur));
-    const failures = failingTextContrast(theme.variables, {
-      glassRootColor: theme.glassRootColor,
-      glassTextScrim: theme.glassTextScrim,
-    }).map((finding) => `${finding.text} on ${finding.background}: ${finding.ratio.toFixed(2)}`);
+    const failures = failingTextContrast(theme.variables, theme.auditOptions).map((finding) => `${finding.text} on ${finding.background}: ${finding.ratio.toFixed(2)}`);
     expect(failures).toEqual([]);
   });
 });
@@ -96,12 +93,14 @@ describe("text contrast as painted", () => {
 describe("readableWindowGlassPlan", () => {
   const dark = getMobileThemeVariables(DEFAULT_MOBILE_THEME_ID, "dark");
 
-  it("keeps a see-through body and thickens only the local scrim over a white wallpaper", () => {
+  it("keeps Clear see-through: thin body, clear broad surfaces, a solved compact text plate", () => {
     const asked = resolveWindowGlassPlan("clear", false)!;
     const plan = readableWindowGlassPlan(dark, asked)!;
-    expect(plan.tint).toBe(0.2);
-    expect(plan.pane).toBeGreaterThan(asked.pane);
-    expect(plan.pane).toBeLessThan(1);
+    expect(plan.tint).toBeLessThanOrEqual(0.16);
+    expect(plan.pane).toBe(0);
+    expect(plan.interaction).toBeLessThanOrEqual(0.06);
+    expect(plan.plate).toBeGreaterThan(0);
+    expect(plan.plate).toBeLessThan(1);
   });
 
   it("clamps custom bodies into the see-through band and never thins the pane", () => {

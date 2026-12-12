@@ -403,7 +403,7 @@ export function WindowGlassAppearanceSection() {
               {themeId === "desktop"
                 ? "(ACTIVE)"
                 : themeId === "wallpaper"
-                  ? `(ACTIVE: ${wallpaperSourceLabel(wallpaperPaletteRecord.source)})`
+                  ? `(ACTIVE: ${wallpaperSourceLabel(wallpaperPaletteRecord.source, wallpaperPaletteRecord.stale)})`
                   : ""}
             </Text>
             <Text

@@ -106,4 +106,17 @@ describe("iOS window glass and Pywal bridge", () => {
     expect(fakeNative.clearBackdropPhotoUri).toHaveBeenCalledTimes(1);
     unsubPhoto();
   });
+
+  it("exports every shared bridge function so the wallpaper atom is safe on iOS", async () => {
+    const ios = await loadIosModule();
+    const shared = await import("./native-window-glass");
+    for (const name of Object.keys(shared)) {
+      expect(ios, name).toHaveProperty(name);
+    }
+    await expect(ios.peekWallpaperColors()).resolves.toBeNull();
+    const listener = vi.fn();
+    const unsubscribe = ios.subscribeWallpaperColors(listener);
+    expect(() => unsubscribe()).not.toThrow();
+    expect(listener).not.toHaveBeenCalled();
+  });
 });

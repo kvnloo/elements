@@ -23,6 +23,10 @@ import org.json.JSONObject
 import java.lang.reflect.Constructor
 import java.lang.reflect.Method
 import java.util.WeakHashMap
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.atomic.AtomicBoolean
 
 private const val DESKTOP_COLORS_PREFS = "t3_desktop_colors"
 private const val DESKTOP_COLORS_KEY = "colors"
@@ -405,20 +409,58 @@ class T3WindowGlassModule : Module() {
     OnDestroy {
       desktopColorsListener = null
       stopWallpaperColorsWatch()
+      shutdownWallpaperExecutor()
     }
   }
 
-  private var wallpaperColorsListener: WallpaperManager.OnColorsChangedListener? = null
+  @Volatile private var wallpaperColorsListener: WallpaperManager.OnColorsChangedListener? = null
   private var wallpaperColorsManager: WallpaperManager? = null
+
+  // Binder IPC (getWallpaperColors / wallpaperInfo) and colour work stay off the main looper.
+  // One worker serialises reads; `wallpaperPeekPending` coalesces bursts (Wallpaper Engine can
+  // fire many colour changes) into a single trailing read of the latest state.
+  private var wallpaperExecutor: ExecutorService? = null
+  private val wallpaperPeekPending = AtomicBoolean(false)
+
+  @Synchronized
+  private fun obtainWallpaperExecutor(): ExecutorService =
+    wallpaperExecutor?.takeUnless { it.isShutdown } ?: Executors.newSingleThreadExecutor { runnable ->
+      Thread(runnable, "t3-wallpaper-colors").apply { isDaemon = true }
+    }.also { wallpaperExecutor = it }
+
+  @Synchronized
+  private fun shutdownWallpaperExecutor() {
+    wallpaperExecutor?.shutdownNow()
+    wallpaperExecutor = null
+    wallpaperPeekPending.set(false)
+  }
+
+  private fun scheduleWallpaperPeek(context: Context) {
+    if (!wallpaperPeekPending.compareAndSet(false, true)) return
+    try {
+      obtainWallpaperExecutor().execute {
+        // Clear before reading so a change during the read schedules one more pass.
+        wallpaperPeekPending.set(false)
+        if (wallpaperColorsListener == null) return@execute
+        val json = runCatching { PywalExtractor.peekWallpaperJson(context) }.getOrNull()
+          ?: return@execute
+        if (wallpaperColorsListener == null) return@execute
+        runCatching { sendEvent("onWallpaperColorsChange", mapOf("colors" to json)) }
+      }
+    } catch (_: RejectedExecutionException) {
+      wallpaperPeekPending.set(false)
+    }
+  }
 
   // `colors` is the peek payload: diagnostics always, palette fields only when the seed is usable.
   private fun startWallpaperColorsWatch() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1 || wallpaperColorsListener != null) return
     val context = appContext.reactContext?.applicationContext ?: return
     val manager = runCatching { WallpaperManager.getInstance(context) }.getOrNull() ?: return
+    // The callback only flags work; the read itself happens on the wallpaper worker.
     val listener = WallpaperManager.OnColorsChangedListener { _, which ->
       if ((which and WallpaperManager.FLAG_SYSTEM) == 0) return@OnColorsChangedListener
-      sendEvent("onWallpaperColorsChange", mapOf("colors" to PywalExtractor.peekWallpaperJson(context)))
+      scheduleWallpaperPeek(context)
     }
     runCatching { manager.addOnColorsChangedListener(listener, Handler(Looper.getMainLooper())) }
       .onSuccess {

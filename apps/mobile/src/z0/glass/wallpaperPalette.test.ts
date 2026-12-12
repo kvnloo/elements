@@ -7,12 +7,16 @@ import {
   resolveMobileThemeIds,
 } from "../../lib/mobileTheme";
 import { contrast, parse, type Rgb } from "./themeContrastAudit";
+import { isDegenerateSeed } from "./pywalPipeline";
 import {
+  argbSeed,
   createRefreshGate,
   createWallpaperPaletteTracker,
   generateWallpaperPalettes,
   hexToHsl,
+  isNeutralSeed,
   selectWallpaperPalette,
+  sourceFromDesktopColorsJson,
   WALLPAPER_REFRESH_MIN_MS,
   wallpaperDiagnosticsFromJson,
   wallpaperSourceLabel,
@@ -103,31 +107,36 @@ describe("wallpaper theme selection", () => {
   });
 });
 
-describe("selectWallpaperPalette provenance", () => {
-  it("follows android-wallpaper > scene cache > frame > system accent > fallback", () => {
+describe("selectWallpaperPalette provenance (E-3)", () => {
+  it("only reports real sources: manual-image, android-wallpaper, system-accent, fallback", () => {
     const at = 1_000;
     const all = {
       androidWallpaper: { seed: SKY, acquiredAt: at },
-      sceneCache: { seed: "#e0b050", sceneId: "scene-7", acquiredAt: at },
-      frame: { seed: "#00ff88", acquiredAt: at },
+      manualImage: { seed: "#00ff88", acquiredAt: at },
       systemAccent: { seed: "#ff0000", acquiredAt: at },
       now: at,
     };
-    expect(selectWallpaperPalette(all).source).toBe("android-wallpaper");
-    expect(selectWallpaperPalette({ ...all, androidWallpaper: null })).toMatchObject({
-      source: "scene-cache",
-      sceneId: "scene-7",
+    expect(selectWallpaperPalette(all)).toMatchObject({
+      source: "manual-image",
+      intent: "manual-image",
     });
-    expect(
-      selectWallpaperPalette({ ...all, androidWallpaper: null, sceneCache: null }).source,
-    ).toBe("frame");
+    expect(selectWallpaperPalette({ ...all, manualImage: null })).toMatchObject({
+      source: "android-wallpaper",
+      intent: "follow-wallpaper",
+      stale: false,
+    });
     expect(selectWallpaperPalette({ systemAccent: all.systemAccent, now: at }).source).toBe(
       "system-accent",
     );
     expect(selectWallpaperPalette({ now: at })).toMatchObject({
       source: "fallback",
       rawSeed: null,
+      stale: false,
     });
+    for (const source of ["manual-image", "android-wallpaper", "system-accent", "fallback"] as const) {
+      expect(wallpaperSourceLabel(source)).not.toMatch(/scene|cache|frame/i);
+    }
+    expect(wallpaperSourceLabel("manual-image")).not.toMatch(/auto|system/i);
   });
 
   it("skips black wallpaper seeds and the monochrome One UI accent", () => {
@@ -140,33 +149,30 @@ describe("selectWallpaperPalette provenance", () => {
     expect(record.rawSeed).toBeNull();
   });
 
-  it("tags native events honestly as frame or android-wallpaper", () => {
+  it("flags Android metadata as stale under a live wallpaper instead of sounding authoritative", () => {
+    const record = createWallpaperPaletteTracker(0).androidColors(livePeek("#f4a6c8"), 1);
+    expect(record).toMatchObject({ source: "android-wallpaper", stale: true });
+    expect(record.provenance).toMatch(/^active=android-wallpaper \(stale\); live=true/);
+    expect(wallpaperSourceLabel(record.source, record.stale)).toMatch(/stale/);
+  });
+
+  it("tags native events honestly and normalises the legacy frame tag to manual-image", () => {
     const tracker = createWallpaperPaletteTracker(0);
     expect(tracker.current().source).toBe("fallback");
 
-    const frame = tracker.savedColors(payload("image_quantize", "#00ff88"), 10);
-    expect(frame.source).toBe("frame");
-    expect(frame.rawSeed).toBe("#00ff88");
-    expect(wallpaperSourceLabel(frame.source)).not.toMatch(/auto|system/i);
-
-    const android = tracker.androidColors(payload("wallpaper_manager", SKY), 20);
-    expect(android).toMatchObject({
-      source: "android-wallpaper",
-      rawSeed: "#4799eb",
-      acquiredAt: 20,
-    });
-
-    const blackEvent = tracker.androidColors(null, 30);
-    expect(blackEvent.source).toBe("frame");
-
-    const saved = tracker.savedColors(payload("wallpaper_manager", "#e0b050"), 40);
-    expect(saved.source).toBe("android-wallpaper");
+    const picked = tracker.savedColors(payload("image_quantize", "#00ff88"), 10);
+    expect(picked).toMatchObject({ source: "manual-image", rawSeed: "#00ff88" });
+    expect(sourceFromDesktopColorsJson(payload("frame", "#00ff88"))).toBe("manual-image");
+    expect(sourceFromDesktopColorsJson(payload("wallpaper_manager", SKY))).toBe(
+      "android-wallpaper",
+    );
+    expect(sourceFromDesktopColorsJson(payload("scene-cache", SKY))).toBeNull();
 
     const untagged = createWallpaperPaletteTracker(0).savedColors(
       JSON.stringify({ primary: SKY, surface: "#101417" }),
       5,
     );
-    expect(untagged.source).toBe("fallback");
+    expect(untagged).toMatchObject({ source: "fallback", intent: "desktop" });
   });
 
   it("prefers the extractor's accent swatch when the dominant swatch is grey", () => {
@@ -181,54 +187,88 @@ describe("selectWallpaperPalette provenance", () => {
 
 const WALLPAPER_ENGINE = "io.wallpaperengine.weclient/.WEWallpaperService";
 
-function livePeek(seed: string | null, status = seed ? "ok" : "degenerate") {
+function livePeek(seed: string | null, status = seed ? "ok" : "degenerate", live = true) {
   return JSON.stringify({
     ...(seed ? { seed: seed.slice(1), primary: seed, source: "wallpaper_manager" } : {}),
-    isLiveWallpaper: true,
-    wallpaperComponent: WALLPAPER_ENGINE,
+    isLiveWallpaper: live,
+    wallpaperComponent: live ? WALLPAPER_ENGINE : null,
     wallpaperStatus: status,
     wallpaperRaw: seed ? [seed.slice(1).toLowerCase()] : ["000000"],
   });
 }
 
-describe("live wallpaper precedence", () => {
-  it("lets an imported frame beat the stale static seed while Wallpaper Engine runs", () => {
+describe("manual image precedence (E-2)", () => {
+  it("keeps a picked image over a static wallpaper", () => {
+    const tracker = createWallpaperPaletteTracker(0);
+    tracker.savedColors(payload("image_quantize", "#6fb3e8"), 1);
+    const record = tracker.androidColors(livePeek("#f4a6c8", "ok", false), 2);
+    expect(record).toMatchObject({ source: "manual-image", rawSeed: "#6fb3e8" });
+  });
+
+  it("keeps a picked image over a live wallpaper", () => {
     const tracker = createWallpaperPaletteTracker(0);
     tracker.savedColors(payload("image_quantize", "#00ff88"), 1);
     const record = tracker.androidColors(livePeek(SKY), 2);
-    expect(record.source).toBe("frame");
-    expect(record.rawSeed).toBe("#00ff88");
-    expect(wallpaperSourceLabel(record.source)).not.toMatch(/auto|system/i);
+    expect(record.source).toBe("manual-image");
     expect(record.provenance).toBe(
-      `active=frame; live=true; component=${WALLPAPER_ENGINE}; wallpaperManager=ok[4799eb]`,
+      `active=manual-image; live=true; component=${WALLPAPER_ENGINE}; wallpaperManager=ok[4799eb]`,
     );
   });
 
-  it("lets a scene-matched palette beat the static seed too", () => {
+  it("is never overwritten by any sequence of wallpaper events", () => {
     const tracker = createWallpaperPaletteTracker(0);
-    tracker.sceneColors("scene-7", "#e0b050", 1);
-    expect(tracker.androidColors(livePeek(SKY), 2)).toMatchObject({
-      source: "scene-cache",
-      sceneId: "scene-7",
+    tracker.savedColors(payload("image_quantize", "#00ff88"), 1);
+    const events = [livePeek(SKY), null, livePeek(null), livePeek("#e0b050", "ok", false), "{bad"];
+    events.forEach((json, index) => {
+      expect(tracker.androidColors(json, 2 + index)).toMatchObject({
+        source: "manual-image",
+        rawSeed: "#00ff88",
+      });
     });
   });
 
-  it("keeps the static seed first for a static wallpaper", () => {
+  it("ends only when the user replaces or clears it", () => {
+    const replaced = createWallpaperPaletteTracker(0);
+    replaced.savedColors(payload("image_quantize", "#00ff88"), 1);
+    replaced.androidColors(livePeek(SKY, "ok", false), 2);
+    expect(replaced.savedColors(payload("wallpaper_manager", "#e0b050"), 3)).toMatchObject({
+      source: "android-wallpaper",
+      intent: "desktop",
+      rawSeed: "#e0b050",
+    });
+
+    const cleared = createWallpaperPaletteTracker(0);
+    cleared.savedColors(payload("image_quantize", "#00ff88"), 1);
+    cleared.androidColors(livePeek(SKY, "ok", false), 2);
+    expect(cleared.clearManualImage(3)).toMatchObject({
+      source: "android-wallpaper",
+      intent: "follow-wallpaper",
+    });
+  });
+});
+
+describe("stale state (E-8)", () => {
+  it("clears diagnostics on a null event instead of keeping the old ones", () => {
+    const tracker = createWallpaperPaletteTracker(0);
+    tracker.androidColors(livePeek(null), 1);
+    const record = tracker.androidColors(null, 2);
+    expect(record.provenance).toBe("active=fallback; live=unknown; wallpaperManager=unread");
+    expect(record.provenance).not.toContain(WALLPAPER_ENGINE);
+  });
+
+  it("clears the Android seed on a null event after a valid one", () => {
+    const tracker = createWallpaperPaletteTracker(0);
+    expect(tracker.androidColors(livePeek(SKY, "ok", false), 1).source).toBe("android-wallpaper");
+    expect(tracker.androidColors(null, 2)).toMatchObject({ source: "fallback", rawSeed: null });
+  });
+
+  it("drops a stale picked image when a dotfiles push replaces the Desktop slot", () => {
     const tracker = createWallpaperPaletteTracker(0);
     tracker.savedColors(payload("image_quantize", "#00ff88"), 1);
-    const record = tracker.androidColors(
-      JSON.stringify({
-        seed: "4799eb",
-        source: "wallpaper_manager",
-        isLiveWallpaper: false,
-        wallpaperComponent: null,
-        wallpaperStatus: "ok",
-        wallpaperRaw: ["4799eb"],
-      }),
-      2,
-    );
-    expect(record.source).toBe("android-wallpaper");
-    expect(record.provenance).toContain("live=false; component=none");
+    tracker.androidColors(livePeek(SKY), 2);
+    const record = tracker.savedColors(JSON.stringify({ primary: "#c8be72" }), 3);
+    expect(record).toMatchObject({ source: "android-wallpaper", stale: true, intent: "desktop" });
+    expect(tracker.savedColors(null, 4).intent).toBe("follow-wallpaper");
   });
 
   it("records the black WallpaperColors return when nothing else carries colour", () => {
@@ -239,19 +279,83 @@ describe("live wallpaper precedence", () => {
     );
   });
 
-  it("keeps the last diagnostics when an older payload carries none", () => {
-    const tracker = createWallpaperPaletteTracker(0);
-    tracker.savedColors(payload("image_quantize", "#00ff88"), 1);
-    tracker.androidColors(livePeek(null), 2);
-    expect(tracker.androidColors(null, 3).provenance).toContain("live=true");
-    expect(wallpaperDiagnosticsFromJson(payload("wallpaper_manager", SKY))).toBeNull();
-    expect(wallpaperDiagnosticsFromJson("not json")).toBeNull();
-  });
-
   it("marks provenance unread before the first native peek", () => {
     expect(createWallpaperPaletteTracker(0).current().provenance).toBe(
       "active=fallback; live=unknown; wallpaperManager=unread",
     );
+    expect(wallpaperDiagnosticsFromJson(payload("wallpaper_manager", SKY))).toBeNull();
+  });
+});
+
+describe("dark seeds (E-9)", () => {
+  it.each(["#121212", "#1a1a2e", "#0a0a1e"])("%s yields a valid, readable palette", (seed) => {
+    const set = generateWallpaperPalettes(seed);
+    expect(set).not.toBeNull();
+    for (const palette of [set!.light, set!.dark]) {
+      const surface = rgb(palette.surface);
+      expect(contrast(rgb(palette.onSurface), surface)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(rgb(palette.onSurface), rgb(palette.surfaceVariant!))).toBeGreaterThanOrEqual(
+        4.5,
+      );
+      expect(contrast(rgb(palette.primary), surface)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(rgb(palette.secondary!), surface)).toBeGreaterThanOrEqual(3);
+    }
+    expect(
+      selectWallpaperPalette({ androidWallpaper: { seed, acquiredAt: 1 }, now: 2 }).source,
+    ).toBe("android-wallpaper");
+  });
+
+  it("judges neutral vs chromatic by chroma, not luminance", () => {
+    expect(isNeutralSeed("#121212")).toBe(true);
+    expect(isNeutralSeed("#1a1a2e")).toBe(false);
+    expect(isNeutralSeed("#0a0a1e")).toBe(false);
+    const grey = generateWallpaperPalettes("#121212")!;
+    expect(hexToHsl(grey.dark.primary).s).toBeLessThan(0.02);
+    const navy = generateWallpaperPalettes("#1a1a2e")!;
+    expect(hexToHsl(navy.dark.primary).h).toBeGreaterThan(200);
+    expect(hexToHsl(navy.dark.primary).h).toBeLessThan(280);
+  });
+
+  it("still rejects colourless black data", () => {
+    for (const seed of ["#000000", "#0a0a0a", "#010101"]) {
+      expect(isDegenerateSeed(seed)).toBe(true);
+      expect(generateWallpaperPalettes(seed)).toBeNull();
+    }
+    expect(isDegenerateSeed("#121212")).toBe(false);
+  });
+});
+
+describe("malformed payloads (E-10)", () => {
+  it.each([
+    "{not json",
+    "null",
+    "42",
+    '"string"',
+    "[]",
+    JSON.stringify({ seed: 12, primary: null, source: "image_quantize" }),
+    JSON.stringify({ seed: "zzzzzz", source: "wallpaper_manager", isLiveWallpaper: "yes" }),
+  ])("never throws or invents a source for %s", (json) => {
+    const tracker = createWallpaperPaletteTracker(0);
+    expect(() => tracker.savedColors(json, 1)).not.toThrow();
+    expect(() => tracker.androidColors(json, 2)).not.toThrow();
+    expect(tracker.current().source).toBe("fallback");
+    expect(wallpaperDiagnosticsFromJson(json)).toBeNull();
+  });
+
+  it("ignores non-finite timestamps", () => {
+    const tracker = createWallpaperPaletteTracker(0);
+    expect(Number.isFinite(tracker.systemAccent(null, Number.NaN).acquiredAt)).toBe(true);
+    const picked = tracker.savedColors(payload("image_quantize", "#00ff88"), Number.POSITIVE_INFINITY);
+    expect(picked.source).toBe("manual-image");
+    expect(Number.isFinite(picked.acquiredAt)).toBe(true);
+    const live = tracker.androidColors(livePeek(SKY), Number.NEGATIVE_INFINITY);
+    expect(Number.isFinite(live.acquiredAt)).toBe(true);
+    expect(Number.isFinite(createWallpaperPaletteTracker(Number.NaN).current().acquiredAt)).toBe(
+      true,
+    );
+    expect(createRefreshGate()(Number.NaN)).toBe(false);
+    expect(argbSeed(Number.POSITIVE_INFINITY)).toBeNull();
+    expect(argbSeed(Number.NaN)).toBeNull();
   });
 });
 

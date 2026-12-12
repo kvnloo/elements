@@ -23,7 +23,12 @@ import { useMarkdownImageSource } from "../../native/useMarkdownImageSource";
 import { RoutedFeedCard, type FeedCardActions } from "../../z0/cards/FeedCardView";
 import { splitZ0CardFences, type Z0CardSegment } from "../../z0/cards/z0CardFence";
 import { Z0LIVE_ENABLED } from "../../z0/flag";
-import { glassTextScrimLayerStyle, glassTextScrimStyle } from "../../z0/glass/glassTextScrim";
+import { GlassScrim } from "../../z0/glass/GlassScrimView";
+import {
+  glassTextPlateStyle,
+  glassTextScrimLayerStyle,
+  glassTextScrimStyle,
+} from "../../z0/glass/glassTextScrim";
 import {
   enrichedContextLinkCustomization,
   enrichedThreadLinkCustomization,
@@ -2546,11 +2551,12 @@ function renderFeedEntry(
           {...(enterAnimated ? { entering: FadeInDown.duration(220) } : {})}
         >
           {presentation.attribution === "t3code" ? (
-            <View style={glassTextScrimStyle(props.glassTextScrim, "band")}>
-              <Text className="mb-1 pr-1 font-t3-medium text-2xs text-foreground-muted opacity-60">
-                {m(msg("Sent by T3 Code"))}
-              </Text>
-            </View>
+            <Text
+              style={glassTextPlateStyle(props.glassTextScrim, "inline")}
+              className="mb-1 pr-1 font-t3-medium text-2xs text-foreground-muted opacity-60"
+            >
+              {m(msg("Sent by T3 Code"))}
+            </Text>
           ) : null}
           {presentation.guestName !== undefined ? (
             <GuestMessageName name={presentation.guestName} />
@@ -2735,80 +2741,84 @@ function renderFeedEntry(
             </View>
           ) : null}
           {bubbleBodyVisible ? (
-            <View className="mt-1" style={glassTextScrimStyle(props.glassTextScrim, "band")}>
-              <View className="flex-row items-center justify-end gap-1 pr-0.5">
-                {foldRowId !== null && senderRef ? (
-                  <OpenSenderThreadButton
-                    environmentId={senderRef.environmentId}
-                    senderThreadId={senderRef.threadId}
-                    linked={message.linkedSender !== undefined}
-                  />
-                ) : null}
-                {intentBadge ? (
-                  <View
-                    accessible
-                    accessibilityLabel={intentBadge.accessibilityLabel}
-                    className="flex-row items-center gap-1"
-                  >
-                    <SymbolView name="arrow.uturn.forward" size={12} tintColor={iconSubtleColor} />
-                    <Text className="font-t3-medium text-xs text-foreground-secondary">
-                      {intentBadge.label}
-                    </Text>
-                  </View>
-                ) : null}
-                {intentBadge ? (
+            <View className="mt-1 flex-row items-center justify-end gap-1 pr-0.5">
+              {foldRowId !== null && senderRef ? (
+                <OpenSenderThreadButton
+                  environmentId={senderRef.environmentId}
+                  senderThreadId={senderRef.threadId}
+                  linked={message.linkedSender !== undefined}
+                />
+              ) : null}
+              {intentBadge ? (
+                <View
+                  accessible
+                  accessibilityLabel={intentBadge.accessibilityLabel}
+                  className="flex-row items-center gap-1"
+                >
+                  <SymbolView name="arrow.uturn.forward" size={12} tintColor={iconSubtleColor} />
                   <Text
-                    accessible={false}
-                    accessibilityElementsHidden
-                    importantForAccessibility="no"
+                    style={glassTextPlateStyle(props.glassTextScrim, "inline")}
                     className="font-t3-medium text-xs text-foreground-secondary"
                   >
-                    ·
+                    {intentBadge.label}
                   </Text>
-                ) : null}
-                <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
-                  {entry.pendingMessage &&
-                  !entry.acknowledged &&
-                  entry.id !== props.pendingFoldMessageId
-                    ? m(msg({ context: "message not yet sent" })`Pending`)
-                    : props.formatMessageTime(message.createdAt)}
+                </View>
+              ) : null}
+              {intentBadge ? (
+                <Text
+                  accessible={false}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no"
+                  className="font-t3-medium text-xs text-foreground-secondary"
+                >
+                  ·
                 </Text>
-                {props.onEditPendingMessage !== null &&
-                entry.pendingMessage &&
+              ) : null}
+              <Text
+                style={glassTextPlateStyle(props.glassTextScrim, "inline")}
+                className="font-t3-medium text-xs tabular-nums text-foreground-secondary"
+              >
+                {entry.pendingMessage &&
                 !entry.acknowledged &&
-                !entry.pendingMessage.creation &&
-                entry.pendingMessage.messageId !== props.dispatchingMessageId ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={m(msg("Edit pending message"))}
-                    hitSlop={8}
-                    className="size-7 items-center justify-center"
-                    onPress={() => {
-                      if (entry.pendingMessage && props.onEditPendingMessage) {
-                        props.onEditPendingMessage(entry.pendingMessage);
-                      }
-                    }}
-                  >
-                    <SymbolView name="pencil" size={14} tintColor={iconSubtleColor} />
-                  </Pressable>
-                ) : null}
-                {presentation.text.trim().length > 0 ? (
-                  <UserMessageCopyButton
-                    text={presentation.text}
-                    onCopy={
-                      message.context && presentation.attribution !== "guest"
-                        ? () =>
-                            writeComposerContextClipboard(message.text, {
-                              version: 1,
-                              source: { environmentId: props.environmentId, messageId: message.id },
-                              records: message.context!.records,
-                            })
-                        : undefined
+                entry.id !== props.pendingFoldMessageId
+                  ? m(msg({ context: "message not yet sent" })`Pending`)
+                  : props.formatMessageTime(message.createdAt)}
+              </Text>
+              {props.onEditPendingMessage !== null &&
+              entry.pendingMessage &&
+              !entry.acknowledged &&
+              !entry.pendingMessage.creation &&
+              entry.pendingMessage.messageId !== props.dispatchingMessageId ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={m(msg("Edit pending message"))}
+                  hitSlop={8}
+                  className="size-7 items-center justify-center"
+                  onPress={() => {
+                    if (entry.pendingMessage && props.onEditPendingMessage) {
+                      props.onEditPendingMessage(entry.pendingMessage);
                     }
-                    tintColor={iconSubtleColor}
-                  />
-                ) : null}
-              </View>
+                  }}
+                >
+                  <SymbolView name="pencil" size={14} tintColor={iconSubtleColor} />
+                </Pressable>
+              ) : null}
+              {presentation.text.trim().length > 0 ? (
+                <UserMessageCopyButton
+                  text={presentation.text}
+                  onCopy={
+                    message.context && presentation.attribution !== "guest"
+                      ? () =>
+                          writeComposerContextClipboard(message.text, {
+                            version: 1,
+                            source: { environmentId: props.environmentId, messageId: message.id },
+                            records: message.context!.records,
+                          })
+                      : undefined
+                  }
+                  tintColor={iconSubtleColor}
+                />
+              ) : null}
             </View>
           ) : null}
         </Animated.View>
@@ -3113,9 +3123,9 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
 }
 
 function ThreadFeedPlaceholder(props: {
+  readonly glassTextScrim: string | undefined;
   readonly bottomInset: number;
   readonly detail: string;
-  readonly glassTextScrim: string | undefined;
   readonly horizontalPadding: number;
   readonly title: string;
   readonly topInset: number;
@@ -4519,10 +4529,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         <ThreadFeedPlaceholder
           title={props.contentPresentation.title}
           detail={props.contentPresentation.detail}
-          glassTextScrim={glassTextScrim}
           topInset={topContentInset}
           bottomInset={bottomContentInset}
           horizontalPadding={horizontalPadding}
+          glassTextScrim={glassTextScrim}
         />
       </View>
     );
@@ -4643,11 +4653,11 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
                     />
                   ) : null}
                   {props.statusLines?.length ? (
-                    <View style={glassTextScrimStyle(glassTextScrim, "band")}>
+                    <GlassScrim scrim={glassTextScrim} shape="band">
                       {props.statusLines.map((line) => (
                         <ThreadStatusLine key={line.key} line={line} iconColor={iconSubtleColor} />
                       ))}
-                    </View>
+                    </GlassScrim>
                   ) : null}
                   {props.footer}
                 </>
@@ -4672,10 +4682,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             <ThreadFeedPlaceholder
               title={gt`No conversation yet`}
               detail={gt`Ask the agent to inspect the repo, run a command, or continue the active thread.`}
-              glassTextScrim={glassTextScrim}
               topInset={topContentInset}
               bottomInset={bottomContentInset}
               horizontalPadding={horizontalPadding}
+              glassTextScrim={glassTextScrim}
             />
           </View>
         ) : null}

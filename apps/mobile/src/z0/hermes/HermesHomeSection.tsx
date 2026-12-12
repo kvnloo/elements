@@ -10,7 +10,10 @@ import { flattenThemeColor, themeColorWithContrast } from "../../lib/mobileTheme
 import { tintedPrimaryBadge } from "../../lib/surfaceContrast";
 import { useHomeExtraFilters } from "../filters/homeFilterStore";
 import { z0Haptics } from "../gestures/z0Haptics";
-import { glassTextScrimStyle } from "../glass/glassTextScrim";
+import { GlassScrim } from "../glass/GlassScrimView";
+import { glassTextBackdrops } from "../glass/glassTextBackdrops";
+import { glassTextPlateStyle } from "../glass/glassTextScrim";
+import { useGlassTextPlate } from "../glass/useGlassTextPlate";
 import {
   filterHermesConversations,
   formatHermesConversationTitle,
@@ -33,7 +36,14 @@ export function HermesHomeSection(props: {
   const navigation = useNavigation();
   const extraFilters = useHomeExtraFilters();
   const { conversations } = useHermesChats(props.environmentId, props.environmentLabel);
-  const { themeVariables: theme, themeAppearance, glassTextScrim } = useAppearancePreferences();
+  const {
+    themeVariables: theme,
+    themeAppearance,
+    glassTextScrim,
+    glassRootColor,
+  } = useAppearancePreferences();
+  // Clear leaves cards fully see-through, so row text gets its own compact plate.
+  const rowPlateColor = useGlassTextPlate("pane");
   const [expanded, setExpanded] = useState(false);
 
   const matching = filterHermesConversations(conversations, {
@@ -51,11 +61,39 @@ export function HermesHomeSection(props: {
   const flatCard = flattenThemeColor(cardBg, screenBg);
   const primary = flattenThemeColor(theme["--color-primary"], screenBg);
   const badge = tintedPrimaryBadge(theme, screenBg, flatCard);
-  const primaryText = themeColorWithContrast(theme["--color-primary-text"], flatCard, 4.5);
-  const foreground = themeColorWithContrast(theme["--color-foreground"], flatCard, 4.5);
-  const muted = themeColorWithContrast(theme["--color-foreground-muted"], flatCard, 3.2);
+  // Glass: judge text on what it really lands on (plate over card over root over the wallpaper
+  // extremes), not on a flattened opaque card. Solid mode keeps the flat-card math unchanged.
+  const headerBackdrops = glassTextBackdrops({
+    root: glassRootColor,
+    screen: theme["--color-screen"],
+    plate: glassTextScrim,
+  });
+  const rowBackdrops = glassTextBackdrops({
+    root: glassRootColor,
+    screen: theme["--color-screen"],
+    surface: cardBg,
+    plate: rowPlateColor,
+  });
+  const primaryText = themeColorWithContrast(
+    theme["--color-primary-text"],
+    headerBackdrops ?? flatCard,
+    4.5,
+  );
+  const foreground = themeColorWithContrast(
+    theme["--color-foreground"],
+    rowBackdrops ?? flatCard,
+    4.5,
+  );
+  const muted = themeColorWithContrast(
+    theme["--color-foreground-muted"],
+    rowBackdrops ?? flatCard,
+    rowBackdrops ? 4.5 : 3.2,
+  );
+  const headerMuted = headerBackdrops
+    ? themeColorWithContrast(theme["--color-foreground-muted"], headerBackdrops, 4.5)
+    : muted;
+  const rowPlate = glassTextPlateStyle(rowPlateColor, "inline");
   const border = theme["--color-border"];
-  const scrim = glassTextScrimStyle(glassTextScrim, "pill");
 
   const showAll =
     expanded ||
@@ -75,11 +113,13 @@ export function HermesHomeSection(props: {
           paddingBottom: 2,
         }}
       >
-        <View style={scrim}>
-          <Text style={{ fontSize: 11, fontWeight: "700", letterSpacing: 0.7, color: muted }}>
+        <GlassScrim scrim={glassTextScrim} shape="pill" align="auto">
+          <Text
+            style={{ fontSize: 11, fontWeight: "700", letterSpacing: 0.7, color: headerMuted }}
+          >
             HERMES · {matching.length}
           </Text>
-        </View>
+        </GlassScrim>
         {!showAll && matching.length > INITIAL_UNFILTERED_COUNT ? (
           <Pressable
             accessibilityRole="button"
@@ -91,11 +131,11 @@ export function HermesHomeSection(props: {
               setExpanded(true);
             }}
           >
-            <View style={scrim}>
+            <GlassScrim scrim={glassTextScrim} shape="pill" align="auto">
               <Text style={{ fontSize: 12, fontWeight: "600", color: primaryText }}>
                 Show all ({matching.length})
               </Text>
-            </View>
+            </GlassScrim>
           </Pressable>
         ) : expanded && extraFilters.harness !== "hermes" && extraFilters.bot === null ? (
           <Pressable
@@ -106,9 +146,9 @@ export function HermesHomeSection(props: {
               setExpanded(false);
             }}
           >
-            <View style={scrim}>
-              <Text style={{ fontSize: 12, fontWeight: "600", color: muted }}>Show fewer</Text>
-            </View>
+            <GlassScrim scrim={glassTextScrim} shape="pill" align="auto">
+              <Text style={{ fontSize: 12, fontWeight: "600", color: headerMuted }}>Show fewer</Text>
+            </GlassScrim>
           </Pressable>
         ) : null}
       </View>
@@ -159,7 +199,11 @@ export function HermesHomeSection(props: {
               <Text
                 numberOfLines={1}
                 ellipsizeMode="tail"
-                style={{ flex: 1, fontSize: 15, fontWeight: "600", color: foreground }}
+                style={
+                  rowPlate
+                    ? [{ flex: 1, fontSize: 15, fontWeight: "600", color: foreground }, rowPlate]
+                    : { flex: 1, fontSize: 15, fontWeight: "600", color: foreground }
+                }
               >
                 {title}
               </Text>
@@ -173,9 +217,23 @@ export function HermesHomeSection(props: {
                   }}
                 />
               ) : null}
-              <Text style={{ fontSize: 11, color: muted }}>{age}</Text>
+              <Text
+                style={
+                  rowPlate ? [{ fontSize: 11, color: muted }, rowPlate] : { fontSize: 11, color: muted }
+                }
+              >
+                {age}
+              </Text>
             </View>
-            <Text numberOfLines={1} ellipsizeMode="tail" style={{ fontSize: 12, color: muted }}>
+            <Text
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              style={
+                rowPlate
+                  ? [{ fontSize: 12, color: muted }, glassTextPlateStyle(rowPlateColor, "block")]
+                  : { fontSize: 12, color: muted }
+              }
+            >
               Hermes · {conv.platform}
               {conv.latestMessagePreview ? ` · ${conv.latestMessagePreview}` : ""}
             </Text>

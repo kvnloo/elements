@@ -108,6 +108,16 @@ export async function extractWallpaperColors(): Promise<string | null> {
   return null;
 }
 
+/** iOS sandboxes the system wallpaper: there is never a sample to read. */
+export async function peekWallpaperColors(): Promise<string | null> {
+  return null;
+}
+
+/** iOS never emits wallpaper-colour events; the no-op keeps shared callers platform-safe. */
+export function subscribeWallpaperColors(_listener: (json: string | null) => void): () => void {
+  return () => {};
+}
+
 export async function extractColorsFromImageUri(uri: string): Promise<string | null> {
   if (NativeWindowGlass) {
     try {

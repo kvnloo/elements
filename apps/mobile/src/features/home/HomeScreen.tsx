@@ -85,7 +85,7 @@ import { filterHermesConversations, useHermesChats } from "../../z0/hermes/useHe
 import { AppText as Text } from "../../components/ui/AppText";
 import { CalmOpeningHost } from "../../z0/sparks/CalmOpeningHost";
 import { RecentSparksRail } from "../../z0/sparks/RecentSparksRail";
-import { glassTextScrimStyle } from "../../z0/glass/glassTextScrim";
+import { GlassScrim } from "../../z0/glass/GlassScrimView";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 
 /** Home is page 0 of the workspace shell; later pages mount their own context with false. */
@@ -835,9 +835,9 @@ export function HomeScreen(props: HomeScreenProps) {
             paddingHorizontal: 14,
           }}
         >
-          <View style={glassTextScrimStyle(glassTextScrim, "pill")}>
+          <GlassScrim scrim={glassTextScrim} shape="pill" align="center">
             <Text style={{ fontSize: 13, opacity: 0.6 }}>{gt`✦ Ideas`}</Text>
-          </View>
+          </GlassScrim>
         </Pressable>
       ) : (
         <RecentSparksRail

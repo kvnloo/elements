@@ -41,6 +41,7 @@ import {
   useWindowDimensions,
   View,
   type TextLayoutEvent,
+  type TextStyle,
 } from "react-native";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 
@@ -60,8 +61,8 @@ import { cn } from "../../lib/cn";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { copyThreadReference } from "../../lib/copyThreadReference";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
-import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
-import { glassTextScrimStyle } from "../../z0/glass/glassTextScrim";
+import { glassTextPlateStyle } from "../../z0/glass/glassTextScrim";
+import { useGlassTextPlate } from "../../z0/glass/useGlassTextPlate";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import {
   pendingDraftBranchNeedsRefs,
@@ -382,29 +383,26 @@ function ThreadListV2Section(props: {
 }) {
   const snoozed = props.tone === "snoozed";
   const sidebarPane = props.pane === "sidebar";
-  // The drawer is a pane; only the clear screen needs a local scrim behind the label.
-  const { glassTextScrim } = useAppearancePreferences();
-  const scrim = sidebarPane ? undefined : glassTextScrimStyle(glassTextScrim, "pill");
+  const textPlate = glassTextPlateStyle(useGlassTextPlate(sidebarPane ? "pane" : "scene"), "inline");
   const className = cn(
     "mb-1.5 mt-4 flex-row items-center gap-2.5",
     props.pane === "sidebar" ? "px-3" : "px-5",
   );
   const content = (
     <>
-      <View style={scrim}>
-        <Text
-          className={cn(
-            "text-xs font-t3-medium",
-            sidebarPane
-              ? "text-drawer-foreground-muted"
-              : snoozed
-                ? "text-foreground-secondary"
-                : "text-foreground-tertiary",
-          )}
-        >
-          {props.label}
-        </Text>
-      </View>
+      <Text
+        style={textPlate}
+        className={cn(
+          "text-xs font-t3-medium",
+          sidebarPane
+            ? "text-drawer-foreground-muted"
+            : snoozed
+              ? "text-foreground-secondary"
+              : "text-foreground-tertiary",
+        )}
+      >
+        {props.label}
+      </Text>
       <View
         className={cn(
           "h-px flex-1",
@@ -412,21 +410,19 @@ function ThreadListV2Section(props: {
         )}
       />
       {props.disclosure ? (
-        <View style={scrim}>
-          <SymbolView
-            name="chevron.down"
-            size={10}
-            tintColorClassName={
-              sidebarPane
-                ? "accent-drawer-foreground-muted"
-                : snoozed
-                  ? "accent-icon-muted"
-                  : "accent-foreground-muted"
-            }
-            type="monochrome"
-            style={{ transform: [{ rotate: props.disclosure.expanded ? "180deg" : "0deg" }] }}
-          />
-        </View>
+        <SymbolView
+          name="chevron.down"
+          size={10}
+          tintColorClassName={
+            sidebarPane
+              ? "accent-drawer-foreground-muted"
+              : snoozed
+                ? "accent-icon-muted"
+                : "accent-foreground-muted"
+          }
+          type="monochrome"
+          style={{ transform: [{ rotate: props.disclosure.expanded ? "180deg" : "0deg" }] }}
+        />
       ) : null}
     </>
   );
@@ -567,8 +563,10 @@ export const ThreadListV2ShowMoreRow = memo(function ThreadListV2ShowMoreRow(pro
 }) {
   const gt = useGT();
   const messages = useMessages();
-  const { glassTextScrim } = useAppearancePreferences();
-  const scrimColor = props.pane === "sidebar" ? undefined : glassTextScrim;
+  const textPlate = glassTextPlateStyle(
+    useGlassTextPlate(props.pane === "sidebar" ? "pane" : "scene"),
+    "inline",
+  );
   const label =
     props.state === "loading"
       ? gt({ context: "older threads are loading" })`Loading`
@@ -592,9 +590,10 @@ export const ThreadListV2ShowMoreRow = memo(function ThreadListV2ShowMoreRow(pro
       disabled={props.state === "loading"}
       onPress={props.onPress}
       className="mx-4 mt-2 items-center rounded-lg border border-dashed border-border py-2.5"
-      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, backgroundColor: scrimColor })}
+      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
     >
       <Text
+        style={textPlate}
         className={
           props.pane === "sidebar"
             ? "text-xs font-t3-medium text-drawer-foreground-muted"
@@ -658,8 +657,8 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
   const theme = useUniwindTheme();
   const sidebarPane = props.pane === "sidebar";
   const selected = props.selected ?? false;
-  const { glassTextScrim } = useAppearancePreferences();
-  const rowAppearance = getThreadListV2RowAppearance(theme, sidebarPane, selected, glassTextScrim);
+  const rowTextScrim = useGlassTextPlate(sidebarPane ? "pane" : "scene");
+  const rowAppearance = getThreadListV2RowAppearance(theme, sidebarPane, selected, rowTextScrim);
   const gt = useGT();
   const m = useMessages();
   const isDraft = pendingTask.kind === "draft";
@@ -729,6 +728,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
           </View>
         ) : null}
         <Text
+          style={rowAppearance.textPlateStyle}
           className={cn(
             "flex-1 text-base font-t3-medium",
             selected
@@ -763,6 +763,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
               weight="semibold"
             />
             <Text
+              style={rowAppearance.textPlateStyle}
               className={cn(
                 "text-xs font-t3-bold",
                 selected
@@ -778,6 +779,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
       {!isDraft ? (
         <View className="mt-1" style={{ paddingLeft: titleTextInset }}>
           <Text
+            style={rowAppearance.textPlateBlockStyle}
             className={cn(
               "text-xs",
               selected
@@ -803,6 +805,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
             />
           ) : null}
           <Text
+            style={rowAppearance.textPlateStyle}
             className={cn(
               "shrink text-xs text-foreground-muted",
               selected
@@ -1035,8 +1038,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const theme = useUniwindTheme();
   const sidebarPane = props.pane === "sidebar";
   const selected = props.selected === true;
-  const { glassTextScrim } = useAppearancePreferences();
-  const rowAppearance = getThreadListV2RowAppearance(theme, sidebarPane, selected, glassTextScrim);
+  const rowTextScrim = useGlassTextPlate(sidebarPane ? "pane" : "scene");
+  const rowAppearance = getThreadListV2RowAppearance(theme, sidebarPane, selected, rowTextScrim);
 
   const rawStatus = resolveThreadListV2Status(thread);
   const status = resolveThreadListV2RowStatus(thread);
@@ -1710,6 +1713,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         ? selectedThreadRowColors.foregroundClassName
         : rowAppearance.tertiaryForegroundClassName,
       providerSurfaceColor: rowAppearance.providerIconSurfaceColor,
+      plate: rowAppearance.textPlateStyle,
     },
   };
   const showsError =
@@ -1932,6 +1936,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           ) : null}
           <View className="min-w-0 flex-1">
             <Text
+              style={rowAppearance.textPlateBlockStyle}
               className={cn(
                 "text-base",
                 selected
@@ -1945,6 +1950,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             </Text>
             {providerNameLabel ? (
               <Text
+                style={rowAppearance.textPlateBlockStyle}
                 className={cn(
                   "text-xs",
                   selected
@@ -1968,6 +1974,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           </View>
           {props.hasQueuedMessages ? <QueuedMessageIcon selected={selected} /> : null}
           <Text
+            style={rowAppearance.textPlateStyle}
             className={cn(
               "font-mono text-sm tabular-nums",
               selected
@@ -2141,6 +2148,8 @@ export interface ThreadRowItemContent {
     readonly mutedIcon: string;
     readonly time: string;
     readonly providerSurfaceColor: string | undefined;
+    /** Compact glass text plate; undefined with glass off. */
+    readonly plate?: TextStyle;
   };
 }
 
@@ -2154,6 +2163,7 @@ export function threadRowItemNode(
     case "title": {
       const title = (
         <Text
+          style={tone.plate}
           className={content.titleClassName}
           numberOfLines={token.form === "truncate" ? 1 : 2}
           onTextLayout={metrics.onTitleTextLayout}
@@ -2165,6 +2175,7 @@ export function threadRowItemNode(
         <View className="min-w-0 shrink">
           {title}
           <Text
+            style={tone.plate}
             testID="thread-row-description"
             className={cn("text-xs", tone.text)}
             numberOfLines={1}
@@ -2191,7 +2202,7 @@ export function threadRowItemNode(
       ) : null;
     case "projectName":
       return project ? (
-        <Text className={cn("text-xs", tone.text)} numberOfLines={1}>
+        <Text style={tone.plate} className={cn("text-xs", tone.text)} numberOfLines={1}>
           {project.title}
         </Text>
       ) : null;
@@ -2207,7 +2218,7 @@ export function threadRowItemNode(
           ) : null}
           {/* Icon only needs an icon: a machine of unknown kind shows its name instead. */}
           {token.form === "compact" && content.environmentMachine ? null : (
-            <Text className={cn("shrink text-xs", tone.text)} numberOfLines={1}>
+            <Text style={tone.plate} className={cn("shrink text-xs", tone.text)} numberOfLines={1}>
               {content.environmentLabel}
             </Text>
           )}
@@ -2223,6 +2234,7 @@ export function threadRowItemNode(
           />
           {token.form === "compact" ? null : (
             <Text
+              style={tone.plate}
               className={cn("shrink text-xs", tone.text)}
               ellipsizeMode="middle"
               numberOfLines={1}
@@ -2236,7 +2248,7 @@ export function threadRowItemNode(
       return content.issues?.[0] ? (
         <View className="flex-row items-center gap-1">
           <SymbolView name="git.issue" size={12} tintColorClassName={tone.icon} />
-          <Text className={cn("font-mono text-xs", tone.text)}>
+          <Text style={tone.plate} className={cn("font-mono text-xs", tone.text)}>
             {content.issues.length === 1
               ? content.issues[0].displayKey.replace(/^#/, "")
               : `+${content.issues.length}`}
@@ -2267,6 +2279,7 @@ export function threadRowItemNode(
             }
           />
           <Text
+            style={tone.plate}
             accessibilityLabel={pr.accessibilityLabel}
             className={cn("font-mono text-xs", pr.textClassName)}
           >
@@ -2317,7 +2330,7 @@ export function threadRowItemNode(
               className={cn("ml-1.5 text-xs", tone.text)}
               ellipsizeMode="middle"
               numberOfLines={1}
-              style={{ maxWidth: 140 }}
+              style={tone.plate ? [{ maxWidth: 140 }, tone.plate] : { maxWidth: 140 }}
             >
               {agents.nameLabel}
             </Text>
@@ -2328,12 +2341,12 @@ export function threadRowItemNode(
       return content.subagents > 0 ? (
         <View className="flex-row items-center gap-1">
           <SymbolView name="person.2" size={12} tintColorClassName={tone.icon} />
-          <Text className={cn("font-mono text-xs", tone.text)}>{content.subagents}</Text>
+          <Text style={tone.plate} className={cn("font-mono text-xs", tone.text)}>{content.subagents}</Text>
         </View>
       ) : null;
     case "time":
       return content.timeLabel ? (
-        <Text className={cn("text-xs tabular-nums", tone.time)}>{content.timeLabel}</Text>
+        <Text style={tone.plate} className={cn("text-xs tabular-nums", tone.time)}>{content.timeLabel}</Text>
       ) : null;
     case "spacer":
       return <View className="flex-1" />;
@@ -2440,7 +2453,11 @@ export function ThreadRowLines(props: {
             >
               {line === errorLine && props.error ? (
                 <>
-                  <Text className={cn("flex-1 text-xs", props.error.className)} numberOfLines={1}>
+                  <Text
+                    style={content.tone.plate}
+                    className={cn("flex-1 text-xs", props.error.className)}
+                    numberOfLines={1}
+                  >
                     {props.error.text}
                   </Text>
                   {renderItems(
