@@ -2,6 +2,7 @@
 import { useGT, useMessages } from "gt-react-native";
 import { memo, useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import Animated from "react-native-reanimated";
 
 import type { AppBarMenuItem } from "../../components/ui/AppBar.types";
 import { SymbolView } from "../../components/ui/AppSymbol";
@@ -18,7 +19,9 @@ import {
   useThreadGitMenuDefinition,
   type ThreadGitControlsProps,
 } from "../../features/threads/ThreadGitControls";
-import { flattenThemeColor, themeColorWithAlpha } from "../../lib/mobileTheme";
+import { flattenThemeColor } from "../../lib/mobileTheme";
+import { ATTACHED_BAR_ENTERING, ATTACHED_BAR_EXITING } from "../composer/attachedBarMotion";
+import { DOCK_CAPSULE, resolveDockColors } from "../dock/dockTokens";
 import { useZ0Handedness } from "../gestures/useZ0Handedness";
 import { z0Haptics } from "../gestures/z0Haptics";
 import { Z0GlassPopover, type Z0GlassPopoverItem } from "../glass/Z0GlassPopover";
@@ -86,17 +89,22 @@ export const ThreadQuickActionsBar = memo(function ThreadQuickActionsBar({
     return null;
   }
 
-  const pillBg = flattenThemeColor(theme["--color-card-alt"], dark ? "#161816" : "#f4f3ee");
+  // Same surface, hairline and rim as the main ThumbZoneDock.
+  const dockColors = resolveDockColors(theme, dark);
+  const pillBg = dockColors.background;
   const primary = flattenThemeColor(theme["--color-primary"], pillBg);
   const fg = theme["--color-foreground"];
   const muted = theme["--color-foreground-muted"];
-  const border = themeColorWithAlpha(fg, dark ? 0.16 : 0.12);
-  const rimHighlight = themeColorWithAlpha(fg, dark ? 0.24 : 0.14);
+  const border = dockColors.border;
+  const rimHighlight = dockColors.rim;
   const filesVisible = inspectorMode === "files" && panes.auxiliaryPaneVisible;
 
   return (
-    <View
+    // The keyboard unmounts the strip; the exit slides it down instead of cutting it.
+    <Animated.View
       testID="z0-thread-quick-actions"
+      entering={ATTACHED_BAR_ENTERING}
+      exiting={ATTACHED_BAR_EXITING}
       style={[styles.row, { flexDirection: handed.layout.flexDirection }]}
     >
       {hasThreadCwd ? (
@@ -218,7 +226,7 @@ export const ThreadQuickActionsBar = memo(function ThreadQuickActionsBar({
           </Text>
         </Pressable>
       ) : null}
-    </View>
+    </Animated.View>
   );
 });
 
@@ -231,18 +239,11 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
   },
   pill: {
-    minHeight: 44,
+    ...DOCK_CAPSULE,
     paddingHorizontal: 12,
-    borderRadius: 22,
-    borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    shadowColor: "#000",
-    shadowOpacity: 0.16,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 4,
   },
 });

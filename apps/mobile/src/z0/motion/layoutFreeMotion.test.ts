@@ -116,7 +116,7 @@ function animatedStyleBodies(source: string): string[] {
 describe("A2 source guard on the four fixed components", () => {
   const files = [
     "swipe/ThreadCardSwipe.tsx",
-    "motion/OneUiPullHeader.tsx",
+    "motion/ReachabilityHeader.tsx",
     "composer/KeyboardDock.tsx",
   ];
   it.each(files)("%s animated styles contain no layout properties", (file) => {

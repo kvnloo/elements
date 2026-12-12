@@ -14,6 +14,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { Keyboard, Platform, Pressable, View } from "react-native";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
+import { GestureDetector } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -54,6 +55,7 @@ import {
 } from "../layout/workspace/WorkspaceTabsContext";
 import { useSearchScrollRestoration } from "../layout/workspace/useSearchScrollRestoration";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
+import { useReachabilityPull } from "../../z0/motion/reachabilityPull";
 
 function PullRequestListError(props: { readonly message: string }) {
   const [expanded, setExpanded] = useState(false);
@@ -274,167 +276,174 @@ export function PullRequestsScreen(
       sidebar={sidebar}
     />
   );
+  // Inside the Z0 shell the reach header above the list owns pull-to-refresh.
+  const reach = useReachabilityPull({ enabled: !sidebar, onRefresh: () => result.onRefresh() });
   const list = (
     <View className={sidebar ? "flex-1 bg-drawer" : "flex-1 bg-screen"}>
-      <LegendList
-        ref={listRef}
-        data={entries}
-        extraData={`${selectedKey}:${busyKey}`}
-        keyExtractor={pullRequestKey}
-        itemsAreEqual={pullRequestListRowsAreEqual}
-        estimatedItemSize={88}
-        drawDistance={1_000}
-        maintainVisibleContentPosition={result.continued ? maintainVisiblePosition : false}
-        onEndReached={() => void result.loadMore()}
-        onEndReachedThreshold={0.5}
-        onViewableItemsChanged={result.onViewableItemsChanged}
-        refreshControl={
-          <RefreshControl
-            refreshing={result.refreshing}
-            onRefresh={() => void result.onRefresh()}
-            // The list already accounts for the navigation header in its content inset.
-            progressViewOffset={Platform.OS === "ios" ? 60 : undefined}
-          />
-        }
-        alwaysBounceVertical
-        // Android flashes a list's scrollbar whenever it becomes visible, which was every return
-        // to this tab. The thread list shows none either.
-        showsVerticalScrollIndicator={Platform.OS !== "android"}
-        recycleItems
-        renderScrollComponent={Platform.OS === "ios" ? NativeScrollView : undefined}
-        contentInsetAdjustmentBehavior="never"
-        contentInset={Platform.OS === "ios" ? { top: contentTopInset } : undefined}
-        // A plain offset: LegendList adds the list header to an index-based restore, which
-        // landed every return one header lower.
-        initialScrollOffset={
-          initialScrollOffset > 0 ? initialScrollOffset - contentTopInset : undefined
-        }
-        contentContainerStyle={{
-          paddingBottom: Math.max(bottomSafeArea, workspace.bottomClearance),
-        }}
-        onScroll={(event) => {
-          workspace.recordScrollOffset(
-            "pullRequests",
-            Math.max(0, event.nativeEvent.contentOffset.y + contentTopInset),
-          );
-        }}
-        keyboardDismissMode="on-drag"
-        keyboardShouldPersistTaps="handled"
-        renderItem={renderPullRequest}
-        // Lifted above the rows so an iOS filter menu's dismissal morph is not covered.
-        ListHeaderComponentStyle={{ zIndex: 1 }}
-        ListHeaderComponent={
-          <>
-            <PullRequestListFilters
-              sidebar={sidebar}
-              savedViewsMenu={
-                <SavedViewsMenu
-                  read={(preferences) => preferences.pullRequestSavedViews}
-                  write={(pullRequestSavedViews) => ({ pullRequestSavedViews })}
-                  list="pullRequest"
-                  suggestedName={
-                    controls.involvement === "reviewing" ? gt`PRs Requesting My Review` : ""
-                  }
-                  matches={pullRequestViewMatches}
-                  scope={{
-                    environmentId,
-                    controls,
-                    query: tab.searchMode === "resting" ? "" : tab.query,
-                  }}
-                  onApply={async (view) => {
-                    await listControls.applyView(view);
-                    workspace.dispatch(
-                      view.query.trim()
-                        ? { type: "search", tab: "pullRequests" }
-                        : { type: "cancel", tab: "pullRequests", scrollToTop: true },
-                    );
-                    workspace.dispatch({
-                      type: "query",
-                      tab: "pullRequests",
-                      query: view.query.trim(),
-                    });
-                    void listRef.current?.scrollToOffset({
-                      offset: Platform.OS === "ios" ? -insets.top : 0,
-                      animated: false,
-                    });
-                  }}
-                />
-              }
-              filters={filters}
-            />
-            {result.data?.errors.length ? (
-              <View key={JSON.stringify(targets)}>
-                {result.data.errors.map((error) => (
-                  <PullRequestListError
-                    key={`${error.environmentId} ${error.projectTitle} ${error.message}`}
-                    message={`${error.projectTitle || environments.find((environment) => environment.environmentId === error.environmentId)?.environmentLabel || gt({ context: "fallback name for a server" })`Environment`}: ${error.message}`}
+      <GestureDetector gesture={reach.gesture}>
+        <LegendList
+          ref={listRef}
+          data={entries}
+          extraData={`${selectedKey}:${busyKey}`}
+          keyExtractor={pullRequestKey}
+          itemsAreEqual={pullRequestListRowsAreEqual}
+          estimatedItemSize={88}
+          drawDistance={1_000}
+          maintainVisibleContentPosition={result.continued ? maintainVisiblePosition : false}
+          onEndReached={() => void result.loadMore()}
+          onEndReachedThreshold={0.5}
+          onViewableItemsChanged={result.onViewableItemsChanged}
+          refreshControl={
+            reach.handlesRefresh ? undefined : (
+              <RefreshControl
+                refreshing={result.refreshing}
+                onRefresh={() => void result.onRefresh()}
+                // The list already accounts for the navigation header in its content inset.
+                progressViewOffset={Platform.OS === "ios" ? 60 : undefined}
+              />
+            )
+          }
+          alwaysBounceVertical
+          // Android flashes a list's scrollbar whenever it becomes visible, which was every return
+          // to this tab. The thread list shows none either.
+          showsVerticalScrollIndicator={Platform.OS !== "android"}
+          recycleItems
+          renderScrollComponent={Platform.OS === "ios" ? NativeScrollView : undefined}
+          contentInsetAdjustmentBehavior="never"
+          contentInset={Platform.OS === "ios" ? { top: contentTopInset } : undefined}
+          // A plain offset: LegendList adds the list header to an index-based restore, which
+          // landed every return one header lower.
+          initialScrollOffset={
+            initialScrollOffset > 0 ? initialScrollOffset - contentTopInset : undefined
+          }
+          contentContainerStyle={{
+            paddingBottom: Math.max(bottomSafeArea, workspace.bottomClearance),
+          }}
+          onScroll={(event) => {
+            reach.onScroll(event.nativeEvent.contentOffset.y + contentTopInset);
+            workspace.recordScrollOffset(
+              "pullRequests",
+              Math.max(0, event.nativeEvent.contentOffset.y + contentTopInset),
+            );
+          }}
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
+          renderItem={renderPullRequest}
+          // Lifted above the rows so an iOS filter menu's dismissal morph is not covered.
+          ListHeaderComponentStyle={{ zIndex: 1 }}
+          ListHeaderComponent={
+            <>
+              <PullRequestListFilters
+                sidebar={sidebar}
+                savedViewsMenu={
+                  <SavedViewsMenu
+                    read={(preferences) => preferences.pullRequestSavedViews}
+                    write={(pullRequestSavedViews) => ({ pullRequestSavedViews })}
+                    list="pullRequest"
+                    suggestedName={
+                      controls.involvement === "reviewing" ? gt`PRs Requesting My Review` : ""
+                    }
+                    matches={pullRequestViewMatches}
+                    scope={{
+                      environmentId,
+                      controls,
+                      query: tab.searchMode === "resting" ? "" : tab.query,
+                    }}
+                    onApply={async (view) => {
+                      await listControls.applyView(view);
+                      workspace.dispatch(
+                        view.query.trim()
+                          ? { type: "search", tab: "pullRequests" }
+                          : { type: "cancel", tab: "pullRequests", scrollToTop: true },
+                      );
+                      workspace.dispatch({
+                        type: "query",
+                        tab: "pullRequests",
+                        query: view.query.trim(),
+                      });
+                      void listRef.current?.scrollToOffset({
+                        offset: Platform.OS === "ios" ? -insets.top : 0,
+                        animated: false,
+                      });
+                    }}
                   />
-                ))}
+                }
+                filters={filters}
+              />
+              {result.data?.errors.length ? (
+                <View key={JSON.stringify(targets)}>
+                  {result.data.errors.map((error) => (
+                    <PullRequestListError
+                      key={`${error.environmentId} ${error.projectTitle} ${error.message}`}
+                      message={`${error.projectTitle || environments.find((environment) => environment.environmentId === error.environmentId)?.environmentLabel || gt({ context: "fallback name for a server" })`Environment`}: ${error.message}`}
+                    />
+                  ))}
+                </View>
+              ) : null}
+            </>
+          }
+          ListFooterComponent={
+            result.loadingMore ? (
+              <View className="items-center py-5">
+                <AppActivityIndicator
+                  colorClassName="accent-icon"
+                  accessibilityLabel={gt`Loading more pull requests`}
+                />
               </View>
-            ) : null}
-          </>
-        }
-        ListFooterComponent={
-          result.loadingMore ? (
-            <View className="items-center py-5">
-              <AppActivityIndicator
-                colorClassName="accent-icon"
-                accessibilityLabel={gt`Loading more pull requests`}
-              />
-            </View>
-          ) : result.loadMoreError ? (
-            <View className="items-center gap-2 px-8 py-4">
-              <Text className="text-xs text-foreground-muted">{result.loadMoreError}</Text>
-              <Button
-                label={gt`Try again`}
-                accessibilityLabel={gt`Retry loading more pull requests`}
-                onPress={() => void result.loadMore(true)}
-              />
-            </View>
-          ) : result.hasMore ? (
-            // A filtered page can be too short to scroll, which leaves nothing to reach the end of.
-            <View className="items-center py-4">
-              <Button
-                label={gt`Load more`}
-                accessibilityLabel={gt`Load more pull requests`}
-                onPress={() => void result.loadMore()}
-              />
-            </View>
-          ) : undefined
-        }
-        ListEmptyComponent={
-          result.isPending && connectedTargets.length > 0 ? (
-            <View className="items-center py-12">
-              <AppActivityIndicator colorClassName="accent-icon" />
-            </View>
-          ) : (
-            <View className="px-8 py-12">
-              <EmptyState
-                title={
-                  result.error
-                    ? gt`Couldn't load pull requests`
-                    : targets.length && connectedTargets.length === 0
-                      ? gt`Environment offline`
+            ) : result.loadMoreError ? (
+              <View className="items-center gap-2 px-8 py-4">
+                <Text className="text-xs text-foreground-muted">{result.loadMoreError}</Text>
+                <Button
+                  label={gt`Try again`}
+                  accessibilityLabel={gt`Retry loading more pull requests`}
+                  onPress={() => void result.loadMore(true)}
+                />
+              </View>
+            ) : result.hasMore ? (
+              // A filtered page can be too short to scroll, which leaves nothing to reach the end of.
+              <View className="items-center py-4">
+                <Button
+                  label={gt`Load more`}
+                  accessibilityLabel={gt`Load more pull requests`}
+                  onPress={() => void result.loadMore()}
+                />
+              </View>
+            ) : undefined
+          }
+          ListEmptyComponent={
+            result.isPending && connectedTargets.length > 0 ? (
+              <View className="items-center py-12">
+                <AppActivityIndicator colorClassName="accent-icon" />
+              </View>
+            ) : (
+              <View className="px-8 py-12">
+                <EmptyState
+                  title={
+                    result.error
+                      ? gt`Couldn't load pull requests`
+                      : targets.length && connectedTargets.length === 0
+                        ? gt`Environment offline`
+                        : targets.length
+                          ? query
+                            ? gt`No results`
+                            : gt`No matching pull requests`
+                          : gt`Connect an environment`
+                  }
+                  detail={
+                    result.error ??
+                    (targets.length && connectedTargets.length === 0
+                      ? gt`Reconnect to load pull requests that aren't saved on this device.`
                       : targets.length
-                        ? query
-                          ? gt`No results`
-                          : gt`No matching pull requests`
-                        : gt`Connect an environment`
-                }
-                detail={
-                  result.error ??
-                  (targets.length && connectedTargets.length === 0
-                    ? gt`Reconnect to load pull requests that aren't saved on this device.`
-                    : targets.length
-                      ? gt`Pull requests from the selected environments' projects appear here.`
-                      : gt`Add an environment in Settings to browse its pull requests.`)
-                }
-                variant="plain"
-              />
-            </View>
-          )
-        }
-      />
+                        ? gt`Pull requests from the selected environments' projects appear here.`
+                        : gt`Add an environment in Settings to browse its pull requests.`)
+                  }
+                  variant="plain"
+                />
+              </View>
+            )
+          }
+        />
+      </GestureDetector>
     </View>
   );
   return props.renderFrame ? props.renderFrame(filters.headerMenu, list) : list;

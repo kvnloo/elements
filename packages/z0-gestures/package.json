@@ -47,6 +47,10 @@
       "types": "./src/oneUiPullHeader.ts",
       "default": "./src/oneUiPullHeader.ts"
     },
+    "./reachability-header": {
+      "types": "./src/reachabilityHeader.ts",
+      "default": "./src/reachabilityHeader.ts"
+    },
     "./timeline-rail": {
       "types": "./src/timelineRail.ts",
       "default": "./src/timelineRail.ts"

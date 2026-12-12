@@ -13,10 +13,16 @@ import {
   themeColorWithAlpha,
   themeColorWithContrast,
 } from "../../lib/mobileTheme";
-import { z0EdgeColor } from "../edgeSeparation";
 import { useZ0Handedness } from "../gestures/useZ0Handedness";
 import { z0Haptics } from "../gestures/z0Haptics";
 import { Z0GlassPopover, type Z0GlassPopoverItem } from "../glass/Z0GlassPopover";
+import {
+  DOCK_CAPSULE,
+  DOCK_RADIUS,
+  DOCK_SHADOW,
+  dockCapsuleColors,
+  resolveDockColors,
+} from "./dockTokens";
 import { LiveActivityDockPill, type LiveActivityDockStatus } from "./LiveActivityDockPill";
 import { resolveDockPillOrder } from "./liveActivityPill";
 import { z0ShellDockStore, type UsageDockView, type UsageDockWindow } from "./z0ShellDockStore";
@@ -72,20 +78,14 @@ export const ThumbZoneDock = memo(function ThumbZoneDock({
 
   if (keyboardVisible) return null;
 
-  const screenBg = flattenThemeColor(theme["--color-screen"], dark ? "#0c0c0a" : "#ffffff");
-  const primary = flattenThemeColor(theme["--color-primary"], screenBg);
-  const dockBg = flattenThemeColor(theme["--color-card-alt"], dark ? "#161816" : "#f4f3ee");
-  const dockBorder = z0EdgeColor(theme, dark, dockBg, screenBg, 0.16, 0.12);
-  const rimHighlight = dark ? themeColorWithAlpha(theme["--color-foreground"], 0.24) : dockBorder;
+  const dockColors = resolveDockColors(theme, dark);
+  const primary = flattenThemeColor(theme["--color-primary"], dockColors.screen);
+  const dockBorder = dockColors.border;
   const fg = theme["--color-foreground"];
   const muted = theme["--color-foreground-muted"];
   const activeInk = themeColorWithContrast(theme["--color-primary-foreground"], primary, 4.5);
 
-  const capsuleStyle = {
-    backgroundColor: dockBg,
-    borderColor: dockBorder,
-    borderTopColor: rimHighlight,
-  };
+  const capsuleStyle = dockCapsuleColors(dockColors);
 
   return (
     <View
@@ -223,15 +223,8 @@ const styles = StyleSheet.create({
   segmentedCapsule: {
     flexDirection: "row",
     alignItems: "center",
-    borderRadius: 22,
-    borderWidth: 1,
+    ...DOCK_CAPSULE,
     padding: 3,
-    minHeight: 44,
-    shadowColor: "#000",
-    shadowOpacity: 0.22,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
   },
   segmentBtn: {
     minHeight: 38,
@@ -242,36 +235,25 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   windowBtn: {
-    minHeight: 44,
+    ...DOCK_CAPSULE,
     minWidth: 52,
     paddingHorizontal: 10,
-    borderRadius: 22,
-    borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
-    shadowColor: "#000",
-    shadowOpacity: 0.22,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
   },
   iconCapsule: {
     minHeight: 46,
     minWidth: 46,
     paddingHorizontal: 12,
-    borderRadius: 22,
+    borderRadius: DOCK_RADIUS,
     borderWidth: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    shadowColor: "#000",
-    shadowOpacity: 0.22,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
+    ...DOCK_SHADOW,
   },
   activeDot: {
     width: 6,
@@ -281,15 +263,8 @@ const styles = StyleSheet.create({
   utilityCapsule: {
     flexDirection: "row",
     alignItems: "center",
-    borderRadius: 22,
-    borderWidth: 1,
+    ...DOCK_CAPSULE,
     paddingHorizontal: 2,
-    minHeight: 44,
-    shadowColor: "#000",
-    shadowOpacity: 0.22,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
   },
   utilityBtn: {
     minWidth: 46,
