@@ -60,6 +60,8 @@ import { cn } from "../../lib/cn";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { copyThreadReference } from "../../lib/copyThreadReference";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
+import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
+import { glassTextScrimStyle } from "../../z0/glass/glassTextScrim";
 import type { PendingNewTask } from "../../state/use-pending-new-tasks";
 import {
   pendingDraftBranchNeedsRefs,
@@ -380,24 +382,29 @@ function ThreadListV2Section(props: {
 }) {
   const snoozed = props.tone === "snoozed";
   const sidebarPane = props.pane === "sidebar";
+  // The drawer is a pane; only the clear screen needs a local scrim behind the label.
+  const { glassTextScrim } = useAppearancePreferences();
+  const scrim = sidebarPane ? undefined : glassTextScrimStyle(glassTextScrim, "pill");
   const className = cn(
     "mb-1.5 mt-4 flex-row items-center gap-2.5",
     props.pane === "sidebar" ? "px-3" : "px-5",
   );
   const content = (
     <>
-      <Text
-        className={cn(
-          "text-xs font-t3-medium",
-          sidebarPane
-            ? "text-drawer-foreground-muted"
-            : snoozed
-              ? "text-foreground-secondary"
-              : "text-foreground-tertiary",
-        )}
-      >
-        {props.label}
-      </Text>
+      <View style={scrim}>
+        <Text
+          className={cn(
+            "text-xs font-t3-medium",
+            sidebarPane
+              ? "text-drawer-foreground-muted"
+              : snoozed
+                ? "text-foreground-secondary"
+                : "text-foreground-tertiary",
+          )}
+        >
+          {props.label}
+        </Text>
+      </View>
       <View
         className={cn(
           "h-px flex-1",
@@ -405,19 +412,21 @@ function ThreadListV2Section(props: {
         )}
       />
       {props.disclosure ? (
-        <SymbolView
-          name="chevron.down"
-          size={10}
-          tintColorClassName={
-            sidebarPane
-              ? "accent-drawer-foreground-muted"
-              : snoozed
-                ? "accent-icon-muted"
-                : "accent-foreground-muted"
-          }
-          type="monochrome"
-          style={{ transform: [{ rotate: props.disclosure.expanded ? "180deg" : "0deg" }] }}
-        />
+        <View style={scrim}>
+          <SymbolView
+            name="chevron.down"
+            size={10}
+            tintColorClassName={
+              sidebarPane
+                ? "accent-drawer-foreground-muted"
+                : snoozed
+                  ? "accent-icon-muted"
+                  : "accent-foreground-muted"
+            }
+            type="monochrome"
+            style={{ transform: [{ rotate: props.disclosure.expanded ? "180deg" : "0deg" }] }}
+          />
+        </View>
       ) : null}
     </>
   );
@@ -558,6 +567,8 @@ export const ThreadListV2ShowMoreRow = memo(function ThreadListV2ShowMoreRow(pro
 }) {
   const gt = useGT();
   const messages = useMessages();
+  const { glassTextScrim } = useAppearancePreferences();
+  const scrimColor = props.pane === "sidebar" ? undefined : glassTextScrim;
   const label =
     props.state === "loading"
       ? gt({ context: "older threads are loading" })`Loading`
@@ -581,7 +592,7 @@ export const ThreadListV2ShowMoreRow = memo(function ThreadListV2ShowMoreRow(pro
       disabled={props.state === "loading"}
       onPress={props.onPress}
       className="mx-4 mt-2 items-center rounded-lg border border-dashed border-border py-2.5"
-      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, backgroundColor: scrimColor })}
     >
       <Text
         className={
@@ -647,7 +658,8 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
   const theme = useUniwindTheme();
   const sidebarPane = props.pane === "sidebar";
   const selected = props.selected ?? false;
-  const rowAppearance = getThreadListV2RowAppearance(theme, sidebarPane, selected);
+  const { glassTextScrim } = useAppearancePreferences();
+  const rowAppearance = getThreadListV2RowAppearance(theme, sidebarPane, selected, glassTextScrim);
   const gt = useGT();
   const m = useMessages();
   const isDraft = pendingTask.kind === "draft";
@@ -1023,7 +1035,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const theme = useUniwindTheme();
   const sidebarPane = props.pane === "sidebar";
   const selected = props.selected === true;
-  const rowAppearance = getThreadListV2RowAppearance(theme, sidebarPane, selected);
+  const { glassTextScrim } = useAppearancePreferences();
+  const rowAppearance = getThreadListV2RowAppearance(theme, sidebarPane, selected, glassTextScrim);
 
   const rawStatus = resolveThreadListV2Status(thread);
   const status = resolveThreadListV2RowStatus(thread);

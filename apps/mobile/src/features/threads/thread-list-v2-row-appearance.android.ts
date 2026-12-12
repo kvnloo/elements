@@ -3,6 +3,7 @@ import type { ViewStyle } from "react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 import type { MobileThemeVariables } from "../../lib/mobileTheme";
+import { GLASS_ROW_CARD_GUTTER } from "../../z0/glass/glassTextScrim";
 
 export const THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME = "px-3 py-2.5";
 export const THREAD_LIST_V2_ROW_DIVIDERS = false;
@@ -33,14 +34,20 @@ export function getThreadListV2RowAppearance(
   theme: MobileThemeVariables,
   sidebarPane: boolean,
   selected: boolean,
+  /** `glassTextScrim`: the clear glass screen gives row text no backing of its own. */
+  textScrim?: string,
 ) {
   const selectedBackgroundColor = theme["--color-thread-selected"];
   const backgroundColor = theme[sidebarPane ? "--color-drawer" : "--color-screen"];
+  const glassCard = !sidebarPane && textScrim !== undefined;
+  const restingColor = glassCard ? textScrim : backgroundColor;
   const style: ViewStyle = {
-    backgroundColor: selected ? selectedBackgroundColor : backgroundColor,
+    backgroundColor: selected ? selectedBackgroundColor : restingColor,
     borderRadius: THREAD_LIST_V2_SIDEBAR_ROW_STYLE.borderRadius,
   };
-  const swipeContainerStyle = THREAD_LIST_V2_SIDEBAR_ROW_CONTAINER_STYLE;
+  const swipeContainerStyle: ViewStyle = glassCard
+    ? { ...THREAD_LIST_V2_SIDEBAR_ROW_CONTAINER_STYLE, ...GLASS_ROW_CARD_GUTTER }
+    : THREAD_LIST_V2_SIDEBAR_ROW_CONTAINER_STYLE;
 
   return {
     className: undefined,
@@ -68,6 +75,6 @@ export function getThreadListV2RowAppearance(
     cardStyle: sidebarPane ? { ...style, ...THREAD_LIST_V2_SIDEBAR_ROW_STYLE } : style,
     swipeContainerStyle,
     swipeBackgroundColor: backgroundColor,
-    providerIconSurfaceColor: selected ? selectedBackgroundColor : backgroundColor,
+    providerIconSurfaceColor: selected ? selectedBackgroundColor : restingColor,
   };
 }

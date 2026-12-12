@@ -342,7 +342,7 @@ class T3WindowGlassModule : Module() {
     // Reads WallpaperColors without persisting them over the Desktop palette.
     AsyncFunction("peekWallpaperColors") {
       val context = appContext.reactContext ?: return@AsyncFunction null
-      PywalExtractor.extractWallpaperColorsJson(context)
+      PywalExtractor.peekWallpaperJson(context)
     }
 
     AsyncFunction("extractColorsFromImageUri") { uriString: String ->
@@ -395,38 +395,46 @@ class T3WindowGlassModule : Module() {
       }
     }
 
-    OnStartObserving {
+    // Unfiltered observers fire once per event name, so each event owns its own start/stop.
+    OnStartObserving("onDesktopColorsChange") {
       desktopColorsListener = { json -> sendEvent("onDesktopColorsChange", mapOf("colors" to json)) }
-      startWallpaperColorsWatch()
     }
-    OnStopObserving {
+    OnStopObserving("onDesktopColorsChange") { desktopColorsListener = null }
+    OnStartObserving("onWallpaperColorsChange") { startWallpaperColorsWatch() }
+    OnStopObserving("onWallpaperColorsChange") { stopWallpaperColorsWatch() }
+    OnDestroy {
       desktopColorsListener = null
       stopWallpaperColorsWatch()
     }
   }
 
   private var wallpaperColorsListener: WallpaperManager.OnColorsChangedListener? = null
+  private var wallpaperColorsManager: WallpaperManager? = null
 
-  // An empty `colors` string means the wallpaper changed but carries no usable seed.
+  // `colors` is the peek payload: diagnostics always, palette fields only when the seed is usable.
   private fun startWallpaperColorsWatch() {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1 || wallpaperColorsListener != null) return
-    val context = appContext.reactContext ?: return
+    val context = appContext.reactContext?.applicationContext ?: return
     val manager = runCatching { WallpaperManager.getInstance(context) }.getOrNull() ?: return
     val listener = WallpaperManager.OnColorsChangedListener { _, which ->
       if ((which and WallpaperManager.FLAG_SYSTEM) == 0) return@OnColorsChangedListener
-      val json = PywalExtractor.extractWallpaperColorsJson(context) ?: ""
-      sendEvent("onWallpaperColorsChange", mapOf("colors" to json))
+      sendEvent("onWallpaperColorsChange", mapOf("colors" to PywalExtractor.peekWallpaperJson(context)))
     }
     runCatching { manager.addOnColorsChangedListener(listener, Handler(Looper.getMainLooper())) }
-      .onSuccess { wallpaperColorsListener = listener }
+      .onSuccess {
+        wallpaperColorsListener = listener
+        wallpaperColorsManager = manager
+      }
   }
 
+  // Unregisters on the manager it registered with, so a torn-down React context cannot leak it.
   private fun stopWallpaperColorsWatch() {
     val listener = wallpaperColorsListener ?: return
+    val manager = wallpaperColorsManager
     wallpaperColorsListener = null
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return
-    val context = appContext.reactContext ?: return
-    runCatching { WallpaperManager.getInstance(context).removeOnColorsChangedListener(listener) }
+    wallpaperColorsManager = null
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1 || manager == null) return
+    runCatching { manager.removeOnColorsChangedListener(listener) }
   }
 
   private fun saveAndNotifyColors(context: Context, json: String) {

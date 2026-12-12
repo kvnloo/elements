@@ -8,6 +8,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
+import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.max
 import kotlin.math.min
@@ -36,6 +37,37 @@ object PywalExtractor {
     val dominant = raw.firstOrNull { !isDegenerateBlack(it) } ?: return null
     val accent = raw.drop(1).firstOrNull { !isDegenerateBlack(it) } ?: dominant
     return buildPaletteJson(dominant, accent, "wallpaper_manager")
+  }
+
+  /**
+   * The WallpaperColors palette (when usable) plus what the OS actually returned. A live
+   * wallpaper's static colours are stale (e.g. Wallpaper Engine), so JS needs to know one is active.
+   */
+  fun peekWallpaperJson(context: Context): String {
+    val manager = runCatching { WallpaperManager.getInstance(context) }.getOrNull()
+    val component =
+      manager?.let { runCatching { it.wallpaperInfo?.component?.flattenToShortString() }.getOrNull() }
+    val raw = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1 && manager != null) {
+      runCatching { manager.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull()?.let {
+        listOfNotNull(it.primaryColor.toArgb(), it.secondaryColor?.toArgb(), it.tertiaryColor?.toArgb())
+      }
+    } else {
+      null
+    }
+    val status = when {
+      Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1 -> "unsupported"
+      raw == null -> "none"
+      raw.all(::isDegenerateBlack) -> "degenerate"
+      else -> "ok"
+    }
+    val palette = if (status == "ok") extractWallpaperColorsJson(context) else null
+    val json = palette?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
+    return json.apply {
+      put("isLiveWallpaper", component != null)
+      put("wallpaperComponent", component ?: JSONObject.NULL)
+      put("wallpaperStatus", status)
+      put("wallpaperRaw", JSONArray(raw.orEmpty().map(::hexNoHash)))
+    }.toString()
   }
 
   fun extractColorsFromImageUri(context: Context, uriString: String): String? {

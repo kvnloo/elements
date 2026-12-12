@@ -58,12 +58,15 @@ export async function extractWallpaperColors(): Promise<string | null> {
   return NativeWindowGlass ? NativeWindowGlass.extractWallpaperColors() : null;
 }
 
-/** Current WallpaperColors as palette JSON, without replacing the saved Desktop palette. */
+/**
+ * Current WallpaperColors without replacing the saved Desktop palette: palette fields when the seed
+ * is usable, plus `isLiveWallpaper`, `wallpaperComponent`, `wallpaperStatus` and `wallpaperRaw`.
+ */
 export async function peekWallpaperColors(): Promise<string | null> {
   return (await NativeWindowGlass?.peekWallpaperColors?.()) ?? null;
 }
 
-/** Fires when the system wallpaper's colours change; null when it carries no usable seed. */
+/** Fires when the system wallpaper's colours change; null only from builds that predate the peek payload. */
 export function subscribeWallpaperColors(listener: (json: string | null) => void): () => void {
   const subscription = NativeWindowGlass?.addListener("onWallpaperColorsChange", (event) =>
     listener(event.colors === "" ? null : event.colors),

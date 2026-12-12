@@ -18,6 +18,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import { useReduceMotionEnabled } from "../../lib/appState";
 import { themeColorWithAlpha } from "../../lib/mobileTheme";
+import { glassTextScrimStyle } from "../glass/glassTextScrim";
 import { z0Haptics } from "../gestures/z0Haptics";
 import { pullHeaderPanelStyle } from "./layoutFreeMotion";
 
@@ -41,7 +42,7 @@ export const OneUiPullHeader = memo(function OneUiPullHeader({
 }) {
   const gt = useGT();
   const reduceMotion = useReduceMotionEnabled();
-  const { themeVariables: theme } = useAppearancePreferences();
+  const { themeVariables: theme, glassTextScrim } = useAppearancePreferences();
   const progress = useSharedValue(expanded ? 1 : 0);
   const [open, setOpen] = useState(expanded);
 
@@ -109,19 +110,21 @@ export const OneUiPullHeader = memo(function OneUiPullHeader({
               onPress={() => setExpandedSafe(false)}
               style={styles.viewingInner}
             >
-              <Text className="text-3xl font-t3-bold tracking-tight" style={{ color: fg }}>
-                elements
-              </Text>
-              <Text className="mt-1 text-sm" style={{ color: muted }}>
-                {activeCount > 0
-                  ? gt`${activeCount} active · ${totalCount} threads in reach`
-                  : gt`${totalCount} threads ready in thumb reach`}
-              </Text>
-              <View style={[styles.pullPill, { borderColor: border }]}>
-                <SymbolView name="chevron.up" size={12} tintColor={muted} type="monochrome" />
-                <Text className="text-xs font-t3-medium" style={{ color: muted }}>
-                  {gt`Tap or scroll up to collapse`}
+              <View style={[styles.viewingCard, glassTextScrimStyle(glassTextScrim, "card")]}>
+                <Text className="text-3xl font-t3-bold tracking-tight" style={{ color: fg }}>
+                  elements
                 </Text>
+                <Text className="mt-1 text-sm" style={{ color: muted }}>
+                  {activeCount > 0
+                    ? gt`${activeCount} active · ${totalCount} threads in reach`
+                    : gt`${totalCount} threads ready in thumb reach`}
+                </Text>
+                <View style={[styles.pullPill, { borderColor: border }]}>
+                  <SymbolView name="chevron.up" size={12} tintColor={muted} type="monochrome" />
+                  <Text className="text-xs font-t3-medium" style={{ color: muted }}>
+                    {gt`Tap or scroll up to collapse`}
+                  </Text>
+                </View>
               </View>
             </Pressable>
           </Animated.View>
@@ -135,7 +138,7 @@ export const OneUiPullHeader = memo(function OneUiPullHeader({
           onPress={() => setExpandedSafe(!expanded)}
           style={styles.compactRow}
         >
-          <View style={styles.brandRow}>
+          <View style={[styles.brandRow, glassTextScrimStyle(glassTextScrim, "pill")]}>
             <Text className="text-xl font-t3-semibold tracking-tight" style={{ color: fg }}>
               elements
             </Text>
@@ -173,6 +176,9 @@ const styles = StyleSheet.create({
     paddingBottom: 16,
     paddingTop: 12,
     justifyContent: "flex-end",
+  },
+  viewingCard: {
+    alignSelf: "flex-start",
   },
   pullPill: {
     marginTop: 14,

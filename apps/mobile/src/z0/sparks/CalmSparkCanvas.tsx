@@ -28,6 +28,7 @@ import {
   themeColorWithContrast,
 } from "../../lib/mobileTheme";
 import { z0Haptics } from "../gestures/z0Haptics";
+import { glassTextScrimBackground, glassTextScrimStyle } from "../glass/glassTextScrim";
 import { colorWithAlphaHex } from "../glass/windowGlass";
 import { Z0LiquidGlassView } from "../glass/Z0LiquidGlassView";
 import { burstLayout, type BurstSlot } from "./burstLayout";
@@ -78,6 +79,7 @@ export function CalmSparkCanvas(props: CalmSparkCanvasProps) {
     windowGlassMaterial,
     windowGlassIntensity,
     windowGlassAvailable,
+    glassTextScrim,
   } = useAppearancePreferences();
   const dark = themeAppearance === "dark";
   const [open, setOpen] = useState(false);
@@ -201,7 +203,9 @@ export function CalmSparkCanvas(props: CalmSparkCanvasProps) {
             alignItems: "center",
           }}
         >
-          <Text style={{ fontSize: 13, letterSpacing: 2.4, color: muted }}>elements</Text>
+          <View style={glassTextScrimStyle(glassTextScrim, "pill")}>
+            <Text style={{ fontSize: 13, letterSpacing: 2.4, color: muted }}>elements</Text>
+          </View>
         </View>
 
         {/* Spark + burst anchor */}
@@ -282,9 +286,11 @@ export function CalmSparkCanvas(props: CalmSparkCanvasProps) {
                 hookStyle,
               ]}
             >
-              <Text numberOfLines={1} style={{ fontSize: 14, color: muted, textAlign: "center" }}>
-                {hero.hook}
-              </Text>
+              <View style={glassTextScrimStyle(glassTextScrim, "pill")}>
+                <Text numberOfLines={1} style={{ fontSize: 14, color: muted, textAlign: "center" }}>
+                  {hero.hook}
+                </Text>
+              </View>
             </Animated.View>
           ) : null}
 
@@ -299,9 +305,11 @@ export function CalmSparkCanvas(props: CalmSparkCanvasProps) {
                 alignItems: "center",
               }}
             >
-              <Text style={{ fontSize: 14, color: muted, textAlign: "center", lineHeight: 20 }}>
-                {feed.setupHint ?? "Connect your history and ideas will float up here."}
-              </Text>
+              <View style={glassTextScrimStyle(glassTextScrim, "card")}>
+                <Text style={{ fontSize: 14, color: muted, textAlign: "center", lineHeight: 20 }}>
+                  {feed.setupHint ?? "Connect your history and ideas will float up here."}
+                </Text>
+              </View>
             </View>
           ) : null}
         </View>
@@ -326,7 +334,10 @@ export function CalmSparkCanvas(props: CalmSparkCanvasProps) {
               minHeight: 40,
               paddingHorizontal: 16,
               borderRadius: 20,
-              backgroundColor: themeColorWithAlpha(foreground, dark ? 0.08 : 0.06),
+              backgroundColor: glassTextScrimBackground(
+                glassTextScrim,
+                themeColorWithAlpha(foreground, dark ? 0.08 : 0.06),
+              ),
             }}
           >
             <SymbolView name="chevron.up" size={12} tintColor={muted} type="monochrome" />

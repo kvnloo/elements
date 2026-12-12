@@ -406,6 +406,13 @@ export function WindowGlassAppearanceSection() {
                   ? `(ACTIVE: ${wallpaperSourceLabel(wallpaperPaletteRecord.source)})`
                   : ""}
             </Text>
+            <Text
+              selectable
+              testID="wallpaper-provenance"
+              style={{ color: muted, fontSize: 11, fontVariant: ["tabular-nums"] }}
+            >
+              {wallpaperPaletteRecord.provenance}
+            </Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
               <PillOption
                 label={matchMyScreenOptIn ? "Match My Screen: On" : "Match My Screen: Off"}

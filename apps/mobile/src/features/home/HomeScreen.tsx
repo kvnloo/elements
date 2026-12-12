@@ -85,6 +85,8 @@ import { filterHermesConversations, useHermesChats } from "../../z0/hermes/useHe
 import { AppText as Text } from "../../components/ui/AppText";
 import { CalmOpeningHost } from "../../z0/sparks/CalmOpeningHost";
 import { RecentSparksRail } from "../../z0/sparks/RecentSparksRail";
+import { glassTextScrimStyle } from "../../z0/glass/glassTextScrim";
+import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 
 /** Home is page 0 of the workspace shell; later pages mount their own context with false. */
 const HOME_SWIPE_PAGE = { onFirstPage: true } as const;
@@ -226,6 +228,7 @@ function renderHomeScrollView(props: ScrollViewProps) {
 
 export function HomeScreen(props: HomeScreenProps) {
   const gt = useGT();
+  const { glassTextScrim } = useAppearancePreferences();
   const rowLayout = useThreadRowLayout();
   const m = useMessages();
   const usesNativeWorkspaceColumns = useNativeWorkspaceColumnsSupported();
@@ -832,7 +835,9 @@ export function HomeScreen(props: HomeScreenProps) {
             paddingHorizontal: 14,
           }}
         >
-          <Text style={{ fontSize: 13, opacity: 0.6 }}>{gt`✦ Ideas`}</Text>
+          <View style={glassTextScrimStyle(glassTextScrim, "pill")}>
+            <Text style={{ fontSize: 13, opacity: 0.6 }}>{gt`✦ Ideas`}</Text>
+          </View>
         </Pressable>
       ) : (
         <RecentSparksRail

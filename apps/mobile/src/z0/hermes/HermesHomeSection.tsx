@@ -10,6 +10,7 @@ import { flattenThemeColor, themeColorWithContrast } from "../../lib/mobileTheme
 import { tintedPrimaryBadge } from "../../lib/surfaceContrast";
 import { useHomeExtraFilters } from "../filters/homeFilterStore";
 import { z0Haptics } from "../gestures/z0Haptics";
+import { glassTextScrimStyle } from "../glass/glassTextScrim";
 import {
   filterHermesConversations,
   formatHermesConversationTitle,
@@ -32,7 +33,7 @@ export function HermesHomeSection(props: {
   const navigation = useNavigation();
   const extraFilters = useHomeExtraFilters();
   const { conversations } = useHermesChats(props.environmentId, props.environmentLabel);
-  const { themeVariables: theme, themeAppearance } = useAppearancePreferences();
+  const { themeVariables: theme, themeAppearance, glassTextScrim } = useAppearancePreferences();
   const [expanded, setExpanded] = useState(false);
 
   const matching = filterHermesConversations(conversations, {
@@ -54,6 +55,7 @@ export function HermesHomeSection(props: {
   const foreground = themeColorWithContrast(theme["--color-foreground"], flatCard, 4.5);
   const muted = themeColorWithContrast(theme["--color-foreground-muted"], flatCard, 3.2);
   const border = theme["--color-border"];
+  const scrim = glassTextScrimStyle(glassTextScrim, "pill");
 
   const showAll =
     expanded ||
@@ -73,9 +75,11 @@ export function HermesHomeSection(props: {
           paddingBottom: 2,
         }}
       >
-        <Text style={{ fontSize: 11, fontWeight: "700", letterSpacing: 0.7, color: muted }}>
-          HERMES · {matching.length}
-        </Text>
+        <View style={scrim}>
+          <Text style={{ fontSize: 11, fontWeight: "700", letterSpacing: 0.7, color: muted }}>
+            HERMES · {matching.length}
+          </Text>
+        </View>
         {!showAll && matching.length > INITIAL_UNFILTERED_COUNT ? (
           <Pressable
             accessibilityRole="button"
@@ -87,9 +91,11 @@ export function HermesHomeSection(props: {
               setExpanded(true);
             }}
           >
-            <Text style={{ fontSize: 12, fontWeight: "600", color: primaryText }}>
-              Show all ({matching.length})
-            </Text>
+            <View style={scrim}>
+              <Text style={{ fontSize: 12, fontWeight: "600", color: primaryText }}>
+                Show all ({matching.length})
+              </Text>
+            </View>
           </Pressable>
         ) : expanded && extraFilters.harness !== "hermes" && extraFilters.bot === null ? (
           <Pressable
@@ -100,7 +106,9 @@ export function HermesHomeSection(props: {
               setExpanded(false);
             }}
           >
-            <Text style={{ fontSize: 12, fontWeight: "600", color: muted }}>Show fewer</Text>
+            <View style={scrim}>
+              <Text style={{ fontSize: 12, fontWeight: "600", color: muted }}>Show fewer</Text>
+            </View>
           </Pressable>
         ) : null}
       </View>

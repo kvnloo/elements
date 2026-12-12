@@ -3,6 +3,7 @@ import type { ViewStyle } from "react-native";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 import type { MobileThemeVariables } from "../../lib/mobileTheme";
+import { GLASS_ROW_CARD_GUTTER } from "../../z0/glass/glassTextScrim";
 
 export const THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME = "px-5 py-2.5";
 export const THREAD_LIST_V2_ROW_DIVIDERS = true;
@@ -31,20 +32,27 @@ export function getThreadListV2RowAppearance(
   theme: MobileThemeVariables,
   sidebarPane: boolean,
   selected: boolean,
+  /** `glassTextScrim`: the clear glass screen gives row text no backing of its own. */
+  textScrim?: string,
 ) {
   const selectedBackgroundColor = theme["--color-thread-selected"];
+  const glassRow = !sidebarPane && textScrim !== undefined;
   const style: ViewStyle | undefined = sidebarPane
     ? {
         backgroundColor: selected ? selectedBackgroundColor : theme["--color-drawer"],
         borderRadius: THREAD_LIST_V2_SIDEBAR_ROW_STYLE.borderRadius,
       }
-    : undefined;
+    : glassRow
+      ? { backgroundColor: textScrim, borderRadius: THREAD_LIST_V2_SIDEBAR_ROW_STYLE.borderRadius }
+      : undefined;
   const swipeContainerStyle: ViewStyle | undefined = sidebarPane
     ? THREAD_LIST_V2_SIDEBAR_ROW_CONTAINER_STYLE
-    : undefined;
+    : glassRow
+      ? { ...THREAD_LIST_V2_SIDEBAR_ROW_CONTAINER_STYLE, ...GLASS_ROW_CARD_GUTTER }
+      : undefined;
 
   return {
-    className: sidebarPane ? undefined : "bg-screen",
+    className: sidebarPane || glassRow ? undefined : "bg-screen",
     interactionClassName: sidebarPane ? "bg-thread-hover" : "bg-row-hover",
     interactionOpacity: selected ? 0 : 1,
     pressFeedback: {},
@@ -62,13 +70,15 @@ export function getThreadListV2RowAppearance(
       ? "accent-drawer-foreground-muted"
       : "accent-foreground-tertiary",
     style,
-    cardStyle: sidebarPane ? { ...style, ...THREAD_LIST_V2_SIDEBAR_ROW_STYLE } : undefined,
+    cardStyle: sidebarPane ? { ...style, ...THREAD_LIST_V2_SIDEBAR_ROW_STYLE } : style,
     swipeContainerStyle,
     swipeBackgroundColor: theme[sidebarPane ? "--color-drawer" : "--color-screen"],
     providerIconSurfaceColor: sidebarPane
       ? selected
         ? selectedBackgroundColor
         : theme["--color-drawer"]
-      : theme["--color-screen"],
+      : glassRow
+        ? textScrim
+        : theme["--color-screen"],
   };
 }
