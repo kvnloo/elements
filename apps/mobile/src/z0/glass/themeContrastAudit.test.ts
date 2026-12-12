@@ -87,6 +87,7 @@ describe("text contrast as painted", () => {
     const theme = resolveReadableTheme(variables, resolveWindowGlassPlan(mode, blur));
     const failures = failingTextContrast(theme.variables, {
       glassRootColor: theme.glassRootColor,
+      glassTextScrim: theme.glassTextScrim,
     }).map((finding) => `${finding.text} on ${finding.background}: ${finding.ratio.toFixed(2)}`);
     expect(failures).toEqual([]);
   });
@@ -95,16 +96,19 @@ describe("text contrast as painted", () => {
 describe("readableWindowGlassPlan", () => {
   const dark = getMobileThemeVariables(DEFAULT_MOBILE_THEME_ID, "dark");
 
-  it("thickens a see-through tint until body text reads over a white wallpaper", () => {
+  it("keeps a see-through body and thickens only the local scrim over a white wallpaper", () => {
     const asked = resolveWindowGlassPlan("clear", false)!;
     const plan = readableWindowGlassPlan(dark, asked)!;
-    expect(plan.tint).toBeGreaterThan(asked.tint);
-    expect(plan.tint).toBeLessThan(1);
+    expect(plan.tint).toBe(0.2);
+    expect(plan.pane).toBeGreaterThan(asked.pane);
+    expect(plan.pane).toBeLessThan(1);
   });
 
-  it("never thins the tint the mode asked for", () => {
+  it("clamps custom bodies into the see-through band and never thins the pane", () => {
     const asked = { tint: 0.95, pane: 0.3, blurDp: 0 };
-    expect(readableWindowGlassPlan(dark, asked)).toBe(asked);
+    const plan = readableWindowGlassPlan(dark, asked)!;
+    expect(plan.tint).toBe(0.58);
+    expect(plan.pane).toBeGreaterThanOrEqual(0.3);
     expect(readableWindowGlassPlan(dark, null)).toBeNull();
   });
 });

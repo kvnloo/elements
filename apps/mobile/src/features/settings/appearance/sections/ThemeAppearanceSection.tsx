@@ -44,7 +44,7 @@ function resolveSwatchColors(
   appearance: MobileThemeAppearance,
   palettes: Pick<
     ReturnType<typeof useAppearancePreferences>,
-    "systemColorPalettes" | "desktopColorPalettes"
+    "systemColorPalettes" | "desktopColorPalettes" | "wallpaperPalettes"
   >,
 ) {
   const palette =
@@ -52,7 +52,9 @@ function resolveSwatchColors(
       ? palettes.desktopColorPalettes?.[appearance]
       : themeId === "material-you"
         ? palettes.systemColorPalettes?.[appearance]
-        : undefined;
+        : themeId === "wallpaper"
+          ? palettes.wallpaperPalettes?.[appearance]
+          : undefined;
   return palette
     ? { canvas: palette.surface, accent: palette.primary }
     : getMobileThemePreviewColors(themeId, appearance);
@@ -118,14 +120,16 @@ export function ThemeAppearanceSection() {
     systemColorsAvailable,
     desktopColorPalettes,
     systemColorPalettes,
+    wallpaperPalettes,
     windowGlassAvailable,
   } = useAppearancePreferences();
-  const palettes = { systemColorPalettes, desktopColorPalettes };
+  const palettes = { systemColorPalettes, desktopColorPalettes, wallpaperPalettes };
   const [splitOpen, setSplitOpen] = useState(themeIds.light !== themeIds.dark);
   const themes = MOBILE_THEME_OPTIONS.filter(
     (theme) =>
       (theme.id !== "material-you" || systemColorsAvailable) &&
-      (theme.id !== "desktop" || windowGlassAvailable || desktopColorPalettes !== null),
+      (theme.id !== "desktop" || windowGlassAvailable || desktopColorPalettes !== null) &&
+      (theme.id !== "wallpaper" || windowGlassAvailable),
   );
 
   const rail = (

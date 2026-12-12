@@ -73,7 +73,8 @@ export function ComponentCatalogScreen() {
                 (id !== "material-you" || appearance.systemColorsAvailable) &&
                 (id !== "desktop" ||
                   appearance.windowGlassAvailable ||
-                  appearance.desktopColorPalettes !== null),
+                  appearance.desktopColorPalettes !== null) &&
+                (id !== "wallpaper" || appearance.windowGlassAvailable),
             ).map((id) => (
               <Chip
                 key={id}

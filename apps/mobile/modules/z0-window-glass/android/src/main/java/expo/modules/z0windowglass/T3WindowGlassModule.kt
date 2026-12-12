@@ -2,6 +2,7 @@ package expo.modules.z0windowglass
 
 import android.app.Activity
 import android.app.ActivityOptions
+import android.app.WallpaperManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -9,6 +10,8 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.Display
 import android.view.View
@@ -271,7 +274,7 @@ object T3BackdropPhoto {
 class T3WindowGlassModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("T3WindowGlass")
-    Events("onDesktopColorsChange")
+    Events("onDesktopColorsChange", "onWallpaperColorsChange")
 
     Function("readDesktopColors") {
       appContext.reactContext
@@ -336,6 +339,12 @@ class T3WindowGlassModule : Module() {
       json
     }
 
+    // Reads WallpaperColors without persisting them over the Desktop palette.
+    AsyncFunction("peekWallpaperColors") {
+      val context = appContext.reactContext ?: return@AsyncFunction null
+      PywalExtractor.extractWallpaperColorsJson(context)
+    }
+
     AsyncFunction("extractColorsFromImageUri") { uriString: String ->
       val context = appContext.reactContext ?: return@AsyncFunction null
       val json = PywalExtractor.extractColorsFromImageUri(context, uriString) ?: return@AsyncFunction null
@@ -388,8 +397,36 @@ class T3WindowGlassModule : Module() {
 
     OnStartObserving {
       desktopColorsListener = { json -> sendEvent("onDesktopColorsChange", mapOf("colors" to json)) }
+      startWallpaperColorsWatch()
     }
-    OnStopObserving { desktopColorsListener = null }
+    OnStopObserving {
+      desktopColorsListener = null
+      stopWallpaperColorsWatch()
+    }
+  }
+
+  private var wallpaperColorsListener: WallpaperManager.OnColorsChangedListener? = null
+
+  // An empty `colors` string means the wallpaper changed but carries no usable seed.
+  private fun startWallpaperColorsWatch() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1 || wallpaperColorsListener != null) return
+    val context = appContext.reactContext ?: return
+    val manager = runCatching { WallpaperManager.getInstance(context) }.getOrNull() ?: return
+    val listener = WallpaperManager.OnColorsChangedListener { _, which ->
+      if ((which and WallpaperManager.FLAG_SYSTEM) == 0) return@OnColorsChangedListener
+      val json = PywalExtractor.extractWallpaperColorsJson(context) ?: ""
+      sendEvent("onWallpaperColorsChange", mapOf("colors" to json))
+    }
+    runCatching { manager.addOnColorsChangedListener(listener, Handler(Looper.getMainLooper())) }
+      .onSuccess { wallpaperColorsListener = listener }
+  }
+
+  private fun stopWallpaperColorsWatch() {
+    val listener = wallpaperColorsListener ?: return
+    wallpaperColorsListener = null
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return
+    val context = appContext.reactContext ?: return
+    runCatching { WallpaperManager.getInstance(context).removeOnColorsChangedListener(listener) }
   }
 
   private fun saveAndNotifyColors(context: Context, json: String) {

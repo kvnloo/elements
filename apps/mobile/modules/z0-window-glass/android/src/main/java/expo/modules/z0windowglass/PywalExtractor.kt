@@ -145,6 +145,8 @@ object PywalExtractor {
       put("surfaceVariant", hexNoHash(surfaceVariant))
       put("outline", hexNoHash(outline))
       put("error", "e75e78")
+      put("seed", hexNoHash(dominantArgb))
+      put("accentSeed", hexNoHash(accentArgb))
       put("source", source)
     }.toString()
   }

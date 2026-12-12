@@ -79,13 +79,22 @@ import {
   extractColorsFromImageUri,
   extractWallpaperColors,
   isWindowGlassAvailable,
+  peekWallpaperColors,
   readDesktopColorsJson,
   saveDesktopColors,
   setWindowGlass as applyNativeWindowGlass,
   readBackdropPhotoUri,
   subscribeBackdropPhotoUri,
   subscribeDesktopColors,
+  subscribeWallpaperColors,
 } from "../../../z0/glass/native-window-glass";
+import {
+  createRefreshGate,
+  createWallpaperPaletteTracker,
+  wallpaperPaletteSetToPalettes,
+  WALLPAPER_REFRESH_MIN_MS,
+  type WallpaperPaletteRecord,
+} from "../../../z0/glass/wallpaperPalette";
 import { Z0LiquidGlassView } from "../../../z0/glass/Z0LiquidGlassView";
 import { getMobileThemeRuntimeVariables } from "../../../lib/mobileThemeVariables";
 import { DEFAULT_MOBILE_THEME_ID, type MobileThemeVariables } from "../../../lib/mobileTheme";
@@ -94,6 +103,7 @@ import {
   createMobileThemeSelectionPatch,
   isMobilePaletteThemeId,
   normalizeMobileThemeMode,
+  type MobilePaletteThemeId,
   resolveMobileThemeIds,
   type MobileThemeAppearance,
   type MobileThemeId,
@@ -123,6 +133,10 @@ interface AppearancePreferencesContextValue {
   readonly systemColorPalettes: ReturnType<typeof readSystemColorPalettes>;
   /** Palette pushed from the desktop's dotfiles; null until one arrives. */
   readonly desktopColorPalettes: MaterialYouPalettes | null;
+  /** Paired light/dark palette generated from the wallpaper seed (or its honest fallback). */
+  readonly wallpaperPalettes: MaterialYouPalettes;
+  /** Where the wallpaper seed came from, when, and the glass it is painted under. */
+  readonly wallpaperPaletteRecord: WallpaperPaletteRecord;
   /** In-memory live theme preview from voice or ephemeral UI; null when inactive. */
   readonly ephemeralPalette: EphemeralPalette | null;
   /** Commits the active ephemeral palette to persisted desktop colors. */
@@ -139,6 +153,8 @@ interface AppearancePreferencesContextValue {
   readonly windowGlassPane: number | null;
   /** The tint painted over the wallpaper at the root; undefined for a solid window. */
   readonly glassRootColor: string | undefined;
+  /** Local scrim for text drawn straight on the clear scene; undefined for a solid window. */
+  readonly glassTextScrim: string | undefined;
   readonly setWindowGlass: (value: WindowGlassMode) => void;
   readonly setWindowGlassMaterial: (value: ElementalMaterial) => void;
   readonly setWindowGlassIntensity: (value: number) => void;
@@ -230,6 +246,64 @@ const desktopColorPalettesAtom = Atom.make((get): MaterialYouPalettes | null => 
   return read(readDesktopColorsJson());
 }).pipe(Atom.withLabel("mobile:desktop-color-palettes"));
 
+/**
+ * Wallpaper seed provenance. OS wallpaper-color events and resume refreshes are throttled to one
+ * native read per WALLPAPER_REFRESH_MIN_MS; a trailing read keeps the last event from being lost.
+ */
+const wallpaperPaletteRecordAtom = Atom.make((get): WallpaperPaletteRecord => {
+  const tracker = createWallpaperPaletteTracker(Date.now());
+  tracker.systemAccent(readSystemColorPalettes()?.dark.primary ?? null, Date.now());
+  const initial = tracker.savedColors(readDesktopColorsJson(), Date.now());
+  let disposed = false;
+  let trailing: ReturnType<typeof setTimeout> | null = null;
+  const gate = createRefreshGate();
+  const publish = (record: WallpaperPaletteRecord) => {
+    if (!disposed) get.setSelf(record);
+  };
+  const peek = () => {
+    void peekWallpaperColors().then((json) => {
+      if (json !== null) publish(tracker.androidColors(json, Date.now()));
+    });
+  };
+  const refresh = () => {
+    if (gate(Date.now())) {
+      peek();
+      return;
+    }
+    if (trailing !== null) return;
+    trailing = setTimeout(() => {
+      trailing = null;
+      if (gate(Date.now(), true)) peek();
+    }, WALLPAPER_REFRESH_MIN_MS);
+  };
+  const onResume = () => {
+    tracker.systemAccent(readSystemColorPalettes()?.dark.primary ?? null, Date.now());
+    refresh();
+  };
+  const unsubscribeWallpaper = subscribeWallpaperColors((json) => {
+    if (json === null) publish(tracker.androidColors(null, Date.now()));
+    else refresh();
+  });
+  const unsubscribeDesktop = subscribeDesktopColors((json) =>
+    publish(tracker.savedColors(json, Date.now())),
+  );
+  const change = AppState.addEventListener("change", (state) => {
+    if (state === "active") onResume();
+  });
+  const focus = AppState.addEventListener("focus", onResume);
+  gate(Date.now(), true);
+  peek();
+  get.addFinalizer(() => {
+    disposed = true;
+    if (trailing !== null) clearTimeout(trailing);
+    unsubscribeWallpaper();
+    unsubscribeDesktop();
+    change.remove();
+    focus.remove();
+  });
+  return initial;
+}).pipe(Atom.withLabel("mobile:wallpaper-palette-record"));
+
 /** Whether the window can blur the wallpaper; known after the first native apply. */
 const windowGlassBlurSupportedAtom = Atom.make(false).pipe(
   Atom.withLabel("mobile:window-glass-blur-supported"),
@@ -270,7 +344,7 @@ const windowGlassResolvedTargetAtom = Atom.make((get): WindowGlassNativeTarget |
 
 function resolveThemeVariablesByAppearance(
   themeIds: MobileThemeIds,
-  palettes: Readonly<Record<"material-you" | "desktop", MaterialYouPalettes | null>>,
+  palettes: Readonly<Record<MobilePaletteThemeId, MaterialYouPalettes | null>>,
   glass: WindowGlassPlan | null,
   ephemeralPalette: EphemeralPalette | null = null,
 ): Readonly<Record<MobileThemeAppearance, ReadableTheme>> {
@@ -440,9 +514,19 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
     ephemeralPalette === null && themeId === "material-you" && isSystemColorsAvailable;
   const systemColorPalettes = useAtomValue(systemColorPalettesAtom);
   const desktopColorPalettes = useAtomValue(desktopColorPalettesAtom);
+  const wallpaperSeedRecord = useAtomValue(wallpaperPaletteRecordAtom);
+  const wallpaperPalettes = useMemo(
+    () =>
+      wallpaperPaletteSetToPalettes({
+        light: wallpaperSeedRecord.generatedLight,
+        dark: wallpaperSeedRecord.generatedDark,
+      }),
+    [wallpaperSeedRecord],
+  );
   const paletteThemeActive =
     ephemeralPalette !== null ||
     systemColorsActive ||
+    themeId === "wallpaper" ||
     (themeId === "desktop" && desktopColorPalettes !== null);
   const windowGlass = useAtomValue(windowGlassModeAtom);
   const windowGlassMaterial = isWindowGlassAvailable
@@ -476,11 +560,22 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
     () =>
       resolveThemeVariablesByAppearance(
         themeIds,
-        { "material-you": systemColorPalettes, desktop: desktopColorPalettes },
+        {
+          "material-you": systemColorPalettes,
+          desktop: desktopColorPalettes,
+          wallpaper: wallpaperPalettes,
+        },
         windowGlassPlan,
         ephemeralPalette,
       ),
-    [themeIds, systemColorPalettes, desktopColorPalettes, windowGlassPlan, ephemeralPalette],
+    [
+      themeIds,
+      systemColorPalettes,
+      desktopColorPalettes,
+      wallpaperPalettes,
+      windowGlassPlan,
+      ephemeralPalette,
+    ],
   );
   const themeVariablesByAppearance = useMemo(
     () => ({
@@ -491,7 +586,16 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
   );
   const themeVariables = themeVariablesByAppearance[themeAppearance];
   const glassRootColor = readableThemes[themeAppearance].glassRootColor;
-  const windowGlassPane = windowGlassPlan?.pane ?? null;
+  const glassTextScrim = readableThemes[themeAppearance].glassTextScrim;
+  const readablePlan = readableThemes[themeAppearance].plan ?? null;
+  const windowGlassPane = readablePlan?.pane ?? null;
+  const wallpaperPaletteRecord = useMemo<WallpaperPaletteRecord>(
+    () => ({
+      ...wallpaperSeedRecord,
+      effectiveGlass: readablePlan ? { body: readablePlan.tint, local: readablePlan.pane } : null,
+    }),
+    [wallpaperSeedRecord, readablePlan],
+  );
   const activeThemeName = getMobileUniwindThemeName(
     ephemeralPalette ? "desktop" : themeId,
     themeAppearance,
@@ -673,7 +777,7 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
   const extractSystemWallpaperColors = useCallback(async (): Promise<boolean> => {
     const json = await extractWallpaperColors();
     if (!json) return false;
-    void savePreferences(createMobileThemePairPatch("desktop"));
+    void savePreferences(createMobileThemePairPatch("wallpaper"));
     return true;
   }, [savePreferences]);
 
@@ -681,7 +785,7 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
     async (uri: string): Promise<boolean> => {
       const json = await extractColorsFromImageUri(uri);
       if (!json) return false;
-      void savePreferences(createMobileThemePairPatch("desktop"));
+      void savePreferences(createMobileThemePairPatch("wallpaper"));
       if (storedPreferences?.matchMyScreenOptIn === true) {
         const seeds = seedsFromColorsJson(json);
         if (seeds.length > 0) void savePreferences({ matchMyScreenColors: seeds });
@@ -723,6 +827,8 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       themeVariablesByAppearance,
       systemColorPalettes,
       desktopColorPalettes,
+      wallpaperPalettes,
+      wallpaperPaletteRecord,
       ephemeralPalette,
       persistEphemeralPalette,
       paletteThemeActive,
@@ -734,6 +840,7 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       windowGlassBlurSupported,
       windowGlassPane,
       glassRootColor,
+      glassTextScrim,
       setWindowGlass,
       setWindowGlassMaterial,
       setWindowGlassIntensity,
@@ -773,6 +880,8 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       themeVariablesByAppearance,
       systemColorPalettes,
       desktopColorPalettes,
+      wallpaperPalettes,
+      wallpaperPaletteRecord,
       ephemeralPalette,
       persistEphemeralPalette,
       paletteThemeActive,
@@ -783,6 +892,7 @@ export function AppearancePreferencesProvider(props: { readonly children: ReactN
       windowGlassBlurSupported,
       windowGlassPane,
       glassRootColor,
+      glassTextScrim,
       setWindowGlass,
       setWindowGlassMaterial,
       setWindowGlassIntensity,

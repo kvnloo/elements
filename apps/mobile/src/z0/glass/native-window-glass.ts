@@ -31,6 +31,14 @@ export async function extractWallpaperColors(): Promise<string | null> {
   return null;
 }
 
+export async function peekWallpaperColors(): Promise<string | null> {
+  return null;
+}
+
+export function subscribeWallpaperColors(_listener: (json: string | null) => void): () => void {
+  return () => {};
+}
+
 export async function extractColorsFromImageUri(_uri: string): Promise<string | null> {
   return null;
 }

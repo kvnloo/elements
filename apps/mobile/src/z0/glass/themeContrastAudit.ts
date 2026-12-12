@@ -116,6 +116,11 @@ export interface ContrastFinding {
 export interface ContrastAuditOptions {
   /** See-through window: the wallpaper is under the root tint. Checked against black and white. */
   readonly glassRootColor?: string;
+  /**
+   * Local scrim that text-bearing surfaces paint in glass mode. Text on a fully clear scene
+   * background is judged on this scrim rather than on the thin body tint alone.
+   */
+  readonly glassTextScrim?: string;
 }
 
 /** Lowest contrast for each (text, background) pair across every backdrop in play. */
@@ -147,11 +152,13 @@ function filledBackgrounds(
   if (!backgroundColor) return [];
   const screen = parse(variables["--color-screen"]) ?? ([0, 0, 0, 1] as const);
   const root = options.glassRootColor ? parse(options.glassRootColor) : null;
+  const textScrim = root && options.glassTextScrim ? parse(options.glassTextScrim) : null;
   const backdrops: ReadonlyArray<Rgb> = root
     ? [over(root, [0, 0, 0]), over(root, [255, 255, 255])]
     : [[0, 0, 0]];
   return backdrops.map((backdrop) => {
     const scene = over(screen, backdrop);
+    if (textScrim && backgroundColor[3] === 0) return over(textScrim, scene);
     const card = over(parse(variables["--color-card"]) ?? screen, scene);
     return over(backgroundColor, ON_CARD.has(background) ? card : scene);
   });

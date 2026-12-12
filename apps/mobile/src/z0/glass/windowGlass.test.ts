@@ -15,6 +15,8 @@ import {
   WINDOW_GLASS_MODES,
   applyWindowGlass,
   colorWithAlphaHex,
+  combinedGlassAlpha,
+  localScrimAlpha,
   normalizeElementalMaterial,
   normalizeWindowGlassIntensity,
   normalizeWindowGlassMode,
@@ -22,7 +24,9 @@ import {
   resolveWindowGlassPlan,
   windowGlassLabel,
   windowGlassRootColor,
+  WINDOW_GLASS_BODY_ALPHA,
 } from "./windowGlass";
+import { minimumTextContrast } from "./themeContrastAudit";
 import { PYWAL_PRESETS, desktopColorsToPalettes, parseDesktopColors } from "./desktopColors";
 
 const dark = (defaultThemeVariables as Record<string, MobileThemeVariables>).dark!;
@@ -68,12 +72,39 @@ describe("resolveWindowGlassPlan", () => {
     expect(normalizeElementalMaterial("obsidian")).toBe("none");
   });
 
-  it("keeps clear and prism readable below opaque levels", () => {
-    for (const mode of ["clear", "prism"] as const) {
-      const asked = resolveWindowGlassPlan(mode, false)!;
-      const readable = readableWindowGlassPlan(dark, asked)!;
-      expect(readable.tint).toBeGreaterThanOrEqual(asked.tint);
-      expect(readable.tint).toBeLessThan(0.85);
+  it("holds the body at the preset alpha and reads through a local scrim", () => {
+    const light = (defaultThemeVariables as Record<string, MobileThemeVariables>).light!;
+    for (const [variables, appearance] of [
+      [dark, "dark"],
+      [light, "light"],
+    ] as const) {
+      for (const mode of ["clear", "prism", "frosted"] as const) {
+        for (const blur of [false, true]) {
+          const asked = resolveWindowGlassPlan(mode, blur)!;
+          const readable = readableWindowGlassPlan(variables, asked)!;
+          expect(readable.tint).toBe(WINDOW_GLASS_BODY_ALPHA[mode][appearance]);
+          expect(readable.tint).toBeGreaterThanOrEqual(0.2);
+          expect(readable.tint).toBeLessThanOrEqual(0.58);
+          expect(readable.pane).toBeGreaterThanOrEqual(asked.pane);
+          const theme = resolveReadableTheme(variables, asked);
+          const ratio = minimumTextContrast(
+            theme.variables,
+            ["--color-foreground", "--color-header-foreground"],
+            { glassRootColor: theme.glassRootColor, glassTextScrim: theme.glassTextScrim },
+          );
+          expect(ratio).toBeGreaterThanOrEqual(4.5);
+          expect(combinedGlassAlpha(readable.tint, readable.pane)).toBeGreaterThan(readable.tint);
+        }
+      }
+    }
+  });
+
+  it("solves the local scrim from the required coverage", () => {
+    expect(localScrimAlpha(0.72, 0.2)).toBeCloseTo(0.65, 2);
+    expect(localScrimAlpha(0.8, 0.58)).toBeCloseTo(0.5238, 3);
+    expect(localScrimAlpha(0.3, 0.42)).toBe(0);
+    for (const body of [0.2, 0.3, 0.42, 0.46, 0.58]) {
+      expect(combinedGlassAlpha(body, localScrimAlpha(0.8, body))).toBeCloseTo(0.8, 6);
     }
   });
 
@@ -122,7 +153,7 @@ describe("applyWindowGlass", () => {
     const glass = applyWindowGlass(dark, plan);
     const alpha = (color: string) => Number.parseInt(color.slice(7, 9), 16) / 255;
     expect(alpha(glass["--color-screen"])).toBe(0);
-    expect(alpha(glass["--color-header"])).toBe(0);
+    expect(alpha(glass["--color-header"])).toBeCloseTo(0.25, 2);
     expect(alpha(glass["--color-sheet"])).toBe(0);
     // ScreenContent uses this background for Android Settings pages.
     expect(alpha(glass["--color-sheet-solid"])).toBe(0);

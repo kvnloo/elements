@@ -14,12 +14,13 @@ interface T3WindowGlassModule {
   readDesktopColors(): string | null;
   saveDesktopColors(json: string): boolean;
   extractWallpaperColors(): Promise<string | null>;
+  peekWallpaperColors?(): Promise<string | null>;
   extractColorsFromImageUri(uri: string): Promise<string | null>;
   clearDesktopColors(): void;
   thermalHeadroom?(): number;
   setMotionRefresh?(moving: boolean): Promise<boolean>;
   addListener(
-    event: "onDesktopColorsChange",
+    event: "onDesktopColorsChange" | "onWallpaperColorsChange",
     listener: (event: { readonly colors: string }) => void,
   ): { remove(): void };
 }
@@ -55,6 +56,19 @@ export function saveDesktopColors(json: string): boolean {
 
 export async function extractWallpaperColors(): Promise<string | null> {
   return NativeWindowGlass ? NativeWindowGlass.extractWallpaperColors() : null;
+}
+
+/** Current WallpaperColors as palette JSON, without replacing the saved Desktop palette. */
+export async function peekWallpaperColors(): Promise<string | null> {
+  return (await NativeWindowGlass?.peekWallpaperColors?.()) ?? null;
+}
+
+/** Fires when the system wallpaper's colours change; null when it carries no usable seed. */
+export function subscribeWallpaperColors(listener: (json: string | null) => void): () => void {
+  const subscription = NativeWindowGlass?.addListener("onWallpaperColorsChange", (event) =>
+    listener(event.colors === "" ? null : event.colors),
+  );
+  return () => subscription?.remove();
 }
 
 export async function extractColorsFromImageUri(uri: string): Promise<string | null> {

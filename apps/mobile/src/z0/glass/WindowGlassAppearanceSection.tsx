@@ -8,6 +8,7 @@ import { SettingsSection } from "../../features/settings/components/SettingsSect
 import { SliderRow } from "../../components/ui/SliderRow";
 import { Z0LiquidGlassView } from "./Z0LiquidGlassView";
 import { PYWAL_PRESETS, desktopColorsToJson } from "./desktopColors";
+import { wallpaperSourceLabel } from "./wallpaperPalette";
 import { GLASS_MODES, GLASS_MODE_ORDER, setGlassColorMode, useGlassColorMode } from "./glassV2";
 import {
   clearBackdropPhotoUri,
@@ -133,6 +134,7 @@ export function WindowGlassAppearanceSection() {
     themeAppearance,
     themeVariables,
     desktopColorPalettes,
+    wallpaperPaletteRecord,
     windowGlass,
     windowGlassMaterial,
     windowGlassIntensity,
@@ -397,7 +399,12 @@ export function WindowGlassAppearanceSection() {
         {textureOpen ? (
           <View className="gap-2">
             <Text style={{ color: muted, fontSize: 12, fontWeight: "600" }}>
-              PYWAL WALLPAPER COLORS {themeId === "desktop" ? "(ACTIVE)" : ""}
+              PYWAL WALLPAPER COLORS{" "}
+              {themeId === "desktop"
+                ? "(ACTIVE)"
+                : themeId === "wallpaper"
+                  ? `(ACTIVE: ${wallpaperSourceLabel(wallpaperPaletteRecord.source)})`
+                  : ""}
             </Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
               <PillOption

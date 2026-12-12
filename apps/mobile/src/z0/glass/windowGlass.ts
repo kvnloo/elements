@@ -1,8 +1,11 @@
 import { themeColorToNativeColor, type MobileThemeVariables } from "../../lib/mobileTheme";
 import {
+  contrast,
   enforceTextContrast,
   minimumTextContrast,
+  parse,
   TEXT_CONTRAST_MINIMUM,
+  type Rgb,
 } from "./themeContrastAudit";
 
 /**
@@ -70,12 +73,52 @@ export const ELEMENTAL_MATERIALS: ReadonlyArray<ElementalMaterial> = [
 export const DEFAULT_WINDOW_GLASS_INTENSITY = 0.65;
 
 export interface WindowGlassPlan {
-  /** Opacity of the one tint layer painted over the wallpaper at the app root. */
+  /** Body tint: the one layer painted over the wallpaper at the app root. */
   readonly tint: number;
-  /** Opacity of panes (cards, the thread canvas) on top of that tint. */
+  /** Local scrim on text-bearing surfaces (rows, cards, composer, pills, messages, chips). */
   readonly pane: number;
   /** Requested window background blur; 0 when the device cannot blur other windows. */
   readonly blurDp: number;
+  readonly mode?: WindowGlassMode;
+}
+
+export type WindowGlassAppearance = "light" | "dark";
+
+/**
+ * Body tint per preset. The body stays thin so the wallpaper reads through; text gets its
+ * contrast from a local scrim instead of thickening the whole window.
+ */
+export const WINDOW_GLASS_BODY_ALPHA = {
+  clear: { dark: 0.2, light: 0.3 },
+  prism: { dark: 0.3, light: 0.42 },
+  frosted: { dark: 0.46, light: 0.58 },
+} as const satisfies Partial<Record<WindowGlassMode, Record<WindowGlassAppearance, number>>>;
+
+export const WINDOW_GLASS_BODY_MIN = 0.2;
+export const WINDOW_GLASS_BODY_MAX = 0.58;
+export const WINDOW_GLASS_LOCAL_MAX = 0.95;
+
+export function windowGlassBodyAlpha(
+  mode: WindowGlassMode | undefined,
+  appearance: WindowGlassAppearance,
+  requested: number,
+): number {
+  if (mode === "clear" || mode === "prism" || mode === "frosted") {
+    return WINDOW_GLASS_BODY_ALPHA[mode][appearance];
+  }
+  return round2(Math.min(WINDOW_GLASS_BODY_MAX, Math.max(WINDOW_GLASS_BODY_MIN, requested)));
+}
+
+/** Local scrim alpha that brings a `body` tint up to an effective `required` coverage. */
+export function localScrimAlpha(required: number, body: number): number {
+  if (required <= body) return 0;
+  if (body >= 1) return 0;
+  return Math.min(1, (required - body) / (1 - body));
+}
+
+/** Coverage of a local scrim stacked on the body tint: 1 - (1 - body)(1 - local). */
+export function combinedGlassAlpha(body: number, local: number): number {
+  return 1 - (1 - body) * (1 - local);
 }
 
 const MIN_INTENSITY = 0.15;
@@ -152,7 +195,7 @@ export function resolveWindowGlassPlan(
   const strength = normalizeWindowGlassBlurStrength(blurStrength);
 
   if (mode === "clear") {
-    return { tint: round2(0.24 + 0.28 * level), pane: 0.24, blurDp: 0 };
+    return { tint: round2(0.24 + 0.28 * level), pane: 0.24, blurDp: 0, mode };
   }
   if (blurSupported) {
     const [base, perDepth, pane] = BLURRED_SCRIM[mode];
@@ -160,6 +203,7 @@ export function resolveWindowGlassPlan(
       tint: round2(base + perDepth * level),
       pane,
       blurDp: blurStrengthToDp(strength),
+      mode,
     };
   }
   const [base, perDepth, pane, diffusion] = FALLBACK_SCRIM[mode];
@@ -167,6 +211,7 @@ export function resolveWindowGlassPlan(
     tint: round2(Math.min(0.92, base + perDepth * level + diffusion * strength)),
     pane,
     blurDp: 0,
+    mode,
   };
 }
 
@@ -175,12 +220,15 @@ export function resolveWindowGlassPlan(
 // the tint is painted once at the root instead (`windowGlassRootColor`).
 const SCENE_VARIABLES = [
   "--color-screen",
-  "--color-header",
-  "--color-drawer",
   "--color-status-bar",
   "--color-sheet",
   "--color-sheet-solid",
 ] as const satisfies ReadonlyArray<keyof MobileThemeVariables>;
+
+// Chrome that carries its own text paints the local scrim, not the bare body tint.
+const TEXT_CHROME_VARIABLES = ["--color-header", "--color-drawer"] as const satisfies ReadonlyArray<
+  keyof MobileThemeVariables
+>;
 
 // Panes on top of the tint: the glass panels the content sits on.
 // `--color-card-alt` is intentionally excluded: upstream menus, popovers, dialogs, and action
@@ -224,6 +272,9 @@ export function applyWindowGlass(
   if (!plan) return variables;
   const next: Record<string, string> = { ...variables };
   for (const name of SCENE_VARIABLES) next[name] = colorWithAlphaHex(variables[name], 0);
+  for (const name of TEXT_CHROME_VARIABLES) {
+    next[name] = colorWithAlphaHex(variables[name], plan.pane);
+  }
   for (const name of PANE_VARIABLES) next[name] = colorWithAlphaHex(variables[name], plan.pane);
   for (const name of OPAQUE_OVERLAY_VARIABLES) next[name] = colorWithAlphaHex(variables[name], 1);
   next["--color-card-alt"] = colorWithAlphaHex(variables["--color-card-alt"], 1);
@@ -265,59 +316,85 @@ const PRIMARY_TEXT_ROLES = [
   "--color-foreground",
   "--color-header-foreground",
   "--color-drawer-foreground",
+  "--color-thread-selected-foreground",
 ] as const satisfies ReadonlyArray<keyof MobileThemeVariables>;
 
-/**
- * Keep Clear/Prism genuinely see-through (AA 4.5:1) while blurred or denser tints preserve higher headroom.
- */
+// Without window blur the wallpaper's detail sits right behind the glyphs, so the local scrim
+// is held to a higher target instead of thickening the body.
 function primaryTextTarget(plan: WindowGlassPlan): number {
-  return plan.blurDp > 0 || plan.tint < 0.52 ? TEXT_CONTRAST_MINIMUM : 5.5;
+  return plan.blurDp > 0 ? TEXT_CONTRAST_MINIMUM : 5.5;
+}
+
+function themeAppearanceOf(variables: MobileThemeVariables): WindowGlassAppearance {
+  const screen = parse(variables["--color-screen"]);
+  if (!screen) return "dark";
+  const rgb: Rgb = [screen[0], screen[1], screen[2]];
+  return contrast(rgb, [0, 0, 0]) > contrast(rgb, [255, 255, 255]) ? "light" : "dark";
+}
+
+/** Text-bearing surfaces paint the screen color at the local scrim alpha. */
+export function windowGlassTextScrim(
+  variables: MobileThemeVariables,
+  plan: WindowGlassPlan | null,
+): string | undefined {
+  return plan ? colorWithAlphaHex(variables["--color-screen"], plan.pane) : undefined;
 }
 
 /**
- * Raises the tint just enough for primary text over white/black wallpapers,
- * keeping the mode's requested tint as the floor.
+ * Holds the body tint at the preset level and solves the smallest local scrim that lets primary
+ * text read over white and black wallpapers. Never thins the pane the mode asked for.
  */
 export function readableWindowGlassPlan(
   variables: MobileThemeVariables,
   plan: WindowGlassPlan | null,
 ): WindowGlassPlan | null {
   if (!plan) return null;
+  const tint = windowGlassBodyAlpha(plan.mode, themeAppearanceOf(variables), plan.tint);
   const target = primaryTextTarget(plan);
-  const reads = (tint: number) => {
-    const candidate = { ...plan, tint };
+  const reads = (pane: number) => {
+    const candidate = { ...plan, tint, pane };
     return (
       minimumTextContrast(applyWindowGlass(variables, candidate), PRIMARY_TEXT_ROLES, {
         glassRootColor: windowGlassRootColor(variables, candidate),
+        glassTextScrim: windowGlassTextScrim(variables, candidate),
       }) >= target
     );
   };
-  if (reads(plan.tint)) return plan;
-  let low = plan.tint;
-  let high = 1;
+  if (reads(plan.pane)) return { ...plan, tint };
+  let low = plan.pane;
+  let high = WINDOW_GLASS_LOCAL_MAX;
   for (let step = 0; step < 16; step += 1) {
     const middle = (low + high) / 2;
     if (reads(middle)) high = middle;
     else low = middle;
   }
-  return { ...plan, tint: Math.ceil(high * 100) / 100 };
+  return { ...plan, tint, pane: Math.ceil(high * 100) / 100 };
 }
 
 export interface ReadableTheme {
   readonly variables: MobileThemeVariables;
-  /** The tint painted over the wallpaper at the root; undefined for a solid window. */
+  /** The body tint painted over the wallpaper at the root; undefined for a solid window. */
   readonly glassRootColor: string | undefined;
+  /** Local scrim for text drawn on clear scene backgrounds; undefined for a solid window. */
+  readonly glassTextScrim?: string;
+  readonly plan?: WindowGlassPlan | null;
 }
 
-/** Applies readable glass tint and nudges every text role to >= 4.5:1 across wallpapers. */
+/** Applies the body tint and local scrim, then nudges every text role to >= 4.5:1. */
 export function resolveReadableTheme(
   variables: MobileThemeVariables,
   plan: WindowGlassPlan | null,
 ): ReadableTheme {
   const readablePlan = readableWindowGlassPlan(variables, plan);
   const glassRootColor = windowGlassRootColor(variables, readablePlan);
+  const glassTextScrim = windowGlassTextScrim(variables, readablePlan);
   return {
-    variables: enforceTextContrast(applyWindowGlass(variables, readablePlan), { glassRootColor }),
+    variables: enforceTextContrast(applyWindowGlass(variables, readablePlan), {
+      glassRootColor,
+      glassTextScrim,
+    }),
     glassRootColor,
+    glassTextScrim,
+    plan: readablePlan,
   };
 }

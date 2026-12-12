@@ -17,13 +17,18 @@ import {
 } from "@t3tools/shared/themePreview";
 
 export const DEFAULT_MOBILE_THEME_ID = MOBILE_DEFAULT_THEME_ID;
-export const MOBILE_THEME_IDS = [...SHARED_MOBILE_THEME_IDS, "material-you", "desktop"] as const;
-export type MobileThemeId = SharedMobileThemeId | "material-you" | "desktop";
+export const MOBILE_THEME_IDS = [
+  ...SHARED_MOBILE_THEME_IDS,
+  "material-you",
+  "desktop",
+  "wallpaper",
+] as const;
+export type MobileThemeId = SharedMobileThemeId | "material-you" | "desktop" | "wallpaper";
 /** Themes whose colors come from a runtime palette (system wallpaper, desktop dotfiles). */
-export type MobilePaletteThemeId = "material-you" | "desktop";
+export type MobilePaletteThemeId = "material-you" | "desktop" | "wallpaper";
 
 export function isMobilePaletteThemeId(themeId: MobileThemeId): themeId is MobilePaletteThemeId {
-  return themeId === "material-you" || themeId === "desktop";
+  return themeId === "material-you" || themeId === "desktop" || themeId === "wallpaper";
 }
 export type MobileThemeAppearance = ThemeAppearance;
 export type MobileThemeMode = MobileThemeAppearance | "system";
@@ -37,6 +42,8 @@ export const MOBILE_THEME_OPTIONS: ReadonlyArray<{
   { id: "material-you", label: "Material You" },
   // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-only desktop theme label; English-only until it graduates.
   { id: "desktop", label: "Desktop" },
+  // oxlint-disable-next-line t3code/no-untranslated-copy -- fork-only wallpaper theme label; English-only until it graduates.
+  { id: "wallpaper", label: "Wallpaper" },
   ...BUILT_IN_THEMES.map((theme) => ({ id: theme.id as MobileThemeId, label: theme.label })),
 ];
 
