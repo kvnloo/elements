@@ -12,7 +12,7 @@ import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
 import { SymbolView } from "../../../components/ui/AppSymbol";
 import { AppText as Text, AppTextInput as TextInput } from "../../../components/ui/AppText";
 import { cn } from "../../../lib/cn";
-import { placeholderOnSubtle } from "../../../lib/surfaceContrast";
+import { placeholderOnInput } from "../../../lib/surfaceContrast";
 import { useAppearancePreferences } from "../../settings/appearance/AppearancePreferencesProvider";
 import { useEnvironmentQuery } from "../../../state/query";
 import {
@@ -188,9 +188,9 @@ export function GitCommitSheet(props: GitCommitSheetProps) {
           value={dialogCommitMessage}
           onChangeText={setDialogCommitMessage}
           placeholder={gt`Describe your changes…`}
-          placeholderColor={placeholderOnSubtle(themeVariables)}
+          placeholderColor={placeholderOnInput(themeVariables)}
           textAlignVertical="top"
-          className="min-h-24 rounded-xl bg-subtle px-4 py-3 text-base"
+          className="min-h-24 rounded-xl border border-input-border bg-input px-4 py-3 text-base"
         />
         <Text className="text-xs text-foreground-muted">
           <T>Leave empty to generate a message automatically.</T>

@@ -419,6 +419,24 @@ class BottomCell(unittest.TestCase):
         self.assertEqual(re.sub(r"[^A-Za-z0-9_.-]", "_", key), "route_SettingsLabs_bottom_t3-chat-dark_0.65")
 
 
+class IdenticalCaptures(unittest.TestCase):
+    BRANCH = "route:NewTaskBranch|t3-chat-light|1.0"
+    SETTINGS = "route:NewTaskThreadSettings|t3-chat-light|1.0"
+
+    def test_r36_md5_identical_pair_is_flagged(self):
+        self.assertEqual(
+            smc.identical_captures({self.BRANCH: "bf66e112", self.SETTINGS: "bf66e112"}),
+            [(self.BRANCH, self.SETTINGS)],
+        )
+
+    def test_distinct_captures_pass(self):
+        self.assertEqual(smc.identical_captures({self.BRANCH: "a", self.SETTINGS: "b"}), [])
+
+    def test_other_themes_are_not_cross_compared(self):
+        other = "route:NewTaskThreadSettings|t3-chat-dark|1.0"
+        self.assertEqual(smc.identical_captures({self.BRANCH: "a", other: "a"}), [])
+
+
 class SettleVerdict(unittest.TestCase):
     def test_dimmed_while_scrim_fades(self):
         self.assertEqual(smc.settle_verdict([((188, 188, 188), 0.74)]), "dimmed")

@@ -7,9 +7,9 @@ import {
 
 const MIN_TEXT_CONTRAST = 4.5;
 
-/** Placeholder colour that stays >= 4.5:1 on `bg-subtle` (the token set only guarantees `bg-input`). */
-export function placeholderOnSubtle(theme: MobileThemeVariables): string {
-  const subtle = flattenThemeColor(theme["--color-subtle"], theme["--color-sheet-solid"]);
+/** Placeholder colour that stays >= 4.5:1 on `bg-input` over the sheet (R36 P1-4: the commit box left the saturated `bg-subtle` pink). */
+export function placeholderOnInput(theme: MobileThemeVariables): string {
+  const subtle = flattenThemeColor(theme["--color-input"], theme["--color-sheet-solid"]);
   // Margin over 4.5: anti-aliased glyph pixels measured on device read ~0.1 lower than the token ratio.
   return themeColorWithContrast(theme["--color-placeholder"], subtle, MIN_TEXT_CONTRAST + 0.5);
 }

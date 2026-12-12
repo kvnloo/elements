@@ -60,3 +60,14 @@ export function androidWorkspaceNavigationColors(
       : flattenThemeColor(colors["--color-header-foreground"], containerColor),
   };
 }
+
+/**
+ * Hairline for the floating pill. In light themes its tonal fill matches the grouped cards it
+ * floats over (pink on pink, R36 P2-3), so the edge alone separates it. Dark lifts by fill.
+ * Not used when the glass lens draws the pill.
+ */
+export function floatingPillBorder(colors: MobileThemeVariables) {
+  const screen = colors["--color-screen"];
+  if (isDarkThemeColor(screen)) return null;
+  return { width: 1, color: flattenThemeColor(colors["--color-header-border"], screen) };
+}

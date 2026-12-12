@@ -156,6 +156,14 @@ describe("mobile themes", () => {
     }
   });
 
+  it.each(MOBILE_THEME_IDS)(
+    "paints the light Android header band on the sheet surface for %s (R36 P1-4/P1-5)",
+    (themeId) => {
+      const variables = getMobileThemeRuntimeVariables(themeId, "light", "android");
+      expect(variables["--color-header"]).toBe(variables["--color-sheet-solid"]);
+    },
+  );
+
   it.each(MOBILE_THEME_IDS)("separates %s filled groups from their sheets", (themeId) => {
     for (const appearance of ["light", "dark"] as const) {
       const generated = readGeneratedMobileThemeVariables(

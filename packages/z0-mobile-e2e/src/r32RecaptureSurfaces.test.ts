@@ -4,6 +4,7 @@ import * as NodePath from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  DRAFT_FLOW_RECAPTURE_ROUTES,
   R32_RECAPTURE_ROUTES,
   recaptureArtifactNames,
   recaptureLink,
@@ -33,7 +34,8 @@ describe("R32 recapture surfaces resolve to real routes (zero 'Route not found')
       const link = recaptureLink(surfaces, route);
       expect(link, `${route} must have a deepLink or showcaseLink`).toBeTruthy();
       const entry = surfaces.find((s) => s.id === `route:${route}`)!;
-      if (entry.reach?.deepLink && !entry.reach.needsParams) {
+      const draftFlow = (DRAFT_FLOW_RECAPTURE_ROUTES as ReadonlyArray<string>).includes(route);
+      if (entry.reach?.deepLink && !entry.reach.needsParams && !draftFlow) {
         expect(link).toBe(entry.reach.deepLink);
       } else {
         // Needs params: only the showcase link supplies them, and the reach table must define them.
@@ -56,6 +58,34 @@ describe("R32 recapture surfaces resolve to real routes (zero 'Route not found')
     for (const route of ["GitCommit", "ThreadWorkspace", "SettingsScheduledTaskEdit"]) {
       expect(recaptureLink(surfaces, route)).toContain("showcase/surface?id=route%3A" + route);
     }
+  });
+});
+
+describe("R37 draft-flow routes open through a seeded draft (COVERAGE-1)", () => {
+  it("NewTaskBranch and NewTaskThreadSettings use the showcase link, never the bare deep link", () => {
+    for (const route of DRAFT_FLOW_RECAPTURE_ROUTES) {
+      expect(recaptureLink(surfaces, route)).toBe(
+        `elements://showcase/surface?id=${encodeURIComponent(`route:${route}`)}`,
+      );
+    }
+  });
+
+  it("the two routes never share a link, and the reach table seeds a draft for both", () => {
+    const links = DRAFT_FLOW_RECAPTURE_ROUTES.map((route) => recaptureLink(surfaces, route));
+    expect(new Set(links).size).toBe(links.length);
+    const redirect = NodeFS.readFileSync(
+      NodePath.join(REPO_ROOT, "apps/mobile/src/z0/showcase/ShowcaseRouteRedirect.tsx"),
+      "utf8",
+    );
+    expect(redirect).toContain("showcaseDraftSeed");
+    for (const route of DRAFT_FLOW_RECAPTURE_ROUTES) {
+      expect(reachSource).toMatch(new RegExp(`"${route}",`));
+    }
+  });
+
+  it("surface-matrix.py fails a recapture whose NewTaskBranch and NewTaskThreadSettings are identical", () => {
+    const py = NodeFS.readFileSync(NodePath.join(PKG_ROOT, "bin/surface-matrix.py"), "utf8");
+    expect(py).toContain("identical_captures");
   });
 });
 

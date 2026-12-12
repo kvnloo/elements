@@ -5,7 +5,10 @@ import { MOBILE_THEME_IDS } from "../../../lib/mobileTheme";
 import { getMobileThemeRuntimeVariables } from "../../../lib/mobileThemeVariables";
 import { materialYouPaletteToMobileThemeVariables } from "../../../lib/materialYouTheme.android";
 import type { MaterialYouPalette } from "../../../lib/materialYouPalette";
-import { androidWorkspaceNavigationColors } from "./android-workspace-navigation-colors";
+import {
+  androidWorkspaceNavigationColors,
+  floatingPillBorder,
+} from "./android-workspace-navigation-colors";
 
 function luminance(hex: string) {
   const channels = hex
@@ -107,4 +110,24 @@ describe("Android workspace navigation colors", () => {
       }
     },
   );
+});
+
+describe("floatingPillBorder (R36 P2-3)", () => {
+  it("gives the light floating pill a visible hairline edge against the screen", () => {
+    for (const themeId of MOBILE_THEME_IDS) {
+      const colors = getMobileThemeRuntimeVariables(themeId, "light", "android");
+      const border = floatingPillBorder(colors);
+      expect(border, themeId).not.toBeNull();
+      expect(border!.width).toBeGreaterThan(0);
+      expect(border!.color).not.toBe(colors["--color-screen"]);
+    }
+  });
+
+  it("leaves the dark pill to its lifted fill", () => {
+    for (const themeId of MOBILE_THEME_IDS) {
+      expect(
+        floatingPillBorder(getMobileThemeRuntimeVariables(themeId, "dark", "android")),
+      ).toBeNull();
+    }
+  });
 });

@@ -427,6 +427,26 @@ def completeness(surface_ids: Iterable[str], cells: Sequence[dict], combos: Sequ
     }
 
 
+# Surfaces that must never capture byte-identical in the same (theme, scale). r36: both
+# NewTaskBranch and NewTaskThreadSettings rendered the "Choose project" picker because a bare deep
+# link has no draft, so the thread-settings sheet was never actually seen.
+MUST_DIFFER: tuple[tuple[str, str], ...] = (("route:NewTaskBranch", "route:NewTaskThreadSettings"),)
+
+
+def identical_captures(digests: dict[str, str]) -> list[tuple[str, str]]:
+    """Cell-key pairs from MUST_DIFFER whose PNG digests match. `digests` maps cell key -> hash."""
+    out: list[tuple[str, str]] = []
+    for a, b in MUST_DIFFER:
+        for key, digest in digests.items():
+            sid, _, rest = key.partition("|")
+            if sid != a:
+                continue
+            twin = f"{b}|{rest}"
+            if digests.get(twin) == digest:
+                out.append((key, twin))
+    return out
+
+
 BOTTOM_FLINGS = 6
 BOTTOM_SUFFIX = "#bottom"
 

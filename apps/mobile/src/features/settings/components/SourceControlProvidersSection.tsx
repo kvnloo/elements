@@ -21,7 +21,7 @@ import { useState } from "react";
 import { Platform, View } from "react-native";
 import { tryOpenExternalUrl } from "../../../lib/openExternalUrl";
 
-import { sourceControlProviderInteractive } from "./sourceControlProviderState";
+import { plainInstallHint, sourceControlProviderInteractive } from "./sourceControlProviderState";
 import { AppText as Text } from "../../../components/ui/AppText";
 import { Button } from "../../../components/ui/Button";
 import { SecretTextInput } from "../../../components/ui/SecretTextInput";
@@ -52,7 +52,7 @@ export function sourceControlProviderSummary(
   item: SourceControlProviderDiscoveryItem,
   resolve: MessageResolver = m,
 ): string {
-  const installHint = sourceControlInstallHintText(item.installHint, resolve);
+  const installHint = plainInstallHint(sourceControlInstallHintText(item.installHint, resolve));
   if (item.status !== "available")
     return resolve(msg`Not available on this server: ${{ hint: installHint }}`);
   const { auth } = item;

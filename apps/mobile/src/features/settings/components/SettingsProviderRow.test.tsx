@@ -11,7 +11,11 @@ vi.mock("react-native", () => ({
   Pressable: ({ children, className }: Boxed) => <button className={className}>{children}</button>,
 }));
 vi.mock("../../../components/ui/AppText", () => ({
-  AppText: ({ children, className }: Boxed) => <span className={className}>{children}</span>,
+  AppText: ({ children, className, numberOfLines }: Boxed & { numberOfLines?: number }) => (
+    <span className={className} data-lines={numberOfLines}>
+      {children}
+    </span>
+  ),
 }));
 vi.mock("../../../components/ui/AppSymbol", () => ({ SymbolView: () => <i data-chevron /> }));
 vi.mock("../../../components/ui/ThemedSwitch", () => ({ ThemedSwitch: () => <i data-switch /> }));
@@ -49,6 +53,17 @@ afterEach(() => {
 });
 
 const hasOpacity = (el: Element) => /(^|\s)opacity-\d+/.test(el.getAttribute("class") ?? "");
+
+describe("SettingsProviderRow description", () => {
+  it("never clamps the description, so install hints are not cut mid-command (R36 P1-2)", () => {
+    const el = render(true);
+    const description = [...el.querySelectorAll("span")].find((n) =>
+      n.textContent?.startsWith("Not available"),
+    );
+    expect(description).toBeDefined();
+    expect(description!.hasAttribute("data-lines")).toBe(false);
+  });
+});
 
 describe("SettingsProviderRow unavailable", () => {
   it("never dims text with opacity (R36: muted description measured 3.41:1 on light)", () => {

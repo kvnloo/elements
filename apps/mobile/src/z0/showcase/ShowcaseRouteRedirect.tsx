@@ -7,7 +7,7 @@ import { View } from "react-native";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SHOWCASE_THREAD_ID } from "../../features/showcase/showcaseCaptureModel";
 import { environmentThreadShells } from "../../state/threads";
-import { showcaseRouteParams } from "./showcaseReach";
+import { SHOWCASE_DRAFT_ROUTES, showcaseDraftSeed, showcaseRouteParams } from "./showcaseReach";
 
 /**
  * `showcase/surface?id=route:<Name>` replaces itself with the real route and its fixture params,
@@ -25,10 +25,21 @@ export function ShowcaseRouteRedirect(props: { readonly name: string }) {
       ? null
       : showcaseRouteParams(name, { environmentId, threadId: SHOWCASE_THREAD_ID });
 
+  const projectId = thread ? String(thread.projectId) : null;
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- one-shot redirect into the requested real route
   useEffect(() => {
-    if (params) navigation.dispatch(StackActions.replace(name, params));
-  }, [name, navigation, params]);
+    if (!params) return;
+    if (!SHOWCASE_DRAFT_ROUTES.includes(name) || environmentId === null || projectId === null) {
+      navigation.dispatch(StackActions.replace(name, params));
+      return;
+    }
+    // Draft-flow routes read the new-task flow a draft Thread owns; seed one with the fixture
+    // project, then open the route above it so it renders its real sheet, not "Choose project".
+    const seed = showcaseDraftSeed({ environmentId, threadId: SHOWCASE_THREAD_ID, projectId });
+    navigation.dispatch(StackActions.replace("Thread", seed));
+    navigation.dispatch(StackActions.push(name, params));
+  }, [environmentId, name, navigation, params, projectId]);
 
   return (
     <View testID="showcase-route" className="items-center justify-center p-6">

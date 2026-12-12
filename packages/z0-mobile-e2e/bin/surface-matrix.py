@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import re
@@ -259,6 +260,13 @@ def check_complete(path, surfaces, combos):
     """Offline completeness gate over an existing matrix.json (no device, no lease)."""
     cells = json.loads(path.read_text())["cells"] if path.exists() else []
     r = smc.completeness([s["id"] for s in surfaces], cells, combos)
+    digests = {c["cell"]: hashlib.md5((path.parent / c["png"]).read_bytes()).hexdigest()
+               for c in cells if c.get("png") and (path.parent / c["png"]).exists()}
+    same = smc.identical_captures(digests)
+    for a, b in same:
+        print(f"  identical capture {a} == {b}")
+    if same:
+        r["complete"] = False
     print(f"{r['expected'] - len(r['missing'])}/{r['expected']} cells captured; "
           f"{len(r['failing'])} failing across {len(r['failing_surfaces'])} surfaces; "
           f"{'COMPLETE' if r['complete'] else 'INCOMPLETE'}")

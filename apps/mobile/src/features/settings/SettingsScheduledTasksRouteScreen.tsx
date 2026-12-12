@@ -99,6 +99,7 @@ import {
 import {
   formatNextScheduledTaskRun,
   formatScheduledTaskInterval,
+  pickerRowValueClassName,
   scheduledTaskModelRowIsEmpty,
 } from "./scheduledTaskPresentation";
 import { useSettingsBottomPadding } from "./useSettingsBottomPadding";
@@ -406,8 +407,8 @@ function PickerRow(props: {
   readonly onPress: () => void;
   readonly disabled?: boolean;
   readonly borderTop?: boolean;
-  /** False for a row whose only content is an empty state; it then carries no disclosure chevron. */
-  readonly chevron?: boolean;
+  /** An empty-state row that opens another page (e.g. provider settings): link styling + chevron. */
+  readonly link?: boolean;
 }) {
   const gt = useGT();
   return (
@@ -428,19 +429,17 @@ function PickerRow(props: {
       </Text>
       <Text
         textRole="footnote"
-        className="min-w-0 flex-1 text-right text-foreground-muted"
+        className={pickerRowValueClassName(props.link === true)}
         numberOfLines={1}
       >
         {props.value}
       </Text>
-      {props.chevron === false ? null : (
-        <SymbolView
-          name="chevron.right"
-          size={14}
-          tintColorClassName="accent-chevron"
-          type="monochrome"
-        />
-      )}
+      <SymbolView
+        name="chevron.right"
+        size={14}
+        tintColorClassName="accent-chevron"
+        type="monochrome"
+      />
     </Pressable>
   );
 }
@@ -1023,8 +1022,9 @@ function TaskForm({
               shownSelection?.model ??
               (modelOptions.length ? gt`Choose model` : gt`No models. Add a provider`)
             }
-            // An empty model list is a dead end for the picker, so point at provider settings instead.
-            chevron={!scheduledTaskModelRowIsEmpty(modelOptions.length, shownSelection)}
+            // An empty model list is a dead end for the picker, so point at provider settings instead,
+            // styled as a link (R36 P1-7).
+            link={scheduledTaskModelRowIsEmpty(modelOptions.length, shownSelection)}
             onPress={() =>
               scheduledTaskModelRowIsEmpty(modelOptions.length, shownSelection)
                 ? navigation.navigate("SettingsProviderAccounts")
