@@ -60,7 +60,9 @@ describe("SettingsProviderRow unavailable", () => {
 
   it("keeps a clear disabled hierarchy: dimmed mark, muted medium label, no switch, no chevron", () => {
     const el = render(true);
-    expect(el.querySelector("[data-icon]")?.parentElement?.getAttribute("class")).toContain("opacity-60");
+    expect(el.querySelector("[data-icon]")?.parentElement?.getAttribute("class")).toContain(
+      "opacity-60",
+    );
     const label = [...el.querySelectorAll("span")].find((s) => s.textContent === "GitLab");
     expect(label?.getAttribute("class")).toContain("text-foreground-muted");
     expect(label?.getAttribute("class")).toContain("font-t3-medium");
