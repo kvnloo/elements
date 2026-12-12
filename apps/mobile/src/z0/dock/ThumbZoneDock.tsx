@@ -13,6 +13,7 @@ import {
   themeColorWithAlpha,
   themeColorWithContrast,
 } from "../../lib/mobileTheme";
+import { z0EdgeColor } from "../edgeSeparation";
 import { useZ0Handedness } from "../gestures/useZ0Handedness";
 import { z0Haptics } from "../gestures/z0Haptics";
 import { Z0GlassPopover, type Z0GlassPopoverItem } from "../glass/Z0GlassPopover";
@@ -74,8 +75,8 @@ export const ThumbZoneDock = memo(function ThumbZoneDock({
   const screenBg = flattenThemeColor(theme["--color-screen"], dark ? "#0c0c0a" : "#ffffff");
   const primary = flattenThemeColor(theme["--color-primary"], screenBg);
   const dockBg = flattenThemeColor(theme["--color-card-alt"], dark ? "#161816" : "#f4f3ee");
-  const dockBorder = themeColorWithAlpha(theme["--color-foreground"], dark ? 0.16 : 0.12);
-  const rimHighlight = themeColorWithAlpha(theme["--color-foreground"], dark ? 0.24 : 0.16);
+  const dockBorder = z0EdgeColor(theme, dark, dockBg, 0.16, 0.12, screenBg);
+  const rimHighlight = dark ? themeColorWithAlpha(theme["--color-foreground"], 0.24) : dockBorder;
   const fg = theme["--color-foreground"];
   const muted = theme["--color-foreground-muted"];
   const activeInk = themeColorWithContrast(theme["--color-primary-foreground"], primary, 4.5);
