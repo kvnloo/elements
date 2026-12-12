@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { Hct, SchemeTonalSpot, argbFromHex, hexFromArgb } from "@material/material-color-utilities";
 
-import { MOBILE_THEME_IDS } from "../../../lib/mobileTheme";
+import { MOBILE_THEME_IDS, flattenThemeColor } from "../../../lib/mobileTheme";
 import { getMobileThemeRuntimeVariables } from "../../../lib/mobileThemeVariables";
 import { materialYouPaletteToMobileThemeVariables } from "../../../lib/materialYouTheme.android";
 import type { MaterialYouPalette } from "../../../lib/materialYouPalette";
@@ -120,6 +120,17 @@ describe("floatingPillBorder (R36 P2-3)", () => {
       expect(border, themeId).not.toBeNull();
       expect(border!.width).toBeGreaterThan(0);
       expect(border!.color).not.toBe(colors["--color-screen"]);
+    }
+  });
+
+  it("keeps the light hairline >= 1.5:1 against both the screen and the grouped cards (R37 P2-3)", () => {
+    for (const themeId of MOBILE_THEME_IDS) {
+      const colors = getMobileThemeRuntimeVariables(themeId, "light", "android");
+      const border = floatingPillBorder(colors)!;
+      const screen = flattenThemeColor(colors["--color-screen"], colors["--color-screen"]);
+      const card = flattenThemeColor(colors["--color-grouped-card"], screen);
+      expect(contrast(border.color, screen), themeId).toBeGreaterThanOrEqual(1.49);
+      expect(contrast(border.color, card), themeId).toBeGreaterThanOrEqual(1.49);
     }
   });
 

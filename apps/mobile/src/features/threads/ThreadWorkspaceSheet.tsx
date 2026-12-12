@@ -18,7 +18,7 @@ import { SheetHeader } from "../../components/ui/SheetHeader";
 import { useProject, useProjects, useThreadShell } from "../../state/entities";
 import { projectEnvironment } from "../../state/projects";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { workspaceRowClassName } from "./threadWorkspaceRow";
+import { projectRowPath, workspaceRowClassName } from "./threadWorkspaceRow";
 import { useCanMoveThreadWorkspace, type useMissingWorkspace } from "./useThreadWorkspace";
 
 type WorkspaceTarget = {
@@ -160,9 +160,15 @@ export function ThreadWorkspaceSheet({ route }: StaticScreenProps<WorkspaceTarge
               className={workspaceRowClassName(selection === project.id)}
             >
               <Text className="font-t3-medium">{project.title}</Text>
-              <Text className="font-mono text-xs text-foreground-secondary">
-                {project.workspaceRoot}
-              </Text>
+              {projectRowPath(project.workspaceRoot, source) === null ? (
+                <Text className="text-xs text-foreground-secondary">
+                  <T>Current folder</T>
+                </Text>
+              ) : (
+                <Text className="font-mono text-xs text-foreground-secondary">
+                  {project.workspaceRoot}
+                </Text>
+              )}
             </Pressable>
           ))}
           {projects.length === 0 ? (

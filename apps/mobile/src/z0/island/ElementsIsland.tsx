@@ -14,6 +14,7 @@ import {
   themeColorWithAlpha,
   themeColorWithContrast,
 } from "../../lib/mobileTheme";
+import { z0EdgeColor } from "../edgeSeparation";
 import { z0Haptics } from "../gestures/z0Haptics";
 import { useDisplayCutout } from "./useDisplayCutout";
 
@@ -76,8 +77,10 @@ export const ElementsIsland = memo(function ElementsIsland({
   const primary = flattenThemeColor(theme["--color-primary"], screenBg);
   // Plane C opaque backing for the island shell.
   const islandBg = flattenThemeColor(theme["--color-card-alt"], dark ? "#151614" : "#f7f6f2");
-  const islandBorder = themeColorWithAlpha(theme["--color-foreground"], dark ? 0.18 : 0.12);
-  const islandTopHighlight = themeColorWithAlpha(theme["--color-foreground"], dark ? 0.24 : 0.14);
+  const islandBorder = z0EdgeColor(theme, dark, islandBg, screenBg, 0.18, 0.12);
+  const islandTopHighlight = dark
+    ? themeColorWithAlpha(theme["--color-foreground"], 0.24)
+    : islandBorder;
   const pillBorder = themeColorWithAlpha(theme["--color-foreground"], dark ? 0.22 : 0.14);
   const pillSpec = themeColorWithAlpha(theme["--color-primary-foreground"], 0.26);
   const activeInk = themeColorWithContrast(theme["--color-primary-foreground"], primary, 4.5);

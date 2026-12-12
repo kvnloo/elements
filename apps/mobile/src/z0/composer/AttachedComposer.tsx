@@ -48,6 +48,7 @@ import { ComposerModelChip } from "./ComposerModelChip";
 import { ComposerModelPickerSheet } from "./ComposerModelPickerSheet";
 import { setZ0DefaultModelSelection, useZ0DefaultModelSelection } from "./z0DefaultModelStore";
 import { runZ0ActionVisibly } from "../actions/notice";
+import { z0EdgeColor } from "../edgeSeparation";
 import { useZ0Handedness } from "../gestures/useZ0Handedness";
 import { ActiveFilterStrip } from "../filters/ActiveFilterStrip";
 import { composerTextToSearchQuery, setHomeSearchQuery } from "../filters/homeFilterStore";
@@ -127,7 +128,9 @@ export function AttachedComposer(props: AttachedComposerProps) {
   const mutedText = themeColorWithContrast(theme["--color-foreground-muted"], cardSurface, 3.2);
   // Keep bar surface above ghost-text ceiling (>= 0.96 dark / 0.98 light).
   const barBg = themeColorWithAlpha(theme["--color-card-alt"], dark ? 0.96 : 0.98);
-  const barBorder = theme["--color-composer-border"] || theme["--color-border"];
+  const barBorder = dark
+    ? theme["--color-composer-border"] || theme["--color-border"]
+    : z0EdgeColor(theme, false, cardSurface, screenBg, 0.12, 0.12);
 
   const providers = config?.providers ?? [];
   const sources = config?.usageLimitSources ?? [];

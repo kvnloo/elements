@@ -110,6 +110,13 @@ import { useSearchToolbarInset } from "../../components/ui/useBarInset";
 import type { AppBarSearch } from "../../components/ui/AppBar";
 import { ModelRow, ChoiceRow } from "./ThreadSettingsRows";
 import {
+  THREAD_SETTINGS_ADD_PROVIDER_MIN_HEIGHT_DP,
+  THREAD_SETTINGS_ADD_PROVIDER_ROW_CLASS,
+  THREAD_SETTINGS_ADD_PROVIDER_TEXT_CLASS,
+  openProviderSettings,
+  threadSettingsEmptyKind,
+} from "./threadSettingsEmptyState";
+import {
   compatibleRuntimeModeForChoices,
   runtimeModeChoicesForSupportedModes,
   withManagedRuntimeModeLimits,
@@ -1152,6 +1159,7 @@ function ThreadSettingsMainContent(props: {
   const m = useMessages();
   const locale = useLocale();
   const session = useThreadSettingsSession();
+  const navigation = useNavigation<NativeStackNavigationProp<Record<string, object | undefined>>>();
   const refreshProvidersCommand = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
   });
@@ -1199,10 +1207,6 @@ function ThreadSettingsMainContent(props: {
   const reduceMotionEnabled = useReduceMotionEnabled();
   const animationsReady = listLoaded && !reducedMotion && !reduceMotionEnabled;
   const catalogItems = buildThreadSettingsCatalogItems(session, m, locale);
-  const hasActiveCatalogFilter =
-    session.favoritesOnly ||
-    session.providerFilter !== null ||
-    session.searchQuery.trim().length > 0;
   const listItems = [
     ...(catalogItems.length === 0 ? ([{ kind: "empty", key: "empty" }] as const) : catalogItems),
     { kind: "options", key: "options" },
@@ -1234,17 +1238,35 @@ function ThreadSettingsMainContent(props: {
       return <Text className="mx-8 mt-2 text-xs text-foreground-muted">{item.text}</Text>;
     }
     if (item.kind === "empty") {
+      const emptyKind = threadSettingsEmptyKind(session);
       return (
         <View className="items-center px-8 py-14">
           <Text className="text-center text-sm text-foreground-muted">
-            {session.favoritesOnly &&
-            session.providerFilter === null &&
-            session.searchQuery.trim().length === 0
+            {emptyKind === "favorites"
               ? gt`No favorite models`
-              : hasActiveCatalogFilter
+              : emptyKind === "filtered"
                 ? gt`No matching models`
                 : gt`No available models`}
           </Text>
+          {emptyKind === "none" ? (
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={gt`Add a provider`}
+              onPress={() => openProviderSettings(navigation)}
+              className={THREAD_SETTINGS_ADD_PROVIDER_ROW_CLASS}
+              style={{ minHeight: THREAD_SETTINGS_ADD_PROVIDER_MIN_HEIGHT_DP }}
+            >
+              <Text className={THREAD_SETTINGS_ADD_PROVIDER_TEXT_CLASS}>
+                <T>Add a provider</T>
+              </Text>
+              <SymbolView
+                name="chevron.right"
+                size={14}
+                tintColorClassName="accent-chevron"
+                type="monochrome"
+              />
+            </Pressable>
+          ) : null}
         </View>
       );
     }
