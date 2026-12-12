@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["Z0ShareImageModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.z0shareimage.Z0ShareImageModule"]
+  }
+}
