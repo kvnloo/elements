@@ -1,0 +1,257 @@
+# Intent ledger: product decisions this fork has made, who owns the code, and the test that keeps each one true.
+#   locked            a real, passing test exists today (invariant_test is verified by src/check.mjs)
+#   calibrated        the owner decided; the test lands with the implementing PR (target_invariant_test)
+#   guessed           an inferred default waiting for the owner to confirm (see src/cards.mjs)
+#   needs_calibration no usable guess yet
+# Evidence kinds: commit:<sha> pr:<n> issue:<n> doc:<repo path>[#anchor] quote:<text> calibration:<date> <note>
+version: 1
+entries:
+  - id: GLASS-R3
+    pillar: glass
+    current_decision: Every glass text role reaches WCAG AA (4.5:1) over light and dark themes and every curated preset.
+    evidence_refs:
+      - doc:apps/mobile/src/z0/glass/REQUIREMENTS.md#R3
+      - "quote:all text has to be readable so run proper text accessibility and ui considerations"
+      - commit:b638ff4c1fd
+    owned_paths:
+      - apps/mobile/src/z0/glass/themeContrastAudit.ts
+      - apps/mobile/src/z0/glass/windowGlass.ts
+      - apps/mobile/src/z0/glass/desktopColors.ts
+    confidence: locked
+    invariant_test: "apps/mobile/src/z0/glass/themeContrastAudit.test.ts::$name: every text role reaches 4.5:1"
+
+  - id: GLASS-PRESETS-AA
+    pillar: glass
+    current_decision: All six glass presets stay WCAG AA across light and dark themes, and curated Pywal presets stay valid.
+    evidence_refs:
+      - doc:apps/mobile/src/z0/glass/REQUIREMENTS.md#R3
+      - commit:b638ff4c1fd
+    owned_paths:
+      - apps/mobile/src/z0/glass/windowGlass.ts
+      - apps/mobile/src/z0/glass/pywalPipeline.ts
+    confidence: locked
+    invariant_test: apps/mobile/src/z0/glass/windowGlass.test.ts::ensures all 6 glass presets satisfy WCAG AA contrast across light and dark themes
+
+  - id: GLASS-R15
+    pillar: glass
+    current_decision: A see-through tint thickens until body text reads over a white wallpaper, and never thins below the tint the mode asked for.
+    evidence_refs:
+      - doc:apps/mobile/src/z0/glass/REQUIREMENTS.md#R15
+      - "quote:use lower opacity if too high of transparency makes it look bad. or use blur effectively."
+      - commit:b638ff4c1fd
+    owned_paths:
+      - apps/mobile/src/z0/glass/windowGlass.ts
+      - apps/mobile/src/z0/glass/glassScrim.ts
+    confidence: locked
+    invariant_test: apps/mobile/src/z0/glass/themeContrastAudit.test.ts::thickens a see-through tint until body text reads over a white wallpaper
+
+  - id: GLASS-R14
+    pillar: glass
+    current_decision: The navigation pill blurs the rows scrolling under it so their text never competes with what is being typed.
+    evidence_refs:
+      - doc:apps/mobile/src/z0/glass/REQUIREMENTS.md#R14
+      - "quote:the bar im typing in is clear so i can see background text thru it when i scroll. make the bar blurred to fix it."
+      - commit:c0920514a45
+    owned_paths:
+      - apps/mobile/src/z0/glass/pywalPipeline.ts
+      - apps/mobile/src/z0/glass/navigationGlass.ts
+    confidence: locked
+    invariant_test: apps/mobile/src/z0/glass/pywalPipeline.test.ts::nav pill hides scrolling row text (<= 1.25:1) on every extreme
+
+  - id: GLASS-R7
+    pillar: glass
+    current_decision: A retained Android list never shows through a workspace page, whatever its width.
+    evidence_refs:
+      - doc:apps/mobile/src/z0/glass/REQUIREMENTS.md#R7
+      - "quote:I can see the settings pin behind the chat view"
+      - commit:b638ff4c1fd
+    owned_paths:
+      - apps/mobile/src/z0/glass/workspace-sidebar-opacity.ts
+      - apps/mobile/src/features/threads/ThreadNavigationSidebar.tsx
+    confidence: locked
+    invariant_test: apps/mobile/src/z0/glass/workspace-sidebar-opacity.test.ts::hides the retained Android list under a workspace page, whatever its width
+
+  - id: GLASS-R18
+    pillar: glass
+    current_decision: Window glass is off unless the owner asks for it; personalization is opt-in.
+    evidence_refs:
+      - doc:apps/mobile/src/z0/glass/REQUIREMENTS.md#R18
+      - "quote:i want ppl to be able to personalize if they want to"
+      - commit:b638ff4c1fd
+    owned_paths:
+      - apps/mobile/src/z0/glass/windowGlass.ts
+      - apps/mobile/src/z0/glass/WindowGlassAppearanceSection.tsx
+    confidence: locked
+    invariant_test: apps/mobile/src/z0/glass/windowGlass.test.ts::is off unless asked for
+
+  - id: CUST-THEME-PYWAL
+    pillar: customization
+    current_decision: A palette pushed from the desktop wins over the One UI accent.
+    evidence_refs:
+      - doc:apps/mobile/src/z0/glass/REQUIREMENTS.md#R2
+      - "quote:theming engine ... similar to detent, and my dotfiles for loading my colors in"
+      - commit:03fdb8531c3
+    owned_paths:
+      - apps/mobile/src/z0/glass/pywalSource.ts
+      - apps/mobile/src/z0/glass/pywalPipeline.ts
+      - apps/mobile/src/z0/glass/desktopColors.ts
+    confidence: locked
+    invariant_test: apps/mobile/src/z0/glass/pywalSource.test.ts::uses a pushed desktop palette over the One UI accent
+
+  - id: DESIGN-EDGE-SEPARATION
+    pillar: design
+    current_decision: Light-mode surface edges hold at least 1.5:1 against page and surface; dark mode is unchanged.
+    evidence_refs:
+      - commit:542909f2a1e
+      - pr:203
+    owned_paths:
+      - apps/mobile/src/z0/edgeSeparation.ts
+    confidence: locked
+    invariant_test: "apps/mobile/src/z0/edgeSeparation.test.ts::%s light edge holds >=1.5:1 vs page and surface; dark unchanged"
+
+  - id: FLOW-SETTLE-MS
+    pillar: flow
+    current_decision: Native motion settles within 300ms, and the Kotlin gate and its TypeScript twin stay equal.
+    evidence_refs:
+      - commit:84617a526a1
+      - pr:198
+    owned_paths:
+      - apps/mobile/src/z0/glass/Z0LiquidGlassViewMotion.ts
+      - apps/mobile/modules/**/Z0MotionGate.kt
+    confidence: locked
+    invariant_test: apps/mobile/src/z0/glass/Z0LiquidGlassViewMotion.test.ts::native Z0MotionGate.kt SETTLE_MS stays equal to the TS twin (<=300ms native motion cap)
+
+  - id: FLOW-AMBIENT-MOTION
+    pillar: flow
+    current_decision: Ambient loops honor the system reduced-motion setting and stop when the app is not active.
+    evidence_refs:
+      - commit:af8b3f754f8
+      - pr:195
+    owned_paths:
+      - apps/mobile/src/z0/OrbMotion.tsx
+      - apps/mobile/src/z0/sparks/CalmSparkCanvas.tsx
+      - apps/mobile/src/App.tsx
+    confidence: locked
+    invariant_test: apps/mobile/src/z0/ambientMotionContract.test.ts::mounts ReducedMotionConfig with ReduceMotion.System at the app root
+
+  - id: VOICE-CALL-BG
+    pillar: voice
+    current_decision: A z0live call survives leaving the app; the foreground service runs exactly while the call is live.
+    evidence_refs:
+      - commit:fa3718bb446
+      - pr:86
+    owned_paths:
+      - apps/mobile/src/z0/call-service.ts
+    confidence: locked
+    invariant_test: apps/mobile/src/z0/call-service.test.ts::runs the service exactly while the call is live
+
+  - id: DESIGN-LANGUAGE
+    pillar: design
+    current_decision: Follow the existing repo conventions and system design language strictly, use zero emojis in code, YAML, CLI output, markdown and tests, change nothing outside the stated scope, and keep z0 files at or under 800 lines.
+    supersedes: []
+    evidence_refs:
+      - "calibration:2026-12-12 owner standing rule: strict design language, zero emojis, minimal scope"
+      - "quote:ZERO emojis anywhere in code, YAML, CLI output, markdown summaries, or tests."
+    owned_paths:
+      - packages/z0-**
+      - apps/*/src/z0/**
+      - FORK.md
+    confidence: calibrated
+    target_invariant_test: packages/z0-intent/src/z0-intent.test.ts::ships a ledger and card output with zero emojis
+
+  - id: FLOW-SWIPE-SETTLE
+    pillar: flow
+    current_decision: C1 - a rightward swipe on a thread row settles it, for both hands, with a green wash.
+    supersedes: []
+    evidence_refs:
+      - "calibration:2026-12-12 C1 rightward settle swipe, both hands, green wash"
+    owned_paths:
+      - apps/mobile/src/z0/swipe/
+      - apps/mobile/src/features/home/thread-swipe-actions.tsx
+      - packages/z0-gestures/src/swipeDetents.ts
+      - packages/z0-gestures/src/attentionSwipe.ts
+    confidence: calibrated
+    target_invariant_test: apps/mobile/src/z0/swipe/settleSwipe.test.ts::a rightward swipe settles the thread for both hands
+
+  - id: FLOW-REACH-HEADER
+    pillar: flow
+    current_decision: C2 - one ReachabilityHeader with three tabs and a two-stage pull replaces the per-screen headers.
+    supersedes: []
+    evidence_refs:
+      - "calibration:2026-12-12 C2 unified 3-tab ReachabilityHeader, 2-stage pull"
+    owned_paths:
+      - apps/mobile/src/z0/motion/OneUiPullHeader.tsx
+      - apps/mobile/src/components/ui/WorkspaceAppBar.android.tsx
+      - packages/z0-gestures/src/oneUiPullHeader.ts
+    confidence: calibrated
+    target_invariant_test: apps/mobile/src/z0/motion/reachabilityHeader.test.ts::exposes three tabs and a two-stage pull
+
+  - id: PARITY-THREAD-DOCK
+    pillar: parity
+    current_decision: C3 - the thread screen gets the same bottom dock as home, with the composer inside it.
+    supersedes: []
+    evidence_refs:
+      - "calibration:2026-12-12 C3 thread bottom dock parity"
+    owned_paths:
+      - apps/mobile/src/z0/dock/
+      - apps/mobile/src/z0/thread/ThreadQuickActionsBar.tsx
+      - apps/mobile/src/features/threads/ThreadComposer.tsx
+    confidence: calibrated
+    target_invariant_test: apps/mobile/src/z0/dock/threadDockParity.test.ts::thread dock matches the home dock
+
+  - id: GLASS-POPUP-LAYERS
+    pillar: glass
+    current_decision: C4 - popups use two glass layers over one --color-overlay-solid token so menus stay readable on any wallpaper.
+    supersedes: []
+    evidence_refs:
+      - "calibration:2026-12-12 C4 two-layer --color-overlay-solid glass popups"
+    owned_paths:
+      - apps/mobile/src/z0/glass/Z0GlassPopover.tsx
+      - apps/mobile/src/z0/glass/popoverPlacement.ts
+      - apps/mobile/src/z0/glass/themedOverlay.ts
+      - apps/mobile/src/components/ui/MenuPopup.tsx
+      - apps/mobile/src/components/ui/MenuPopup.android.tsx
+    confidence: calibrated
+    target_invariant_test: apps/mobile/src/z0/glass/overlaySolid.test.ts::popups paint two layers from --color-overlay-solid
+
+  - id: FLOW-SHARE-IMAGE
+    pillar: flow
+    current_decision: C5 - copy and share of a markdown message produces a themed image of it.
+    supersedes: []
+    evidence_refs:
+      - "calibration:2026-12-12 C5 themed copy/share markdown as image"
+    owned_paths:
+      - apps/mobile/src/z0/openui/openUiMarkdown.ts
+      - apps/mobile/src/features/threads/ThreadMarkdownImage.tsx
+    confidence: calibrated
+    target_invariant_test: apps/mobile/src/z0/openui/shareMarkdownImage.test.ts::shares a themed image of the markdown
+
+  - id: GLASS-R16
+    pillar: glass
+    current_decision: Glass strength is one slider in Settings, not separate blur and tint controls.
+    evidence_refs:
+      - doc:apps/mobile/src/z0/glass/REQUIREMENTS.md#R18
+    owned_paths:
+      - apps/mobile/src/z0/glass/WindowGlassAppearanceSection.tsx
+      - apps/mobile/src/z0/glass/windowGlass.ts
+    confidence: guessed
+    default_guess: One strength slider that moves blur and tint together.
+    choices:
+      - One strength slider that moves blur and tint together
+      - Separate blur and tint sliders
+      - Three named presets, no slider
+
+  - id: FLOW-ZERO-KB
+    pillar: flow
+    current_decision: Common thread actions work without opening the keyboard.
+    evidence_refs:
+      - "calibration:2026-12-12 C3 thread bottom dock parity"
+    owned_paths:
+      - apps/mobile/src/z0/dock/
+      - apps/mobile/src/z0/composer/
+    confidence: needs_calibration
+    default_guess: Dock and swipes cover send, settle and stop; the keyboard is for typing only.
+    choices:
+      - Dock and swipes cover every common action
+      - Keyboard stays one tap away on every screen
+      - Decide per screen
