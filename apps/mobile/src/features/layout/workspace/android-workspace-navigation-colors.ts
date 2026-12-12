@@ -61,7 +61,7 @@ export function androidWorkspaceNavigationColors(
   };
 }
 
-const FLOATING_PILL_BORDER_MIN_CONTRAST = 1.5;
+const FLOATING_PILL_BORDER_MIN_CONTRAST = 1.65;
 
 /**
  * Hairline for the floating pill. In light themes its tonal fill matches the grouped cards it

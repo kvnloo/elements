@@ -20,7 +20,7 @@ describe("plainInstallHint", () => {
       "Install the Origin CLI with `curl -fsSL https://downloads.cursor.com/origin/install.sh | sh`, then run `origin auth login`.";
     expect(sourceControlInstallHintText(hint)).toBe(hint);
     expect(plainInstallHint(hint)).toBe(
-      "Install the Origin CLI with curl -fsSL https://downloads.cursor.com/origin/install.sh\u00a0|\u00a0sh, then run origin auth login.",
+      "Install the Origin CLI with\ncurl -fsSL\nhttps://downloads.cursor.com/origin/install\u2060.\u2060sh\u00a0|\u00a0sh, then run origin auth login.",
     );
     expect(plainInstallHint("Install the Azure tools (`az`).")).not.toContain("`");
   });
@@ -28,9 +28,32 @@ describe("plainInstallHint", () => {
   it("never leaves a breaking space around a pipe suffix (R37 P2)", () => {
     for (const suffix of ["sh", "bash"]) {
       const out = plainInstallHint(`Run \`curl -fsSL https://x.dev/install.sh | ${suffix}\`.`);
-      expect(out).toContain(`install.sh\u00a0|\u00a0${suffix}`);
+      expect(out).toContain(`install\u2060.\u2060sh\u00a0|\u00a0${suffix}`);
       expect(out).not.toMatch(/ \| | \|\u00a0|\u00a0\| /);
     }
+  });
+
+  it("breaks the install command only at spaces, never inside install.sh (R39 Item 4)", () => {
+    const out = plainInstallHint(
+      "Install the Origin CLI with `curl -fsSL https://downloads.cursor.com/origin/install.sh | sh`, then run `origin auth login`.",
+    );
+    // The command sits on its own lines; the script name and pipe are joined, so the URL line
+    // can only wrap at a slash or before `then`.
+    const [, flagsLine, urlLine = ""] = out.split("\n");
+    expect(flagsLine).toBe("curl -fsSL");
+    expect(urlLine).not.toMatch(/install\.sh/);
+    expect(urlLine).toContain("install\u2060.\u2060sh\u00a0|\u00a0sh,");
+    expect(urlLine.startsWith("https://downloads.cursor.com/origin/")).toBe(true);
+    expect(out).not.toContain("`");
+  });
+
+  it("does not split a hyphenated URL such as gitlab-org (R39 Item 4)", () => {
+    const out = plainInstallHint(
+      "Install the GitLab command-line tool (`glab`) from https://gitlab.com/gitlab-org/cli or your package manager.",
+    );
+    expect(out).toContain("https://gitlab.com/gitlab-\u2060org/cli");
+    expect(out).not.toContain("\n");
+    expect(out).not.toContain("`");
   });
 });
 

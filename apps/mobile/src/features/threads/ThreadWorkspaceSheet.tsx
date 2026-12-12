@@ -196,6 +196,11 @@ export function ThreadWorkspaceSheet({ route }: StaticScreenProps<WorkspaceTarge
           {error}
         </Text>
       ) : null}
+      {mode === "project" && selection === null ? (
+        <Text className="text-xs text-foreground-secondary">
+          <T>Select a destination above to move this thread.</T>
+        </Text>
+      ) : null}
       <Button
         label={mode === "scratch" ? gt`Continue` : gt`Move thread`}
         tone="primary"

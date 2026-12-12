@@ -15,7 +15,7 @@
     "--color-row-hover": "#f4f4f5",
     "--color-composer-panel": "#fcfcfce0",
     "--color-composer-surface": "#f4f4f5f0",
-    "--color-composer-border": "#e4e4e7cc",
+    "--color-composer-border": "#c0c0c2",
     "--color-foreground": "#27272a",
     "--color-foreground-secondary": "#6f6f79",
     "--color-foreground-muted": "#6f6f79",

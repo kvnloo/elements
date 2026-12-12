@@ -5,7 +5,8 @@ import {
   type MobileThemeVariables,
 } from "../lib/mobileTheme";
 
-export const LIGHT_EDGE_MIN_CONTRAST = 1.5;
+/** 1.65 leaves headroom so 8-bit quantization never lands under the 1.5:1 gate (R39 P2-3). */
+export const LIGHT_EDGE_MIN_CONTRAST = 1.65;
 
 /**
  * Hairline for Z0LIVE=1 floating chrome (island, thumb dock, attached composer bar).

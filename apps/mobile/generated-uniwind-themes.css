@@ -17,7 +17,7 @@
       --color-row-hover: #f4f4f5;
       --color-composer-panel: #fcfcfce0;
       --color-composer-surface: #f4f4f5f0;
-      --color-composer-border: #e4e4e7cc;
+      --color-composer-border: #c0c0c2;
       --color-foreground: #27272a;
       --color-foreground-secondary: #6f6f79;
       --color-foreground-muted: #6f6f79;
@@ -343,7 +343,7 @@
       --color-row-hover: #eccfe3;
       --color-composer-panel: #fdf7fde0;
       --color-composer-surface: #f3e6f5f0;
-      --color-composer-border: #eee1edcc;
+      --color-composer-border: #bfb5be;
       --color-foreground: #501854;
       --color-foreground-secondary: #ab1668;
       --color-foreground-muted: #8d1255;
@@ -669,7 +669,7 @@
       --color-row-hover: #d5e6dd;
       --color-composer-panel: #f3f7f4e0;
       --color-composer-surface: #e6f0eaf0;
-      --color-composer-border: #cbd5d1cc;
+      --color-composer-border: #b5bcb9;
       --color-foreground: #241523;
       --color-foreground-secondary: #6f686f;
       --color-foreground-muted: #6d686e;
@@ -995,7 +995,7 @@
       --color-row-hover: #d8e4ee;
       --color-composer-panel: #f5f7f8e0;
       --color-composer-surface: #e8eff4f0;
-      --color-composer-border: #cdd4dccc;
+      --color-composer-border: #b6bbc1;
       --color-foreground: #241523;
       --color-foreground-secondary: #706870;
       --color-foreground-muted: #6f6873;
@@ -1321,7 +1321,7 @@
       --color-row-hover: #eee0d9;
       --color-composer-panel: #f9f7f5e0;
       --color-composer-surface: #f4ede9f0;
-      --color-composer-border: #ddd2cecc;
+      --color-composer-border: #c2b9b7;
       --color-foreground: #241523;
       --color-foreground-secondary: #726870;
       --color-foreground-muted: #73686e;
@@ -1647,7 +1647,7 @@
       --color-row-hover: #e5e0f0;
       --color-composer-panel: #f8f7f9e0;
       --color-composer-surface: #f0edf6f0;
-      --color-composer-border: #d6d1decc;
+      --color-composer-border: #bdbac3;
       --color-foreground: #241523;
       --color-foreground-secondary: #716871;
       --color-foreground-muted: #716773;
