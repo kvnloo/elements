@@ -1,13 +1,5 @@
-/**
- * Deterministic Recent Sparks for EXPO_PUBLIC_SHOWCASE=1 captures (R36 P0-2). Home reads sparks
- * through `useZerSparks -> loadPairing -> fetchRecentSparks`, so the showcase T3 environment's
- * sparks file never reached it and the calm canvas stayed on the unconnected hint.
- *
- * The raw inputs carry markdown/JSX on purpose: they go through the real `parseRecentSparks`
- * validator and the real `sanitizeSparkText` stripper, so a capture proves the pipeline, not a
- * pre-cleaned string. Nothing here runs unless the caller passes `showcase === true` AND there is
- * no live pairing.
- */
+/* oxlint-disable t3code/no-untranslated-copy -- showcase-only fixture copy gated by EXPO_PUBLIC_SHOWCASE; English-only. */
+/** Showcase-only Home sparks: raw markdown/JSX goes through the real parse + strip, only without a pairing. */
 import { sanitizeSparkText } from "./sparkText";
 import type { Z0Pairing } from "../pairing";
 import { fetchRecentSparks, parseRecentSparks, type ZerSparksFeed } from "./zerSparks";
