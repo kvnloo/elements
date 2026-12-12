@@ -5,6 +5,8 @@ import * as NodePath from "node:path";
 import * as NodeSqlite from "node:sqlite";
 import * as NodeUtil from "node:util";
 
+import { seedShowcaseSparks } from "./mobile-showcase-sparks.ts";
+
 const execFile = NodeUtil.promisify(NodeChildProcess.execFile);
 
 const SHOWCASE_PROJECT_ID = "t3code";
@@ -573,6 +575,8 @@ export async function seedShowcaseEnvironment(input: {
   // Listening precedes migration completion; wait for the schema before reseeding.
   await waitForSeedableSchema(dbPath);
   seedDatabase(dbPath, workspaceRoots, projects, threads, now);
+
+  await seedShowcaseSparks(input.baseDir, now);
 
   const terminalDirectory = NodePath.join(input.baseDir, "userdata", "logs", "terminals");
   if (selectedProjectIds.has(SHOWCASE_PROJECT_ID)) {

@@ -59,6 +59,35 @@ class TouchTargets(unittest.TestCase):
         self.assertEqual(smc.small_touch_targets([N("ok", (0, 1000, 900, 1116), clickable=True)], DPI, H), [])
 
 
+class ScrollEdgeClip(unittest.TestCase):
+    # Exact SettingsLabs#bottom geometry (r36 recapture): ScrollView [0,197][1080,2340].
+    SCROLL = [(0, 197, 1080, 2340)]
+
+    def test_row_flush_with_scroll_top_is_clipped_not_small(self):
+        slice_ = N("When I ask", (46, 197, 1034, 220), clickable=True)  # 23px = 8.8dp
+        self.assertEqual(smc.small_touch_targets([slice_], DPI, H), [["When I ask", 8.8]])
+        self.assertEqual(smc.small_touch_targets([slice_], DPI, H, self.SCROLL), [])
+
+    def test_full_radio_rows_pass(self):
+        rows = [N("When I ask", (46, 719, 1034, 947), clickable=True), N("When I ask", (46, 1446, 1034, 1674), clickable=True)]
+        self.assertEqual(smc.small_touch_targets(rows, DPI, H, self.SCROLL), [])
+
+    def test_small_control_inside_scroll_viewport_still_fails(self):
+        n = N("Right hand", (46, 1000, 1034, 1067), clickable=True)
+        self.assertEqual(smc.small_touch_targets([n], DPI, H, self.SCROLL), [["Right hand", 25.5]])
+
+    def test_small_control_just_below_top_edge_still_fails(self):
+        n = N("x", (46, 260, 1034, 320), clickable=True)
+        self.assertEqual(smc.small_touch_targets([n], DPI, H, self.SCROLL), [["x", 22.9]])
+
+    def test_scroll_viewports_reads_scrollable_nodes(self):
+        raw = (
+            '<displays><display id="3"><node scrollable="true" bounds="[0,197][1080,2340]"/>'
+            '<node scrollable="false" bounds="[0,0][10,10]"/></display></displays>'
+        )
+        self.assertEqual(smc.scroll_viewports(raw, 3), [(0, 197, 1080, 2340)])
+
+
 class Ellipsis(unittest.TestCase):
     def test_edit_text_placeholder_is_intentional(self):
         ph = N("Describe a UI glitch, reach issue, or UX…", editable=True)
@@ -346,6 +375,65 @@ class LandedOnHome(unittest.TestCase):
 
     def test_own_content_passes(self):
         self.assertEqual(smc.landed_on_home("route:ConnectionsNew", [N("Add environment")]), [])
+
+
+LIGHT = [(253, 247, 253), (250, 243, 251), (243, 230, 245)]  # t3-chat-light screen / card / grouped-card
+
+
+class DimRatio(unittest.TestCase):
+    """The four r36 light cells: whole frame was a darkened copy of the theme surface."""
+
+    def test_r36_dominants_are_dim_layers_not_surfaces(self):
+        for dom in ((148, 148, 148), (180, 180, 180), (188, 188, 188)):
+            r = smc.dim_ratio(dom, LIGHT)
+            self.assertIsNotNone(r, dom)
+            self.assertLess(r, 0.8)
+
+    def test_real_surface_is_not_dim(self):
+        self.assertIsNone(smc.dim_ratio((252, 244, 252), LIGHT))  # quantised screen colour
+        self.assertIsNone(smc.dim_ratio((244, 236, 244), LIGHT))  # SourceControl cards: passes, untouched
+
+    def test_genuinely_different_colour_is_left_to_bg_theme(self):
+        self.assertIsNone(smc.dim_ratio((200, 120, 40), LIGHT))  # not a uniform scaling of any surface
+
+    def test_dark_theme_surface_is_never_dim(self):
+        dark = [(31, 26, 36), (41, 35, 45)]
+        self.assertIsNone(smc.dim_ratio((36, 30, 40), dark))
+        self.assertIsNone(smc.dim_ratio((20, 17, 24), dark))  # near-black: no usable ratio
+
+    def test_no_surfaces_means_no_verdict(self):
+        self.assertIsNone(smc.dim_ratio((148, 148, 148), []))
+
+
+class BottomCell(unittest.TestCase):
+    def test_bottom_cell_key_is_distinct_from_top(self):
+        top = "route:SettingsLabs|t3-chat-light|0.65"
+        bottom = smc.bottom_cell_key("route:SettingsLabs", "t3-chat-light", "0.65")
+        self.assertEqual(bottom, "route:SettingsLabs#bottom|t3-chat-light|0.65")
+        self.assertNotEqual(top, bottom)
+
+    def test_png_name_matches_the_director_artifact_name(self):
+        import re
+
+        key = smc.bottom_cell_key("route:SettingsLabs", "t3-chat-dark", "0.65")
+        self.assertEqual(re.sub(r"[^A-Za-z0-9_.-]", "_", key), "route_SettingsLabs_bottom_t3-chat-dark_0.65")
+
+
+class SettleVerdict(unittest.TestCase):
+    def test_dimmed_while_scrim_fades(self):
+        self.assertEqual(smc.settle_verdict([((188, 188, 188), 0.74)]), "dimmed")
+
+    def test_moving_then_settled(self):
+        self.assertEqual(smc.settle_verdict([((188, 188, 188), 0.74), ((236, 230, 236), None)]), "moving")
+        self.assertEqual(smc.settle_verdict([((236, 230, 236), None), ((236, 230, 236), None)]), "settled")
+
+    def test_single_clean_probe_is_not_yet_settled(self):
+        self.assertEqual(smc.settle_verdict([((252, 244, 252), None)]), "moving")
+        self.assertEqual(smc.settle_verdict([]), "moving")
+
+    def test_persistent_dim_stays_dimmed_so_it_fails_not_passes(self):
+        h = [((148, 148, 148), 0.58)] * 4
+        self.assertEqual(smc.settle_verdict(h), "dimmed")
 
 
 if __name__ == "__main__":

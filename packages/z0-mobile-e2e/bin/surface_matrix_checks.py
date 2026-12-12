@@ -81,19 +81,43 @@ def is_disabled(node, nodes: Iterable) -> bool:
     )
 
 
-def touches_viewport_edge(node, height: int) -> bool:
-    """A node cut by the top/bottom of the screen reports only its visible slice, not its size."""
-    return node.bounds[3] >= height - EDGE_TOLERANCE_PX or node.bounds[1] <= -EDGE_TOLERANCE_PX
+def scroll_viewports(raw: str, display_id) -> list[tuple[int, int, int, int]]:
+    """Bounds of every `scrollable="true"` node of one display (the clip rects of scrolled content)."""
+    import xml.etree.ElementTree as ET
+
+    root = ET.fromstring(raw[raw.index("<"):])
+    disp = next((d for d in root.iter("display") if d.attrib.get("id") == str(display_id)), None)
+    if disp is None:
+        return []
+    return [_box(e) for e in disp.iter("node") if e.attrib.get("scrollable") == "true" and _box(e) != (0, 0, 0, 0)]
 
 
-def small_touch_targets(nodes: Sequence, dpi_scale: float, height: int) -> list[list]:
+def touches_viewport_edge(node, height: int, scrollers: Sequence[Sequence[int]] = ()) -> bool:
+    """A node cut by the top/bottom of the screen or of a scroll viewport reports only its visible slice.
+
+    A scroller clips its children at its own top/bottom, so a clickable flush with that edge and
+    horizontally inside the scroller is a clipped slice, not a small control. A node anywhere else
+    inside the viewport is still graded at its real size.
+    """
+    if node.bounds[3] >= height - EDGE_TOLERANCE_PX or node.bounds[1] <= -EDGE_TOLERANCE_PX:
+        return True
+    x1, y1, x2, y2 = node.bounds
+    for sx1, sy1, sx2, sy2 in scrollers:
+        if x1 < sx1 or x2 > sx2:
+            continue
+        if (y1 <= sy1 + EDGE_TOLERANCE_PX and y2 > sy1) or (y2 >= sy2 - EDGE_TOLERANCE_PX and y1 < sy2):
+            return True
+    return False
+
+
+def small_touch_targets(nodes: Sequence, dpi_scale: float, height: int, scrollers: Sequence[Sequence[int]] = ()) -> list[list]:
     out = []
     for n in nodes:
         px = n.bounds[3] - n.bounds[1]
         if not getattr(n, "clickable", False) or px <= 0:
             continue
         dp = px / dpi_scale
-        if dp >= MIN_TOUCH_DP - 0.5 or is_disabled(n, nodes) or touches_viewport_edge(n, height):
+        if dp >= MIN_TOUCH_DP - 0.5 or is_disabled(n, nodes) or touches_viewport_edge(n, height, scrollers):
             continue
         out.append([n.label[:40], round(dp, 1)])
     return out
@@ -401,3 +425,61 @@ def completeness(surface_ids: Iterable[str], cells: Sequence[dict], combos: Sequ
         "failing_surfaces": sorted({k.split("|")[0] for k in failing}),
         "complete": not missing and not failing,
     }
+
+
+BOTTOM_FLINGS = 6
+BOTTOM_SUFFIX = "#bottom"
+
+
+def bottom_cell_key(surface_id: str, theme: str, scale: str) -> str:
+    """Cell key of the scrolled-to-bottom capture of a surface (P1-3 SettingsLabs bottom-inset proof)."""
+    return f"{surface_id}{BOTTOM_SUFFIX}|{theme}|{scale}"
+
+
+# --- scrim/transition dim: never grade a frame that is still being dimmed -------------------------
+# r36: ThreadWorkspace/GitCommit/NewTaskBranch/NewTaskThreadSettings (light) were screencapped while
+# the sheet/route scrim (or transition) was still fading in. The a11y tree had already settled (that is
+# all the readiness poll reads), but every pixel - sheet body included - was a darkened copy of the
+# theme surface: dominant [148..188] grey instead of #fdf7fd, so real text measured 3.1:1 and the page
+# "failed" bg-theme by 154. Those are not token defects (the tokens are >= 4.5:1; the audit proves it);
+# they are unsettled frames. Detect the dim, re-capture, and only fail it (never pass it) if it persists.
+DIM_MATCH_L1 = 40  # quantised dominant colour within this of a theme surface = undimmed
+DIM_MIN_DARKEN = 0.93  # uniform channel ratio below this = a dim layer, not a different surface
+DIM_UNIFORM_SPREAD = 0.08  # max-min of the per-channel ratios for "uniform scaling"
+DIM_PROBE_BAND = (0.55, 0.90)  # rows probed: below any sheet top, above the nav bar
+
+
+def dim_ratio(dominant: Sequence[int], surfaces: Iterable[Sequence[int]]) -> float | None:
+    """Darkening ratio (<1) when `dominant` is a uniformly dimmed copy of one of `surfaces`, else None.
+
+    None when it already matches a surface (undimmed), matches none by scaling (a genuinely different
+    colour: leave it to the bg-theme check), or is not darker. Never weakens a threshold: it only
+    decides whether a frame is fit to be graded at all.
+    """
+    cands = [tuple(s) for s in surfaces]
+    if not cands or any(sum(abs(a - b) for a, b in zip(dominant, c)) <= DIM_MATCH_L1 for c in cands):
+        return None
+    best = None
+    for c in cands:
+        if min(c) < 32:  # near-black surfaces have no usable ratio
+            continue
+        ratios = [d / s for d, s in zip(dominant, c)]
+        if max(ratios) - min(ratios) <= DIM_UNIFORM_SPREAD and sum(ratios) / 3 <= DIM_MIN_DARKEN:
+            r = sum(ratios) / 3
+            best = r if best is None else min(best, r)
+    return None if best is None else round(best, 3)
+
+
+def settle_verdict(history: Sequence[tuple[Sequence[int], float | None]]) -> str:
+    """'settled' | 'dimmed' | 'moving' from the last probes [(dominant, dim_ratio)], newest last.
+
+    settled = two consecutive probes with the same dominant colour and no dim; dimmed = latest probe is
+    a dim layer; moving = otherwise (colour still changing).
+    """
+    if not history:
+        return "moving"
+    if history[-1][1] is not None:
+        return "dimmed"
+    if len(history) >= 2 and tuple(history[-1][0]) == tuple(history[-2][0]):
+        return "settled"
+    return "moving"
