@@ -19,7 +19,7 @@ export const SHOWCASE_SPARKS_BODY = {
     id: "showcase-hero",
     hook: "**Remote coding** that feels `local`",
     source: { kind: "agent" },
-    visual_cue: { glyph: "✦", accent: "#d4a24c" },
+    visual_cue: { glyph: "✦" },
   },
   cards: [
     {
