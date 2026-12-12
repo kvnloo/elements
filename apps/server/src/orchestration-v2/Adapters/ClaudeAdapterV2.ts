@@ -431,6 +431,11 @@ const CLAUDE_SUBAGENT_TRANSCRIPT_LOCATE_ATTEMPTS = 10;
 const BACKGROUND_MOVE_TIMEOUT_MS = 5_000;
 // How long a Stop waits for the CLI to exit before the user is offered Force stop.
 const CLAUDE_STOP_CONFIRM_TIMEOUT_MS = 10_000;
+// A running Bash call reports progress this often; Claude Code ends a foreground call by
+// its Bash timeout (600s unless BASH_MAX_TIMEOUT_MS raises it).
+const CLAUDE_BASH_HEARTBEAT_MS = 30_000;
+const CLAUDE_BASH_STALL_GRACE_MS = 120_000;
+const CLAUDE_BASH_STALL_MS = 600_000 + CLAUDE_BASH_STALL_GRACE_MS;
 // A wake turn waits at most this long for the CLI to apply a changed model selection.
 const CLAUDE_LIVE_SELECTION_TIMEOUT_MS = 10_000;
 // Matches the stderr tail the SDK keeps for a CLI it spawns itself.
@@ -6050,6 +6055,7 @@ interface ActiveClaudeTurnContext {
   unansweredRequestSince?: DateTime.Utc | undefined;
   // Interrupted once the silence clears, so the session scope stops holding this context.
   unansweredRequestWatch?: Fiber.Fiber<unknown> | undefined;
+  readonly bashHeartbeats: Map<string, number>;
   readonly queryPolicy: ClaudeRuntimeQueryPolicy;
   input: ProviderAdapter.ProviderAdapterV2TurnInput;
   readonly autoCompactWindow: string;
@@ -7956,6 +7962,40 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             // Once the stop is sent, a frame clearing the silence must not skip forced settlement.
             Effect.map(Ref.get(activeTurn), (active) => active === context),
           );
+        });
+
+        // A wedged Bash call heartbeats forever. Counting heartbeats, not wall time, keeps a
+        // machine sleep from reading as a stall.
+        const failStalledBash = Effect.fn("ClaudeAdapterV2.failStalledBash")(function* (
+          context: ActiveClaudeTurnContext,
+          liveQuery: ClaudeLiveQueryContext,
+          toolUseId: string,
+          elapsedSeconds: number,
+        ) {
+          const heartbeats = (context.bashHeartbeats.get(toolUseId) ?? 0) + 1;
+          context.bashHeartbeats.set(toolUseId, heartbeats);
+          const runMs = Math.min(heartbeats * CLAUDE_BASH_HEARTBEAT_MS, elapsedSeconds * 1000);
+          if (runMs <= CLAUDE_BASH_STALL_MS || context.retryBudgetFailure !== undefined) return;
+          const { readEnv } = yield* readSettingsSnapshot(
+            liveQuery.settingsCwd,
+            liveQuery.launchArgSettings,
+          );
+          const configuredMs = Math.max(
+            ...["BASH_MAX_TIMEOUT_MS", "BASH_DEFAULT_TIMEOUT_MS"].map(
+              (name) => Number.parseInt(readEnv(name) ?? "", 10) || 0,
+            ),
+          );
+          if (runMs <= configuredMs + CLAUDE_BASH_STALL_GRACE_MS) return;
+          yield* failStalledTurn(
+            context,
+            makeProviderFailure({
+              class: "provider_error",
+              code: "claude_bash_stalled",
+              message: `Claude's Bash tool hung for ${Math.round(runMs / 60_000)} minutes, past Claude Code's Bash timeout. Stop the command it started, then send the message again.`,
+              retryable: false,
+            }),
+            Effect.map(Ref.get(activeTurn), (active) => active === context),
+          ).pipe(Effect.forkIn(sessionScope));
         });
 
         const clearUnansweredRequestWatch = (context: ActiveClaudeTurnContext) => {
@@ -12716,6 +12756,19 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               yield* clearUnansweredRequestWatch(context);
               if (reportedStartupPhase !== undefined) yield* reportStartupPhase(undefined);
             }
+            if (
+              message.type === "tool_progress" &&
+              message.heartbeat === true &&
+              message.tool_name === "Bash" &&
+              message.parent_tool_use_id !== null
+            ) {
+              yield* failStalledBash(
+                context,
+                liveQuery,
+                message.parent_tool_use_id,
+                message.elapsed_time_seconds,
+              );
+            }
           }
           const focusedPlugin = claudeFocusRequestedPanePlugin(message);
           if (focusedPlugin !== null && context === (yield* Ref.get(activeTurn))) {
@@ -15915,6 +15968,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               providerTurnId,
               providerTurnOrdinal,
               startedAt,
+              bashHeartbeats: new Map(),
               itemOrdinals: new Map(),
               planIds: new Map(),
               assistant: {

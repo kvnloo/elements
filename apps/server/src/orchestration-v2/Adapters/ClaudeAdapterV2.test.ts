@@ -11296,6 +11296,79 @@ describe("ClaudeAdapterV2 background wake turns", () => {
     }).pipe(Effect.provide(layerAdapterTest)),
   );
 
+  it.effect.each([
+    { timeout: "default", environment: {}, lastQuietHeartbeat: 24 },
+    { timeout: "raised", environment: { BASH_MAX_TIMEOUT_MS: "1800000" }, lastQuietHeartbeat: 64 },
+  ] as const)("fails a turn whose Bash call heartbeats past the $timeout Bash timeout", (options) =>
+    Effect.gen(function* () {
+      const closeRequested = yield* Deferred.make<void>();
+      const harness = yield* makeWakeHarnessWithOptions({
+        environment: options.environment,
+        close: (sdkMessages) =>
+          Deferred.succeed(closeRequested, undefined).pipe(
+            Effect.andThen(Queue.shutdown(sdkMessages)),
+          ),
+      });
+      yield* harness.runtime.startTurn(
+        makeClaudeTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("attempt-claude-bash-stalled"),
+          text: "Run the build.",
+          attachments: [],
+        }),
+      );
+      let frame = 0;
+      const heartbeat = (
+        toolUseId: string,
+        index: number,
+        elapsedSeconds: number,
+        toolName = "Bash",
+      ) =>
+        harness.offerAndWait(
+          claudeSdkFrame({
+            type: "tool_progress",
+            tool_use_id: `${toolUseId}-heartbeat-${index}`,
+            tool_name: toolName,
+            parent_tool_use_id: toolUseId,
+            elapsed_time_seconds: elapsedSeconds,
+            heartbeat: true,
+            uuid: `00000000-0000-4000-8000-${String(++frame).padStart(12, "0")}`,
+            session_id: WAKE_NATIVE_SESSION,
+          }),
+        );
+      // Two Bash calls that each run to the default 600s limit.
+      for (const toolUseId of ["toolu_bash_first", "toolu_bash_second"]) {
+        for (let index = 0; index < 20; index++) {
+          yield* heartbeat(toolUseId, index, (index + 1) * 30);
+        }
+      }
+      // A machine sleep shows up as one heartbeat with a large elapsed time.
+      for (let index = 0; index < 3; index++) {
+        yield* heartbeat("toolu_bash_slept", index, (index + 1) * 30);
+      }
+      yield* heartbeat("toolu_bash_slept", 3, 1_800);
+      for (let index = 0; index < 80; index++) {
+        yield* heartbeat("toolu_agent", index, (index + 1) * 30, "Agent");
+      }
+      for (let index = 0; index < options.lastQuietHeartbeat; index++) {
+        yield* heartbeat("toolu_bash_hung", index, (index + 1) * 30);
+      }
+      assert.lengthOf(harness.terminalEvents(), 0);
+      yield* heartbeat(
+        "toolu_bash_hung",
+        options.lastQuietHeartbeat,
+        (options.lastQuietHeartbeat + 1) * 30,
+      );
+      const terminal = yield* Queue.take(harness.terminalReceipts);
+      assert.equal(terminal.status, "failed");
+      if (terminal.status !== "failed") return;
+      assert.equal(terminal.failure.code, "claude_bash_stalled");
+      assert.isTrue(yield* Deferred.isDone(closeRequested), "the query must be closed");
+    }).pipe(Effect.provide(layerAdapterTest)),
+  );
+
   it.effect.each(["api_error", "overloaded_status"] as const)(
     "fails a success-shaped Claude result with %s",
     (terminalReason) =>
