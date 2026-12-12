@@ -77,7 +77,7 @@ export const ElementsIsland = memo(function ElementsIsland({
   const primary = flattenThemeColor(theme["--color-primary"], screenBg);
   // Plane C opaque backing for the island shell.
   const islandBg = flattenThemeColor(theme["--color-card-alt"], dark ? "#151614" : "#f7f6f2");
-  const islandBorder = z0EdgeColor(theme, dark, islandBg, 0.18, 0.12, screenBg);
+  const islandBorder = z0EdgeColor(theme, dark, islandBg, screenBg, 0.18, 0.12);
   const islandTopHighlight = dark
     ? themeColorWithAlpha(theme["--color-foreground"], 0.24)
     : islandBorder;

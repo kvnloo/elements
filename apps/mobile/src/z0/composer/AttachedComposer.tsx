@@ -130,7 +130,7 @@ export function AttachedComposer(props: AttachedComposerProps) {
   const barBg = themeColorWithAlpha(theme["--color-card-alt"], dark ? 0.96 : 0.98);
   const barBorder = dark
     ? theme["--color-composer-border"] || theme["--color-border"]
-    : z0EdgeColor(theme, false, cardSurface, 0.12, 0.12, screenBg);
+    : z0EdgeColor(theme, false, cardSurface, screenBg, 0.12, 0.12);
 
   const providers = config?.providers ?? [];
   const sources = config?.usageLimitSources ?? [];

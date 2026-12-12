@@ -25,12 +25,12 @@ describe("z0EdgeColor", () => {
       const screen = flattenThemeColor(light["--color-screen"], "#ffffff");
       for (const token of ["--color-card-alt", "--color-grouped-card"] as const) {
         const surface = flattenThemeColor(light[token], screen);
-        const edge = z0EdgeColor(light, false, surface, 0.16, 0.12, screen);
+        const edge = z0EdgeColor(light, false, surface, screen, 0.16, 0.12);
         expect(contrast(edge, screen)).toBeGreaterThanOrEqual(LIGHT_EDGE_MIN_CONTRAST - 0.02);
         expect(contrast(edge, surface)).toBeGreaterThanOrEqual(LIGHT_EDGE_MIN_CONTRAST - 0.02);
       }
       const dark = getMobileThemeRuntimeVariables(id, "dark", "android");
-      expect(z0EdgeColor(dark, true, "#151614", 0.16, 0.12)).toBe(
+      expect(z0EdgeColor(dark, true, "#151614", "#0c0c0a", 0.16, 0.12)).toBe(
         themeColorWithAlpha(dark["--color-foreground"], 0.16),
       );
     },

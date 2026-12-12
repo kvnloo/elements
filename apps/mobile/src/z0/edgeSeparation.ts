@@ -16,12 +16,11 @@ export function z0EdgeColor(
   theme: MobileThemeVariables,
   dark: boolean,
   surface: string,
+  screen: string,
   darkAlpha: number,
   lightAlpha: number,
-  fallbackScreen = "#ffffff",
 ) {
   if (dark) return themeColorWithAlpha(theme["--color-foreground"], darkAlpha);
-  const screen = flattenThemeColor(theme["--color-screen"], fallbackScreen);
   const base = flattenThemeColor(
     themeColorWithAlpha(theme["--color-foreground"], lightAlpha),
     screen,
