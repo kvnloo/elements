@@ -85,7 +85,10 @@ describe("R37 draft-flow routes open through a seeded draft (COVERAGE-1)", () =>
 
   it("surface-matrix.py fails a recapture whose NewTaskBranch and NewTaskThreadSettings are identical", () => {
     const py = NodeFS.readFileSync(NodePath.join(PKG_ROOT, "bin/surface-matrix.py"), "utf8");
-    expect(py).toContain("identical_captures");
+    expect(py).toContain("identical_cell_pngs");
+    expect(py).toMatch(
+      /cells pass"\)\n\s+if identical_pairs\(out, cells\):\n\s+raise SystemExit\(1\)/,
+    );
   });
 });
 
