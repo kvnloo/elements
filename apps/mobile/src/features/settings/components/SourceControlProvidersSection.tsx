@@ -21,7 +21,11 @@ import { useState } from "react";
 import { Platform, View } from "react-native";
 import { tryOpenExternalUrl } from "../../../lib/openExternalUrl";
 
-import { plainInstallHint, sourceControlProviderInteractive } from "./sourceControlProviderState";
+import {
+  plainInstallHint,
+  shortProviderVersion,
+  sourceControlProviderInteractive,
+} from "./sourceControlProviderState";
 import { AppText as Text } from "../../../components/ui/AppText";
 import { Button } from "../../../components/ui/Button";
 import { SecretTextInput } from "../../../components/ui/SecretTextInput";
@@ -148,7 +152,7 @@ function EnvironmentProviders(props: {
               />
             }
             label={item.label}
-            detail={Option.getOrNull(item.version)}
+            detail={shortProviderVersion(Option.getOrNull(item.version))}
             description={sourceControlProviderSummary(item, messages)}
             ready={sourceControlProviderReady(item)}
             separated={index > 0}

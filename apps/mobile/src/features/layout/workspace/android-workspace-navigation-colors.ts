@@ -61,6 +61,8 @@ export function androidWorkspaceNavigationColors(
   };
 }
 
+const FLOATING_PILL_BORDER_MIN_CONTRAST = 1.5;
+
 /**
  * Hairline for the floating pill. In light themes its tonal fill matches the grouped cards it
  * floats over (pink on pink, R36 P2-3), so the edge alone separates it. Dark lifts by fill.
@@ -69,5 +71,12 @@ export function androidWorkspaceNavigationColors(
 export function floatingPillBorder(colors: MobileThemeVariables) {
   const screen = colors["--color-screen"];
   if (isDarkThemeColor(screen)) return null;
-  return { width: 1, color: flattenThemeColor(colors["--color-header-border"], screen) };
+  const card = flattenThemeColor(colors["--color-grouped-card"], screen);
+  // R37 rescore: the header-border token alone still read as low separation on the pale page.
+  const color = themeColorWithContrast(
+    flattenThemeColor(colors["--color-header-border"], screen),
+    [screen, card],
+    FLOATING_PILL_BORDER_MIN_CONTRAST,
+  );
+  return { width: 1, color };
 }
