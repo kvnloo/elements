@@ -67,6 +67,8 @@ MIN_CONTRAST = 4.5
 # Sampled fg/bg come from antialiased pixels over glass wallpaper: allow 0.1 of measurement noise.
 # Token pairs are verified >= 4.5 analytically, so a sample in [4.4, 4.5) is noise, not a defect.
 SAMPLE_TOLERANCE = 0.1
+DIM_RETRIES = 4  # extra re-captures while a scrim/transition dim is still fading (surface_matrix_checks.dim_ratio)
+DIM_RETRY_S = 1.2
 
 
 def hex_rgb(h):
@@ -161,6 +163,8 @@ def main():
                     help="card spec preset: 10 themes at 1.0 + t3-chat-light/dark at 0.65,0.85,1.3,2.0 (18 combos)")
     ap.add_argument("--check-complete", action="store_true",
                     help="offline: read <out>/matrix.json, exit 1 unless every surface has every combo and 0 fail")
+    ap.add_argument("--bottom-of", default="", help="regex over surface id: also capture each match scrolled to its "
+                    "bottom as cell `<id>#bottom|theme|scale` (png `<id>_bottom_<theme>_<scale>`)")
     ap.add_argument("--flush-every", type=int, default=10, help="cells between matrix.json flushes")
     ap.add_argument("--no-poll", action="store_true",
                     help="keep the blind 5.0 s post-launch sleep (clean A/B baseline); default polls readiness, cap 5.0 s")
@@ -221,6 +225,12 @@ def main():
                     smp.upsert_cell(matrix["cells"], capture(s, sf, theme, scale, cell, out, tokens, dpi_scale,
                                                              poll=not a.no_poll))
                     captured += 1
+                    if a.bottom_of and re.search(a.bottom_of, sf["id"]):
+                        bcell = smc.bottom_cell_key(sf["id"], theme, scale)
+                        if bcell not in done:
+                            smp.upsert_cell(matrix["cells"], capture(s, sf, theme, scale, bcell, out, tokens, dpi_scale,
+                                                                     poll=not a.no_poll, bottom=True))
+                            captured += 1
                     if captured % max(1, a.flush_every) == 0:
                         flush_matrix(matrix_path, matrix)
         except TimeoutError as e:
@@ -270,7 +280,7 @@ def set_theme(s, theme):
             time.sleep(1)
 
 
-def capture(s, sf, theme, scale, cell, out, tokens, dpi_scale, poll=True):
+def capture(s, sf, theme, scale, cell, out, tokens, dpi_scale, poll=True, bottom=False):
     link = smc.probe_link(reach_link(sf)).replace("elements://", f"{SCHEME}://")
     extra = ""
     if PAIR and not PAIRED:  # first launch pairs the seeded fixture servers (persisted by the app)
@@ -286,11 +296,38 @@ def capture(s, sf, theme, scale, cell, out, tokens, dpi_scale, poll=True):
     else:  # bounded readiness poll: early exit only on a settled tree, cap == the old 5.0 s
         smp.wait_ready(s.dump, lambda: LAST_RAW[0], PKG)
     png = out / (re.sub(r"[^A-Za-z0-9_.-]", "_", cell) + ".png")
-    s.screencap(str(png))
-    nodes = s.dump()
-    (out / (png.stem + ".xml")).write_text(LAST_RAW[0])
-    img = np.asarray(Image.open(png).convert("RGB"))
+    if bottom:  # P1-3: prove the bottom inset of a long page (SettingsLabs) by flinging to its end first
+        s.screencap(str(png))
+        h, w = np.asarray(Image.open(png).convert("RGB")).shape[:2]
+        for _ in range(smc.BOTTOM_FLINGS):
+            s.swipe(w // 2, int(h * 0.78), w // 2, int(h * 0.22), 250)
+            time.sleep(0.4)
+        time.sleep(1.0)
+    tk = tokens.get(theme, {})
+    surfaces = [tk[k] for k in ("screen", "sheet-solid", "card", "grouped-card", "card-alt") if k in tk]
+    # The a11y tree settles before the scrim/transition pixels do (r36: dominant 148-188 grey over a light
+    # sheet). Re-capture until two consecutive frames agree and are not a dimmed copy of a theme surface.
+    # A frame still dimmed after DIM_RETRIES is graded as-is plus a "scrim-dim" fail: never a silent pass.
+    history, verdict, tries = [], "moving", 0
+    while True:
+        s.screencap(str(png))
+        nodes = s.dump()
+        (out / (png.stem + ".xml")).write_text(LAST_RAW[0])
+        img = np.asarray(Image.open(png).convert("RGB"))
+        band = img[int(img.shape[0] * smc.DIM_PROBE_BAND[0]) : int(img.shape[0] * smc.DIM_PROBE_BAND[1])]
+        probe, _ = dominant(band)
+        history.append((probe, smc.dim_ratio(probe, surfaces)))
+        verdict = smc.settle_verdict(history)
+        if verdict == "settled" or tries >= DIM_RETRIES or not surfaces:
+            break
+        tries += 1
+        time.sleep(DIM_RETRY_S)
     fails, detail = [], {}
+    if tries:
+        detail["dim_retries"] = tries
+    if verdict == "dimmed":
+        detail["dim_ratio"] = history[-1][1]
+        fails.append("scrim-dim")
     dom, share = dominant(img)
     detail["dominant"] = dom
     if smc.is_blank(share, nodes):
@@ -320,7 +357,6 @@ def capture(s, sf, theme, scale, cell, out, tokens, dpi_scale, poll=True):
     # A non-Home surface whose foreground is Home fell back (or its sheet never mounted).
     if "not-reached" not in fails:
         fails += smc.landed_on_home(sf["id"], nodes)
-    tk = tokens.get(theme, {})
     want = tk.get("screen")
     if want and sf.get("presentation") not in ("sheetRoute", "modalRoute"):
         # The dominant colour is the screen or, on card-heavy pages, a card surface token.
