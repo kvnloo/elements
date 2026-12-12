@@ -4,7 +4,8 @@
  */
 export const WORKSPACE_ROW_MIN_HEIGHT_DP = 46;
 
-const ROW_BASE = `min-h-[${WORKSPACE_ROW_MIN_HEIGHT_DP}px] justify-center rounded-xl border p-3`;
+// Literal class (not interpolated) so Tailwind/NativeWind can see and emit it; keep in sync with the constant.
+const ROW_BASE = "min-h-[46px] justify-center rounded-xl border p-3";
 
 /**
  * A project row repeats the path already shown under "Current folder" when it is that folder
