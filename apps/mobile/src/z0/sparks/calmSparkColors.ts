@@ -10,3 +10,12 @@ export function calmMutedColor(theme: MobileThemeVariables, screenBg: string): s
     CALM_TEXT_MIN_CONTRAST,
   );
 }
+
+/**
+ * The calm canvas must not paint the flattened (opaque) screen color in glass mode: the scene
+ * colors are alpha 0 there so the wallpaper shows through, and `flattenThemeColor` would turn
+ * that back into an opaque slab clipped by the rounded `ScreenContent` shell.
+ */
+export function calmCanvasBackground(glassOn: boolean, screenBg: string): string {
+  return glassOn ? "transparent" : screenBg;
+}

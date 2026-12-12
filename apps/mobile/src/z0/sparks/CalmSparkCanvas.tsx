@@ -31,7 +31,7 @@ import { z0Haptics } from "../gestures/z0Haptics";
 import { colorWithAlphaHex } from "../glass/windowGlass";
 import { Z0LiquidGlassView } from "../glass/Z0LiquidGlassView";
 import { burstLayout, type BurstSlot } from "./burstLayout";
-import { calmMutedColor } from "./calmSparkColors";
+import { calmCanvasBackground, calmMutedColor } from "./calmSparkColors";
 import { SPARK_GOLD_DARK, SPARK_GOLD_LIGHT } from "./sparksHelpers";
 import { threadsHandleStyle } from "./threadsHandleLayout";
 import type { ZerSparkCard, ZerSparkHero, ZerSparksFeed } from "./zerSparks";
@@ -160,7 +160,11 @@ export function CalmSparkCanvas(props: CalmSparkCanvasProps) {
 
   return (
     <GestureDetector gesture={reveal}>
-      <View testID="calm-canvas" collapsable={false} style={{ flex: 1, backgroundColor: screenBg }}>
+      <View
+        testID="calm-canvas"
+        collapsable={false}
+        style={{ flex: 1, backgroundColor: calmCanvasBackground(glassOn, screenBg) }}
+      >
         <Animated.View
           pointerEvents="none"
           style={[
