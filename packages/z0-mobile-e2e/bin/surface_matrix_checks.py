@@ -81,19 +81,43 @@ def is_disabled(node, nodes: Iterable) -> bool:
     )
 
 
-def touches_viewport_edge(node, height: int) -> bool:
-    """A node cut by the top/bottom of the screen reports only its visible slice, not its size."""
-    return node.bounds[3] >= height - EDGE_TOLERANCE_PX or node.bounds[1] <= -EDGE_TOLERANCE_PX
+def scroll_viewports(raw: str, display_id) -> list[tuple[int, int, int, int]]:
+    """Bounds of every `scrollable="true"` node of one display (the clip rects of scrolled content)."""
+    import xml.etree.ElementTree as ET
+
+    root = ET.fromstring(raw[raw.index("<"):])
+    disp = next((d for d in root.iter("display") if d.attrib.get("id") == str(display_id)), None)
+    if disp is None:
+        return []
+    return [_box(e) for e in disp.iter("node") if e.attrib.get("scrollable") == "true" and _box(e) != (0, 0, 0, 0)]
 
 
-def small_touch_targets(nodes: Sequence, dpi_scale: float, height: int) -> list[list]:
+def touches_viewport_edge(node, height: int, scrollers: Sequence[Sequence[int]] = ()) -> bool:
+    """A node cut by the top/bottom of the screen or of a scroll viewport reports only its visible slice.
+
+    A scroller clips its children at its own top/bottom, so a clickable flush with that edge and
+    horizontally inside the scroller is a clipped slice, not a small control. A node anywhere else
+    inside the viewport is still graded at its real size.
+    """
+    if node.bounds[3] >= height - EDGE_TOLERANCE_PX or node.bounds[1] <= -EDGE_TOLERANCE_PX:
+        return True
+    x1, y1, x2, y2 = node.bounds
+    for sx1, sy1, sx2, sy2 in scrollers:
+        if x1 < sx1 or x2 > sx2:
+            continue
+        if (y1 <= sy1 + EDGE_TOLERANCE_PX and y2 > sy1) or (y2 >= sy2 - EDGE_TOLERANCE_PX and y1 < sy2):
+            return True
+    return False
+
+
+def small_touch_targets(nodes: Sequence, dpi_scale: float, height: int, scrollers: Sequence[Sequence[int]] = ()) -> list[list]:
     out = []
     for n in nodes:
         px = n.bounds[3] - n.bounds[1]
         if not getattr(n, "clickable", False) or px <= 0:
             continue
         dp = px / dpi_scale
-        if dp >= MIN_TOUCH_DP - 0.5 or is_disabled(n, nodes) or touches_viewport_edge(n, height):
+        if dp >= MIN_TOUCH_DP - 0.5 or is_disabled(n, nodes) or touches_viewport_edge(n, height, scrollers):
             continue
         out.append([n.label[:40], round(dp, 1)])
     return out

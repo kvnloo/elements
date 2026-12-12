@@ -59,6 +59,35 @@ class TouchTargets(unittest.TestCase):
         self.assertEqual(smc.small_touch_targets([N("ok", (0, 1000, 900, 1116), clickable=True)], DPI, H), [])
 
 
+class ScrollEdgeClip(unittest.TestCase):
+    # Exact SettingsLabs#bottom geometry (r36 recapture): ScrollView [0,197][1080,2340].
+    SCROLL = [(0, 197, 1080, 2340)]
+
+    def test_row_flush_with_scroll_top_is_clipped_not_small(self):
+        slice_ = N("When I ask", (46, 197, 1034, 220), clickable=True)  # 23px = 8.8dp
+        self.assertEqual(smc.small_touch_targets([slice_], DPI, H), [["When I ask", 8.8]])
+        self.assertEqual(smc.small_touch_targets([slice_], DPI, H, self.SCROLL), [])
+
+    def test_full_radio_rows_pass(self):
+        rows = [N("When I ask", (46, 719, 1034, 947), clickable=True), N("When I ask", (46, 1446, 1034, 1674), clickable=True)]
+        self.assertEqual(smc.small_touch_targets(rows, DPI, H, self.SCROLL), [])
+
+    def test_small_control_inside_scroll_viewport_still_fails(self):
+        n = N("Right hand", (46, 1000, 1034, 1067), clickable=True)
+        self.assertEqual(smc.small_touch_targets([n], DPI, H, self.SCROLL), [["Right hand", 25.5]])
+
+    def test_small_control_just_below_top_edge_still_fails(self):
+        n = N("x", (46, 260, 1034, 320), clickable=True)
+        self.assertEqual(smc.small_touch_targets([n], DPI, H, self.SCROLL), [["x", 22.9]])
+
+    def test_scroll_viewports_reads_scrollable_nodes(self):
+        raw = (
+            '<displays><display id="3"><node scrollable="true" bounds="[0,197][1080,2340]"/>'
+            '<node scrollable="false" bounds="[0,0][10,10]"/></display></displays>'
+        )
+        self.assertEqual(smc.scroll_viewports(raw, 3), [(0, 197, 1080, 2340)])
+
+
 class Ellipsis(unittest.TestCase):
     def test_edit_text_placeholder_is_intentional(self):
         ph = N("Describe a UI glitch, reach issue, or UX…", editable=True)

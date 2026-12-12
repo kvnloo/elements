@@ -31,6 +31,7 @@ import { z0Haptics } from "../gestures/z0Haptics";
 import { colorWithAlphaHex } from "../glass/windowGlass";
 import { Z0LiquidGlassView } from "../glass/Z0LiquidGlassView";
 import { burstLayout, type BurstSlot } from "./burstLayout";
+import { calmMutedColor, calmScreenBg } from "./calmSparkColors";
 import { SPARK_GOLD_DARK, SPARK_GOLD_LIGHT } from "./sparksHelpers";
 import { threadsHandleStyle } from "./threadsHandleLayout";
 import type { ZerSparkCard, ZerSparkHero, ZerSparksFeed } from "./zerSparks";
@@ -82,9 +83,9 @@ export function CalmSparkCanvas(props: CalmSparkCanvasProps) {
   const [open, setOpen] = useState(false);
   const [dismissed, setDismissed] = useState<ReadonlyArray<string>>([]);
 
-  const screenBg = flattenThemeColor(theme["--color-screen"], dark ? "#0c0c0a" : "#ffffff");
+  const screenBg = calmScreenBg(theme, dark);
   const foreground = themeColorWithContrast(theme["--color-foreground"], screenBg, 4.5);
-  const muted = themeColorWithContrast(theme["--color-foreground-muted"], screenBg, 3.2);
+  const muted = calmMutedColor(theme, dark);
   const gold = dark ? SPARK_GOLD_DARK : SPARK_GOLD_LIGHT;
   const cardBg = flattenThemeColor(theme["--color-card-alt"], dark ? "#161618" : "#f7f7f8");
 
@@ -196,11 +197,7 @@ export function CalmSparkCanvas(props: CalmSparkCanvasProps) {
             alignItems: "center",
           }}
         >
-          <Text
-            style={{ fontSize: 13, letterSpacing: 2.4, color: themeColorWithAlpha(muted, 0.7) }}
-          >
-            elements
-          </Text>
+          <Text style={{ fontSize: 13, letterSpacing: 2.4, color: muted }}>elements</Text>
         </View>
 
         {/* Spark + burst anchor */}

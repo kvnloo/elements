@@ -190,6 +190,7 @@ def main():
     tokens = theme_tokens(APP_CSS)
     matrix_path = out / "matrix.json"
     matrix = json.loads(matrix_path.read_text()) if matrix_path.exists() else {"cells": []}
+    matrix["pkg"], matrix["scheme"] = PKG, SCHEME
     done = smp.resume_done(matrix["cells"], a.retry_failed)
     captured = 0
     deadline = time.time() + a.budget_min * 60
@@ -372,10 +373,16 @@ def capture(s, sf, theme, scale, cell, out, tokens, dpi_scale, poll=True, bottom
             c = node_contrast(img, n.bounds)
             if c is not None and c < MIN_CONTRAST - SAMPLE_TOLERANCE and (n.bounds[3] - n.bounds[1]) > 8:
                 low.append([n.label[:40], round(c, 2)])
+    if sf["id"] == "route:GitCommit":
+        # Read-only telemetry: the placeholder's measured ratio; the gate above is unchanged.
+        ph = [node_contrast(img, n.bounds) for n in nodes if n.editable and n.label]
+        ph = [round(c, 2) for c in ph if c is not None]
+        if ph:
+            detail["placeholder_contrast"] = min(ph)
     if len(low) > 0:
         detail["low_contrast"] = low[:8]
         fails.append("contrast")
-    small = smc.small_touch_targets(nodes, dpi_scale, img.shape[0])
+    small = smc.small_touch_targets(nodes, dpi_scale, img.shape[0], smc.scroll_viewports(LAST_RAW[0], s.did))
     if small:
         detail["small_targets"] = small[:8]
         fails.append("touch")
