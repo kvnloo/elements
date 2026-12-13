@@ -20,10 +20,11 @@ NOT_FOUND_PROBE = "__surface-matrix-not-found__"
 # Sample pairing URLs end in a literal ellipsis on purpose (`z0live://pair?url=...&token=...`).
 _SAMPLE_URL = re.compile(r"^[a-z][a-z0-9+.-]*://\S", re.IGNORECASE)
 
-ALL_CHECKS = ("blank", "bg-theme", "contrast", "touch", "clipped")
+ALL_CHECKS = ("blank", "bg-theme", "contrast", "touch", "clipped", "scrim-dim", "not-reached")
 
 # Surfaces the matrix cannot grade honestly. Never add a surface here to hide an app defect:
 # every entry needs a reason that says why the capture is not a rendering of the app's own UI.
+# A skipped check is still recorded per cell (detail.allowlisted.skipped), never a silent pass.
 ALLOWLIST: dict[str, dict] = {
     "route:ComponentCatalog": {
         "skip": ("blank", "bg-theme"),
@@ -32,20 +33,33 @@ ALLOWLIST: dict[str, dict] = {
     },
     "route:ConnectOnboarding": {
         "skip": ALL_CHECKS,
-        "reason": "Cloud-only route: without a signed-in T3 Connect session appLinking drops "
-        "connect-onboarding and Android hands the URL to the browser (external legal WebView), "
-        "which is not app UI.",
+        "reason": "Cloud-only route: appLinking drops elements://connect-onboarding without a "
+        "signed-in T3 Connect session and the showcase build has no showcaseLink for it, so the "
+        "matrix cannot open it; the capture is the Home screen (dimmed or not). `not-reached` and "
+        "`scrim-dim` are skipped because that capture is Home, which landed_on_home now detects "
+        "and records per cell; every other check is skipped because Home is not this surface. "
+        "Reaching it needs a showcaseReach.ts entry (app change) or a signed-in session.",
     },
     "route:SettingsAuth": {
-        "skip": ("bg-theme", "contrast"),
+        "skip": ("bg-theme", "contrast", "scrim-dim"),
         "reason": "Body is the native Clerk AuthView, themed once at build time from "
-        "clerk-theme.json (light/dark by system scheme); it cannot follow the runtime theme. Its "
+        "clerk-theme.json (light/dark by system scheme); it cannot follow the runtime theme, so "
+        "bg-theme and scrim-dim (which compares the dominant colour to the runtime theme "
+        "surfaces: a crisp undimmed native dark screen [12,12,12] read 0.278) do not apply. Its "
         "primary/primaryForeground pairs are 6.7:1 (light) and 4.6:1 (dark); the 2.4-2.8:1 the "
         "matrix sampled is the dimmed empty-form Continue. Phase 3 device check (open): confirm.",
     },
     "route:SettingsWaitlist": {
-        "skip": ("bg-theme", "contrast"),
+        "skip": ("bg-theme", "contrast", "scrim-dim"),
         "reason": "Same native Clerk AuthView as SettingsAuth.",
+    },
+    "route:SettingsLegal": {
+        "skip": ("bg-theme", "scrim-dim"),
+        "reason": "Body is a WebView rendering the external https://t3.codes/legal page (#040404 "
+        "whatever the app theme), which covers >90% of the pixels, so the dominant colour is the "
+        "page, not the app's screen/scrim. Nodes inside the WebView are excluded from contrast, "
+        "touch and clipped grading structurally (webview_indices); the app's own SheetHeader "
+        "stays graded by every check.",
     },
 }
 
@@ -116,6 +130,48 @@ def scroll_viewports(raw: str, display_id) -> list[tuple[int, int, int, int]]:
     if disp is None:
         return []
     return [_box(e) for e in disp.iter("node") if e.attrib.get("scrollable") == "true" and _box(e) != (0, 0, 0, 0)]
+
+
+def theme_matches(dominant_rgb: Sequence[int], tokens: dict, max_dist: int) -> bool:
+    """True when a screen's dominant colour is within `max_dist` of one of the theme's surface tokens.
+
+    No tokens means no proof, so it is False: set_theme must never "verify" against nothing.
+    """
+    cands = [tokens[k] for k in ("screen", "card", "grouped-card", "card-alt") if k in tokens]
+    return bool(cands) and min(sum(abs(a - b) for a, b in zip(dominant_rgb, c)) for c in cands) <= max_dist
+
+
+def webview_indices(raw: str, display_id) -> set[int]:
+    """Indices (fsd node order) of every node inside an `android.webkit.WebView` of one display.
+
+    A WebView renders third-party HTML (SettingsLegal -> https://t3.codes/legal): its copy, link
+    sizes and background belong to that page, not the app. The app's own nodes (SheetHeader) are
+    siblings of the WebView, never descendants, so they stay graded.
+    """
+    import xml.etree.ElementTree as ET
+
+    root = ET.fromstring(raw[raw.index("<"):])
+    disp = next((d for d in root.iter("display") if d.attrib.get("id") == str(display_id)), None)
+    if disp is None:
+        return set()
+    els = list(disp.iter("node"))
+    idx = {id(e): i for i, e in enumerate(els)}
+    out: set[int] = set()
+    for e in els:
+        if e.attrib.get("class", "").endswith("WebView"):
+            out.update(idx[id(c)] for c in e.iter("node"))
+    return out
+
+
+def low_contrast_candidate(node, nodes: Sequence, height: int, scrollers: Sequence[Sequence[int]] = ()) -> bool:
+    """A text node whose contrast is worth sampling: real text, not disabled, not a sliver cut by
+    the screen or a scroll viewport (it reports 11 px of a row whose body is off-screen)."""
+    return bool(
+        node.text
+        and len(node.label) >= 3
+        and not is_disabled(node, nodes)
+        and not touches_viewport_edge(node, height, scrollers)
+    )
 
 
 def touches_viewport_edge(node, height: int, scrollers: Sequence[Sequence[int]] = ()) -> bool:
@@ -401,7 +457,10 @@ def reach_failures(surface_id: str, nodes: Sequence) -> list[str]:
 
 
 HOME_SURFACES = {"route:Home"}
-HOME_MARKER = re.compile(r"^(Recent sparks|HERMES ·)")
+# Showcase Home draws CalmSparkCanvas (`Show threads, N` button, `Threads · N` label) instead of the
+# spark rail; no other surface renders either. `Primary workspace pages` is the tab bar, which other
+# tab routes legitimately show, so it is not a marker.
+HOME_MARKER = re.compile(r"^(Recent sparks|HERMES ·|Show threads, \d+|Threads · \d+)")
 
 
 def landed_on_home(surface_id: str, nodes: Sequence) -> list[str]:
