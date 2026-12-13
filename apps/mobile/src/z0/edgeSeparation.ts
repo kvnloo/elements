@@ -28,3 +28,14 @@ export function z0EdgeColor(
   );
   return themeColorWithContrast(base, [screen, surface], LIGHT_EDGE_MIN_CONTRAST);
 }
+
+/**
+ * Hairline for an opaque overlay card (`--color-overlay-solid`) floating over a glass or solid
+ * scene. The overlay itself is the page it must separate from, since under glass the screen is
+ * see-through.
+ */
+export function z0OverlayEdgeColor(theme: MobileThemeVariables, dark: boolean) {
+  const base = dark ? "#000000" : "#ffffff";
+  const surface = flattenThemeColor(theme["--color-overlay-solid"] ?? base, base);
+  return z0EdgeColor(theme, dark, surface, surface, 0.16, 0.12);
+}

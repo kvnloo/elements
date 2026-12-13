@@ -7,7 +7,9 @@ import { Modal, View } from "react-native";
 import ImageViewing from "react-native-image-viewing";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import { openAttachmentInViewer } from "../../lib/attachmentDownload";
+import { z0OverlayEdgeColor } from "../../z0/edgeSeparation";
 import { useMediaActions } from "../../state/mediaActions";
 import type {
   FilePreviewImages,
@@ -76,6 +78,8 @@ function DocumentPreview(props: {
   readonly onOpenError?: (error: unknown) => void;
 }) {
   const gt = useGT();
+  const { themeVariables, themeAppearance } = useAppearancePreferences();
+  const edge = z0OverlayEdgeColor(themeVariables, themeAppearance === "dark");
   const { uri, name } = props.source;
   const onRequestClose = useEffectEvent(props.onRequestClose);
   const onOpenError = useEffectEvent((error: unknown) => {
@@ -112,7 +116,10 @@ function DocumentPreview(props: {
   return (
     <Modal transparent animationType="fade" onRequestClose={props.onRequestClose}>
       <View className="flex-1 items-center justify-center bg-backdrop p-6">
-        <View className="w-full max-w-sm gap-4 rounded-2xl bg-sheet-solid p-6">
+        <View
+          className="w-full max-w-sm gap-4 rounded-2xl bg-overlay-solid p-6"
+          style={{ borderWidth: 1, borderColor: edge }}
+        >
           <Text className="font-t3-semibold text-foreground">
             <T>Opening document…</T>
           </Text>

@@ -35,6 +35,7 @@ export function materialYouPaletteToMobileThemeVariables(
     "--color-screen": palette.surface,
     "--color-sheet": withAlpha(palette.surfaceContainerLow, 0.98),
     "--color-sheet-solid": palette.surfaceContainerLow,
+    "--color-overlay-solid": palette.surfaceContainerLow,
     "--color-card": palette.surfaceContainer,
     "--color-grouped-card": palette.surfaceContainer,
     "--color-card-alt": palette.surfaceContainerHigh,

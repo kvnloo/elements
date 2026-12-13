@@ -408,7 +408,7 @@ export function NewTaskRepositoriesPickerRouteScreen() {
             renderScrollComponent={NativeScrollView}
             alwaysBounceVertical={false}
             automaticallyAdjustsScrollIndicatorInsets
-            className="flex-1 bg-sheet android:bg-sheet-solid"
+            className="flex-1 bg-overlay-solid"
             contentInsetAdjustmentBehavior="automatic"
             contentContainerStyle={{
               paddingBottom: Math.max(insets.bottom, 16) + 16,
@@ -523,7 +523,7 @@ export function BranchPickerScreen(props: {
   const branchContent =
     props.branches.length === 0 ? (
       <ScrollView
-        className="flex-1 bg-sheet android:bg-sheet-solid"
+        className="flex-1 bg-overlay-solid"
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingTop: 16 }}
         scrollEnabled={false}
@@ -559,7 +559,7 @@ export function BranchPickerScreen(props: {
         alwaysBounceVertical={false}
         automaticallyAdjustsScrollIndicatorInsets
         automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
-        className="flex-1 bg-sheet android:bg-sheet-solid"
+        className="flex-1 bg-overlay-solid"
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={branchListContentStyle}
         data={props.branches}

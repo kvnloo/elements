@@ -15,6 +15,7 @@ import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-searc
 import type { OpenThread } from "../home/HostPressurePill";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import { THREAD_LIST_ROW_LAYOUT } from "./threadListAnimations";
+import { Z0SwipePageContext } from "../../z0/swipe/swipeMode";
 import { useAtomValue } from "@effect/atom-react";
 import { use, useMemo, useRef, useState } from "react";
 import { Platform, StyleSheet, View } from "react-native";
@@ -118,11 +119,16 @@ interface ThreadNavigationSidebarProps {
   readonly searchQuery: string;
 }
 
+// The sidebar sits outside the workspace pager, so its rows always own the rightward card swipe.
+const SIDEBAR_SWIPE_PAGE = { onFirstPage: true } as const;
+
 export function ThreadNavigationSidebar(props: ThreadNavigationSidebarProps) {
   return (
     <ThreadPrDemandProvider visible={props.visible}>
       <WorkspaceSidebarColumn width={props.width}>
-        <ThreadNavigationSidebarPane {...props} />
+        <Z0SwipePageContext value={SIDEBAR_SWIPE_PAGE}>
+          <ThreadNavigationSidebarPane {...props} />
+        </Z0SwipePageContext>
       </WorkspaceSidebarColumn>
     </ThreadPrDemandProvider>
   );

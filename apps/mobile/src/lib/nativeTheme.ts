@@ -37,7 +37,8 @@ export function createNativeThemeColors(colors: MobileThemeVariables): MaterialC
     surfaceContainer: colors["--color-grouped-card"],
     surfaceContainerHigh: colors["--color-card-alt"],
     surfaceContainerHighest: colors["--color-subtle-strong"],
-    surfaceContainerLow: colors["--color-sheet-solid"],
+    // Native menus and dialogs paint on this role; it must stay opaque under window glass.
+    surfaceContainerLow: colors["--color-overlay-solid"],
     surfaceContainerLowest: colors["--color-input"],
     primaryFixed: colors["--color-primary"],
     primaryFixedDim: colors["--color-primary"],

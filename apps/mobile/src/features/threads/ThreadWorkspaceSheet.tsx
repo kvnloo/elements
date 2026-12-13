@@ -217,7 +217,7 @@ export function ThreadWorkspaceSheet({ route }: StaticScreenProps<WorkspaceTarge
       {content}
     </View>
   ) : (
-    <View collapsable={false} className="flex-1 bg-sheet-solid">
+    <View collapsable={false} className="flex-1 bg-overlay-solid">
       <AppBar sheet title={title} hideBottomBorder onBack={close} />
       <ScreenContent seamless>{content}</ScreenContent>
     </View>

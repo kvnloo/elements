@@ -303,7 +303,7 @@ function LinkRequestSheet(props: {
     >
       <ScrollView
         nestedScrollEnabled
-        className="flex-1 bg-sheet-solid"
+        className="flex-1 bg-overlay-solid"
         contentInsetAdjustmentBehavior="automatic"
         contentContainerClassName="gap-5 p-5"
         contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}

@@ -77,6 +77,7 @@ export const TEXT_ON_BACKGROUNDS: ReadonlyArray<readonly [Variable, ReadonlyArra
           "--color-grouped-card",
           "--color-card-alt",
           "--color-sheet",
+          "--color-overlay-solid",
         ],
       ] as const,
   ),

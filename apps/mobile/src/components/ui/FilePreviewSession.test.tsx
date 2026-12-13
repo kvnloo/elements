@@ -63,6 +63,10 @@ vi.mock("../MediaPreviewHeader", () => ({
       )),
 }));
 vi.mock("@react-navigation/native", () => ({ useNavigation: () => ({ navigate: vi.fn() }) }));
+vi.mock("../../features/settings/appearance/AppearancePreferencesProvider", () => ({
+  useAppearancePreferences: () => ({ themeVariables: {}, themeAppearance: "light" }),
+}));
+vi.mock("../../z0/edgeSeparation", () => ({ z0OverlayEdgeColor: () => "transparent" }));
 vi.mock("../../state/session", () => ({
   environmentSession: { sessionStateAtom: (environmentId: string) => environmentId },
 }));

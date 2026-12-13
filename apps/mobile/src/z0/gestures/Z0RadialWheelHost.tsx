@@ -11,6 +11,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import { useReduceMotionEnabled } from "../../lib/appState";
+import { z0OverlayEdgeColor } from "../edgeSeparation";
 import { colorWithAlphaHex } from "../glass/windowGlass";
 import { Z0LiquidGlassView } from "../glass/Z0LiquidGlassView";
 import { useZ0Handedness } from "./useZ0Handedness";
@@ -44,6 +45,7 @@ export function Z0RadialWheelHost(props: Z0RadialWheelHostProps) {
   const reducedMotion = useReduceMotionEnabled();
   const {
     themeVariables,
+    themeAppearance,
     windowGlass,
     windowGlassMaterial,
     windowGlassIntensity,
@@ -57,9 +59,10 @@ export function Z0RadialWheelHost(props: Z0RadialWheelHostProps) {
   const primary = themeVariables["--color-primary"];
   const primaryFg = themeVariables["--color-primary-foreground"];
   const cardBg = themeVariables["--color-card"];
-  const sheetBg = themeVariables["--color-sheet-solid"];
+  // Opaque even under window glass; `--color-sheet-solid` is cleared there and leaked the rows.
+  const sheetBg = themeVariables["--color-overlay-solid"];
   const foreground = themeVariables["--color-foreground"];
-  const border = themeVariables["--color-border"];
+  const border = z0OverlayEdgeColor(themeVariables, themeAppearance === "dark");
   const scrimBg = themeVariables["--color-backdrop"];
 
   const updateFromPoint = (pageX: number, pageY: number) => {

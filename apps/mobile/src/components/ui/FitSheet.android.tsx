@@ -37,7 +37,7 @@ export function FitSheet({
           {/* Partial-height sheets keep submit actions inside the scrolling form. */}
           {footer ? (
             <View
-              className="mt-4 bg-sheet-solid pt-3"
+              className="mt-4 bg-overlay-solid pt-3"
               style={{ paddingBottom: Math.max(insets.bottom, 16) }}
             >
               <View style={{ minHeight: 48 }}>{footer}</View>

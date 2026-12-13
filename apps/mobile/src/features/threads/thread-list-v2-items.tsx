@@ -2017,6 +2017,8 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     );
   }
 
+  // Unreached for thread rows: rowSwipeMode only returns detents or menu-only. Kept for the
+  // 2-button reveal until it is retired with the pending-draft row's Discard swipe.
   return (
     <View collapsable={false}>
       {customSnoozeOpen && (

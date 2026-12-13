@@ -14,6 +14,7 @@ import { useAdaptiveWorkspaceLayout } from "../../features/layout/adaptive-works
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import { Z0LIVE_ENABLED } from "../flag";
 import { criticalProgress } from "../nav/pagerMotion";
+import { threadMorphDrives } from "../nav/routeTransition";
 import {
   MORPH_FADE_MS,
   ThreadWindowCloseContext,
@@ -33,7 +34,11 @@ export function ThreadWindowMorphFrame(props: {
 }) {
   const { layout } = useAdaptiveWorkspaceLayout();
   const glass = useAppearancePreferences().glassRootColor !== undefined;
-  const enabled = Z0LIVE_ENABLED && props.android && !layout.usesSplitView;
+  const enabled = threadMorphDrives({
+    android: props.android,
+    z0live: Z0LIVE_ENABLED,
+    usesSplitView: layout.usesSplitView,
+  });
   if (!enabled) {
     return (
       <ThreadWindowCloseContext value={null}>

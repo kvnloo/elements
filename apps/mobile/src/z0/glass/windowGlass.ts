@@ -194,9 +194,11 @@ const PANE_VARIABLES = [
 ] as const satisfies ReadonlyArray<keyof MobileThemeVariables>;
 
 // Popovers, floating docks, dropdown menus, and sheets stay opaque so underlying text never bleeds through.
-const OPAQUE_OVERLAY_VARIABLES = ["--color-card-alt"] as const satisfies ReadonlyArray<
-  keyof MobileThemeVariables
->;
+// `--color-overlay-solid` is the overlay base: derived from the solid sheet before glass clears it.
+const OPAQUE_OVERLAY_VARIABLES = [
+  "--color-card-alt",
+  "--color-overlay-solid",
+] as const satisfies ReadonlyArray<keyof MobileThemeVariables>;
 
 /**
  * `#RRGGBBAA`, the form runtime-scoped Uniwind variables accept (as Material You uses);
@@ -226,7 +228,6 @@ export function applyWindowGlass(
   for (const name of SCENE_VARIABLES) next[name] = colorWithAlphaHex(variables[name], 0);
   for (const name of PANE_VARIABLES) next[name] = colorWithAlphaHex(variables[name], plan.pane);
   for (const name of OPAQUE_OVERLAY_VARIABLES) next[name] = colorWithAlphaHex(variables[name], 1);
-  next["--color-card-alt"] = colorWithAlphaHex(variables["--color-card-alt"], 1);
   return next as MobileThemeVariables;
 }
 
