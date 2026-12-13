@@ -7,7 +7,7 @@ import {
   markdownWithTableBreaks,
   markdownWithTextDirection,
 } from "../lib/markdownDocument";
-import { useGT } from "gt-react-native";
+import { useGT, useMessages } from "gt-react-native";
 import { isValidElement, useMemo, useState, type ReactElement, type ReactNode } from "react";
 import { Platform, Share, StyleSheet, useWindowDimensions, View } from "react-native";
 import {
@@ -33,6 +33,8 @@ import * as Dialog from "../components/ui/Dialog";
 import { attachComposerContextClipboard } from "../lib/composerContextClipboard";
 import { writeCopiedSelectionComposerContext } from "./selectionCopyComposerContext";
 import { copyTextWithHaptic } from "../lib/copyTextWithHaptic";
+import { BLOCK_IMAGE_MENU_ACTIONS } from "../z0/share/blockImageMenu";
+import { useBlockImageShare } from "../z0/share/useBlockImageShare";
 import type { HighlightScheme } from "../lib/highlights";
 import {
   ENRICHED_INLINE_FILE_LINK_REGEX,
@@ -233,6 +235,13 @@ function codeBlockElement(
 export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
   const { renderImage, resolveImageSource, fileEmbedLabel } = props;
   const gt = useGT();
+  const resolveMessage = useMessages();
+  const blockImage = useBlockImageShare();
+  const [copyImageAction, shareImageAction] = BLOCK_IMAGE_MENU_ACTIONS;
+  const blockImageMenuLabels = {
+    copyAsImage: resolveMessage(copyImageAction.title),
+    shareAsImage: resolveMessage(shareImageAction.title),
+  };
   const { themeAppearance, mathRenderingEnabled } = useAppearancePreferences();
   // The library fills in {n}, {content} and {speech} itself when VoiceOver or TalkBack speaks.
   const accessibilityLabels = useMemo<AccessibilityLabels>(
@@ -487,6 +496,18 @@ export function MobileEnrichedMarkdownText(props: SelectableMarkdownTextProps) {
           enableTaskListItemToggle={props.onTaskListItemPress !== undefined}
           onTaskListItemPress={props.onTaskListItemPress}
           enableCodeBlockWrapToggle
+          // Tables, native code blocks and quotes add Copy and Share as Image to their menus.
+          onBlockImageCapture={
+            blockImage.available
+              ? ({ action, uri, blockType }) => {
+                  const source = () => Promise.resolve(uri);
+                  void (action === "copy"
+                    ? blockImage.copyImage(source, blockType)
+                    : blockImage.shareImage(source, blockType));
+                }
+              : undefined
+          }
+          blockImageMenuLabels={blockImage.available ? blockImageMenuLabels : undefined}
           spoilerOverlay="solid"
           onLinkPress={
             props.onLinkPress || props.onImagePress ? ({ url }) => onLinkPress(url) : undefined

@@ -6091,10 +6091,10 @@
   "7e1af7e45a4afe12": "Copiar código",
   "d10c9348f818220f": "Falha ao carregar o renderizador de diagramas.",
   "64e950d19d0040cd": "Não foi possível renderizar o diagrama.",
-  "d69220a359d235f6": "Mostrar diagrama",
-  "96416bed11a3cdfc": "Mostrar código",
   "bd0e479a7d43b093": ["Diagrama ", ["name"]],
   "6e8b9059989646de": "Abre o diagrama em tela cheia",
+  "d69220a359d235f6": "Mostrar diagrama",
+  "96416bed11a3cdfc": "Mostrar código",
   "b50416697e3ad34f": [
     "Não foi possível renderizar o diagrama: ",
     {
@@ -12427,6 +12427,8 @@
       "v": "v"
     }
   ],
+  "4e366d905fd7d772": "Copiar como imagem",
+  "49029147151c92a4": "Compartilhar como imagem",
   "c83302e59dd9c71f": "Settle",
   "c367eebfba5f8a58": "Git",
   "79b0864aa8274031": "Run",

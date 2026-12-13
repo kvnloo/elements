@@ -1,5 +1,5 @@
 import { msg, useGT, useMessages } from "gt-react-native";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Pressable, ScrollView, Text } from "react-native";
 import type { MarkdownStyle } from "react-native-enriched-markdown";
 
@@ -7,6 +7,12 @@ import { Menu } from "../components/ui/Menu";
 import { useMarkdownCodeHighlight } from "../features/threads/markdownCodeHighlightState";
 import { copyTextWithHaptic } from "../lib/copyTextWithHaptic";
 import { type HighlightScheme, withTokenStarts } from "../lib/highlights";
+import { BLOCK_IMAGE_MENU_ACTIONS, isBlockImageAction } from "../z0/share/blockImageMenu";
+import {
+  captureMountedView,
+  useBlockImageShare,
+  type CaptureTarget,
+} from "../z0/share/useBlockImageShare";
 import { CodeBlockFrame, CodeBlockHeaderButton } from "./CodeBlockFrame";
 import { fencedCodeMarkdown } from "./codeBlockMarkdown";
 import type { NativeMarkdownTextStyle } from "./SelectableMarkdownText.types";
@@ -54,6 +60,8 @@ export function HighlightedCodeBlock(props: {
   const gt = useGT();
   const resolve = useMessages();
   const [wrapped, setWrapped] = useState(false);
+  const blockImage = useBlockImageShare();
+  const captureRef = useRef<CaptureTarget>(null);
   const lines = useMarkdownCodeHighlight({
     code,
     language: props.language,
@@ -90,15 +98,29 @@ export function HighlightedCodeBlock(props: {
   const content = (
     <Menu
       shouldOpenOnLongPress
-      actions={CODE_MENU_ACTIONS.map((action) => ({ ...action, title: resolve(action.title) }))}
+      actions={[
+        ...CODE_MENU_ACTIONS,
+        ...(blockImage.available ? BLOCK_IMAGE_MENU_ACTIONS : []),
+      ].map((action) => ({ ...action, title: resolve(action.title) }))}
       style={{ flexGrow: 1 }}
       onPressAction={({ nativeEvent }) => {
+        const event = nativeEvent.event;
+        if (isBlockImageAction(event)) {
+          const source = () => captureMountedView(captureRef);
+          void (event === "copy-image"
+            ? blockImage.copyImage(source, "code block")
+            : blockImage.shareImage(source, "code block"));
+          return;
+        }
         copyTextWithHaptic(
-          nativeEvent.event === "copy-markdown" ? fencedCodeMarkdown(code, props.fence) : code,
+          event === "copy-markdown" ? fencedCodeMarkdown(code, props.fence) : code,
         );
       }}
     >
-      <Pressable style={{ padding: codeStyle.padding }}>{text}</Pressable>
+      {/* Not collapsable so the image capture can find it; layout is unchanged. */}
+      <Pressable ref={captureRef} collapsable={false} style={{ padding: codeStyle.padding }}>
+        {text}
+      </Pressable>
     </Menu>
   );
   return (

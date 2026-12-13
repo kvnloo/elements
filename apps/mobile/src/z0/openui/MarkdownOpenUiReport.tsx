@@ -1,11 +1,19 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
-import { lazy, Suspense, useContext, useState } from "react";
+import { useMessages } from "gt-react-native";
+import { lazy, Suspense, useContext, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
 import { RenderErrorBoundary } from "../../components/RenderErrorBoundary";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText } from "../../components/ui/AppText";
+import { Menu } from "../../components/ui/Menu";
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
+import { BLOCK_IMAGE_MENU_ACTIONS } from "../share/blockImageMenu";
+import {
+  captureMountedView,
+  useBlockImageShare,
+  type CaptureTarget,
+} from "../share/useBlockImageShare";
 import { OpenUiImageResolverContext } from "./openUiImageResolver";
 import { usePinnedOpenUi } from "./PinnedOpenUiContext";
 
@@ -35,6 +43,9 @@ export function MarkdownOpenUiReport({
   const pinning = usePinnedOpenUi();
   const resolver = useContext(OpenUiImageResolverContext);
   const { themeVariables } = useAppearancePreferences();
+  const resolve = useMessages();
+  const blockImage = useBlockImageShare();
+  const reportRef = useRef<CaptureTarget>(null);
   const isPinned =
     pinning?.state.items.some(
       (item) => item.code === code && item.version === version && item.resolver === resolver,
@@ -123,7 +134,28 @@ export function MarkdownOpenUiReport({
           )}
         >
           <Suspense fallback={<AppText className="p-3">Loading {noun}…</AppText>}>
-            <Renderer code={code} />
+            {blockImage.available ? (
+              // A plain column wrapper, so the rendered report keeps its layout.
+              <Menu
+                shouldOpenOnLongPress
+                actions={BLOCK_IMAGE_MENU_ACTIONS.map((action) => ({
+                  ...action,
+                  title: resolve(action.title),
+                }))}
+                onPressAction={({ nativeEvent }) => {
+                  const capture = () => captureMountedView(reportRef);
+                  void (nativeEvent.event === "copy-image"
+                    ? blockImage.copyImage(capture, noun)
+                    : blockImage.shareImage(capture, noun));
+                }}
+              >
+                <View ref={reportRef} collapsable={false}>
+                  <Renderer code={code} />
+                </View>
+              </Menu>
+            ) : (
+              <Renderer code={code} />
+            )}
           </Suspense>
         </RenderErrorBoundary>
       ) : (

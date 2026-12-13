@@ -1,16 +1,23 @@
 import * as Hash from "effect/Hash";
 import { File, Paths } from "expo-file-system";
 import * as Haptics from "expo-haptics";
-import { T, useGT, Var } from "gt-react-native";
+import { T, useGT, useMessages, Var } from "gt-react-native";
 import type { DiagramType } from "pele/lazy";
 import { Suspense, use, useRef, useState } from "react";
 import { PixelRatio, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { parse, Svg, SvgXml } from "react-native-svg";
 
 import { FilePreviewModal } from "../components/ui/FilePreviewModal";
+import { Menu } from "../components/ui/Menu";
 import { copyTextWithHaptic } from "../lib/copyTextWithHaptic";
 import { mermaidSvgForNative, withDiagramBackground } from "../lib/mermaidSvg";
 import { themeColorWithAlpha } from "../lib/mobileTheme";
+import { BLOCK_IMAGE_MENU_ACTIONS } from "../z0/share/blockImageMenu";
+import {
+  captureMountedView,
+  useBlockImageShare,
+  type CaptureTarget,
+} from "../z0/share/useBlockImageShare";
 import { CodeBlockFrame, CodeBlockHeaderButton } from "./CodeBlockFrame";
 import type { NativeMarkdownTextStyle } from "./SelectableMarkdownText.types";
 
@@ -136,6 +143,9 @@ function MermaidBlock(props: MermaidCodeBlockProps & { readonly diagram: Diagram
   const [showCode, setShowCode] = useState(false);
   const [expansion, setExpansion] = useState<Expansion | null>(null);
   const exportSvg = useRef<Svg>(null);
+  const resolve = useMessages();
+  const blockImage = useBlockImageShare();
+  const diagramRef = useRef<CaptureTarget>(null);
   const secondaryColor = themeColorWithAlpha(textStyle.codeColor, 0.6);
   const codeFontSize = textStyle.fontSize * 0.9;
   const diagramError =
@@ -200,6 +210,17 @@ function MermaidBlock(props: MermaidCodeBlockProps & { readonly diagram: Diagram
     );
   };
 
+  const diagramButtonProps = {
+    accessibilityRole: "imagebutton",
+    accessibilityLabel: gt`${{ name: "Mermaid" }} diagram`,
+    accessibilityHint: gt`Opens the diagram full screen`,
+    onPress: () => {
+      if (expansion) return;
+      void Haptics.selectionAsync();
+      setExpansion({ status: "exporting" });
+    },
+  } as const;
+
   return (
     <CodeBlockFrame
       label="Mermaid"
@@ -235,23 +256,36 @@ function MermaidBlock(props: MermaidCodeBlockProps & { readonly diagram: Diagram
           // In a row the width resolves first, so the height follows the shrunk width;
           // a column with maxWidth would size the height from the full width.
           <View style={styles.diagramRow}>
-            <Pressable
-              accessibilityRole="imagebutton"
-              accessibilityLabel={gt`${{ name: "Mermaid" }} diagram`}
-              accessibilityHint={gt`Opens the diagram full screen`}
-              onPress={() => {
-                if (expansion) return;
-                void Haptics.selectionAsync();
-                setExpansion({ status: "exporting" });
-              }}
-              style={{
-                flexBasis: diagram.width,
-                flexShrink: 1,
-                aspectRatio: diagram.width / diagram.height,
-              }}
-            >
-              <SvgXml xml={svg} width="100%" height="100%" />
-            </Pressable>
+            {blockImage.available ? (
+              // The menu takes the diagram's flex sizing, so the layout matches the plain button.
+              <Menu
+                shouldOpenOnLongPress
+                actions={BLOCK_IMAGE_MENU_ACTIONS.map((action) => ({
+                  ...action,
+                  title: resolve(action.title),
+                }))}
+                style={diagramBox(diagram.width, diagram.height)}
+                onPressAction={({ nativeEvent }) => {
+                  const source = () => captureMountedView(diagramRef);
+                  void (nativeEvent.event === "copy-image"
+                    ? blockImage.copyImage(source, "Mermaid diagram")
+                    : blockImage.shareImage(source, "Mermaid diagram"));
+                }}
+              >
+                <Pressable
+                  ref={diagramRef}
+                  collapsable={false}
+                  {...diagramButtonProps}
+                  style={styles.fill}
+                >
+                  <SvgXml xml={svg} width="100%" height="100%" />
+                </Pressable>
+              </Menu>
+            ) : (
+              <Pressable {...diagramButtonProps} style={diagramBox(diagram.width, diagram.height)}>
+                <SvgXml xml={svg} width="100%" height="100%" />
+              </Pressable>
+            )}
           </View>
         ) : (
           <Text
@@ -297,7 +331,12 @@ function MermaidBlock(props: MermaidCodeBlockProps & { readonly diagram: Diagram
   );
 }
 
+function diagramBox(width: number, height: number) {
+  return { flexBasis: width, flexShrink: 1, aspectRatio: width / height } as const;
+}
+
 const styles = StyleSheet.create({
+  fill: { width: "100%", height: "100%" },
   content: { padding: 12 },
   diagramRow: { flexDirection: "row", justifyContent: "center" },
   error: { marginBottom: 8 },

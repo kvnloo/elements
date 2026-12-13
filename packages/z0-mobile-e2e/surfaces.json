@@ -7,13 +7,13 @@
     "form-sheet": 16,
     "sheet-component": 43,
     "state": 10,
-    "menu": 37,
+    "menu": 39,
     "bottom-sheet": 7,
     "alert": 3,
     "modal": 10,
     "popover": 2,
     "toast": 4,
-    "total": 249
+    "total": 251
   },
   "surfaces": [
     {
@@ -2334,7 +2334,7 @@
       "id": "menu:native/EnrichedMarkdownText.tsx",
       "kind": "menu",
       "file": "apps/mobile/src/native/EnrichedMarkdownText.tsx",
-      "line": 504,
+      "line": 525,
       "reach": {
         "tapPath": "opened by EnrichedMarkdownText.tsx (see journeys)"
       }
@@ -2343,9 +2343,18 @@
       "id": "menu:native/HighlightedCodeBlock.tsx",
       "kind": "menu",
       "file": "apps/mobile/src/native/HighlightedCodeBlock.tsx",
-      "line": 91,
+      "line": 99,
       "reach": {
         "tapPath": "opened by HighlightedCodeBlock.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "menu:native/MermaidCodeBlock.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/native/MermaidCodeBlock.tsx",
+      "line": 261,
+      "reach": {
+        "tapPath": "opened by MermaidCodeBlock.tsx (see journeys)"
       }
     },
     {
@@ -2409,6 +2418,15 @@
       "line": 94,
       "reach": {
         "tapPath": "opened by Z0GlassPopover.tsx (see journeys)"
+      }
+    },
+    {
+      "id": "menu:z0/openui/MarkdownOpenUiReport.tsx",
+      "kind": "menu",
+      "file": "apps/mobile/src/z0/openui/MarkdownOpenUiReport.tsx",
+      "line": 139,
+      "reach": {
+        "tapPath": "opened by MarkdownOpenUiReport.tsx (see journeys)"
       }
     },
     {
