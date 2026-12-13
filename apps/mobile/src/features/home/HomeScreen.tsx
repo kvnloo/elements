@@ -992,9 +992,7 @@ export function HomeScreen(props: HomeScreenProps) {
                   paddingLeft:
                     (contentSideInsets?.left ?? 0) + (sidebarSurface ? 8 : 0) + androidListGutter,
                   paddingRight:
-                    (contentSideInsets?.right ?? 0) +
-                    (sidebarSurface ? 8 : 0) +
-                    androidListGutter,
+                    (contentSideInsets?.right ?? 0) + (sidebarSurface ? 8 : 0) + androidListGutter,
                   paddingBottom:
                     Platform.OS === "ios"
                       ? iosBottomClearance

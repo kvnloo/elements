@@ -101,6 +101,60 @@ describe.each(VARIANTS)("themeInk in %s", (variant) => {
   });
 });
 
+// R41: ember-dark|1.0 measured 3.96:1 (danger text on grouped card) and 4.38:1 (404 badge) because
+// token-exact 4.5:1 loses ~0.1 to Skia anti-aliasing. Every text token holds 5.0:1 on paper.
+const HEADROOM_TOKENS = [
+  "--color-foreground",
+  "--color-foreground-muted",
+  "--color-primary-text",
+  "--color-danger-foreground",
+  "--color-warning-foreground",
+  "--color-update-foreground",
+] as const;
+
+describe.each(VARIANTS)("render-headroom contrast in %s", (variant) => {
+  const theme = readGeneratedMobileThemeVariables(variant);
+  const dark = isDark(variant);
+
+  it("holds text tokens >= 5.0:1 on every opaque surface", () => {
+    expect(MIN_INK_CONTRAST).toBeGreaterThanOrEqual(5);
+    for (const token of HEADROOM_TOKENS) {
+      for (const surface of themeSurfaces(theme, dark)) {
+        expect(
+          themeColorContrastRatio(flattenThemeColor(theme[token]!, surface), surface),
+          `${token} on ${surface}`,
+        ).toBeGreaterThanOrEqual(5);
+      }
+    }
+  });
+
+  it("holds the 404 badge, buttons, monograms and sheet ink >= 5.0:1", () => {
+    const ink = themeInkForeground(theme, dark);
+    expect(themeColorContrastRatio(ink.badgeForeground, ink.badge)).toBeGreaterThanOrEqual(5);
+    for (const enabled of [true, false]) {
+      const button = solidButtonColors(theme, dark, enabled);
+      expect(themeColorContrastRatio(button.foreground, button.background)).toBeGreaterThanOrEqual(
+        5,
+      );
+    }
+    const sheet = nativeSheetColors(theme, dark);
+    expect(themeColorContrastRatio(sheet.foreground, sheet.background)).toBeGreaterThanOrEqual(5);
+    expect(themeColorContrastRatio(sheet.mutedForeground, sheet.background)).toBeGreaterThanOrEqual(
+      5,
+    );
+    expect(themeColorContrastRatio(sheet.primaryForeground, sheet.primary)).toBeGreaterThanOrEqual(
+      5,
+    );
+    for (const accent of Object.values(PROJECT_ACCENTS)) {
+      const mono = monogramInk(accent, theme, dark);
+      for (const surface of themeSurfaces(theme, dark)) {
+        const wash = flattenThemeColor(themeColorWithAlpha(accent, MONOGRAM_TINT_ALPHA), surface);
+        expect(themeColorContrastRatio(mono, wash)).toBeGreaterThanOrEqual(5);
+      }
+    }
+  });
+});
+
 describe("clerk-theme.json", () => {
   const clerk = JSON.parse(
     NodeFS.readFileSync(new URL("../../clerk-theme.json", import.meta.url), "utf8"),

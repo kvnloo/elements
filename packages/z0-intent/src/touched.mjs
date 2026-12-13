@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* oxlint-disable t3code/namespace-node-imports -- fork-owned intent-ledger CLI (PR #205); plain node: named imports, no Effect runtime. */
 // Lists the ledger entries whose owned_paths cover a set of changed files.
 // Usage: node touched.mjs --base <ref> | --files <path...> [--ledger <path>]
 import { execFileSync } from "node:child_process";

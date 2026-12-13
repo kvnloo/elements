@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* oxlint-disable t3code/namespace-node-imports -- fork-owned intent-ledger CLI (PR #205); plain node: named imports, no Effect runtime. */
 // Validates INTENT_LEDGER.yaml and proves every locked invariant has a live test.
 // Usage: node check.mjs [--ledger <path>] [--repo <root>] [--write-queue <path>]
 import { writeFileSync } from "node:fs";

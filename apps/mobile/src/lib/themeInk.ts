@@ -1,20 +1,22 @@
 import {
+  RENDERED_TEXT_CONTRAST,
   flattenThemeColor,
   themeAccentWithContrast,
   themeColorWithAlpha,
+  themeColorContrastRatio,
   themeColorWithContrast,
 } from "./mobileTheme.ts";
 
 /**
  * Guaranteed-contrast ink for the small colour pairs that are NOT plain theme tokens: tinted
  * monogram badges, solid buttons (enabled and disabled) and the native Clerk sheet. Every helper
- * derives from the ACTIVE theme variables and is verified >= 4.5:1 in all 10 themes by
+ * derives from the ACTIVE theme variables and is verified >= 5.0:1 in all 10 themes by
  * themeInk.test.ts, so a surface never inherits a pair that only works in one theme.
  */
 
 type ThemeVars = Readonly<Record<string, string | undefined>>;
 
-export const MIN_INK_CONTRAST = 4.5;
+export const MIN_INK_CONTRAST = RENDERED_TEXT_CONTRAST;
 
 // Last-resort fallbacks for a theme map missing a role; real themes always define them.
 const BLACK = "oklch(0 0 0)";
@@ -45,13 +47,28 @@ export const MONOGRAM_TINT_ALPHA = 0.15;
 
 /**
  * Monogram badge text: the project accent moved only as far in lightness as needed so it reads
- * >= 4.5:1 on its own tinted background over every surface the badge can be drawn on.
+ * >= 5.0:1 on its own tinted background over every surface the badge can be drawn on.
  */
 export function monogramInk(accent: string, theme: ThemeVars, dark: boolean): string {
   const washes = themeSurfaces(theme, dark).map((surface) =>
     flattenThemeColor(themeColorWithAlpha(accent, MONOGRAM_TINT_ALPHA), surface),
   );
   return themeAccentWithContrast(accent, washes, MIN_INK_CONTRAST);
+}
+
+/**
+ * A label on a fill at >= MIN_INK_CONTRAST. The label moves first; when it is already pure
+ * black/white and still short (white on a mid-saturation brand blue), the fill moves instead.
+ */
+function inkPair(foreground: string, background: string): SolidButtonColors {
+  const ink = themeColorWithContrast(foreground, background, MIN_INK_CONTRAST);
+  if (themeColorContrastRatio(ink, background) >= MIN_INK_CONTRAST) {
+    return { background, foreground: ink };
+  }
+  return {
+    background: themeColorWithContrast(background, ink, MIN_INK_CONTRAST),
+    foreground: ink,
+  };
 }
 
 export interface SolidButtonColors {
@@ -71,14 +88,7 @@ export function solidButtonColors(
   const [screen = dark ? BLACK : WHITE, , card = screen] = themeSurfaces(theme, dark);
   if (enabled) {
     const background = flattenThemeColor(pick(theme, "--color-primary", card), card);
-    return {
-      background,
-      foreground: themeColorWithContrast(
-        pick(theme, "--color-primary-foreground", screen),
-        background,
-        MIN_INK_CONTRAST,
-      ),
-    };
+    return inkPair(pick(theme, "--color-primary-foreground", screen), background);
   }
   const background = flattenThemeColor(pick(theme, "--color-subtle-strong", card), card);
   return {
@@ -100,7 +110,7 @@ export interface ThemeInk {
   readonly badgeForeground: string;
 }
 
-/** Screen + card + text/badge ink for plain empty/error states, every pair >= 4.5:1. */
+/** Screen + card + text/badge ink for plain empty/error states, every pair >= 5.0:1. */
 export function themeInkForeground(theme: ThemeVars, dark: boolean): ThemeInk {
   const [screen = dark ? BLACK : WHITE, , card = screen] = themeSurfaces(theme, dark);
   const foreground = themeColorWithContrast(
@@ -151,16 +161,15 @@ export function nativeSheetColors(theme: ThemeVars, dark: boolean): NativeSheetC
     screen,
     MIN_INK_CONTRAST,
   );
-  const primary = flattenThemeColor(pick(theme, "--color-primary", foreground), screen);
+  const action = inkPair(
+    pick(theme, "--color-primary-foreground", screen),
+    flattenThemeColor(pick(theme, "--color-primary", foreground), screen),
+  );
   return {
     background: screen,
     foreground,
-    primary,
-    primaryForeground: themeColorWithContrast(
-      pick(theme, "--color-primary-foreground", screen),
-      primary,
-      MIN_INK_CONTRAST,
-    ),
+    primary: action.background,
+    primaryForeground: action.foreground,
     mutedForeground: themeColorWithContrast(
       pick(theme, "--color-foreground-muted", foreground),
       screen,

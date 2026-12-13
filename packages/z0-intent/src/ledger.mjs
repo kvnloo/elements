@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/namespace-node-imports -- fork-owned intent-ledger CLI (PR #205); plain node: named imports, no Effect runtime. */
 // Intent ledger: load and schema-validate INTENT_LEDGER.yaml.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
