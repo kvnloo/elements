@@ -1,12 +1,15 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import * as NodeFS from "node:fs";
+import * as NodePath from "node:path";
 
 import { describe, expect, it } from "vite-plus/test";
 
 import { contrast, parse, type Rgb } from "../glass/themeContrastAudit";
 import { RECEIPT_DOT, SECONDARY_PILL_OUTLINE, TONE_DOT } from "./feedCardTones";
 
-const CSS = readFileSync(resolve(__dirname, "../../../generated-uniwind-themes.css"), "utf8");
+const CSS = NodeFS.readFileSync(
+  NodePath.resolve(__dirname, "../../../generated-uniwind-themes.css"),
+  "utf8",
+);
 
 /** theme variant name -> { "--color-x": "#hex" } from the generated Uniwind theme sheet. */
 function themes(): ReadonlyMap<string, ReadonlyMap<string, string>> {
