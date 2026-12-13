@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* oxlint-disable t3code/namespace-node-imports -- fork-owned intent-ledger CLI (PR #205); plain node: named imports, no Effect runtime. */
 // Guess-first calibration cards (6 lines or fewer) and per-pillar guess accuracy.
 // Usage: node cards.mjs [--ledger <path>] [--max <n>] [--log <calibration.jsonl>]
 import { readFileSync } from "node:fs";

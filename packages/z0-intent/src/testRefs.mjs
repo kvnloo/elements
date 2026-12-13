@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/namespace-node-imports -- fork-owned intent-ledger CLI (PR #205); plain node: named imports, no Effect runtime. */
 // Finds `it`/`test` titles in a test file and reports whether each one is skipped.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
