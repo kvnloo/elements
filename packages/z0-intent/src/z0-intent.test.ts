@@ -55,7 +55,7 @@ describe("ledger check", () => {
       "GLASS-POPUP-LAYERS",
       "FLOW-SHARE-IMAGE",
     ]) {
-      expect(byId.get(id)).toMatchObject({ confidence: "calibrated" });
+      expect(byId.get(id)).toMatchObject({ confidence: "locked" });
     }
     expect(
       ledger.entries.filter((e: { confidence: string }) => e.confidence === "locked").length,

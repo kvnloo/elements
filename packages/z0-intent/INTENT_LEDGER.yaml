@@ -100,14 +100,15 @@ entries:
 
   - id: DESIGN-EDGE-SEPARATION
     pillar: design
-    current_decision: Light-mode surface edges hold at least 1.5:1 against page and surface; dark mode is unchanged.
+    current_decision: Light-mode surface edges hold at least 1.65:1 (1.5:1 gate with 8-bit quantization headroom) against page and surface; dark mode is unchanged.
     evidence_refs:
       - commit:542909f2a1e
       - pr:203
+      - pr:206
     owned_paths:
       - apps/mobile/src/z0/edgeSeparation.ts
     confidence: locked
-    invariant_test: "apps/mobile/src/z0/edgeSeparation.test.ts::%s light edge holds >=1.5:1 vs page and surface; dark unchanged"
+    invariant_test: "apps/mobile/src/z0/edgeSeparation.test.ts::%s light edge holds >=1.65:1 vs page and surface; dark unchanged"
 
   - id: FLOW-SETTLE-MS
     pillar: flow
@@ -152,12 +153,13 @@ entries:
     evidence_refs:
       - "calibration:2026-12-12 owner standing rule: strict design language, zero emojis, minimal scope"
       - "quote:ZERO emojis anywhere in code, YAML, CLI output, markdown summaries, or tests."
+      - pr:205
     owned_paths:
       - packages/z0-**
       - apps/*/src/z0/**
       - FORK.md
-    confidence: calibrated
-    target_invariant_test: packages/z0-intent/src/z0-intent.test.ts::ships a ledger and card output with zero emojis
+    confidence: locked
+    invariant_test: packages/z0-intent/src/z0-intent.test.ts::ships a ledger and card output with zero emojis
 
   - id: FLOW-SWIPE-SETTLE
     pillar: flow
@@ -165,66 +167,75 @@ entries:
     supersedes: []
     evidence_refs:
       - "calibration:2026-12-12 C1 rightward settle swipe, both hands, green wash"
+      - pr:208
     owned_paths:
       - apps/mobile/src/z0/swipe/
       - apps/mobile/src/features/home/thread-swipe-actions.tsx
       - packages/z0-gestures/src/swipeDetents.ts
       - packages/z0-gestures/src/attentionSwipe.ts
-    confidence: calibrated
-    target_invariant_test: apps/mobile/src/z0/swipe/settleSwipe.test.ts::a rightward swipe settles the thread for both hands
+    confidence: locked
+    invariant_test: "apps/mobile/src/z0/swipe/cardSwipeDirection.test.ts::$hand hand: long right drag settles"
 
   - id: FLOW-REACH-HEADER
     pillar: flow
-    current_decision: C2 - one ReachabilityHeader with three tabs and a two-stage pull replaces the per-screen headers.
+    current_decision: C2 - one ReachabilityHeader across Home, Pull requests and Usage with a two-stage pull replaces the per-screen headers.
     supersedes: []
     evidence_refs:
       - "calibration:2026-12-12 C2 unified 3-tab ReachabilityHeader, 2-stage pull"
+      - pr:207
     owned_paths:
-      - apps/mobile/src/z0/motion/OneUiPullHeader.tsx
-      - apps/mobile/src/components/ui/WorkspaceAppBar.android.tsx
-      - packages/z0-gestures/src/oneUiPullHeader.ts
-    confidence: calibrated
-    target_invariant_test: apps/mobile/src/z0/motion/reachabilityHeader.test.ts::exposes three tabs and a two-stage pull
+      - apps/mobile/src/z0/motion/ReachabilityHeader.tsx
+      - apps/mobile/src/z0/motion/reachabilityPull.ts
+      - packages/z0-gestures/src/reachabilityHeader.ts
+    confidence: locked
+    invariant_test: packages/z0-gestures/src/reachabilityHeader.test.ts::refreshes only when already expanded and pulled past the threshold
 
   - id: PARITY-THREAD-DOCK
     pillar: parity
-    current_decision: C3 - the thread screen gets the same bottom dock as home, with the composer inside it.
+    current_decision: C3 - the thread screen shares the main 3-tab dock tokens and floating composer styling with no opaque Android slab.
     supersedes: []
     evidence_refs:
       - "calibration:2026-12-12 C3 thread bottom dock parity"
+      - pr:207
     owned_paths:
       - apps/mobile/src/z0/dock/
       - apps/mobile/src/z0/thread/ThreadQuickActionsBar.tsx
       - apps/mobile/src/features/threads/ThreadComposer.tsx
-    confidence: calibrated
-    target_invariant_test: apps/mobile/src/z0/dock/threadDockParity.test.ts::thread dock matches the home dock
+    confidence: locked
+    invariant_test: apps/mobile/src/z0/dock/dockTokens.test.ts::is the one source for the dock, the attached bar and the Thread quick actions
 
   - id: GLASS-POPUP-LAYERS
     pillar: glass
-    current_decision: C4 - popups use two glass layers over one --color-overlay-solid token so menus stay readable on any wallpaper.
+    current_decision: C4 - popups and sheets paint over an always-opaque --color-overlay-solid token with a dim scrim while --color-screen stays transparent for wallpaper.
     supersedes: []
     evidence_refs:
       - "calibration:2026-12-12 C4 two-layer --color-overlay-solid glass popups"
+      - pr:208
     owned_paths:
+      - apps/mobile/src/z0/glass/overlayTokens.ts
       - apps/mobile/src/z0/glass/Z0GlassPopover.tsx
-      - apps/mobile/src/z0/glass/popoverPlacement.ts
       - apps/mobile/src/z0/glass/themedOverlay.ts
       - apps/mobile/src/components/ui/MenuPopup.tsx
       - apps/mobile/src/components/ui/MenuPopup.android.tsx
-    confidence: calibrated
-    target_invariant_test: apps/mobile/src/z0/glass/overlaySolid.test.ts::popups paint two layers from --color-overlay-solid
+    confidence: locked
+    invariant_test: apps/mobile/src/z0/glass/overlaySolid.test.ts::ignores a cleared screen and sheet instead of inheriting their alpha
 
   - id: FLOW-SHARE-IMAGE
     pillar: flow
-    current_decision: C5 - copy and share of a markdown message produces a themed image of it.
+    current_decision: C5 - long-press copy and share of markdown tables, code blocks, blockquotes, Mermaid diagrams and OpenUI reports produces a themed image matching live theme and wallpaper.
     supersedes: []
     evidence_refs:
       - "calibration:2026-12-12 C5 themed copy/share markdown as image"
+      - pr:209
     owned_paths:
-      - apps/mobile/src/z0/openui/openUiMarkdown.ts
-      - apps/mobile/src/features/threads/ThreadMarkdownImage.tsx
-    confidence: calibrated
-    target_invariant_test: apps/mobile/src/z0/openui/shareMarkdownImage.test.ts::shares a themed image of the markdown
+      - apps/mobile/src/z0/share/
+      - apps/mobile/modules/z0-share-image/
+      - apps/mobile/src/native/EnrichedMarkdownText.tsx
+      - apps/mobile/src/native/HighlightedCodeBlock.tsx
+      - apps/mobile/src/native/MermaidCodeBlock.tsx
+      - apps/mobile/src/z0/openui/MarkdownOpenUiReport.tsx
+    confidence: locked
+    invariant_test: "apps/mobile/src/z0/share/themedShareCard.test.ts::ignores the photo while glass is off, since the window does not show it"
 
   - id: GLASS-R16
     pillar: glass
