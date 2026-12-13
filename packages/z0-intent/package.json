@@ -1,0 +1,19 @@
+{
+  "name": "@t3tools/z0-intent",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "effect-tsgo tsrs --noEmit",
+    "test": "vp test run",
+    "check": "node src/check.mjs",
+    "touched": "node src/touched.mjs",
+    "cards": "node src/cards.mjs"
+  },
+  "dependencies": {
+    "yaml": "catalog:"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

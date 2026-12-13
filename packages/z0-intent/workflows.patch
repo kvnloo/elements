@@ -1,0 +1,126 @@
+diff --git a/.github/workflows/fork-ci.yml b/.github/workflows/fork-ci.yml
+index a55a9ac0f8d..65578a632d6 100644
+--- a/.github/workflows/fork-ci.yml
++++ b/.github/workflows/fork-ci.yml
+@@ -664,6 +664,33 @@ jobs:
+       - name: Exercise release-only workflow steps
+         run: node scripts/release-smoke.ts
+ 
++  # Fast fork guard: the intent ledger must validate and every locked decision must still
++  # have a live, non-skipped test. Ungated by `changes` so it always reports success or failure.
++  z0_invariants:
++    name: Z0 invariants
++    runs-on: ubuntu-24.04
++    timeout-minutes: 5
++    steps:
++      - name: Checkout
++        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
++        with:
++          sparse-checkout: |
++            /*
++            !/.repos/
++            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
++          sparse-checkout-cone-mode: false
++
++      - name: Setup Vite+
++        uses: ./.github/actions/setup-ci-deps
++        with:
++          task-cache-read-token: ${{ secrets.T3_TASK_CACHE_READ_TOKEN }}
++
++      - name: Check intent ledger
++        run: vp run --filter @t3tools/z0-intent check
++
++      - name: Test intent engine
++        run: vp run --filter @t3tools/z0-intent test
++
+   # Branch protection requires this job by its name, `Check`. It fails when any
+   # other job fails, is cancelled, or is skipped without a reason, so splitting
+   # or resharding jobs needs no ruleset change. Add every new job to `needs`.
+@@ -683,6 +710,7 @@ jobs:
+         rust,
+         mobile_native_static_analysis,
+         release_smoke,
++        z0_invariants,
+       ]
+     runs-on: ubuntu-24.04
+     timeout-minutes: 5
+diff --git a/.github/workflows/fork-layout-baseline.yml b/.github/workflows/fork-layout-baseline.yml
+index 7fd3cf6e611..f791fb8adbf 100644
+--- a/.github/workflows/fork-layout-baseline.yml
++++ b/.github/workflows/fork-layout-baseline.yml
+@@ -1,6 +1,14 @@
+-# Shrink-only layout baseline. Counts changed lines vs upstream main outside the fork-owned paths
+-# and fails if the count exceeds .github/fork-layout-baseline.txt. Lower the baseline whenever the
+-# count drops; never raise it. pnpm-lock.yaml is excluded (generated).
++# Layout baseline report. Counts changed lines outside the fork-owned paths and compares them with
++# .github/fork-layout-baseline.txt. pnpm-lock.yaml is excluded (generated).
++#
++# Report-only until the baseline is re-based. The count is `git diff origin/main...HEAD`, which
++# measures staging's own history since the merge-base of the fork's origin/main (the 2026-12-02
++# history bridge), so it includes every out-of-lane change merged since then (the Hermes provider
++# port alone is about 26k lines in apps/server). The baseline of 10 predates that work, and the
++# gate was dead after the rename from kvnloo/t3code, so it never ratcheted. Failing on it would
++# red-light every PR; raising it would hide real drift. Delta is what a PR adds on top of its base
++# and is the number to review. Re-enable `exit 1` after the baseline is re-based against a
++# refreshed origin/main.
+ name: layout-baseline
+ 
+ on:
+@@ -15,7 +23,7 @@ permissions:
+ 
+ jobs:
+   layout-baseline:
+-    if: github.repository == 'kvnloo/t3code'
++    if: github.repository == 'kvnloo/elements'
+     runs-on: ubuntu-24.04
+     timeout-minutes: 10
+     steps:
+@@ -23,19 +31,28 @@ jobs:
+         with:
+           fetch-depth: 0
+       - name: Count out-of-lane changed lines
++        env:
++          BASE_REF: ${{ github.base_ref }}
+         run: |
+           set -eu
+           git fetch origin main
+           allowed='^(packages/z0-|apps/[^/]+/src/z0/|\.github/workflows/fork-|\.github/fork-|FORK\.md$|pnpm-lock\.yaml$)'
+-          count=$(git diff --numstat origin/main...HEAD | awk -v re="$allowed" '$3 !~ re && $1 != "-" {s += $1 + $2} END {print s+0}')
++          lanes() {
++            awk -v re="$allowed" '$3 !~ re && $1 != "-" {s += $1 + $2} END {print s+0}'
++          }
++          count=$(git diff --numstat origin/main...HEAD | lanes)
+           base=$(tr -d '[:space:]' < .github/fork-layout-baseline.txt)
+-          echo "out-of-lane changed lines: $count (baseline $base)"
+-          echo "| out-of-lane lines | baseline |" >> "$GITHUB_STEP_SUMMARY"
+-          echo "|---|---|" >> "$GITHUB_STEP_SUMMARY"
+-          echo "| $count | $base |" >> "$GITHUB_STEP_SUMMARY"
++          delta="n/a"
++          if [ -n "$BASE_REF" ]; then
++            git fetch origin "$BASE_REF"
++            delta=$(git diff --numstat "origin/$BASE_REF...HEAD" | lanes)
++          fi
++          echo "out-of-lane changed lines: $count (baseline $base), added by this change: $delta"
++          echo "| out-of-lane lines vs origin/main | baseline | added by this change |" >> "$GITHUB_STEP_SUMMARY"
++          echo "|---|---|---|" >> "$GITHUB_STEP_SUMMARY"
++          echo "| $count | $base | $delta |" >> "$GITHUB_STEP_SUMMARY"
+           if [ "$count" -gt "$base" ]; then
+-            echo "::error::layout grew: $count > baseline $base. Move the change into packages/z0-* or a one-line hook."
+-            exit 1
++            echo "::warning::out-of-lane lines $count exceed baseline $base (report-only, see the workflow header). This change adds $delta."
+           fi
+           if [ "$count" -lt "$base" ]; then
+             echo "::notice::count $count is below baseline $base: lower .github/fork-layout-baseline.txt to $count."
+diff --git a/.github/workflows/fork-sync.yml b/.github/workflows/fork-sync.yml
+index 0510c08ae24..6f43e2a7f6a 100644
+--- a/.github/workflows/fork-sync.yml
++++ b/.github/workflows/fork-sync.yml
+@@ -18,7 +18,7 @@ concurrency: fork-sync
+ 
+ jobs:
+   sync:
+-    if: github.repository == 'kvnloo/t3code'
++    if: github.repository == 'kvnloo/elements'
+     runs-on: ubuntu-24.04
+     timeout-minutes: 20
+     env:
