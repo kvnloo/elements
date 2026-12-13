@@ -358,6 +358,9 @@ export function withHexAlphaColors<T extends Readonly<Record<string, string>>>(v
   ) as T;
 }
 
+/** Light hairline floor with headroom over the 1.5:1 gate (R39 P2-3). */
+export const LIGHT_COMPOSER_BORDER_MIN_CONTRAST = 1.65;
+
 export function createMobileThemeVariables(
   colors: ThemeColors,
   appearance: MobileThemeAppearance,
@@ -366,6 +369,20 @@ export function createMobileThemeVariables(
 ) {
   const c = nativeColors(colors);
   const groupedCard = themeColorToNativeColor(groupedCardColor);
+  const composerBorderAlpha = themeColorWithAlpha(
+    c.border,
+    groupedCard === c.surface ? (appearance === "dark" ? 0.46 : 0.54) : 0.8,
+  );
+  // A pale light page swallows the alpha hairline (1.16:1, R39 P2-3): lift it to a floor that
+  // survives 8-bit quantization against both the page and the card it encloses.
+  const composerBorder =
+    appearance === "dark"
+      ? composerBorderAlpha
+      : themeColorWithContrast(
+          flattenThemeColor(composerBorderAlpha, c.canvas),
+          [c.canvas, flattenThemeColor(groupedCard, c.canvas)],
+          LIGHT_COMPOSER_BORDER_MIN_CONTRAST,
+        );
   const textSurfaces = [
     c.canvas,
     c.surface,
@@ -397,10 +414,7 @@ export function createMobileThemeVariables(
       groupedCard,
       appearance === "dark" ? 0.9 : 0.94,
     ),
-    "--color-composer-border": themeColorWithAlpha(
-      c.border,
-      groupedCard === c.surface ? (appearance === "dark" ? 0.46 : 0.54) : 0.8,
-    ),
+    "--color-composer-border": composerBorder,
     "--color-foreground": c.text,
     "--color-foreground-secondary": themeColorWithContrast(c.textMuted, textSurfaces),
     "--color-foreground-muted": themeColorWithContrast(c.mutedForeground, textSurfaces),

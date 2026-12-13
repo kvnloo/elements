@@ -123,14 +123,14 @@ describe("floatingPillBorder (R36 P2-3)", () => {
     }
   });
 
-  it("keeps the light hairline >= 1.5:1 against both the screen and the grouped cards (R37 P2-3)", () => {
+  it("keeps the light hairline >= 1.65:1 against both the screen and the grouped cards (R39 P2-3)", () => {
     for (const themeId of MOBILE_THEME_IDS) {
       const colors = getMobileThemeRuntimeVariables(themeId, "light", "android");
       const border = floatingPillBorder(colors)!;
       const screen = flattenThemeColor(colors["--color-screen"], colors["--color-screen"]);
       const card = flattenThemeColor(colors["--color-grouped-card"], screen);
-      expect(contrast(border.color, screen), themeId).toBeGreaterThanOrEqual(1.49);
-      expect(contrast(border.color, card), themeId).toBeGreaterThanOrEqual(1.49);
+      expect(contrast(border.color, screen), themeId).toBeGreaterThanOrEqual(1.62);
+      expect(contrast(border.color, card), themeId).toBeGreaterThanOrEqual(1.62);
     }
   });
 

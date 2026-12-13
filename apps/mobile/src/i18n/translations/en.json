@@ -11292,6 +11292,7 @@
   "9ed416604a3e6a5f": "The conversation stays with the thread. Files stay in their current folder.",
   "6837963e9a802a65": "Current folder",
   "4fd2f8fef83ecc8e": "No other projects on this environment. Add a project to move this thread.",
+  "458d1b1551a55dba": "Select a destination above to move this thread.",
   "d78f456d2f703d4b": ["Resumes ", ["date"], "."],
   "d9bd02973d2041d5": ["Reset ", ["date"], "."],
   "08dda9f2f412fd4b": ["Resets ", ["date"], "."],
