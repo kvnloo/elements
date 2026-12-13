@@ -297,6 +297,17 @@ vi.mock("./WorkspaceNoTabs", () => ({ WorkspaceNoTabs: () => null }));
 // Pulls reanimated, which node cannot resolve outside Metro; null tabs keeps the classic panes.
 vi.mock("./Z0WorkspaceShell", () => ({ Z0WorkspaceShell: () => null, z0ShellTabs: () => null }));
 vi.mock("../../../z0/dock/ThumbZoneDock", () => ({ ThumbZoneDock: () => null }));
+vi.mock("../../../z0/motion/ReachabilityHeader", () => ({
+  ReachabilityHeader: (props: { readonly children?: ReactNode }) => props.children ?? null,
+}));
+vi.mock("../../../z0/motion/reachabilityPull", async () => {
+  const { createContext } = await import("react");
+  return {
+    ReachabilityPullContext: createContext(null),
+    useCollapseOnChange: () => undefined,
+    useReachabilityCoreState: () => null,
+  };
+});
 vi.mock("../../../z0/needs-you/needsYouAtom", () => ({ needsYouEntriesAtom: {} }));
 vi.mock("../../../state/entities", () => ({ useVisibleThreadShells: () => [] }));
 vi.mock("@effect/atom-react", () => ({ useAtomValue: () => [] }));

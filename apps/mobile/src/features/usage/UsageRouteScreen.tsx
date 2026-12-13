@@ -37,6 +37,7 @@ import {
 } from "gt-react-native";
 import { use, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { View } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -58,6 +59,7 @@ import { toggleUsageEnvironment } from "./usageEnvironmentSelection";
 import { Z0LIVE_ENABLED } from "../../z0/flag";
 import { setUsageDockControls, type UsageDockWindow } from "../../z0/dock/z0ShellDockStore";
 import { useRefreshLimits } from "./UsageLimitsSection";
+import { useReachabilityPull } from "../../z0/motion/reachabilityPull";
 import { UsageLimitsSection } from "./UsageLimitsPooled";
 import type { UsageChartMetric } from "./usageChartData";
 import { PROVIDER_LABEL, useProviderColors, useUsageMixColors } from "./usageProviders";
@@ -226,8 +228,8 @@ function UsageScreen(props: {
         onSelectWindow: null,
       });
   }, [compactDock, view, dockWindow]);
-  const refreshWindow = () => {
-    if (refreshingRef.current) return;
+  const refreshWindow = (): Promise<unknown> | undefined => {
+    if (refreshingRef.current) return undefined;
     const nextWindow = makeWindow(windowDays, undefined, isPast24Hours ? "hour" : "day");
     if (
       nextWindow.sinceDay !== window.sinceDay ||
@@ -239,7 +241,7 @@ function UsageScreen(props: {
     }
     refreshingRef.current = true;
     setRefreshingUsage(true);
-    void refresh(nextWindow).finally(() => {
+    return refresh(nextWindow).finally(() => {
       refreshingRef.current = false;
       setRefreshingUsage(false);
     });
@@ -285,6 +287,13 @@ function UsageScreen(props: {
     ],
   };
 
+  const canRefresh = showingLimits || canReadDiagnostics;
+  // Inside the Z0 shell the reach header above the page owns pull-to-refresh.
+  const reach = useReachabilityPull({
+    enabled: !wide,
+    onRefresh: canRefresh ? () => (showingLimits ? limits.refresh() : refreshWindow()) : undefined,
+  });
+
   return (
     <SettingsScreen
       title={gt({ context: "screen title" })`Usage`}
@@ -292,164 +301,170 @@ function UsageScreen(props: {
       workspaceRoot={props.workspace}
     >
       {headerOnly ? null : (
-        <ScrollView
-          contentInsetAdjustmentBehavior="automatic"
-          showsVerticalScrollIndicator={false}
-          className="flex-1"
-          contentContainerClassName="px-5 pt-4"
-          contentContainerStyle={{
-            paddingBottom: Math.max(insets.bottom, 18) + (compactDock ? 44 : 18),
-          }}
-          onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-          refreshControl={
-            showingLimits || canReadDiagnostics ? (
-              <RefreshControl
-                refreshing={showingLimits ? limits.refreshing : refreshingUsage}
-                onRefresh={showingLimits ? () => void limits.refresh() : refreshWindow}
-              />
-            ) : undefined
-          }
-        >
-          <View className="w-full gap-6 self-center" style={{ maxWidth: MAX_CONTENT_WIDTH }}>
-            {wide ? (
-              <View className="flex-row items-center gap-3">
-                {showingLimits ? (
-                  <View className="flex-1" />
-                ) : (
-                  <SegmentedControl
-                    options={windowOptions}
-                    selected={windowDays}
-                    onSelect={selectWindow}
-                    size="compact"
-                    className="flex-1"
-                  />
-                )}
-                <SegmentedControl
-                  options={viewOptions}
-                  selected={view}
-                  onSelect={setView}
-                  size="compact"
-                  role="tab"
-                  className="flex-1"
+        <GestureDetector gesture={reach.gesture}>
+          <ScrollView
+            contentInsetAdjustmentBehavior="automatic"
+            showsVerticalScrollIndicator={false}
+            className="flex-1"
+            contentContainerClassName="px-5 pt-4"
+            contentContainerStyle={{
+              paddingBottom: Math.max(insets.bottom, 18) + (compactDock ? 44 : 18),
+            }}
+            onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+            onScroll={(event) => reach.onScroll(event.nativeEvent.contentOffset.y)}
+            scrollEventThrottle={16}
+            refreshControl={
+              canRefresh && !reach.handlesRefresh ? (
+                <RefreshControl
+                  refreshing={showingLimits ? limits.refreshing : refreshingUsage}
+                  onRefresh={
+                    showingLimits ? () => void limits.refresh() : () => void refreshWindow()
+                  }
                 />
-              </View>
-            ) : compactDock ? null : (
-              <SegmentedControl
-                options={viewOptions}
-                selected={view}
-                onSelect={setView}
-                role="tab"
-              />
-            )}
-            <Animated.View
-              key={showingLimits ? "limits" : "usage"}
-              entering={FadeIn.duration(160).reduceMotion(ReduceMotion.System)}
-              className="gap-6"
-            >
-              {accessPrompts.length > 0 ? (
-                <UsageAccessCard prompts={accessPrompts} />
-              ) : showingLimits ? (
-                <UsageLimitsSection
-                  now={limits.now}
-                  failedLabels={limits.failedLabels}
-                  selectedEnvironmentIds={selectedEnvironmentIds}
-                  wide={wide}
-                />
-              ) : (
-                <>
-                  {wide || compactDock ? null : (
+              ) : undefined
+            }
+          >
+            <View className="w-full gap-6 self-center" style={{ maxWidth: MAX_CONTENT_WIDTH }}>
+              {wide ? (
+                <View className="flex-row items-center gap-3">
+                  {showingLimits ? (
+                    <View className="flex-1" />
+                  ) : (
                     <SegmentedControl
                       options={windowOptions}
                       selected={windowDays}
                       onSelect={selectWindow}
                       size="compact"
+                      className="flex-1"
                     />
                   )}
-                  <ChatGptUsageSummary selectedEnvironmentIds={selectedEnvironmentIds} />
-                  {merged.duplicateSources.length > 0 ? (
-                    <Text className="text-sm text-foreground-muted">
-                      <T>
-                        Counted once across environments sharing a transcript directory:{" "}
-                        <Var>{merged.duplicateSources.join(", ")}</Var>
-                      </T>
-                    </Text>
-                  ) : null}
-                  {isPending ? (
-                    <Text className="py-16 text-center text-base text-foreground-muted">
-                      <T>Scanning provider transcripts…</T>
-                    </Text>
-                  ) : selectedEnvironments.length === 0 ? (
-                    <Text className="py-16 text-center text-base text-foreground-muted">
-                      {environments.length === 0
-                        ? gt`Connect an environment to see usage.`
-                        : gt`Select an environment to see usage.`}
-                    </Text>
-                  ) : !canReadDiagnostics ? (
-                    <View className="gap-2 py-16">
-                      {selectedEnvironments.map((environment) => (
-                        <Text
-                          key={environment.environmentId}
-                          className="text-center text-base text-foreground-muted"
-                        >
-                          {selectedEnvironments.length > 1 ? `${environment.label}: ` : null}
-                          {environment.error}
-                        </Text>
-                      ))}
-                    </View>
-                  ) : (
-                    <>
-                      {sourceMessages.map((message) => (
-                        <Text key={message} className="text-sm text-foreground-muted">
-                          {message}
-                        </Text>
-                      ))}
-                      <UsageUpdating dimmed={progress.dimmed} label={progress.label}>
-                        {wide ? (
-                          <View className="flex-row gap-6">
-                            <View className="w-72 gap-6">
-                              <View className="rounded-[24px] border-continuous bg-grouped-card p-4">
-                                <UsageSummary merged={merged} metric={metric} />
-                              </View>
-                              {providers}
-                            </View>
-                            <View className="min-w-0 flex-1">
-                              <ChartCard
-                                {...chart}
-                                height={WIDE_CHART_HEIGHT}
-                                fill
-                                title={
-                                  isPast24Hours
-                                    ? metric === "cost"
-                                      ? gt`Hourly cost`
-                                      : gt`Hourly processed tokens`
-                                    : metric === "cost"
-                                      ? gt`Daily cost`
-                                      : gt`Daily processed tokens`
-                                }
-                              />
-                            </View>
-                          </View>
-                        ) : (
-                          <>
-                            <ChartCard {...chart} height={CHART_HEIGHT} />
-                            {providers}
-                          </>
-                        )}
-                        <TotalsSection
-                          merged={merged}
-                          isPast24Hours={isPast24Hours}
-                          columns={width >= 900 ? 6 : wide ? 3 : 2}
-                        />
-                        <CostSection merged={merged} wide={wide} />
-                        <ModelsSection merged={merged} metric={metric} columns={wide ? 2 : 1} />
-                      </UsageUpdating>
-                    </>
-                  )}
-                </>
+                  <SegmentedControl
+                    options={viewOptions}
+                    selected={view}
+                    onSelect={setView}
+                    size="compact"
+                    role="tab"
+                    className="flex-1"
+                  />
+                </View>
+              ) : compactDock ? null : (
+                <SegmentedControl
+                  options={viewOptions}
+                  selected={view}
+                  onSelect={setView}
+                  role="tab"
+                />
               )}
-            </Animated.View>
-          </View>
-        </ScrollView>
+              <Animated.View
+                key={showingLimits ? "limits" : "usage"}
+                entering={FadeIn.duration(160).reduceMotion(ReduceMotion.System)}
+                className="gap-6"
+              >
+                {accessPrompts.length > 0 ? (
+                  <UsageAccessCard prompts={accessPrompts} />
+                ) : showingLimits ? (
+                  <UsageLimitsSection
+                    now={limits.now}
+                    failedLabels={limits.failedLabels}
+                    selectedEnvironmentIds={selectedEnvironmentIds}
+                    wide={wide}
+                  />
+                ) : (
+                  <>
+                    {wide || compactDock ? null : (
+                      <SegmentedControl
+                        options={windowOptions}
+                        selected={windowDays}
+                        onSelect={selectWindow}
+                        size="compact"
+                      />
+                    )}
+                    <ChatGptUsageSummary selectedEnvironmentIds={selectedEnvironmentIds} />
+                    {merged.duplicateSources.length > 0 ? (
+                      <Text className="text-sm text-foreground-muted">
+                        <T>
+                          Counted once across environments sharing a transcript directory:{" "}
+                          <Var>{merged.duplicateSources.join(", ")}</Var>
+                        </T>
+                      </Text>
+                    ) : null}
+                    {isPending ? (
+                      <Text className="py-16 text-center text-base text-foreground-muted">
+                        <T>Scanning provider transcripts…</T>
+                      </Text>
+                    ) : selectedEnvironments.length === 0 ? (
+                      <Text className="py-16 text-center text-base text-foreground-muted">
+                        {environments.length === 0
+                          ? gt`Connect an environment to see usage.`
+                          : gt`Select an environment to see usage.`}
+                      </Text>
+                    ) : !canReadDiagnostics ? (
+                      <View className="gap-2 py-16">
+                        {selectedEnvironments.map((environment) => (
+                          <Text
+                            key={environment.environmentId}
+                            className="text-center text-base text-foreground-muted"
+                          >
+                            {selectedEnvironments.length > 1 ? `${environment.label}: ` : null}
+                            {environment.error}
+                          </Text>
+                        ))}
+                      </View>
+                    ) : (
+                      <>
+                        {sourceMessages.map((message) => (
+                          <Text key={message} className="text-sm text-foreground-muted">
+                            {message}
+                          </Text>
+                        ))}
+                        <UsageUpdating dimmed={progress.dimmed} label={progress.label}>
+                          {wide ? (
+                            <View className="flex-row gap-6">
+                              <View className="w-72 gap-6">
+                                <View className="rounded-[24px] border-continuous bg-grouped-card p-4">
+                                  <UsageSummary merged={merged} metric={metric} />
+                                </View>
+                                {providers}
+                              </View>
+                              <View className="min-w-0 flex-1">
+                                <ChartCard
+                                  {...chart}
+                                  height={WIDE_CHART_HEIGHT}
+                                  fill
+                                  title={
+                                    isPast24Hours
+                                      ? metric === "cost"
+                                        ? gt`Hourly cost`
+                                        : gt`Hourly processed tokens`
+                                      : metric === "cost"
+                                        ? gt`Daily cost`
+                                        : gt`Daily processed tokens`
+                                  }
+                                />
+                              </View>
+                            </View>
+                          ) : (
+                            <>
+                              <ChartCard {...chart} height={CHART_HEIGHT} />
+                              {providers}
+                            </>
+                          )}
+                          <TotalsSection
+                            merged={merged}
+                            isPast24Hours={isPast24Hours}
+                            columns={width >= 900 ? 6 : wide ? 3 : 2}
+                          />
+                          <CostSection merged={merged} wide={wide} />
+                          <ModelsSection merged={merged} metric={metric} columns={wide ? 2 : 1} />
+                        </UsageUpdating>
+                      </>
+                    )}
+                  </>
+                )}
+              </Animated.View>
+            </View>
+          </ScrollView>
+        </GestureDetector>
       )}
     </SettingsScreen>
   );

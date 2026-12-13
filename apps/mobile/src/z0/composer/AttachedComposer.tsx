@@ -48,7 +48,7 @@ import { ComposerModelChip } from "./ComposerModelChip";
 import { ComposerModelPickerSheet } from "./ComposerModelPickerSheet";
 import { setZ0DefaultModelSelection, useZ0DefaultModelSelection } from "./z0DefaultModelStore";
 import { runZ0ActionVisibly } from "../actions/notice";
-import { z0EdgeColor } from "../edgeSeparation";
+import { resolveDockColors } from "../dock/dockTokens";
 import { useZ0Handedness } from "../gestures/useZ0Handedness";
 import { ActiveFilterStrip } from "../filters/ActiveFilterStrip";
 import { composerTextToSearchQuery, setHomeSearchQuery } from "../filters/homeFilterStore";
@@ -120,17 +120,16 @@ export function AttachedComposer(props: AttachedComposerProps) {
   const dockOriginRef = useRef<WindowOrigin | undefined>(undefined);
 
   const dark = themeAppearance === "dark";
-  const screenBg = flattenThemeColor(theme["--color-screen"], dark ? "#0c0c0a" : "#ffffff");
-  const primary = flattenThemeColor(theme["--color-primary"], screenBg);
-  const cardSurface = flattenThemeColor(theme["--color-card-alt"], screenBg);
+  const dockColors = resolveDockColors(theme, dark);
+  const primary = flattenThemeColor(theme["--color-primary"], dockColors.screen);
+  const cardSurface = dockColors.background;
   const primaryFg = themeColorWithContrast(theme["--color-primary-foreground"], primary, 4.5);
   const primaryText = themeColorWithContrast(theme["--color-primary-text"], cardSurface, 4.5);
   const mutedText = themeColorWithContrast(theme["--color-foreground-muted"], cardSurface, 3.2);
   // Keep bar surface above ghost-text ceiling (>= 0.96 dark / 0.98 light).
   const barBg = themeColorWithAlpha(theme["--color-card-alt"], dark ? 0.96 : 0.98);
-  const barBorder = dark
-    ? theme["--color-composer-border"] || theme["--color-border"]
-    : z0EdgeColor(theme, false, cardSurface, screenBg, 0.12, 0.12);
+  // Same hairline as the main dock, so the bar and the dock read as one family.
+  const barBorder = dockColors.border;
 
   const providers = config?.providers ?? [];
   const sources = config?.usageLimitSources ?? [];

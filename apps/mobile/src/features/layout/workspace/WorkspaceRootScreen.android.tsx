@@ -44,6 +44,12 @@ import { Z0LIVE_ENABLED } from "../../../z0/flag";
 import { needsYouEntriesAtom } from "../../../z0/needs-you/needsYouAtom";
 import { Z0WorkspaceShell, z0ShellTabs } from "./Z0WorkspaceShell";
 import { useHardwareBack } from "../../../lib/backHandler";
+import { ReachabilityHeader } from "../../../z0/motion/ReachabilityHeader";
+import {
+  ReachabilityPullContext,
+  useCollapseOnChange,
+  useReachabilityCoreState,
+} from "../../../z0/motion/reachabilityPull";
 
 const TABS: readonly WorkspaceTab[] = NAVIGATION_TAB_ORDER;
 
@@ -115,6 +121,10 @@ function WorkspaceRoot() {
     fabSize,
   ]);
   const selectTab = useSelectWorkspaceTab();
+  // One reach header for the shell: the app bar above Pull requests and Usage and the list below
+  // share it. Home draws its own inside its list.
+  const reachCore = useReachabilityCoreState();
+  useCollapseOnChange(reachCore, tab);
   // Tabs are panes of Home, not routes, so Back has nothing to pop and would leave the app.
   // An open search keeps Back for itself.
   useHardwareBack(
@@ -186,37 +196,45 @@ function WorkspaceRoot() {
         ) : (
           <WorkspaceAppBarScope enabled={!layout.usesSplitView} renderHost={!shellTabs}>
             {shellTabs ? (
-              <Z0WorkspaceShell
-                tabs={shellTabs}
-                selected={shellTabs.includes(tab) ? tab : shellTabs[0]!}
-                onSelect={selectTab}
-                renderTab={renderShellTab}
-                headerBar={
-                  tab === "threads" ? null : <WorkspaceAppBarHost insetTop={false} compact />
-                }
-                islandStatus={{
-                  callActive,
-                  activeAgents,
-                  pendingApprovals: needsYouEntries.length,
-                  onOpenVoice: () => navigation.navigate("Z0Call"),
-                  onOpenApprovals: () => selectTab("threads"),
-                }}
-                bottomOverlay={
-                  <ThumbZoneDock
-                    selectedTab={shellTabs.includes(tab) ? tab : shellTabs[0]!}
-                    callActive={callActive}
-                    onOpenVoice={() => navigation.navigate("Z0Call")}
-                    onOpenSettings={() => selectTab("settings")}
-                    liveStatus={{
-                      callActive,
-                      activeAgents,
-                      pendingApprovals: needsYouEntries.length,
-                      onOpenVoice: () => navigation.navigate("Z0Call"),
-                      onOpenApprovals: () => selectTab("threads"),
-                    }}
-                  />
-                }
-              />
+              <ReachabilityPullContext value={reachCore}>
+                <Z0WorkspaceShell
+                  tabs={shellTabs}
+                  selected={shellTabs.includes(tab) ? tab : shellTabs[0]!}
+                  onSelect={selectTab}
+                  renderTab={renderShellTab}
+                  headerBar={
+                    tab === "threads" ? null : tab === "pullRequests" || tab === "usage" ? (
+                      <ReachabilityHeader>
+                        <WorkspaceAppBarHost insetTop={false} compact />
+                      </ReachabilityHeader>
+                    ) : (
+                      <WorkspaceAppBarHost insetTop={false} compact />
+                    )
+                  }
+                  islandStatus={{
+                    callActive,
+                    activeAgents,
+                    pendingApprovals: needsYouEntries.length,
+                    onOpenVoice: () => navigation.navigate("Z0Call"),
+                    onOpenApprovals: () => selectTab("threads"),
+                  }}
+                  bottomOverlay={
+                    <ThumbZoneDock
+                      selectedTab={shellTabs.includes(tab) ? tab : shellTabs[0]!}
+                      callActive={callActive}
+                      onOpenVoice={() => navigation.navigate("Z0Call")}
+                      onOpenSettings={() => selectTab("settings")}
+                      liveStatus={{
+                        callActive,
+                        activeAgents,
+                        pendingApprovals: needsYouEntries.length,
+                        onOpenVoice: () => navigation.navigate("Z0Call"),
+                        onOpenApprovals: () => selectTab("threads"),
+                      }}
+                    />
+                  }
+                />
+              </ReachabilityPullContext>
             ) : (
               <WorkspaceTabPanes tabs={TABS} selected={tab} renderTab={renderShellTab} />
             )}

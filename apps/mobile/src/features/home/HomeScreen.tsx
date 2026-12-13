@@ -39,12 +39,7 @@ import {
   type NativeSyntheticEvent,
 } from "react-native";
 import { NativeScrollViewMarker as ScrollViewMarker } from "../../native/NativeScrollViewMarker";
-import {
-  GestureDetector,
-  useNativeGesture,
-  usePanGesture,
-  useSimultaneousGestures,
-} from "react-native-gesture-handler";
+import { GestureDetector, useNativeGesture } from "react-native-gesture-handler";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -75,8 +70,9 @@ import { isThreadWorking } from "@t3tools/client-runtime/state/thread-inbox";
 import { NeedsYouHeroDock } from "../../z0/needs-you/NeedsYouHeroDock";
 import { Z0LIVE_ENABLED } from "../../z0/flag";
 import { emitMemProbe } from "../../z0/memProbe";
-import { OneUiPullHeader } from "../../z0/motion/OneUiPullHeader";
-import { useOneUiScrollExpand } from "../../z0/motion/useOneUiScrollExpand";
+import { refreshHermes } from "../../z0/hermes-store";
+import { ReachabilityActiveBadge, ReachabilityHeader } from "../../z0/motion/ReachabilityHeader";
+import { useReachabilityCoreState, useReachabilityPull } from "../../z0/motion/reachabilityPull";
 import { Z0SwipePageContext } from "../../z0/swipe/swipeMode";
 import { SwipeReceiptBar } from "../../z0/swipe/SwipeReceiptBar";
 import { matchesThreadExtraFilters, useHomeExtraFilters } from "../../z0/filters/homeFilterStore";
@@ -329,22 +325,19 @@ export function HomeScreen(props: HomeScreenProps) {
   // One pending timer per scroll burst, not one per 16ms scroll event (see scroll-settle). Created
   // like swipeRowActivation above: React Compiler keeps both stable across renders.
   const rowActivationSettle = createScrollSettle({ quietMs: 200 });
-  const [oneUiExpanded, setOneUiExpanded] = useState(false);
   const compactZ0AndroidShell = Z0LIVE_ENABLED && Platform.OS === "android" && workspace !== null;
   // Calm empty-first opening: Zer0 sparks canvas first, threads one swipe/tap away.
   const [calmOpening, setCalmOpening] = useState(true);
-  const oneUiScroll = useOneUiScrollExpand(oneUiExpanded, setOneUiExpanded, compactZ0AndroidShell);
   // The native list intercepts vertical drags (JS touch events get cancelled), so the pull-down at
   // the top is read through a pan that runs simultaneously with the native scroll gesture.
-  const oneUiPanGesture = usePanGesture({
-    activeOffsetY: [-8, 8],
-    failOffsetX: [-24, 24],
-    runOnJS: true,
-    simultaneousWith: homeScrollGesture,
-    onUpdate: (event) => oneUiScroll.onPanDown(event.translationY),
-    onFinalize: () => oneUiScroll.onPanEnd(),
+  const reachCore = useReachabilityCoreState();
+  const reach = useReachabilityPull({
+    enabled: compactZ0AndroidShell,
+    core: reachCore,
+    scrollGesture: homeScrollGesture,
+    onRefresh: () => refreshHermes(true),
   });
-  const homeListGesture = useSimultaneousGestures(homeScrollGesture, oneUiPanGesture);
+  const homeListGesture = reach.gesture;
   const { activeThreadCount, totalThreadCount } = useMemo(() => {
     let active = 0;
     let total = 0;
@@ -360,14 +353,12 @@ export function HomeScreen(props: HomeScreenProps) {
   useEffect(() => () => rowActivationSettle.cancel(), [rowActivationSettle]);
   const handleListScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const rawY = event.nativeEvent.contentOffset.y;
-    oneUiScroll.onScroll(event);
+    reach.onScroll(rawY + contentTopInset);
     onFabScroll?.(event);
     if (workspace) workspace.recordScrollOffset("threads", Math.max(0, rawY + contentTopInset));
     rowActivationSettle.touch(() => activateVisibleRows(listRef.current?.getState().data ?? []));
   };
   const trackListTouches = (event: GestureResponderEvent, started: boolean) => {
-    if (started) oneUiScroll.onTouchStart(event);
-    else oneUiScroll.onTouchEnd();
     const { changedTouches, touches } = event.nativeEvent;
     swipeRowActivation.trackTouches(
       started ? changedTouches.map((touch) => String(touch.identifier)) : [],
@@ -804,11 +795,15 @@ export function HomeScreen(props: HomeScreenProps) {
   }
 
   const listHeader = compactZ0AndroidShell ? (
-    <OneUiPullHeader
-      expanded={oneUiExpanded}
-      onExpandedChange={setOneUiExpanded}
-      activeCount={activeThreadCount}
-      totalCount={totalThreadCount}
+    <ReachabilityHeader
+      core={reachCore}
+      title="elements"
+      accessory={<ReachabilityActiveBadge count={activeThreadCount} />}
+      subtitle={
+        activeThreadCount > 0
+          ? gt`${activeThreadCount} active · ${totalThreadCount} threads in reach`
+          : gt`${totalThreadCount} threads ready in thumb reach`
+      }
     />
   ) : Platform.OS === "ios" ? undefined : (
     <HomeTopContentSpacer />
@@ -949,7 +944,6 @@ export function HomeScreen(props: HomeScreenProps) {
                     activateVisibleRows(threadListV2Items);
                   }}
                   onTouchStart={(event) => trackListTouches(event, true)}
-                  onTouchMove={oneUiScroll.onTouchMove}
                   onTouchEnd={(event) => trackListTouches(event, false)}
                   onTouchCancel={(event) => trackListTouches(event, false)}
                   renderScrollComponent={Platform.OS === "ios" ? renderHomeScrollView : undefined}
