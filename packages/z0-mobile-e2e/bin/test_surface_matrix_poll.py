@@ -62,6 +62,12 @@ class PollTests(unittest.TestCase):
         (waited, why), _ = run([[node("Loading...")]])
         self.assertEqual((why, waited), ("cap", 5.0))
 
+    def test_reconnect_and_loading_texts_are_not_ready(self):
+        for text in ("Retrying connection…", "Reconnecting to Moonbase Terminal...", "Checking file access...",
+                     "Reading from Linked…", "Loading branches..."):
+            (waited, why), _ = run([[node(text)]])
+            self.assertEqual((why, waited), ("cap", 5.0), text)
+
     def test_changing_tree_hits_cap_cleanly(self):
         n = iter(range(10**6))
         c = Clock()

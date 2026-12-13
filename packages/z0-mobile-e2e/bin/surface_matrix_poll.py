@@ -16,7 +16,9 @@ import time
 FLOOR_S = 1.5
 CAP_S = 5.0
 INTERVAL_S = 0.5
-_LOADING = re.compile(r"^\s*(loading|please wait)\b", re.I)
+_LOADING = re.compile(
+    r"^\s*(loading|please wait|retrying connection|reconnecting to|checking file access|reading from)\b", re.I
+)
 
 
 def signature(nodes):

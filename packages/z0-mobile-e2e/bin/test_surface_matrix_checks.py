@@ -367,7 +367,85 @@ class FeedPreviewEllipsis(unittest.TestCase):
             self.assertEqual(len(smc.ellipsis_nodes([N(label)])), 1, label)
 
 
+class ContrastCandidate(unittest.TestCase):
+    SCROLL = [(0, 197, 1080, 2340)]
+
+    def test_bottom_edge_sliver_is_skipped(self):
+        # SettingsLabs "Automatic": 11px of a row cut by the screen edge (y2 == 2340).
+        sliver = N("Automatic", (83, 2329, 916, 2340))
+        self.assertFalse(smc.low_contrast_candidate(sliver, [sliver], H, self.SCROLL))
+
+    def test_visible_text_is_graded(self):
+        n = N("Preferred order", (83, 1000, 916, 1060))
+        self.assertTrue(smc.low_contrast_candidate(n, [n], H, self.SCROLL))
+
+    def test_disabled_and_icon_labels_still_exempt(self):
+        self.assertFalse(smc.low_contrast_candidate(N("ab"), [], H))
+        self.assertFalse(smc.low_contrast_candidate(N("Continue", enabled=False), [], H))
+
+
+class WebViewIndices(unittest.TestCase):
+    # SettingsLegal: app SheetHeader [Close, Legal] beside a WebView whose page nodes are third-party.
+    RAW = (
+        '<displays><display id="0"><node class="x" bounds="[0,0][1,1]"/></display><display id="3">'
+        '<node class="android.widget.FrameLayout" bounds="[0,0][1080,2340]">'
+        '<node class="android.widget.Button" text="Close legal document" bounds="[11,43][137,169]"/>'
+        '<node class="android.view.View" bounds="[0,197][1080,2340]">'
+        '<node class="android.webkit.WebView" bounds="[0,197][1080,2340]">'
+        '<node class="android.widget.TextView" text="Docs" bounds="[735,2084][792,2113]"/>'
+        "</node></node></node></display></displays>"
+    )
+
+    def test_only_nodes_inside_webview_are_excluded(self):
+        # fsd order for display 3: FrameLayout 0, Button 1, View 2, WebView 3, TextView 4.
+        self.assertEqual(smc.webview_indices(self.RAW, 3), {3, 4})
+
+    def test_app_header_is_not_excluded(self):
+        self.assertNotIn(1, smc.webview_indices(self.RAW, 3))
+
+    def test_other_display_and_no_display(self):
+        self.assertEqual(smc.webview_indices(self.RAW, 0), set())
+        self.assertEqual(smc.webview_indices(self.RAW, 9), set())
+
+
+class ThemeMatches(unittest.TestCase):
+    TOK = {"screen": (12, 12, 12), "card": (24, 24, 28)}
+
+    def test_dark_surface_matches_dark_theme_only(self):
+        self.assertTrue(smc.theme_matches((12, 12, 12), self.TOK, 60))
+        self.assertFalse(smc.theme_matches((253, 247, 253), self.TOK, 60))  # light page, theme did not switch
+
+    def test_no_tokens_is_no_proof(self):
+        self.assertFalse(smc.theme_matches((12, 12, 12), {}, 60))
+
+
+class HonestAllowlist(unittest.TestCase):
+    def test_clerk_native_screens_skip_scrim_dim_and_still_grade_touch_clipped(self):
+        for sid in ("route:SettingsAuth", "route:SettingsWaitlist"):
+            skip = smc.skipped_checks(sid)
+            self.assertIn("scrim-dim", skip)
+            self.assertNotIn("touch", skip)
+            self.assertNotIn("clipped", skip)
+
+    def test_settings_legal_skips_only_page_colour_checks(self):
+        # Contrast/touch/clipped are handled structurally (WebView nodes dropped), not by allowlist.
+        self.assertEqual(set(smc.skipped_checks("route:SettingsLegal")), {"bg-theme", "scrim-dim"})
+
+    def test_connect_onboarding_records_home_landing_as_allowlisted(self):
+        self.assertIn("not-reached", smc.skipped_checks("route:ConnectOnboarding"))
+        self.assertIn("scrim-dim", smc.skipped_checks("route:ConnectOnboarding"))
+
+
 class LandedOnHome(unittest.TestCase):
+    def test_showcase_home_is_not_reached(self):
+        # ConnectOnboarding|dark rendered showcase Home (CalmSparkCanvas) and passed silently.
+        for marker in ("Show threads, 11", "Threads · 11"):
+            self.assertEqual(smc.landed_on_home("route:ConnectOnboarding", [N(marker)]), ["not-reached"])
+
+    def test_bare_tab_bar_and_threads_label_are_not_home(self):
+        for text in ("Primary workspace pages", "Threads", "Show threads from every project"):
+            self.assertEqual(smc.landed_on_home("route:Threads", [N(text)]), [], text)
+
     def test_non_home_surface_showing_home_is_not_reached(self):
         for marker in ("Recent sparks", "HERMES · 40"):
             self.assertEqual(smc.landed_on_home("route:ConnectionsNew", [N(marker)]), ["not-reached"])

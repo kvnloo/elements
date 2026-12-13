@@ -201,6 +201,10 @@ def main():
         s = fsd.Session(a.serial, name_prefix="z0-matrix", log=lambda *x: print("FSD", *x, flush=True))
         try:
             s.open()
+            # Hermetic app state: the fixture's ports change every run and the app persists its paired
+            # environments, so a stale one left every server-backed route on "Retrying connection…".
+            if PAIR:
+                adb(a.serial, "shell", "pm", "clear", PKG)
             dpi_scale = s.dpi / 160.0
             # Group by scale then theme so each font_scale / theme switch happens once.
             pending = sorted(set(combos), key=lambda c: (c[1], c[0]))
@@ -213,7 +217,7 @@ def main():
                     adb(a.serial, "shell", "settings", "put", "system", "font_scale", scale)
                     cur_scale, cur_theme = scale, None
                 if theme != cur_theme:
-                    set_theme(s, theme)
+                    set_theme(s, theme, tokens, out / "_set_theme.png")
                     cur_theme = theme
                 for sf in todo:
                     cell = f"{sf['id']}|{theme}|{scale}"
@@ -276,16 +280,52 @@ def check_complete(path, surfaces, combos):
     raise SystemExit(0 if r["complete"] else 1)
 
 
-def set_theme(s, theme):
-    """Pick colour theme + mode through the Appearance page (the only supported surface)."""
+THEME_TRIES = 3
+THEME_DIST = 60  # summed |dRGB| from the target theme's surface tokens, same bar as the bg-theme check
+
+
+def theme_applied(img, want_tokens):
+    """True when the Appearance page's dominant colour is a surface of the requested theme."""
+    return smc.theme_matches(dominant(img)[0], want_tokens, THEME_DIST)
+
+
+def set_theme(s, theme, tokens, tmp_png):
+    """Pick colour theme + mode through the Appearance page, then PROVE it took.
+
+    Raises RuntimeError when a button is missing or the screen never switched: a silently wrong
+    theme made 95 bg-theme fails (t3-chat-dark @0.85 captured light). CLEAR_TASK|NEW_TASK so a
+    stale task cannot hide the page; larger font scales push the buttons below the fold, so scroll.
+    """
     name, mode = theme.rsplit("-", 1)
-    s.sh(f"am start --display {s.did} -W -a android.intent.action.VIEW -d {SCHEME}://settings/appearance -n {COMPONENT}", timeout=40)
-    time.sleep(3)
-    for pat in (rf"^{re.escape(THEME_LABEL[name])}( theme)?", rf"^{mode.capitalize()}$"):
-        n = fsd.find(s.dump(), pat)
-        if n:
+    pats = (rf"^{re.escape(THEME_LABEL[name])}( theme)?", rf"^{mode.capitalize()}$")
+    why = "never ran"
+    for attempt in range(1, THEME_TRIES + 1):
+        s.sh(f"am start --display {s.did} -W -f 0x10008000 -a android.intent.action.VIEW -d {SCHEME}://settings/appearance -n {COMPONENT}", timeout=40)
+        smp.wait_ready(s.dump, lambda: LAST_RAW[0], PKG)
+        missing = []
+        for pat in pats:
+            n = None
+            for _ in range(4):  # scroll Appearance until the button is on screen
+                n = fsd.find(s.dump(), pat)
+                if n:
+                    break
+                s.swipe(540, 1700, 540, 700, 300)
+                time.sleep(0.5)
+            if not n:
+                missing.append(pat)
+                continue
             s.tap(*n.center)
             time.sleep(1)
+        time.sleep(1.5)  # let the theme transition finish before sampling pixels
+        s.screencap(str(tmp_png))
+        if missing:
+            why = f"buttons not found: {missing}"
+        elif theme_applied(np.asarray(Image.open(tmp_png).convert("RGB")), tokens.get(theme, {})):
+            return
+        else:
+            why = f"dominant {dominant(np.asarray(Image.open(tmp_png).convert('RGB')))[0]} is not a {theme} surface"
+        print(f"set_theme {theme} attempt {attempt}/{THEME_TRIES}: {why}", flush=True)
+    raise RuntimeError(f"set_theme({theme}) failed after {THEME_TRIES} tries: {why}")
 
 
 def capture(s, sf, theme, scale, cell, out, tokens, dpi_scale, poll=True, bottom=False):
@@ -336,6 +376,8 @@ def capture(s, sf, theme, scale, cell, out, tokens, dpi_scale, poll=True, bottom
     if verdict == "dimmed":
         detail["dim_ratio"] = history[-1][1]
         fails.append("scrim-dim")
+    wv = smc.webview_indices(LAST_RAW[0], s.did)
+    webview_ids = {id(nodes[i]) for i in wv if i < len(nodes)}
     dom, share = dominant(img)
     detail["dominant"] = dom
     if smc.is_blank(share, nodes):
@@ -373,10 +415,15 @@ def capture(s, sf, theme, scale, cell, out, tokens, dpi_scale, poll=True, bottom
         detail["bg_dist"] = dist
         if dist > 60:
             fails.append("bg-theme")
+    if webview_ids:  # third-party HTML (SettingsLegal) is not the app's UI; the app's own header stays graded
+        nodes = [n for n in nodes if id(n) not in webview_ids]
+        detail["webview_nodes_excluded"] = len(webview_ids)
+    scrollers = smc.scroll_viewports(LAST_RAW[0], s.did)
     low = []
     for n in nodes:
-        # Disabled controls are exempt from contrast (WCAG 1.4.3); icon-only labels (<3 chars) too.
-        if n.text and len(n.label) >= 3 and not smc.is_disabled(n, nodes):
+        # Disabled controls are exempt from contrast (WCAG 1.4.3); icon-only labels (<3 chars) too, and
+        # so is a text sliver cut by the screen/scroll edge: its pixels are the row's visible 11 px.
+        if smc.low_contrast_candidate(n, nodes, img.shape[0], scrollers):
             c = node_contrast(img, n.bounds)
             if c is not None and c < MIN_CONTRAST - SAMPLE_TOLERANCE and (n.bounds[3] - n.bounds[1]) > 8:
                 low.append([n.label[:40], round(c, 2)])
@@ -389,7 +436,7 @@ def capture(s, sf, theme, scale, cell, out, tokens, dpi_scale, poll=True, bottom
     if len(low) > 0:
         detail["low_contrast"] = low[:8]
         fails.append("contrast")
-    small = smc.small_touch_targets(nodes, dpi_scale, img.shape[0], smc.scroll_viewports(LAST_RAW[0], s.did))
+    small = smc.small_touch_targets(nodes, dpi_scale, img.shape[0], scrollers)
     if small:
         detail["small_targets"] = small[:8]
         fails.append("touch")
