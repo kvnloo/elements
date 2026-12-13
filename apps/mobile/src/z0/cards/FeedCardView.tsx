@@ -7,18 +7,13 @@ import Animated, { FadeIn, FadeOut, ZoomIn } from "react-native-reanimated";
 import { AppText } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/cn";
+import { RECEIPT_DOT, SECONDARY_PILL_OUTLINE, TONE_DOT } from "./feedCardTones";
 
 const TONE_TEXT: Readonly<Record<Tone, string>> = {
   neutral: "text-foreground",
   good: "text-foreground",
   warn: "text-warning-foreground",
   bad: "text-danger-foreground",
-};
-const TONE_DOT: Readonly<Record<Tone, string>> = {
-  neutral: "bg-foreground-secondary",
-  good: "bg-primary",
-  warn: "bg-warning",
-  bad: "bg-danger",
 };
 
 const formatCardKind = (kind: string) => {
@@ -114,13 +109,15 @@ function Approval({
           onPress={() => onApprove?.(requestId)}
           disabled={!onApprove}
         />
-        <Button
-          label={gt`Decline`}
-          tone="secondary"
-          size="compact"
-          onPress={() => onDecline?.(requestId)}
-          disabled={!onDecline}
-        />
+        <View className={SECONDARY_PILL_OUTLINE}>
+          <Button
+            label={gt`Decline`}
+            tone="secondary"
+            size="compact"
+            onPress={() => onDecline?.(requestId)}
+            disabled={!onDecline}
+          />
+        </View>
       </View>
     </View>
   );
@@ -273,7 +270,12 @@ export function ReceiptEdge({ card }: { readonly card: Extract<FeedCard, { kind:
       entering={FadeIn.duration(200)}
       className="flex-row items-center gap-2 px-4 py-1"
     >
-      <View className={cn("size-1.5 rounded-full", verified ? "bg-primary" : "bg-warning")} />
+      <View
+        className={cn(
+          "size-1.5 rounded-full",
+          verified ? RECEIPT_DOT.verified : RECEIPT_DOT.unverified,
+        )}
+      />
       <AppText numberOfLines={1} className="flex-1 text-xs text-foreground-secondary">
         {verb} {summary}
       </AppText>
