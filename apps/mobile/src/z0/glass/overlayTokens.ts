@@ -1,4 +1,8 @@
-import { flattenThemeColor, themeColorWithContrast } from "../../lib/mobileTheme";
+import {
+  RENDERED_TEXT_CONTRAST,
+  flattenThemeColor,
+  themeColorWithContrast,
+} from "../../lib/mobileTheme";
 import type { GlassModeTokens } from "./glassV2";
 
 export type OverlayTokens = GlassModeTokens & {
@@ -24,10 +28,14 @@ export function resolveOverlayTokens(
   const ink = themeColorWithContrast(
     theme["--color-foreground"] ?? (dark ? "#ffffff" : "#000000"),
     surface,
-    4.5,
+    RENDERED_TEXT_CONTRAST,
   );
   const primary = flattenThemeColor(theme["--color-primary"] ?? ink, surface);
-  const accentText = themeColorWithContrast(theme["--color-primary-text"] ?? primary, surface, 4.5);
+  const accentText = themeColorWithContrast(
+    theme["--color-primary-text"] ?? primary,
+    surface,
+    RENDERED_TEXT_CONTRAST,
+  );
   const border = flattenThemeColor(theme["--color-border"] ?? ink, surface);
   return {
     label: "",
@@ -38,8 +46,16 @@ export function resolveOverlayTokens(
     accentText,
     rimA: border,
     rimB: border,
-    onAccent: themeColorWithContrast(theme["--color-primary-foreground"] ?? surface, primary, 4.5),
+    onAccent: themeColorWithContrast(
+      theme["--color-primary-foreground"] ?? surface,
+      primary,
+      RENDERED_TEXT_CONTRAST,
+    ),
     scrim: dark ? "rgba(0,0,0,0.62)" : "rgba(0,0,0,0.38)",
-    danger: themeColorWithContrast(theme["--color-danger-foreground"] ?? ink, surface, 4.5),
+    danger: themeColorWithContrast(
+      theme["--color-danger-foreground"] ?? ink,
+      surface,
+      RENDERED_TEXT_CONTRAST,
+    ),
   };
 }

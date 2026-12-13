@@ -358,6 +358,13 @@ export function withHexAlphaColors<T extends Readonly<Record<string, string>>>(v
   ) as T;
 }
 
+/**
+ * Text contrast the app guarantees on paper: the 4.5:1 AA floor plus 0.5 so anti-aliased Skia
+ * glyph pixels (measured ~0.1-0.15 below the token ratio on device) never dip under the
+ * 4.40:1 gate.
+ */
+export const RENDERED_TEXT_CONTRAST = 5.0;
+
 /** Light hairline floor with headroom over the 1.5:1 gate (R39 P2-3). */
 export const LIGHT_COMPOSER_BORDER_MIN_CONTRAST = 1.65;
 
@@ -392,16 +399,24 @@ export function createMobileThemeVariables(
     c.secondary,
     groupedCard,
   ];
+  const overlaySolid = flattenThemeColor(
+    c.chrome,
+    flattenThemeColor(c.canvas, appearance === "dark" ? "#000000" : "#ffffff"),
+  );
+  // Every opaque surface a status/muted/accent label can land on (ListActionRow danger text sits on
+  // the grouped card, not the page), flattened so alpha cards are measured as painted.
+  const headroomSurfaces = [...textSurfaces, overlaySolid].map((surface) =>
+    flattenThemeColor(surface, c.canvas),
+  );
+  const withHeadroom = (color: string) =>
+    themeColorWithContrast(color, headroomSurfaces, RENDERED_TEXT_CONTRAST);
   return withHexAlphaColors({
     "--color-screen": c.canvas,
     "--color-sheet": withAlpha(c.chrome, 0.98),
     "--color-sheet-solid": c.chrome,
     // Always alpha 1, even under window glass: popups, sheets and modals paint on this so the
     // rows behind them never read through (`applyWindowGlass` keeps it opaque).
-    "--color-overlay-solid": flattenThemeColor(
-      c.chrome,
-      flattenThemeColor(c.canvas, appearance === "dark" ? "#000000" : "#ffffff"),
-    ),
+    "--color-overlay-solid": overlaySolid,
     "--color-card": c.surface,
     "--color-grouped-card": groupedCard,
     "--color-card-alt": c.surfaceRaised,
@@ -423,7 +438,7 @@ export function createMobileThemeVariables(
     "--color-composer-border": composerBorder,
     "--color-foreground": c.text,
     "--color-foreground-secondary": themeColorWithContrast(c.textMuted, textSurfaces),
-    "--color-foreground-muted": themeColorWithContrast(c.mutedForeground, textSurfaces),
+    "--color-foreground-muted": withHeadroom(c.mutedForeground),
     "--color-foreground-tertiary": themeColorWithContrast(c.secondaryLabel, textSurfaces),
     "--color-border": c.border,
     "--color-focus": c.focus,
@@ -438,7 +453,7 @@ export function createMobileThemeVariables(
     "--color-prominent-action": themeColorToNativeColor(prominentAction[0]),
     "--color-prominent-action-foreground": themeColorToNativeColor(prominentAction[1]),
     "--color-primary-foreground": c.messageActionForeground,
-    "--color-primary-text": themeColorWithContrast(c.messageAction, textSurfaces),
+    "--color-primary-text": withHeadroom(c.messageAction),
     "--color-primary-shadow": "#000000",
     "--color-secondary": c.secondary,
     "--color-secondary-foreground": c.secondaryForeground,
@@ -449,12 +464,12 @@ export function createMobileThemeVariables(
     "--color-switch-inactive-thumb": c.mutedForeground,
     "--color-warning": c.warningSurface,
     "--color-warning-border": withAlpha(c.warning, 0.32),
-    "--color-warning-foreground": c.warningForeground,
+    "--color-warning-foreground": withHeadroom(c.warningForeground),
     "--color-danger": c.errorSurface,
     "--color-danger-border": withAlpha(c.error, 0.32),
-    "--color-danger-foreground": c.errorForeground,
+    "--color-danger-foreground": withHeadroom(c.errorForeground),
     "--color-update": c.updateSurface,
-    "--color-update-foreground": c.updateForeground,
+    "--color-update-foreground": withHeadroom(c.updateForeground),
     "--color-input": c.surface,
     "--color-input-border": c.input,
     "--color-sidebar-search": c.sidebarControlSurface,
