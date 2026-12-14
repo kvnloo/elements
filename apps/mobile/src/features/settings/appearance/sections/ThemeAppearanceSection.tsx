@@ -1,6 +1,6 @@
 import { msg, useGT, useMessages, type Msg } from "gt-react-native";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, useWindowDimensions, View } from "react-native";
 
 import { AppText as Text } from "../../../../components/ui/AppText";
 import { SegmentedControl } from "../../../../components/ui/SegmentedControl";
@@ -14,6 +14,12 @@ import {
 import type { MessageResolver } from "../../../../i18n/messages";
 import { cn } from "../../../../lib/cn";
 import { useAppearancePreferences } from "../AppearancePreferencesProvider";
+import {
+  THEME_TILE_MAX_LABEL_LINES,
+  THEME_TILE_MIN_HEIGHT_DP,
+  themeTileBasisPercent,
+  themeTileColumns,
+} from "../themeTileLayout";
 
 const THEME_NAMES: Readonly<Record<string, string | Msg>> = {
   grove: msg({ context: "color theme name" })`Grove`,
@@ -69,6 +75,7 @@ function Swatch(props: { readonly canvas: string; readonly accent: string }) {
 }
 
 function ThemeTile(props: {
+  readonly basis: `${number}%`;
   readonly canvas: string;
   readonly accent: string;
   readonly disabled: boolean;
@@ -83,16 +90,18 @@ function ThemeTile(props: {
       accessibilityRole="button"
       accessibilityState={{ disabled: props.disabled, selected: props.selected }}
       className={cn(
-        "min-h-[72px] basis-[22%] flex-1 items-center justify-center gap-1 rounded-2xl border px-1 py-2 active:opacity-70",
+        "flex-1 items-center justify-center gap-1 rounded-2xl border px-1 py-2 active:opacity-70",
         props.selected ? "border-primary bg-subtle" : "border-transparent",
       )}
       disabled={props.disabled}
       onPress={props.onPress}
+      style={{ flexBasis: props.basis, minHeight: THEME_TILE_MIN_HEIGHT_DP }}
     >
       <Swatch accent={props.accent} canvas={props.canvas} />
       <Text
         className={cn("text-xs", props.selected ? "font-t3-bold" : "text-foreground-muted")}
-        numberOfLines={1}
+        numberOfLines={THEME_TILE_MAX_LABEL_LINES}
+        style={{ textAlign: "center" }}
       >
         {props.label}
       </Text>
@@ -120,6 +129,8 @@ export function ThemeAppearanceSection() {
     systemColorPalettes,
     windowGlassAvailable,
   } = useAppearancePreferences();
+  const { fontScale } = useWindowDimensions();
+  const basis = themeTileBasisPercent(themeTileColumns(fontScale));
   const palettes = { systemColorPalettes, desktopColorPalettes };
   const [splitOpen, setSplitOpen] = useState(themeIds.light !== themeIds.dark);
   const themes = MOBILE_THEME_OPTIONS.filter(
@@ -142,6 +153,7 @@ export function ThemeAppearanceSection() {
           <ThemeTile
             a11yLabel={`${label} theme${suffix}`}
             accent={colors.accent}
+            basis={basis}
             canvas={colors.canvas}
             disabled={!isReady}
             key={theme.id}

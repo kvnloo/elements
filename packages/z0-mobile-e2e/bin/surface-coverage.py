@@ -9,6 +9,10 @@ A surface that was not reached is a FAIL (never a skip). Family-proxy gets ZERO 
                   and all of those cells passed.
   direct-fail     the surface was captured but at least one captured cell failed. Reached is not
                   passing: reported separately, and makes `pass` false.
+  exempt_dev_only / exempt_requires_auth
+                  surfaces the build cannot render (surface_matrix_checks.EXEMPT): reported in their own
+                  bucket whatever their cells say. Never direct-pass, never folded into `unreached`.
+  not-reached     a cell that passed only because `not-reached` was allowlisted away is never credited.
   static-callsite non-route/non-state surfaces whose source overlayCallSites.test.ts judged ok
                   (--callsites <json>, written by `Z0_CALLSITES_OUT=<json> vp test run
                   src/overlayCallSites.test.ts`).
@@ -22,8 +26,12 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
+import sys
 from collections import defaultdict
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import surface_matrix_checks as smc  # noqa: E402  (stdlib-only)
 
 ROOT = Path(__file__).resolve().parents[3]
 SRC = ROOT / "apps/mobile/src"
@@ -63,7 +71,16 @@ def _passed(cell) -> bool:
     return bool(cell.get("pass")) if isinstance(cell, dict) else False
 
 
+def _exempt_row(row: dict, kind: str) -> dict:
+    row.update(status=kind, proof=kind, reason=smc.allowlist_reason(row["id"]) or kind)
+    return row
+
+
 def _direct_row(row: dict, got: list) -> dict:
+    if any(smc.cell_skipped_not_reached(c) for c in got):
+        # Allowlisted `not-reached`: the capture is a fallback screen, so it proves nothing.
+        row.update(status="not-reached", proof="none", reason="capture is a fallback screen (not-reached allowlisted)")
+        return row
     ok = bool(got) and all(_passed(c) for c in got)
     proof = "direct-pass" if ok else "direct-fail"
     reason = "" if ok else f"captured but {sum(not _passed(c) for c in got)}/{len(got)} cell(s) failed"
@@ -75,6 +92,11 @@ def build_rows(surfaces: list[dict], by_surface: dict, by_file: dict, callsites:
     rows = []
     for s in surfaces:
         sid, kind = s["id"], s["kind"]
+        ex = smc.exempt_kind(sid)
+        if ex:
+            got = by_surface.get(sid, [])
+            rows.append(_exempt_row({"id": sid, "kind": kind, "cells": len(got), "cell_pass": sum(_passed(c) for c in got)}, ex))
+            continue
         if kind in DIRECT_ONLY_KINDS:
             got = by_surface.get(sid, [])
             row = {"id": sid, "kind": kind, "cells": len(got), "cell_pass": sum(_passed(c) for c in got)}
@@ -100,13 +122,19 @@ def summarize(rows: list[dict]) -> dict:
     direct_pass = sum(r["proof"] == "direct-pass" for r in rows)
     direct_fail = sum(r["proof"] == "direct-fail" for r in rows)
     static = sum(r["proof"] == "static-callsite" for r in rows)
-    unreached = n - direct_pass - direct_fail - static
+    dev_only = sum(r["proof"] == smc.EXEMPT_DEV_ONLY for r in rows)
+    requires_auth = sum(r["proof"] == smc.EXEMPT_REQUIRES_AUTH for r in rows)
+    unreached = n - direct_pass - direct_fail - static - dev_only - requires_auth
     return {
         "total": n,
         "direct_pass": direct_pass,
         "direct_fail": direct_fail,
         "static_callsite": static,
+        smc.EXEMPT_DEV_ONLY: dev_only,
+        smc.EXEMPT_REQUIRES_AUTH: requires_auth,
         "unreached": unreached,
+        # Exempt surfaces are explicit, not proven: `pass` tolerates them, this flag does not.
+        "all_surfaces_proven": unreached == 0 and dev_only + requires_auth == 0,
         "pass": unreached == 0 and direct_fail == 0,
         "surfaces": rows,
     }
@@ -140,6 +168,7 @@ def main():
     Path(a.out).write_text(json.dumps(out, indent=1))
     print(
         f"surfaces direct-pass {out['direct_pass']} + static-callsite {out['static_callsite']} / {out['total']}; "
+        f"exempt_dev_only {out[smc.EXEMPT_DEV_ONLY]} + exempt_requires_auth {out[smc.EXEMPT_REQUIRES_AUTH]} (explicit, not proven); "
         f"direct-fail (FAIL) {out['direct_fail']}; unreached (FAIL) {out['unreached']}"
     )
     kinds = defaultdict(lambda: [0, 0])

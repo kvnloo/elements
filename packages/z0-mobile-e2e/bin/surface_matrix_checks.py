@@ -64,6 +64,28 @@ ALLOWLIST: dict[str, dict] = {
 }
 
 
+# Surfaces the release/preview build cannot render at all. surface-coverage.py reports them under their own
+# bucket (never direct-pass, never folded into `unreached: 0`); the matrix capture of such a surface is a
+# fallback screen (NotFound / Home), so a passing cell is not proof the surface rendered.
+EXEMPT_DEV_ONLY = "exempt_dev_only"
+EXEMPT_REQUIRES_AUTH = "exempt_requires_auth"
+EXEMPT: dict[str, str] = {
+    "route:ComponentCatalog": EXEMPT_DEV_ONLY,
+    "route:ConnectOnboarding": EXEMPT_REQUIRES_AUTH,
+}
+
+
+def exempt_kind(surface_id: str) -> str | None:
+    return EXEMPT.get(surface_id)
+
+
+def cell_skipped_not_reached(cell) -> bool:
+    """True when a cell only passed because the `not-reached` check was allowlisted away."""
+    if not isinstance(cell, dict):
+        return False
+    return "not-reached" in ((cell.get("detail") or {}).get("allowlisted") or {}).get("skipped", ())
+
+
 def skipped_checks(surface_id: str) -> tuple[str, ...]:
     return tuple(ALLOWLIST.get(surface_id, {}).get("skip", ()))
 
