@@ -10,14 +10,14 @@ type Rgb = readonly [number, number, number];
 const BLACK: Rgb = [0, 0, 0];
 const WHITE: Rgb = [255, 255, 255];
 
-function rgb(hex: string, under: Rgb = BLACK): Rgb {
-  const h = hex.replace("#", "");
+function toRgb(value: string, under: Rgb = BLACK): Rgb {
+  const h = value.replace("#", "");
   const channels = [0, 2, 4].map((i) => Number.parseInt(h.slice(i, i + 2), 16));
   const alpha = h.length === 8 ? Number.parseInt(h.slice(6, 8), 16) / 255 : 1;
   return channels.map((c, i) => c * alpha + under[i]! * (1 - alpha)) as unknown as Rgb;
 }
 
-function hex(color: Rgb): string {
+function toHex(color: Rgb): string {
   return `#${color.map((c) => Math.round(c).toString(16).padStart(2, "0")).join("")}`;
 }
 
@@ -42,9 +42,9 @@ function mix(from: Rgb, to: Rgb, t: number): Rgb {
 }
 
 /** Black or white, whichever reads better on an opaque `#rrggbb` fill. */
-export function readableInk(fill: string): "#000000" | "#ffffff" {
-  const bg = rgb(fill);
-  return ratio(WHITE, bg) >= ratio(BLACK, bg) ? "#ffffff" : "#000000";
+export function readableInk(fill: string): string {
+  const bg = toRgb(fill);
+  return ratio(WHITE, bg) >= ratio(BLACK, bg) ? toHex(WHITE) : toHex(BLACK);
 }
 
 /** Moves `color` toward `target` in 2% steps until `ok` holds; null when it never does. */
@@ -58,42 +58,43 @@ function shift(color: Rgb, target: Rgb, ok: (candidate: Rgb) => boolean): Rgb | 
 
 /** Text colour that keeps its hue but reads >= MIN_CONTRAST on every background it is drawn on. */
 function legibleText(color: string, backgrounds: readonly Rgb[]): string {
-  const ink = rgb(color);
+  const ink = toRgb(color);
   if (worst(ink, backgrounds) >= MIN_CONTRAST) return color;
   const toward = [BLACK, WHITE]
     .map((target) => shift(ink, target, (c) => worst(c, backgrounds) >= MIN_CONTRAST))
     .filter((c): c is Rgb => c !== null)
     .sort((a, b) => ratio(a, ink) - ratio(b, ink))[0];
-  return hex(toward ?? (worst(BLACK, backgrounds) >= worst(WHITE, backgrounds) ? BLACK : WHITE));
+  return toHex(toward ?? (worst(BLACK, backgrounds) >= worst(WHITE, backgrounds) ? BLACK : WHITE));
 }
 
 /** A status tone used as text on the card and as a badge fill under black/white ink. */
 function legibleTone(color: string, backgrounds: readonly Rgb[]): string {
   const both = (c: Rgb) =>
-    worst(c, backgrounds) >= MIN_CONTRAST && ratio(c, rgb(readableInk(hex(c)))) >= MIN_CONTRAST;
-  const tone = rgb(color);
+    worst(c, backgrounds) >= MIN_CONTRAST && ratio(c, toRgb(readableInk(toHex(c)))) >= MIN_CONTRAST;
+  const tone = toRgb(color);
   if (both(tone)) return color;
   const toward = [BLACK, WHITE]
     .map((target) => shift(tone, target, both))
     .filter((c): c is Rgb => c !== null)
     .sort((a, b) => ratio(a, tone) - ratio(b, tone))[0];
-  return toward ? hex(toward) : color;
+  return toward ? toHex(toward) : color;
 }
 
 /** Button fill and label: keep the brand pair if it holds, else the smallest fill shift that does. */
 function legibleButton(fill: string, label: string): { fill: string; label: string } {
-  const base = rgb(fill);
-  if (ratio(rgb(label), base) >= MIN_CONTRAST) return { fill, label };
+  const base = toRgb(fill);
+  if (ratio(toRgb(label), base) >= MIN_CONTRAST) return { fill, label };
   let best: { fill: string; label: string; distance: number } | null = null;
   for (const [ink, target] of [
-    [rgb(label), luminance(rgb(label)) > 0.5 ? BLACK : WHITE],
+    [toRgb(label), luminance(toRgb(label)) > 0.5 ? BLACK : WHITE],
     [WHITE, BLACK],
     [BLACK, WHITE],
   ] as const) {
     const moved = shift(base, target, (c) => ratio(ink, c) >= MIN_CONTRAST);
     if (!moved) continue;
     const distance = Math.abs(luminance(moved) - luminance(base));
-    if (!best || distance < best.distance) best = { fill: hex(moved), label: hex(ink), distance };
+    if (!best || distance < best.distance)
+      best = { fill: toHex(moved), label: toHex(ink), distance };
   }
   return best ? { fill: best.fill, label: best.label } : { fill, label: readableInk(fill) };
 }
@@ -108,15 +109,15 @@ const cache = new WeakMap<AppCardTheme, AppCardTheme>();
 
 /**
  * The app's design-system tokens, nudged only where a text/badge pair falls under MIN_CONTRAST.
- * Primer dark's white-on-#3fb950 "Open" badge measured 2.47:1; the shared tokens stay brand-true
+ * Primer dark's white-on-green "Open" badge measured 2.47:1; the shared tokens stay brand-true
  * and the cards read them through here.
  */
 export function legibleCardTheme(theme: AppCardTheme): AppCardTheme {
   const cached = cache.get(theme);
   if (cached) return cached;
-  const surface = rgb(theme.surface);
-  const alt = rgb(theme.surfaceAlt, surface);
-  const container = rgb(theme.container, surface);
+  const surface = toRgb(theme.surface);
+  const alt = toRgb(theme.surfaceAlt, surface);
+  const container = toRgb(theme.container, surface);
   const onSurfaces = [surface, alt];
   const tones = [surface, alt];
   const primary = legibleButton(theme.primary, theme.onPrimary);
