@@ -6,6 +6,7 @@ import { type AppBrand, type AppBrandId } from "@t3tools/z0-openui/app-connector
 import { appCardTheme, type AppCardTheme } from "@t3tools/z0-openui/app-card-themes";
 import { OCTICONS, type OcticonName } from "@t3tools/z0-openui/octicons";
 
+import { MIN_TOUCH, legibleCardTheme } from "./appCardInk";
 import { useOpenUiCardFontStyle } from "./useOpenUiCardFonts";
 
 export const MONO = "monospace";
@@ -13,7 +14,7 @@ export const MONO = "monospace";
 export type Weight = "regular" | "medium" | "bold";
 
 export function useCardTheme(app: AppBrandId) {
-  return appCardTheme(app, useColorScheme() === "dark" ? "dark" : "light");
+  return legibleCardTheme(appCardTheme(app, useColorScheme() === "dark" ? "dark" : "light"));
 }
 
 /** Text in the card's app font and colour. */
@@ -150,7 +151,8 @@ export function PillButton({
       accessibilityLabel={label}
       onPress={() => void Linking.openURL(url)}
       style={({ pressed }) => ({
-        height: 34,
+        minHeight: MIN_TOUCH,
+        minWidth: MIN_TOUCH,
         paddingHorizontal: 14,
         borderRadius: 999,
         alignItems: "center",

@@ -5,6 +5,7 @@ import { z } from "zod/v4";
 import { APP_BRANDS } from "@t3tools/z0-openui/app-connectors";
 import { avatarColor } from "@t3tools/z0-openui/openui-app-cards";
 
+import { MIN_TOUCH, legibleBadge } from "./appCardInk";
 import { T, AppCard, BrandTile, PillButton, Footer, useCardTheme } from "./appCardParts";
 import type { mailListProps } from "./appCardProps";
 
@@ -15,6 +16,7 @@ export const MailListCard = memo(function MailListCard({
   props: z.infer<typeof mailListProps>;
 }) {
   const brand = APP_BRANDS.gmail;
+  const fileTag = legibleBadge(brand.color);
   const theme = useCardTheme("gmail");
   const [open, setOpen] = useState<number | null>(null);
   return (
@@ -54,6 +56,7 @@ export const MailListCard = memo(function MailListCard({
       {props.messages.map((message, index) => {
         const isOpen = open === index;
         const weight = message.unread ? "bold" : "regular";
+        const avatar = legibleBadge(avatarColor(message.from));
         const ink = isOpen ? theme.onContainer : theme.onSurface;
         return (
           <Pressable
@@ -63,6 +66,7 @@ export const MailListCard = memo(function MailListCard({
             accessibilityLabel={`${message.unread ? "Unread, " : ""}${message.from}: ${message.subject}, ${message.time}`}
             onPress={() => setOpen(isOpen ? null : index)}
             style={{
+              minHeight: MIN_TOUCH,
               flexDirection: "row",
               gap: 12,
               paddingHorizontal: 14,
@@ -83,10 +87,10 @@ export const MailListCard = memo(function MailListCard({
                 borderRadius: 16,
                 alignItems: "center",
                 justifyContent: "center",
-                backgroundColor: avatarColor(message.from),
+                backgroundColor: avatar.fill,
               }}
             >
-              <Text style={{ color: "#ffffff", fontSize: 14, fontWeight: "500" }}>
+              <Text style={{ color: avatar.ink, fontSize: 14, fontWeight: "500" }}>
                 {message.from.trim().charAt(0).toUpperCase() || "?"}
               </Text>
             </View>
@@ -136,8 +140,8 @@ export const MailListCard = memo(function MailListCard({
                 >
                   <Text
                     style={{
-                      color: "#ffffff",
-                      backgroundColor: brand.color,
+                      color: fileTag.ink,
+                      backgroundColor: fileTag.fill,
                       fontSize: 8,
                       fontWeight: "700",
                       paddingHorizontal: 4,

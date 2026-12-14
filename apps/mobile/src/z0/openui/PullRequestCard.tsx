@@ -13,6 +13,7 @@ import {
   formatSeconds,
 } from "@t3tools/z0-openui/openui-app-cards";
 
+import { MIN_TOUCH, readableInk } from "./appCardInk";
 import { MONO, T, AppCard, BrandTile, Octicon, PillButton, useCardTheme } from "./appCardParts";
 import type { pullRequestProps } from "./appCardProps";
 
@@ -107,6 +108,46 @@ function CommitGraph({
   );
 }
 
+const CHECK_ROW = {
+  minHeight: MIN_TOUCH,
+  flexDirection: "row",
+  alignItems: "center",
+  gap: 8,
+  paddingHorizontal: 14,
+  paddingVertical: 6,
+} as const;
+
+/** A check with a log expands on press; one without is a status line, not a dead button. */
+function CheckRow({
+  label,
+  expandable,
+  expanded,
+  onToggle,
+  children,
+}: {
+  label: string;
+  expandable: boolean;
+  expanded: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return expandable ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ expanded }}
+      onPress={onToggle}
+      style={CHECK_ROW}
+    >
+      {children}
+    </Pressable>
+  ) : (
+    <View accessible accessibilityLabel={label} style={CHECK_ROW}>
+      {children}
+    </View>
+  );
+}
+
 /** GitHub's pull request in Primer: state label, commit graph, checks as a timeline, merge box line. */
 export const PullRequestCard = memo(function PullRequestCard({
   props,
@@ -118,6 +159,7 @@ export const PullRequestCard = memo(function PullRequestCard({
   const state = STATE[props.state];
   const stateTone =
     props.state === "merged" ? theme.done : props.state === "closed" ? theme.danger : theme.success;
+  const stateInk = readableInk(stateTone);
   const counts = checkCounts(props.checks);
   const timeline = checkTimeline(props.checks);
   const [open, setOpen] = useState<number | null>(() => {
@@ -206,8 +248,8 @@ export const PullRequestCard = memo(function PullRequestCard({
                 backgroundColor: stateTone,
               }}
             >
-              <Octicon icon={state.icon} color="#ffffff" size={14} />
-              <T theme={theme} weight="medium" size={12} color="#ffffff">
+              <Octicon icon={state.icon} color={stateInk} size={14} />
+              <T theme={theme} weight="medium" size={12} color={stateInk}>
                 {state.label}
               </T>
             </View>
@@ -265,19 +307,11 @@ export const PullRequestCard = memo(function PullRequestCard({
             const span = timeline?.spans[index];
             return (
               <View key={`${check.name}\u0000${check.status}`}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${check.name}: ${check.status}`}
-                  accessibilityState={{ expanded: open === index, disabled: !check.detail }}
-                  disabled={!check.detail}
-                  onPress={() => setOpen(open === index ? null : index)}
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 8,
-                    paddingHorizontal: 14,
-                    paddingVertical: 6,
-                  }}
+                <CheckRow
+                  label={`${check.name}: ${check.status}`}
+                  expandable={Boolean(check.detail)}
+                  expanded={open === index}
+                  onToggle={() => setOpen(open === index ? null : index)}
                 >
                   <Octicon icon={STATUS_ICON[check.status]} color={tone} />
                   <T theme={theme} weight="medium" size={13} lines={1} style={{ width: 96 }}>
@@ -306,7 +340,7 @@ export const PullRequestCard = memo(function PullRequestCard({
                   >
                     {check.seconds !== undefined ? formatSeconds(check.seconds) : ""}
                   </T>
-                </Pressable>
+                </CheckRow>
                 {check.detail && open === index ? (
                   <Text
                     style={{
@@ -350,7 +384,7 @@ export const PullRequestCard = memo(function PullRequestCard({
             backgroundColor: foot.tone,
           }}
         >
-          <Octicon icon={foot.icon as OcticonName} color="#ffffff" />
+          <Octicon icon={foot.icon as OcticonName} color={readableInk(foot.tone)} />
         </View>
         <View style={{ flex: 1 }}>
           <T theme={theme} weight="medium" size={13} lines={2}>
