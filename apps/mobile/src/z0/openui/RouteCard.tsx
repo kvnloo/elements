@@ -6,6 +6,7 @@ import { z } from "zod/v4";
 import { APP_BRANDS } from "@t3tools/z0-openui/app-connectors";
 import { MAP_PAINT, appCardTheme, projectPath } from "@t3tools/z0-openui/app-card-themes";
 
+import { MIN_TOUCH, legibleCardTheme } from "./appCardInk";
 import { T, AppCard, BrandTile, PillButton, Footer } from "./appCardParts";
 import type { routeProps } from "./appCardProps";
 
@@ -20,6 +21,12 @@ const MAPS_MODE = {
   walk: "walking",
   transit: "transit",
   bike: "bicycling",
+} as const;
+const STEP_BUTTON = {
+  minWidth: MIN_TOUCH,
+  minHeight: MIN_TOUCH,
+  alignItems: "center",
+  justifyContent: "center",
 } as const;
 const MAP_W = 400;
 const MAP_H = 200;
@@ -90,7 +97,7 @@ function RouteMap({
 export const RouteCard = memo(function RouteCard({ props }: { props: z.infer<typeof routeProps> }) {
   const brand = APP_BRANDS["google-maps"];
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
-  const theme = appCardTheme("google-maps", scheme);
+  const theme = legibleCardTheme(appCardTheme("google-maps", scheme));
   const [step, setStep] = useState(0);
   const total = props.steps.length;
   const query = `origin=${encodeURIComponent(props.origin)}&destination=${encodeURIComponent(props.destination)}&travelmode=${MAPS_MODE[props.mode]}`;
@@ -181,8 +188,7 @@ export const RouteCard = memo(function RouteCard({ props }: { props: z.infer<typ
             accessibilityLabel="Previous step"
             disabled={step === 0}
             onPress={() => setStep(step - 1)}
-            hitSlop={6}
-            style={{ opacity: step === 0 ? 0.35 : 1, padding: 4 }}
+            style={{ opacity: step === 0 ? 0.35 : 1, ...STEP_BUTTON }}
           >
             <T theme={theme} size={18} color={theme.muted}>
               ‹
@@ -194,8 +200,7 @@ export const RouteCard = memo(function RouteCard({ props }: { props: z.infer<typ
             accessibilityLabel="Next step"
             disabled={step === total - 1}
             onPress={() => setStep(step + 1)}
-            hitSlop={6}
-            style={{ opacity: step === total - 1 ? 0.35 : 1, padding: 4 }}
+            style={{ opacity: step === total - 1 ? 0.35 : 1, ...STEP_BUTTON }}
           >
             <T theme={theme} size={18} color={theme.muted}>
               ›
