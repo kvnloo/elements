@@ -530,8 +530,8 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   headerBtn: {
-    width: 44,
-    height: 44,
+    width: 45,
+    height: 45,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 14,
@@ -584,7 +584,7 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   actionPill: {
-    minHeight: 44,
+    minHeight: 45,
     paddingHorizontal: 11,
     borderRadius: 16,
     borderWidth: 1,

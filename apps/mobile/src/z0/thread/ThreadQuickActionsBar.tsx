@@ -242,6 +242,7 @@ const styles = StyleSheet.create({
   },
   pill: {
     ...DOCK_CAPSULE,
+    minHeight: 45,
     paddingHorizontal: 12,
     flexDirection: "row",
     alignItems: "center",
