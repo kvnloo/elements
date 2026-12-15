@@ -13,8 +13,10 @@ import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FiberMap from "effect/FiberMap";
+import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import { forkParked } from "../serverActivation.ts";
 import * as ServerSettings from "../serverSettings.ts";
@@ -32,6 +34,17 @@ export const make = Effect.gen(function* () {
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const settings = yield* ServerSettings.ServerSettingsService;
   const scheduledTasks = yield* ScheduledTaskService.ScheduledTaskService;
+  const providerRegistry = yield* Effect.serviceOption(ProviderRegistry.ProviderRegistry);
+
+  const supportsAdvertisedCompact = Effect.fnUntraced(function* (
+    driver: string | null | undefined,
+    providerInstanceId: string,
+  ) {
+    if (driver !== "antigravity" || Option.isNone(providerRegistry)) return true;
+    const providers = yield* providerRegistry.value.getProviders;
+    const provider = providers.find((entry) => entry.instanceId === providerInstanceId);
+    return provider?.slashCommands.some((command) => command.name === "compact") === true;
+  });
 
   /** When the scheduled task that sent this run fires again in the same session, or null. */
   const nextScheduledRunMs = Effect.fn("IdleCompactionService.nextScheduledRunMs")(function* (
@@ -76,7 +89,8 @@ export const make = Effect.gen(function* () {
             current,
             thread.projectId,
             thread.providerInstanceId,
-          )
+          ) ||
+          !(yield* supportsAdvertisedCompact(driver, thread.providerInstanceId))
         )
           return;
         const nextRunMs = yield* nextScheduledRunMs(threadId, run.userMessageId);
@@ -110,6 +124,12 @@ export const make = Effect.gen(function* () {
           },
         );
         const recordsMode = resolveIdleCompaction(current, records.thread.providerInstanceId);
+        const recordsDriver = Object.hasOwn(
+          current.providerInstances,
+          records.thread.providerInstanceId,
+        )
+          ? current.providerInstances[records.thread.providerInstanceId]?.driver
+          : records.thread.providerInstanceId;
         if (
           recordsMode === "off" ||
           (recordsMode !== "beforeCacheExpires" && nextRunMs === null) ||
@@ -117,7 +137,8 @@ export const make = Effect.gen(function* () {
             current,
             records.thread.projectId,
             records.thread.providerInstanceId,
-          )
+          ) ||
+          !(yield* supportsAdvertisedCompact(recordsDriver, records.thread.providerInstanceId))
         )
           return;
         const latestRun = records.runs

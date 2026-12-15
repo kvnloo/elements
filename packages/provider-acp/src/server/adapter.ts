@@ -12763,13 +12763,24 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             usedTokens: context.contextUsage?.usedTokens ?? 0,
             lastAttempt: autoCompactAttempts.get(sessionId),
           });
-          if (decision.lastAttempt === undefined) autoCompactAttempts.delete(sessionId);
-          else autoCompactAttempts.set(sessionId, decision.lastAttempt);
-          if (!decision.compact) return false;
-          return (
-            (yield* SubscriptionRef.get(advertisedCommandNames)).get(sessionId)?.has("compact") ===
-            true
-          );
+          if (!decision.compact) {
+            if (decision.lastAttempt === undefined) autoCompactAttempts.delete(sessionId);
+            else autoCompactAttempts.set(sessionId, decision.lastAttempt);
+            return false;
+          }
+          // A freshly loaded/resumed session can advertise commands right after session/load.
+          const knownCommands = (yield* SubscriptionRef.get(advertisedCommandNames)).get(sessionId);
+          const sessionCommandNames =
+            knownCommands !== undefined
+              ? Option.some(knownCommands)
+              : yield* SubscriptionRef.changes(advertisedCommandNames).pipe(
+                  Stream.map((names) => names.get(sessionId)),
+                  Stream.filter((names) => names !== undefined),
+                  Stream.runHead,
+                  Effect.timeoutOption(ACP_LOADED_COMMANDS_WAIT),
+                  Effect.map(Option.flatten),
+                );
+          return Option.exists(sessionCommandNames, (names) => names.has("compact"));
         });
 
         /**

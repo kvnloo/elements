@@ -947,6 +947,47 @@ describe("AntigravityAdapter auto-compaction", () => {
       assert.deepEqual((yield* agy.turn("Fifth", 210_000)).sent, ["/compact", "Fifth"]);
     }).pipe(Effect.provide(layerSession)),
   );
+
+  it.effect(
+    "waits for delayed available_commands_update before deciding on a resumed session",
+    () =>
+      Effect.gen(function* () {
+        const agy = yield* openAgyHarness({
+          autoCompactOverride: "138800",
+          runtime: {
+            onStart: () => Effect.succeed(agyStartResult()),
+            onPrompt: Effect.fn("delayedCommands.onPrompt")(function* (payload, _opts, ctrl) {
+              const emit = (update: EffectAcpSchema.SessionUpdate) =>
+                ctrl.emitSessionUpdate(
+                  normalizeAntigravitySessionUpdate({ sessionId: SESSION_ID, update }).update,
+                );
+              if (promptText(payload) === "/compact") {
+                yield* emit(u.msg("Resumed summary."));
+                yield* emit({ sessionUpdate: "usage_update", used: 18_000, size: 1_048_576 });
+                return END_TURN;
+              }
+              const used = promptText(payload).includes("Seed high usage") ? 320_000 : 22_000;
+              yield* emit(u.msg("Resumed answer."));
+              yield* emit({ sessionUpdate: "usage_update", used, size: 1_048_576 });
+              return END_TURN;
+            }),
+          },
+        });
+        yield* agy.thread.turn("Seed high usage");
+        // Emit available_commands_update shortly after turn 2 starts waiting for commands.
+        const secondFiber = yield* agy.thread.startTurn("Continue work").pipe(Effect.forkChild);
+        yield* Effect.yieldNow;
+        yield* agy
+          .controller()
+          .emitAvailableCommands([{ name: "compact", description: "compact" }]);
+        const second = yield* Fiber.join(secondFiber);
+        assert.equal((yield* second.awaitTerminal()).status, "completed");
+        const sent = agy.controller().prompts().map(promptText);
+        assert.equal(sent.length, 3);
+        assert.equal(sent[1], "/compact");
+        assert.include(sent[2], "Continue work");
+      }).pipe(Effect.provide(layerSession)),
+  );
 });
 
 describe("AntigravityAdapter profile MCP wait", () => {

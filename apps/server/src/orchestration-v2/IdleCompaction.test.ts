@@ -16,6 +16,7 @@ import {
   ThreadId,
   type OrchestrationV2DomainEvent,
   type ScheduledTask,
+  type ServerProvider,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -26,6 +27,7 @@ import * as TestClock from "effect/testing/TestClock";
 import * as Tracer from "effect/Tracer";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
@@ -227,6 +229,7 @@ function seedEventsFromRecords(
 function makeIdleCompactionRuntime(input: {
   readonly settings: Partial<Parameters<typeof ServerSettings.layerTest>[0]>;
   readonly tasks?: ReadonlyMap<ScheduledTaskId, ScheduledTask>;
+  readonly providers?: ReadonlyArray<Pick<ServerProvider, "instanceId" | "slashCommands">>;
   readonly onHistoryRead?: () => void;
   readonly onDispatch?: (commandId: CommandId) => void;
 }) {
@@ -273,10 +276,23 @@ function makeIdleCompactionRuntime(input: {
             });
           }),
         ).pipe(Layer.provide(baseRuntime));
+  const layerProviders =
+    input.providers === undefined
+      ? Layer.empty
+      : Layer.effect(
+          ProviderRegistry.ProviderRegistry,
+          Effect.map(ProviderRegistry.ProviderRegistry, (registry) =>
+            ProviderRegistry.ProviderRegistry.of({
+              ...registry,
+              getProviders: Effect.succeed(input.providers as ReadonlyArray<ServerProvider>),
+            }),
+          ),
+        ).pipe(Layer.provide(ProviderRegistry.layerEmpty));
   return Layer.mergeAll(
     baseRuntime,
     ServerSettings.layerTest(input.settings),
     scheduledTaskLookupLayer(input.tasks ?? new Map()),
+    layerProviders,
     layerProjectionStore,
     layerOrchestrator,
   );
@@ -546,6 +562,81 @@ describe("IdleCompactionService", () => {
         yield* Deferred.await(dispatchedSignal);
       }).pipe(Effect.provide(runtimeLayer));
       expect(dispatched).toEqual(["server:idle-compact:idle-thread:run-1"]);
+    }),
+  );
+
+  it.effect("skips idle compaction when an Antigravity provider does not advertise /compact", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(NOW_MS);
+      const agyInstance = ProviderInstanceId.make("antigravity");
+      const agySelection = { instanceId: agyInstance, model: "gemini-3.1-pro-high" };
+      const base = records({ usedTokens: 120_000 });
+      const data: IdleCompactionRecords = {
+        ...base,
+        thread: { ...base.thread, providerInstanceId: agyInstance, modelSelection: agySelection },
+        runs: base.runs.map((run) => ({
+          ...run,
+          providerInstanceId: agyInstance,
+          modelSelection: agySelection,
+        })),
+        providerThreads: base.providerThreads.map((thread) => ({
+          ...thread,
+          driver: ProviderDriverKind.make("antigravity"),
+          providerInstanceId: agyInstance,
+        })),
+      };
+      const dispatched: Array<string> = [];
+      const done = yield* Deferred.make<void>();
+      const tracer = Tracer.make({
+        span(options) {
+          const span = new Tracer.NativeSpan(options);
+          const end = span.end.bind(span);
+          span.end = (...args) => {
+            end(...args);
+            if (span.name === "IdleCompactionService.compactWhenDue") {
+              Deferred.doneUnsafe(done, Effect.void);
+            }
+          };
+          return span;
+        },
+      });
+      const runtimeLayer = makeIdleCompactionRuntime({
+        settings: {
+          idleCompaction: "beforeCacheExpires",
+          providerInstances: {
+            [agyInstance]: {
+              driver: ProviderDriverKind.make("antigravity"),
+              enabled: true,
+              config: {},
+            },
+          },
+        },
+        providers: [{ instanceId: agyInstance, slashCommands: [] }],
+        onDispatch: (commandId) => {
+          dispatched.push(commandId);
+        },
+      });
+      yield* Effect.gen(function* () {
+        const sink = yield* EventSink.EventSinkV2;
+        yield* sink.write({ events: seedEventsFromRecords(data, "antigravity-no-compact") });
+        const service = yield* IdleCompactionService.make;
+        yield* service.start();
+        yield* Effect.yieldNow;
+        yield* sink.write({
+          events: [
+            {
+              id: EventId.make("antigravity-no-compact-completed"),
+              type: "run.updated",
+              threadId,
+              runId,
+              occurredAt: at(),
+              payload: data.runs[0]!,
+            },
+          ],
+        });
+        yield* Deferred.await(done);
+      }).pipe(Effect.provide(runtimeLayer), Effect.withTracer(tracer));
+      expect(dispatched).toEqual([]);
     }),
   );
 
