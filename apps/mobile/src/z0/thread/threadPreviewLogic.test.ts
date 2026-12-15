@@ -4,6 +4,7 @@ import {
   extractPreviewMessages,
   FORCE_TOUCH_DELTA,
   FORCE_TOUCH_SLOP_PX,
+  formatPreviewMarkdown,
   shouldTriggerForceTouch,
 } from "./threadPreviewLogic";
 
@@ -111,5 +112,46 @@ describe("extractPreviewMessages", () => {
     }));
     const items = extractPreviewMessages({ messages, limit: 5 });
     expect(items.map((m) => m.id)).toEqual(["m15", "m16", "m17", "m18", "m19"]);
+  });
+});
+
+describe("formatPreviewMarkdown", () => {
+  it("strips ** markers into bold segments", () => {
+    expect(formatPreviewMarkdown("**612 tests passed** on staging")).toEqual([
+      {
+        bullet: false,
+        segments: [
+          { text: "612 tests passed", bold: true },
+          { text: " on staging", bold: false },
+        ],
+      },
+    ]);
+  });
+
+  it("turns '- ' and '* ' lines into bullets without the marker", () => {
+    const lines = formatPreviewMarkdown("Done:\n- typecheck clean\n* **fmt** clean");
+    expect(lines.map((l) => l.bullet)).toEqual([false, true, true]);
+    expect(lines[1]!.segments).toEqual([{ text: "typecheck clean", bold: false }]);
+    expect(lines[2]!.segments).toEqual([
+      { text: "fmt", bold: true },
+      { text: " clean", bold: false },
+    ]);
+  });
+
+  it("leaves unmatched markers, plain text and lone dashes untouched", () => {
+    expect(formatPreviewMarkdown("2 ** 3 and **open")).toEqual([
+      { bullet: false, segments: [{ text: "2 ** 3 and **open", bold: false }] },
+    ]);
+    expect(formatPreviewMarkdown("-5 degrees")[0]).toEqual({
+      bullet: false,
+      segments: [{ text: "-5 degrees", bold: false }],
+    });
+  });
+
+  it("never emits raw ** or leading '- ' for the R50a bubble", () => {
+    const out = formatPreviewMarkdown("**612 tests passed**\n- vitest\n- typecheck")
+      .flatMap((l) => l.segments.map((s) => s.text))
+      .join("|");
+    expect(out).toBe("612 tests passed|vitest|typecheck");
   });
 });

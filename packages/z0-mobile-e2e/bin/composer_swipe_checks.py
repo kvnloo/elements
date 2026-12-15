@@ -65,6 +65,9 @@ def reveal_threads(session, nodes, width, height, has_cards, settle=2.5, sleep=t
 # "sends on reconnect" is the subtitle of an Unsent outbox row (its "Unsent" header is a sibling node, not inside the
 # row bounds), so match the subtitle too; an Unsent row is not a ThreadCardSwipe row and swiping it moves nothing.
 SKIP_ROWS = ("draft", "unsent", "sends on reconnect", "set up your sparks", "hermes \u00b7")
+# "2 working threads" / "2 snoozed threads" / "4 settled threads" shelf headers are full-width clickable rows; at font
+# scale 2.0 they grow to ~127px and pass the 120px row-height gate, so they must never be counted as cards.
+_SHELF_RX = re.compile(r"^\d+ (working|snoozed|settled) threads?\b", re.I)
 CARD_BAND = (0.15, 0.7)
 WIDE_BAND_BOTTOM = 0.86  # above the attached composer (~0.88h); only used to detect rows hidden below CARD_BAND
 
@@ -72,16 +75,19 @@ WIDE_BAND_BOTTOM = 0.86  # above the attached composer (~0.88h); only used to de
 def thread_cards(nodes, width, height, bottom=CARD_BAND[1]):
     """Persisted thread rows only: Draft, Unsent, onboarding banner and Hermes session rows are not ThreadCardSwipe rows."""
 
-    def skipped(n):
-        inside = [m for m in nodes if m.bounds[0] >= n.bounds[0] and m.bounds[1] >= n.bounds[1] and m.bounds[2] <= n.bounds[2] and m.bounds[3] <= n.bounds[3]]
-        return any(k in f"{m.label} {getattr(m, 'text', '')}".lower() for m in inside for k in SKIP_ROWS)
-
     return [
         n
         for n in nodes
-        if n.clickable and (n.bounds[2] - n.bounds[0]) > width * 0.8 and 120 < (n.bounds[3] - n.bounds[1]) < 520
-        and height * CARD_BAND[0] < n.bounds[1] < height * bottom and not skipped(n)
+        if _row_shaped(n, width) and height * CARD_BAND[0] < n.bounds[1] < height * bottom and not _skipped_row(n, nodes)
     ]
+
+
+def _skipped_row(n, nodes):
+    """True for rows that are not swipeable thread cards: Draft/Unsent/onboarding/Hermes rows and shelf headers."""
+    if _SHELF_RX.match(_label(n)):
+        return True
+    inside = [m for m in nodes if m.bounds[0] >= n.bounds[0] and m.bounds[1] >= n.bounds[1] and m.bounds[2] <= n.bounds[2] and m.bounds[3] <= n.bounds[3]]
+    return any(k in f"{m.label} {getattr(m, 'text', '')}".lower() for m in inside for k in SKIP_ROWS)
 
 
 def _row_shaped(n, width):
@@ -309,7 +315,13 @@ def card_fingerprint(nodes, card):
 
 def fingerprint_present(fp, nodes, width, height):
     """True when some visible thread card carries every line of `fp` (an empty fingerprint is never present)."""
-    return bool(fp) and any(fp <= card_fingerprint(nodes, c) for c in thread_cards(nodes, width, height))
+    # Wider than thread_cards' band on purpose: after Undo the restored row 0 sits at ~0.09h at font scale 2.0, above
+    # CARD_BAND's 0.15h top edge. Presence only; swipe targeting still uses thread_cards.
+    rows = [
+        n for n in nodes
+        if _row_shaped(n, width) and n.bounds[3] > 0 and n.bounds[1] < height * WIDE_BAND_BOTTOM and not _skipped_row(n, nodes)
+    ]
+    return bool(fp) and any(fp <= card_fingerprint(nodes, c) for c in rows)
 
 
 def undo_swipe(session, width, height, nodes=None, settle=1.2, sleep=time.sleep, swiped_fp=None):

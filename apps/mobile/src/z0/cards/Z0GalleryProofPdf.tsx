@@ -59,7 +59,7 @@ export function Z0GalleryProofPdf() {
             accessibilityLabel="Close proof PDF"
             onPress={() => setState({ kind: "closed" })}
             style={BUTTON}
-            className="rounded-xl bg-card"
+            className="rounded-xl border border-border bg-card"
           >
             <AppText className="font-t3-bold text-foreground">Close proof PDF</AppText>
           </Pressable>
@@ -71,7 +71,7 @@ export function Z0GalleryProofPdf() {
           accessibilityLabel="Open proof PDF"
           onPress={open}
           style={BUTTON}
-          className="rounded-xl bg-card"
+          className="rounded-xl border border-border bg-card"
         >
           <AppText className="font-t3-bold text-foreground">Open proof PDF</AppText>
         </Pressable>

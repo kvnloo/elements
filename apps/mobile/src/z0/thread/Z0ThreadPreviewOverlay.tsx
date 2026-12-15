@@ -43,7 +43,7 @@ import { z0Haptics } from "../gestures/z0Haptics";
 import { tintRgba } from "../glass/glassV2";
 import { overlaySurfaceStyle, useOverlayTokens } from "../glass/themedOverlay";
 import { recordThreadMorphOrigin } from "../motion/threadWindowMorph";
-import { extractPreviewMessages } from "./threadPreviewLogic";
+import { extractPreviewMessages, formatPreviewMarkdown } from "./threadPreviewLogic";
 
 const BACKDROP_IN = FadeIn.duration(120).reduceMotion(ReduceMotion.System);
 const BACKDROP_OUT = FadeOut.duration(100).reduceMotion(ReduceMotion.System);
@@ -351,7 +351,17 @@ function Z0ThreadPreviewOverlayBody() {
                   <Text
                     style={[styles.bubbleText, { color: isUser ? tokens.onAccent : tokens.ink }]}
                   >
-                    {msg.text}
+                    {formatPreviewMarkdown(msg.text).map((line, lineIndex) => (
+                      <Text key={lineIndex}>
+                        {lineIndex > 0 ? "\n" : ""}
+                        {line.bullet ? "• " : ""}
+                        {line.segments.map((seg, segIndex) => (
+                          <Text key={segIndex} style={seg.bold ? styles.bubbleBold : undefined}>
+                            {seg.text}
+                          </Text>
+                        ))}
+                      </Text>
+                    ))}
                   </Text>
                   {msg.queued ? (
                     <Text style={[styles.bubbleMeta, { color: tintRgba(tokens.onAccent, 0.76) }]}>
@@ -554,6 +564,9 @@ const styles = StyleSheet.create({
   bubbleText: {
     fontSize: 13.5,
     lineHeight: 19,
+  },
+  bubbleBold: {
+    fontWeight: "700",
   },
   bubbleMeta: {
     fontSize: 10.5,

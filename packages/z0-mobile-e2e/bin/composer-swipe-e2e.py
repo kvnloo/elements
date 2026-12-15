@@ -229,6 +229,8 @@ def main():
             time.sleep(0.8)
             post_nodes = s.dump()  # the receipt auto-dismisses after 5s: undo straight from this dump, shots/focus after
             receipt_nodes = [n for n in post_nodes if has(n, "z0-swipe-receipt")]
+            if receipt_nodes:
+                shot("swipe-short-receipt")  # while SwipeReceiptBar is still up (5s), so the bar can be audited visually
             # Undo restores the snoozed card so the settle swipe and the open-thread step still have one.
             nodes, undo_short = undo_swipe(s, width, height, nodes=post_nodes, swiped_fp=swiped_fp)
             check("swipe-short", bool(receipt_nodes), len(receipt_nodes))

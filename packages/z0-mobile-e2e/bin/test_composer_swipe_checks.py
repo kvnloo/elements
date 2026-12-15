@@ -1,4 +1,5 @@
 """Offline tests: python3 -m unittest packages/z0-mobile-e2e/bin/test_composer_swipe_checks.py"""
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -93,6 +94,83 @@ class ThreadCards(unittest.TestCase):
         hermes = node(desc="Hermes \u00b7 session", bounds=(0, 500, 1000, 700))
         draft = node(desc="Draft", bounds=(0, 900, 1000, 1100))
         self.assertEqual(c.thread_cards([hermes, real, draft], 1000, 2340), [real])
+
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+
+
+def load_nodes(name):
+    """Real font-scale 2.0 uiautomator dumps (1080x2340) captured by r49a: label/rid/bounds/clickable per node."""
+    data = json.loads((FIXTURES / name).read_text())
+    nodes = []
+    for d in data["nodes"]:
+        n = SimpleNamespace(rid=d["rid"], desc="", text="", clickable=d["clickable"], bounds=tuple(d["bounds"]), label=d["label"])
+        n.center = ((n.bounds[0] + n.bounds[2]) // 2, (n.bounds[1] + n.bounds[3]) // 2)
+        nodes.append(n)
+    return nodes, frozenset(data.get("fp") or ())
+
+
+class FontScale2xUndo(unittest.TestCase):
+    W, H = 1080, 2340
+
+    def test_shelf_headers_not_cards_at_2x(self):
+        nodes = [
+            node(text="2 working threads", bounds=(0, 1461, 1080, 1588)),
+            node(text="2 snoozed threads", bounds=(0, 1588, 1080, 1715)),
+            node(text="1 settled thread", bounds=(0, 1000, 1080, 1127)),
+            node(text="Put the command center in your pocket, 28m", bounds=(42, 626, 1038, 1035)),
+            node(text="Make boot logs oddly beautiful, 40m", bounds=(42, 1046, 1038, 1455)),
+        ]
+        self.assertEqual([n.label for n in c.thread_cards(nodes, self.W, self.H)], [nodes[3].label, nodes[4].label])
+
+    def test_real_dumps_count_cards_without_headers(self):
+        post_swipe, _ = load_nodes("font2x-long-1-post-swipe.nodes.json")
+        post_undo, _ = load_nodes("font2x-long-2-post-undo.nodes.json")
+        # 2 rows in the band before undo, 3 after: the 4 -> 3 that failed `restored` was the two 127px shelf headers.
+        self.assertEqual(len(c.thread_cards(post_swipe, self.W, self.H)), 2)
+        self.assertEqual(len(c.thread_cards(post_undo, self.W, self.H)), 3)
+
+    def test_card_above_band_is_found_by_fingerprint_not_by_swipe_targeting(self):
+        post_undo, _ = load_nodes("font2x-long-2-post-undo.nodes.json")
+        suspense = [n for n in post_undo if n.label.startswith("Make Suspense")][0]
+        self.assertNotIn(suspense, c.thread_cards(post_undo, self.W, self.H))  # top=206 < 0.15h: swipe band unchanged
+        self.assertTrue(c.fingerprint_present(frozenset({"make suspense transitions buttery, 19m"}), post_undo, self.W, self.H))
+        self.assertFalse(c.fingerprint_present(frozenset({"make suspense transitions buttery, 18m"}), post_undo, self.W, self.H))
+
+    def test_undo_restored_on_real_2x_dumps(self):
+        post_swipe, fp = load_nodes("font2x-long-1-post-swipe.nodes.json")
+        post_undo, _ = load_nodes("font2x-long-2-post-undo.nodes.json")
+        _, rec = c.undo_swipe(FakeSession([post_undo]), self.W, self.H, nodes=post_swipe, sleep=nosleep, swiped_fp=fp)
+        self.assertTrue(rec["undone"])
+        self.assertTrue(rec["receipt_gone"])
+        # The recorded fp says "18m", the restored row now reads "19m": only the corrected count (3 > 2) proves it here.
+        self.assertFalse(rec["fingerprint_back"])
+        self.assertEqual((rec["cards_before"], rec["cards_after"]), (2, 3))
+        self.assertTrue(rec["restored"], rec)
+
+    def test_fingerprint_back_for_card_above_band(self):
+        post_swipe, _ = load_nodes("font2x-long-1-post-swipe.nodes.json")
+        post_undo, _ = load_nodes("font2x-long-2-post-undo.nodes.json")
+        fp = frozenset({"make suspense transitions buttery, 19m"})
+        _, rec = c.undo_swipe(FakeSession([post_undo]), self.W, self.H, nodes=post_swipe, sleep=nosleep, swiped_fp=fp)
+        self.assertTrue(rec["fingerprint_back"], rec)
+        self.assertTrue(rec["restored"], rec)
+
+    def test_negative_control_card_still_missing_after_undo(self):
+        post_swipe, fp = load_nodes("font2x-long-1-post-swipe.nodes.json")
+        post_undo, _ = load_nodes("font2x-long-2-post-undo.nodes.json")
+        # Same post-undo dump without the Suspense row or the third persisted row: nothing came back.
+        gone = [n for n in post_undo if not n.label.startswith(("Make Suspense", "Make boot logs"))]
+        _, rec = c.undo_swipe(FakeSession([gone]), self.W, self.H, nodes=post_swipe, sleep=nosleep, swiped_fp=frozenset({"make suspense transitions buttery, 19m"}))
+        self.assertTrue(rec["undone"])
+        self.assertFalse(rec["fingerprint_back"], rec)
+        self.assertFalse(rec["restored"], rec)
+
+    def test_receipt_still_present_is_never_restored(self):
+        post_swipe, fp = load_nodes("font2x-long-1-post-swipe.nodes.json")
+        _, rec = c.undo_swipe(FakeSession([post_swipe]), self.W, self.H, nodes=post_swipe, sleep=nosleep, swiped_fp=fp)
+        self.assertFalse(rec["receipt_gone"], rec)
+        self.assertFalse(rec["restored"], rec)
 
 
 if __name__ == "__main__":
