@@ -325,6 +325,50 @@ describe("idleCompactionWindow", () => {
     };
     expect(idleCompactionWindow(sideChat, NOW_MS)).toBeNull();
   });
+
+  it("opens Antigravity's window 4m into its 5m cache from 50K tokens", () => {
+    const antigravity = (usage: { readonly usedTokens: number; readonly fromTurn?: boolean }) => {
+      const base = records({ usedTokens: usage.usedTokens });
+      const agyInstance = ProviderInstanceId.make("antigravity");
+      const agySelection = { instanceId: agyInstance, model: "gemini-3.1-pro-high" };
+      base.thread = {
+        ...base.thread,
+        providerInstanceId: agyInstance,
+        modelSelection: agySelection,
+      };
+      base.runs = base.runs.map((run) => ({
+        ...run,
+        providerInstanceId: agyInstance,
+        modelSelection: agySelection,
+      }));
+      base.providerThreads = base.providerThreads.map((thread) => ({
+        ...thread,
+        driver: ProviderDriverKind.make("antigravity"),
+        providerInstanceId: agyInstance,
+        contextUsage: { usedTokens: usage.usedTokens, maxTokens: 1_048_576 },
+      }));
+      if (usage.fromTurn !== true) base.providerTurns = [];
+      return base;
+    };
+    const window = { runId, startMs: NOW_MS + 4 * MINUTE_MS, endMs: NOW_MS + 5 * MINUTE_MS };
+    expect(idleCompactionWindow(antigravity({ usedTokens: 49_999 }), NOW_MS)).toBeNull();
+    expect(idleCompactionWindow(antigravity({ usedTokens: 50_000 }), NOW_MS)).toEqual(window);
+    expect(
+      idleCompactionWindow(antigravity({ usedTokens: 50_000, fromTurn: true }), NOW_MS),
+    ).toEqual(window);
+    expect(
+      idleCompactionWindow(antigravity({ usedTokens: 50_000 }), NOW_MS + 5 * MINUTE_MS),
+    ).toBeNull();
+    const background = antigravity({ usedTokens: 80_000 });
+    background.providerThreads = background.providerThreads.map((thread) => ({
+      ...thread,
+      pendingBackgroundTasks: [{ taskId: "bg-1", description: "npm test", kind: "command" }],
+    }));
+    expect(idleCompactionWindow(background, NOW_MS)).toBeNull();
+    const compacted = antigravity({ usedTokens: 80_000 });
+    compacted.messages = [{ ...compacted.messages[0]!, text: "/compact" }];
+    expect(idleCompactionWindow(compacted, NOW_MS)).toBeNull();
+  });
 });
 
 describe("IdleCompactionService", () => {
@@ -436,6 +480,73 @@ describe("IdleCompactionService", () => {
         expect(dispatches).toBe(test.reads);
       });
     },
+  );
+
+  it.effect("compacts an idle Antigravity thread 4 minutes after its run completes", () =>
+    Effect.gen(function* () {
+      yield* TestClock.setTime(NOW_MS);
+      const agyInstance = ProviderInstanceId.make("antigravity");
+      const agySelection = { instanceId: agyInstance, model: "gemini-3.1-pro-high" };
+      const base = records({ usedTokens: 120_000 });
+      const data: IdleCompactionRecords = {
+        ...base,
+        thread: { ...base.thread, providerInstanceId: agyInstance, modelSelection: agySelection },
+        runs: base.runs.map((run) => ({
+          ...run,
+          providerInstanceId: agyInstance,
+          modelSelection: agySelection,
+        })),
+        providerThreads: base.providerThreads.map((thread) => ({
+          ...thread,
+          driver: ProviderDriverKind.make("antigravity"),
+          providerInstanceId: agyInstance,
+        })),
+      };
+      const dispatched: Array<string> = [];
+      const dispatchedSignal = yield* Deferred.make<void>();
+      const runtimeLayer = makeIdleCompactionRuntime({
+        settings: {
+          idleCompaction: "beforeCacheExpires",
+          providerInstances: {
+            [agyInstance]: {
+              driver: ProviderDriverKind.make("antigravity"),
+              enabled: true,
+              config: {},
+            },
+          },
+        },
+        onDispatch: (commandId) => {
+          dispatched.push(commandId);
+          Deferred.doneUnsafe(dispatchedSignal, Effect.void);
+        },
+      });
+      yield* Effect.gen(function* () {
+        const sink = yield* EventSink.EventSinkV2;
+        yield* sink.write({ events: seedEventsFromRecords(data, "antigravity") });
+        const service = yield* IdleCompactionService.make;
+        yield* service.start();
+        yield* Effect.yieldNow;
+        yield* sink.write({
+          events: [
+            {
+              id: EventId.make("antigravity-completed"),
+              type: "run.updated",
+              threadId,
+              runId,
+              occurredAt: at(),
+              payload: data.runs[0]!,
+            },
+          ],
+        });
+        yield* Effect.yieldNow;
+        yield* Effect.yieldNow;
+        yield* TestClock.adjust(4 * MINUTE_MS - 1);
+        expect(dispatched).toEqual([]);
+        yield* TestClock.adjust(1);
+        yield* Deferred.await(dispatchedSignal);
+      }).pipe(Effect.provide(runtimeLayer));
+      expect(dispatched).toEqual(["server:idle-compact:idle-thread:run-1"]);
+    }),
   );
 
   it.effect("keeps the latest run's compaction when an earlier run reports completed again", () =>

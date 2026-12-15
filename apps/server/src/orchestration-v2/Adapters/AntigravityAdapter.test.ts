@@ -78,6 +78,7 @@ import {
   type AntigravityAdapterOptions,
   makeAntigravityAcpAdapterFlavor,
   makeAntigravityAdapter,
+  parseAntigravityAutoCompactOverride,
 } from "./AntigravityAdapter.ts";
 
 const layerSession = AdapterHarness.testLayer();
@@ -373,6 +374,7 @@ interface OpenAgyOptions {
   readonly initialNativeThreadId?: string;
   readonly supportsNativeGoals?: Effect.Effect<boolean>;
   readonly onSessionEvent?: AntigravityAdapterOptions["onSessionEvent"];
+  readonly autoCompactOverride?: string;
   readonly flavorOverrides?: Partial<AcpAdapterFlavor>;
   readonly enableContinuation?: boolean;
   readonly ensureThread?: boolean;
@@ -403,6 +405,7 @@ const openAgyHarness = Effect.fn("openAgyHarness")(function* (options: OpenAgyOp
     ...(options.profileDirectory ? { profileDirectory: options.profileDirectory } : {}),
     ...(options.supportsNativeGoals ? { supportsNativeGoals: options.supportsNativeGoals } : {}),
     ...(options.onSessionEvent ? { onSessionEvent: options.onSessionEvent } : {}),
+    ...(options.autoCompactOverride ? { autoCompactOverride: options.autoCompactOverride } : {}),
     ...(options.enableContinuation === false
       ? {}
       : {
@@ -721,6 +724,228 @@ describe("AntigravityAdapter compaction", () => {
           nativeGoals ? [{ objective: "Count to 3", status: "active" }, null] : [],
         );
       }).pipe(Effect.provide(layerSession)),
+  );
+});
+
+describe("AntigravityAdapter auto-compaction", () => {
+  it("reads AGY_CLI_AUTO_COMPACT_OVERRIDE like the interactive CLI", () => {
+    assert.equal(parseAntigravityAutoCompactOverride("138800", undefined), 138_800);
+    assert.equal(parseAntigravityAutoCompactOverride(" 138K ", undefined), 138_000);
+    assert.equal(parseAntigravityAutoCompactOverride("0.2M", undefined), 200_000);
+    assert.equal(parseAntigravityAutoCompactOverride("20%", undefined), 209_715);
+    assert.equal(parseAntigravityAutoCompactOverride("20%", 200_000), 40_000);
+    for (const disabled of [undefined, "", " ", "0", "0K", "0%", "120%", "-5", "1e5", "12KB"]) {
+      assert.isUndefined(parseAntigravityAutoCompactOverride(disabled, 1_048_576), disabled);
+    }
+  });
+
+  const promptText = (prompt: { readonly prompt: ReadonlyArray<EffectAcpSchema.ContentBlock> }) =>
+    prompt.prompt.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
+
+  const openAutoCompact = Effect.fn("openAutoCompact")(function* (
+    options: {
+      readonly override?: string;
+      readonly commands?: ReadonlyArray<string>;
+      readonly compact?: () => Effect.Effect<
+        EffectAcpSchema.PromptResponse,
+        EffectAcpErrors.AcpError
+      >;
+    } = {},
+  ) {
+    const usage = { used: 0 };
+    const commandsReady = yield* Deferred.make<void>();
+    const agy = yield* openAgyHarness({
+      autoCompactOverride: options.override ?? "138800",
+      flavorOverrides: {
+        onAvailableCommandsUpdate: () => Deferred.succeed(commandsReady, undefined),
+      },
+      runtime: {
+        onStart: Effect.fn("autoCompact.onStart")(function* (ctrl) {
+          yield* ctrl.emitAvailableCommands(
+            (options.commands ?? ["compact", "goal"]).map((name) => ({ name, description: name })),
+          );
+          return agyStartResult();
+        }),
+        onPrompt: Effect.fn("autoCompact.onPrompt")(function* (payload, _promptOptions, ctrl) {
+          const emit = (update: EffectAcpSchema.SessionUpdate) =>
+            ctrl.emitSessionUpdate(
+              normalizeAntigravitySessionUpdate({ sessionId: SESSION_ID, update }).update,
+            );
+          if (promptText(payload) === "/compact") {
+            yield* emit(u.msg("Summary of the conversation."));
+            yield* emit({ sessionUpdate: "usage_update", used: 12_000, size: 1_048_576 });
+            return yield* options.compact?.() ?? Effect.succeed(END_TURN);
+          }
+          yield* emit(u.msg("Answer."));
+          yield* emit({ sessionUpdate: "usage_update", used: usage.used, size: 1_048_576 });
+          return END_TURN;
+        }),
+      },
+    });
+    yield* Deferred.await(commandsReady);
+    const prompts = () => agy.controller().prompts().map(promptText);
+    /** Runs a turn whose reply leaves the context at `usedAfter` tokens. */
+    const turn = (text: string, usedAfter: number, turnOptions?: AdapterHarness.StartTurnOptions) =>
+      Effect.gen(function* () {
+        usage.used = usedAfter;
+        const before = prompts().length;
+        const result = yield* agy.thread.turn(text, turnOptions);
+        return {
+          ...result,
+          sent: prompts()
+            .slice(before)
+            .map((sent) => (sent === "/compact" ? sent : sent.includes(text) ? text : sent)),
+          items: agy.harness.turnItems(result.turn),
+        };
+      });
+    return { ...agy, prompts, turn };
+  });
+
+  it.effect("compacts before a prompt over the threshold and still answers it", () =>
+    Effect.gen(function* () {
+      const agy = yield* openAutoCompact();
+      const first = yield* agy.turn("Explain the module", 150_000);
+      assert.deepEqual(first.sent, ["Explain the module"]);
+
+      const second = yield* agy.turn("Keep going", 20_000);
+      assert.equal(second.terminal.status, "completed");
+      assert.deepEqual(second.sent, ["/compact", "Keep going"]);
+      const compaction = second.items.find((i) => i.type === "compaction");
+      assert.equal(compaction?.status, "completed");
+      assert.equal(compaction?.title, "Context compacted");
+      assert.include(
+        compaction?.type === "compaction" ? compaction.summary : undefined,
+        "Summary of the conversation.",
+      );
+      const replies = second.items.flatMap((i) => (i.type === "assistant_message" ? [i.text] : []));
+      assert.deepEqual(replies, ["Answer."]);
+      // The compacted session gets T3's runtime notes again with the prompt.
+      const [firstPrompt, , resent] = agy.controller().prompts();
+      assert.deepEqual(resent!.prompt.at(-1), firstPrompt!.prompt.at(-1));
+
+      const third = yield* agy.turn("Done?", 30_000);
+      assert.deepEqual(third.sent, ["Done?"]);
+    }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect("compacts before an app-owned wake turn without losing the wake message", () =>
+    Effect.gen(function* () {
+      const agy = yield* openAutoCompact();
+      yield* agy.turn("Delegate the research", 200_000);
+      const wake = yield* agy.turn("Delegated task finished: findings attached.", 25_000, {
+        createdBy: "agent",
+        creationSource: "server",
+      });
+      assert.equal(wake.terminal.status, "completed");
+      assert.deepEqual(wake.sent, ["/compact", "Delegated task finished: findings attached."]);
+      assert.isTrue(wake.items.some((i) => i.type === "compaction" && i.status === "completed"));
+      assert.isTrue(wake.items.some((i) => i.type === "assistant_message" && i.text === "Answer."));
+    }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect.each([
+    { label: "below the threshold", used: 138_799 },
+    { label: "without an advertised compact command", used: 500_000, commands: ["goal"] },
+    { label: "without an override", used: 500_000, override: "0" },
+  ])("does not compact $label", ({ used, commands, override }) =>
+    Effect.gen(function* () {
+      const agy = yield* openAutoCompact({
+        ...(commands === undefined ? {} : { commands }),
+        ...(override === undefined ? {} : { override }),
+      });
+      yield* agy.turn("First", used);
+      const next = yield* agy.turn("Second", used);
+      assert.deepEqual(next.sent, ["Second"]);
+      assert.isFalse(next.items.some((i) => i.type === "compaction"));
+    }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect("sends one /compact for an explicit compaction over the threshold", () =>
+    Effect.gen(function* () {
+      const agy = yield* openAutoCompact();
+      yield* agy.turn("First", 300_000);
+      const turn = yield* agy.thread.compact();
+      assert.equal((yield* turn.awaitTerminal()).status, "completed");
+      assert.deepEqual(agy.prompts().slice(1), ["/compact"]);
+    }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect.each([
+    {
+      label: "fails",
+      compact: () => Effect.fail(acpRequestError({ code: -32603, message: "compaction broke" })),
+      compactionStatus: "failed",
+    },
+    {
+      label: "leaves the context over the threshold",
+      compact: undefined,
+      compactionStatus: "completed",
+    },
+  ])("still answers and backs off when compaction $label", ({ compact, compactionStatus }) =>
+    Effect.gen(function* () {
+      const agy = yield* openAutoCompact(compact === undefined ? {} : { compact });
+      yield* agy.turn("First", 200_000);
+      const attempted = yield* agy.turn("Second", 205_000);
+      assert.equal(attempted.terminal.status, "completed");
+      assert.deepEqual(attempted.sent, ["/compact", "Second"]);
+      assert.equal(attempted.items.find((i) => i.type === "compaction")?.status, compactionStatus);
+      assert.isTrue(
+        attempted.items.some((i) => i.type === "assistant_message" && i.text === "Answer."),
+      );
+      // A retry needs 25K more than the attempt saw (225K) or three turns.
+      assert.deepEqual((yield* agy.turn("Third", 230_000)).sent, ["Third"]);
+      assert.deepEqual((yield* agy.turn("Fourth", 230_000)).sent, ["/compact", "Fourth"]);
+    }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect("sends the prompt anyway when compaction times out", () =>
+    Effect.gen(function* () {
+      const compactStarted = yield* Deferred.make<void>();
+      const agy = yield* openAutoCompact({
+        compact: () =>
+          Deferred.succeed(compactStarted, undefined).pipe(Effect.andThen(Effect.never)),
+      });
+      yield* agy.turn("First", 200_000);
+      const turn = yield* agy.thread.startTurn("Second");
+      yield* Deferred.await(compactStarted);
+      yield* TestClock.adjust("2 minutes");
+      assert.equal((yield* turn.awaitTerminal()).status, "completed");
+      assert.deepEqual(agy.prompts().slice(1), ["/compact", agy.prompts()[2]]);
+      assert.include(agy.prompts()[2], "Second");
+      assert.equal(agy.controller().cancels(), 1);
+      const items = agy.harness.turnItems(turn);
+      assert.equal(items.find((i) => i.type === "compaction")?.status, "failed");
+      assert.isTrue(items.some((i) => i.type === "assistant_message" && i.text === "Answer."));
+    }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect("stops during compaction without sending the prompt", () =>
+    Effect.gen(function* () {
+      const compactStarted = yield* Deferred.make<void>();
+      const agy = yield* openAutoCompact({
+        compact: () =>
+          Deferred.succeed(compactStarted, undefined).pipe(Effect.andThen(Effect.never)),
+      });
+      yield* agy.turn("First", 200_000);
+      const turn = yield* agy.thread.startTurn("Second");
+      yield* Deferred.await(compactStarted);
+      const steer = yield* turn.steer("Also this").pipe(Effect.flip);
+      assert.instanceOf(steer, ProviderAdapter.ProviderAdapterSteerDeclinedError);
+      yield* turn.interrupt();
+      assert.equal((yield* turn.awaitTerminal()).status, "interrupted");
+      assert.deepEqual(agy.prompts().slice(1), ["/compact"]);
+    }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect("retries an ineffective compaction after three turns", () =>
+    Effect.gen(function* () {
+      const agy = yield* openAutoCompact();
+      yield* agy.turn("First", 200_000);
+      assert.deepEqual((yield* agy.turn("Second", 210_000)).sent, ["/compact", "Second"]);
+      assert.deepEqual((yield* agy.turn("Third", 210_000)).sent, ["Third"]);
+      assert.deepEqual((yield* agy.turn("Fourth", 210_000)).sent, ["Fourth"]);
+      assert.deepEqual((yield* agy.turn("Fifth", 210_000)).sent, ["/compact", "Fifth"]);
+    }).pipe(Effect.provide(layerSession)),
   );
 });
 

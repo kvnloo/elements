@@ -44,3 +44,30 @@ export function claudeResumeCompactionAge(questionAnswer: {
  * idleCompaction default of 200K.
  */
 export const COMPACTION_SUGGESTION_MIN_TOKENS = 200_000;
+
+/**
+ * Antigravity's prompt cache lasts 5 minutes and uncached Gemini input is billed in full, so
+ * idle Antigravity threads compact from a much smaller context than Claude ones.
+ */
+const ANTIGRAVITY_IDLE_COMPACTION_MIN_TOKENS = 50_000;
+
+/** Antigravity reports no prompt cache expiry; its cache lasts 5 minutes after a request. */
+export const ANTIGRAVITY_PROMPT_CACHE_TTL_MS = 5 * 60_000;
+
+/** Compact about 4 minutes into an idle Antigravity spell, while the 5-minute cache is warm. */
+export const ANTIGRAVITY_IDLE_COMPACTION_LEAD_MS = 60_000;
+
+const IDLE_COMPACTION_SUPPORTED_DRIVERS = ["claudeAgent", "antigravity"] as const;
+export type IdleCompactionDriver = (typeof IDLE_COMPACTION_SUPPORTED_DRIVERS)[number];
+
+export function supportsIdleCompactionDriver(
+  driver: string | null | undefined,
+): driver is IdleCompactionDriver {
+  return IDLE_COMPACTION_SUPPORTED_DRIVERS.some((supported) => supported === driver);
+}
+
+export function idleCompactionMinTokens(driver: IdleCompactionDriver): number {
+  return driver === "antigravity"
+    ? ANTIGRAVITY_IDLE_COMPACTION_MIN_TOKENS
+    : COMPACTION_SUGGESTION_MIN_TOKENS;
+}

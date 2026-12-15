@@ -185,6 +185,41 @@ const ACP_UNREQUESTED_CANCEL_EXIT_GRACE: Duration.Input = "3 seconds";
 const ACP_BUSY_PROMPT_RETRY_INTERVAL: Duration.Input = "1 second";
 // Agents such as omp advertise a loaded session's commands shortly after answering session/load.
 const ACP_LOADED_COMMANDS_WAIT: Duration.Input = "2 seconds";
+// A pre-turn `/compact` never holds the user's prompt longer than this; the prompt is sent anyway.
+const ACP_PRE_TURN_COMPACTION_TIMEOUT: Duration.Input = "2 minutes";
+const ACP_AUTO_COMPACT_RETRY_GROWTH_TOKENS = 25_000;
+const ACP_AUTO_COMPACT_RETRY_TURNS = 3;
+
+export interface AcpAutoCompactAttempt {
+  readonly attemptedAtTokens: number;
+  readonly succeeded: boolean;
+  readonly turnsSince: number;
+}
+
+/**
+ * Whether a turn compacts first, and the attempt to remember for the session. An attempt is
+ * kept only while the context stays at or above the threshold: after a failed or ineffective
+ * compaction the next one waits for more context or a few turns, so it cannot loop.
+ */
+export function acpAutoCompactDecision(input: {
+  readonly threshold: number | undefined;
+  readonly usedTokens: number;
+  readonly lastAttempt: AcpAutoCompactAttempt | undefined;
+}): { readonly compact: boolean; readonly lastAttempt: AcpAutoCompactAttempt | undefined } {
+  const { threshold, usedTokens, lastAttempt } = input;
+  if (threshold === undefined || threshold <= 0) return { compact: false, lastAttempt };
+  if (usedTokens < threshold) return { compact: false, lastAttempt: undefined };
+  if (lastAttempt !== undefined) {
+    const turnsSince = lastAttempt.turnsSince + 1;
+    if (
+      usedTokens < lastAttempt.attemptedAtTokens + ACP_AUTO_COMPACT_RETRY_GROWTH_TOKENS &&
+      turnsSince < ACP_AUTO_COMPACT_RETRY_TURNS
+    ) {
+      return { compact: false, lastAttempt: { ...lastAttempt, turnsSince } };
+    }
+  }
+  return { compact: true, lastAttempt };
+}
 const ACP_PROMPT_INACTIVITY_SLICE_MILLIS = 60_000;
 const ACP_HOST_SLEEP_TOLERANCE_MILLIS = 10_000;
 
@@ -710,6 +745,11 @@ export interface AcpAdapterFlavor {
   readonly supportsCompaction?: boolean;
   /** Sends `/compact` as a prompt, only to sessions whose advertised commands include `compact`. */
   readonly compactViaAdvertisedCommand?: boolean;
+  /**
+   * Context size from which a prompt is preceded by `/compact`, for agents that ignore their own
+   * auto-compact setting over ACP. Applies only with `compactViaAdvertisedCommand`.
+   */
+  readonly resolveAutoCompactThreshold?: (maxTokens: number | undefined) => number | undefined;
   /**
    * Native steering: `send` queues a message into the running turn and returns the
    * agent's id for it, which `injectedSteerId` reads from the update that delivers it.
@@ -2143,7 +2183,7 @@ interface ActiveAcpTurn {
   readonly startedAt: DateTime.Utc;
   readonly completed: Deferred.Deferred<void, never>;
   readonly itemOrdinals: Map<string, number>;
-  readonly outgoingPrompt?: ReadonlyArray<EffectAcpSchema.ContentBlock> | undefined;
+  outgoingPrompt?: ReadonlyArray<EffectAcpSchema.ContentBlock> | undefined;
   appContextOffered?: ReadonlyMap<string, string> | undefined;
   readonly appContextCommittedSequence: Map<string, number>;
   appContextSequence: number;
@@ -3242,6 +3282,16 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           flavor.supportsCompaction === true ||
           flavor.compactSession !== undefined ||
           flavor.compactViaAdvertisedCommand === true;
+        const autoCompactAttempts = new Map<string, AcpAutoCompactAttempt>();
+        // The turn whose prompt waits on a pre-turn `/compact`. While `filtering`, that command's
+        // session updates stay out of the turn: its reply text, usage and end are not the prompt's.
+        let preTurnCompaction:
+          | {
+              readonly context: ActiveAcpTurn;
+              readonly toolCallId: string;
+              filtering: boolean;
+            }
+          | undefined;
         const runtimeRestartRequired = yield* Ref.make(false);
         const runtimeTeardownState = yield* Ref.make<AcpRuntimeTeardownState>({ _tag: "Idle" });
         const runtimeCallbackGeneration = yield* Ref.make(0);
@@ -8295,6 +8345,22 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
         ) {
           const context = yield* Ref.get(activeTurn);
           const update = notification.update;
+          const compacting = preTurnCompaction;
+          if (
+            compacting?.filtering === true &&
+            notification.sessionId === compacting.context.nativeThreadId
+          ) {
+            const summary =
+              update.sessionUpdate === "agent_message_chunk" ||
+              update.sessionUpdate === "compaction_summary_chunk"
+                ? acpContentBlockDisplayText(update.content)
+                : undefined;
+            const tool = compacting.context.tools.get(compacting.toolCallId);
+            if (summary !== undefined && tool !== undefined && !compacting.context.finalized) {
+              yield* emitTool(compacting.context, appendToolOutputText(tool, summary));
+            }
+            return;
+          }
           if (
             followsAgentWorkState &&
             flavor.extractSubagentSessionEvent !== undefined &&
@@ -12683,6 +12749,110 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
           );
         };
 
+        /** Whether this prompt waits on `/compact` first: the agent ignores its own threshold. */
+        const shouldCompactBeforeTurn = Effect.fnUntraced(function* (context: ActiveAcpTurn) {
+          if (
+            flavor.resolveAutoCompactThreshold === undefined ||
+            flavor.compactViaAdvertisedCommand !== true
+          ) {
+            return false;
+          }
+          const sessionId = context.nativeThreadId;
+          const decision = acpAutoCompactDecision({
+            threshold: flavor.resolveAutoCompactThreshold(context.contextUsage?.maxTokens),
+            usedTokens: context.contextUsage?.usedTokens ?? 0,
+            lastAttempt: autoCompactAttempts.get(sessionId),
+          });
+          if (decision.lastAttempt === undefined) autoCompactAttempts.delete(sessionId);
+          else autoCompactAttempts.set(sessionId, decision.lastAttempt);
+          if (!decision.compact) return false;
+          return (
+            (yield* SubscriptionRef.get(advertisedCommandNames)).get(sessionId)?.has("compact") ===
+            true
+          );
+        });
+
+        /**
+         * Sends `/compact` ahead of the turn's prompt, inside the turn so Stop still reaches it.
+         * Never fails: an error or timeout is logged and the prompt is sent on the old context.
+         */
+        const compactBeforeTurn = Effect.fnUntraced(
+          function* (context: ActiveAcpTurn) {
+            const sessionId = context.nativeThreadId;
+            const attemptedAtTokens = context.contextUsage?.usedTokens ?? 0;
+            const generation = yield* Ref.get(runtimeCallbackGeneration);
+            const toolCallId = `acp-compaction:auto:${context.nativeTurnId}`;
+            const tool: AcpToolCallState = {
+              toolCallId,
+              kind: "think",
+              title: "Compact context",
+              status: "inProgress",
+              data: { toolCallId },
+            };
+            const phase = { context, toolCallId, filtering: true };
+            preTurnCompaction = phase;
+            yield* runRuntimeCallbackAtGeneration(generation, emitTool(context, tool));
+            const outcome = yield* runtime
+              .prompt({ prompt: [{ type: "text", text: "/compact" }] })
+              .pipe(
+                Effect.timeoutOption(ACP_PRE_TURN_COMPACTION_TIMEOUT),
+                Effect.map(
+                  Option.match({
+                    onNone: () => ({ error: "Compaction timed out", timedOut: true }) as const,
+                    onSome: (response) =>
+                      response.stopReason === "end_turn"
+                        ? ({ error: undefined } as const)
+                        : ({ error: `Compaction ended with ${response.stopReason}` } as const),
+                  }),
+                ),
+                Effect.catchCause((cause) =>
+                  Effect.succeed({
+                    error: "Compaction failed",
+                    cause: Cause.squash(cause),
+                  } as const),
+                ),
+              );
+            if ("timedOut" in outcome) {
+              yield* runtime.cancel.pipe(Effect.ignore);
+            }
+            yield* runRuntimeCallbackAtGeneration(
+              generation,
+              Effect.gen(function* () {
+                phase.filtering = false;
+                if (context.finalized) return;
+                const current = context.tools.get(toolCallId) ?? tool;
+                yield* emitTool(
+                  context,
+                  outcome.error === undefined
+                    ? { ...current, title: "Context compacted", status: "completed" }
+                    : {
+                        ...current,
+                        status: "failed",
+                        data: { ...current.data, compactionError: outcome.error },
+                      },
+                );
+              }),
+            );
+            phase.filtering = false;
+            autoCompactAttempts.set(sessionId, {
+              attemptedAtTokens,
+              succeeded: outcome.error === undefined,
+              turnsSince: 0,
+            });
+            if (outcome.error !== undefined && !context.interrupted) {
+              yield* Effect.logWarning("orchestration-v2.acp-auto-compact-failed", {
+                driver,
+                providerSessionId: input.providerSessionId,
+                sessionId,
+                attemptedAtTokens,
+                reason: outcome.error,
+                ...("cause" in outcome ? { cause: outcome.cause } : {}),
+              });
+            }
+          },
+          Effect.ensuring(Effect.sync(() => (preTurnCompaction = undefined))),
+        );
+
         const startTurnUnlocked = Effect.fn("AcpAdapter.startTurn")(
           function* (turnInput: ProviderAdapter.ProviderAdapterTurnInput) {
             yield* awaitRuntimeTeardown();
@@ -13122,65 +13292,126 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               }
               return;
             }
-            const checkPromptOutcome =
-              flavor.watchPromptOutcome === undefined
-                ? undefined
-                : yield* flavor.watchPromptOutcome(requestedSessionId);
-            context.turnOutcomeCheck = checkPromptOutcome;
-            context.inactivityOutcomeCheck = checkPromptOutcome;
-            const promptGeneration = yield* Ref.get(runtimeCallbackGeneration);
-            const promptOptions = {
-              dispatched: context.promptDispatched,
-              released: context.foregroundIdle,
-            };
-            context.promptSentAt = yield* Clock.currentTimeMillis;
-            if (promptInactivityTimeoutMillis !== undefined) {
-              context.lastBackgroundProgressTokens = (yield* readPromptBackgroundActivity(
-                requestedSessionId,
-              ))?.progressTokens;
-              context.inactivityWatchdog = yield* watchPromptInactivity(
-                context,
-                promptGeneration,
-                promptInactivityTimeoutMillis,
-                promptDispatched,
-              ).pipe(Effect.forkIn(sessionScope));
-            }
-            const compactSession = isCompactionMessage(turnInput.message)
-              ? flavor.compactSession
-              : undefined;
-            const initialAppContext =
-              promptParts !== null && promptParts.appContextEntries.length > 0
-                ? {
-                    entries: promptParts.appContextEntries,
-                    offered: context.appContextOffered,
-                    before: undefined,
-                    compactionMarker: promptParts.compactionMarker,
-                    sequence: ++context.appContextSequence,
-                  }
+            const sendTurnPrompt = Effect.fnUntraced(function* (parts: typeof promptParts) {
+              const checkPromptOutcome =
+                flavor.watchPromptOutcome === undefined
+                  ? undefined
+                  : yield* flavor.watchPromptOutcome(requestedSessionId);
+              context.turnOutcomeCheck = checkPromptOutcome;
+              context.inactivityOutcomeCheck = checkPromptOutcome;
+              const promptGeneration = yield* Ref.get(runtimeCallbackGeneration);
+              const promptOptions = {
+                dispatched: context.promptDispatched,
+                released: context.foregroundIdle,
+              };
+              context.promptSentAt = yield* Clock.currentTimeMillis;
+              if (promptInactivityTimeoutMillis !== undefined) {
+                context.lastBackgroundProgressTokens = (yield* readPromptBackgroundActivity(
+                  requestedSessionId,
+                ))?.progressTokens;
+                context.inactivityWatchdog = yield* watchPromptInactivity(
+                  context,
+                  promptGeneration,
+                  promptInactivityTimeoutMillis,
+                  promptDispatched,
+                ).pipe(Effect.forkIn(sessionScope));
+              }
+              const compactSession = isCompactionMessage(turnInput.message)
+                ? flavor.compactSession
                 : undefined;
-            yield* followPrompt(
-              context,
-              (superseded) =>
-                compactSession === undefined
-                  ? sendPromptWhenIdle(
-                      context,
-                      () => runtime.prompt({ prompt: promptParts!.prompt }, promptOptions),
-                      superseded,
-                    )
-                  : Deferred.succeed(context.promptDispatched, undefined).pipe(
-                      Effect.andThen(compactSession.compact(runtime, requestedSessionId)),
-                      Effect.as({
-                        stopReason: "end_turn",
-                      } satisfies EffectAcpSchema.PromptResponse),
-                    ),
-              {
-                generation: promptGeneration,
-                checkPromptOutcome,
-                promptParts,
-                appContext: initialAppContext,
-                compactSession,
-              },
-            ).pipe(Effect.forkIn(sessionScope));
+              const initialAppContext =
+                parts !== null && parts.appContextEntries.length > 0
+                  ? {
+                      entries: parts.appContextEntries,
+                      offered: context.appContextOffered,
+                      before: undefined,
+                      compactionMarker: parts.compactionMarker,
+                      sequence: ++context.appContextSequence,
+                    }
+                  : undefined;
+              yield* followPrompt(
+                context,
+                (superseded) =>
+                  compactSession === undefined
+                    ? sendPromptWhenIdle(
+                        context,
+                        () => runtime.prompt({ prompt: parts!.prompt }, promptOptions),
+                        superseded,
+                      )
+                    : Deferred.succeed(context.promptDispatched, undefined).pipe(
+                        Effect.andThen(compactSession.compact(runtime, requestedSessionId)),
+                        Effect.as({
+                          stopReason: "end_turn",
+                        } satisfies EffectAcpSchema.PromptResponse),
+                      ),
+                {
+                  generation: promptGeneration,
+                  checkPromptOutcome,
+                  promptParts: parts,
+                  appContext: initialAppContext,
+                  compactSession,
+                },
+              ).pipe(Effect.forkIn(sessionScope));
+            });
+            if (!isCompactCommand(turnInput.message) && (yield* shouldCompactBeforeTurn(context))) {
+              const generation = yield* Ref.get(runtimeCallbackGeneration);
+              yield* compactBeforeTurn(context).pipe(
+                Effect.andThen(
+                  Effect.gen(function* () {
+                    if (context.finalized || context.interrupted) {
+                      if (context.interrupted) {
+                        yield* runRuntimeCallbackAtGeneration(
+                          generation,
+                          Effect.suspend(() =>
+                            context.finalized ? Effect.void : finalizeTurn(context, "interrupted"),
+                          ),
+                        );
+                      }
+                      return;
+                    }
+                    // Compaction marked the session, so the prompt carries T3's notes and app
+                    // context again.
+                    const parts = yield* resolvePromptParts(turnInput, requestedSessionId).pipe(
+                      Effect.orElseSucceed(() => promptParts),
+                    );
+                    context.outgoingPrompt =
+                      (yield* Ref.get(activeSessionSetup))?.initializeResult.protocolVersion === 2
+                        ? parts?.prompt
+                        : undefined;
+                    context.appContextOffered =
+                      parts !== null &&
+                      parts.appContextEntries.length > 0 &&
+                      (yield* Ref.get(compactionMarkers)).get(requestedSessionId) ===
+                        parts.compactionMarker
+                        ? mergeAcpAppContext(
+                            (yield* Ref.get(deliveredAppContext)).get(requestedSessionId),
+                            parts.appContextEntries,
+                          )
+                        : undefined;
+                    yield* sendTurnPrompt(parts);
+                  }),
+                ),
+                Effect.catchCause((cause) =>
+                  runRuntimeCallbackAtGeneration(
+                    generation,
+                    Effect.gen(function* () {
+                      if (context.finalized) return;
+                      yield* finalizeTurn(
+                        context,
+                        context.interrupted ? "interrupted" : "failed",
+                        makeProviderFailure({
+                          cause: Cause.squash(cause),
+                          class: "provider_error",
+                        }),
+                      );
+                    }),
+                  ),
+                ),
+                Effect.forkIn(sessionScope),
+              );
+              return;
+            }
+            yield* sendTurnPrompt(promptParts);
           },
           (effect, turnInput) =>
             effect.pipe(
@@ -13809,6 +14040,14 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             : {}),
           steerTurn: Effect.fn("AcpAdapter.steerTurn")(
             function* (turnInput) {
+              // The agent would read a steer as part of the `/compact`; it waits for the prompt.
+              if (preTurnCompaction?.context.providerTurnId === turnInput.providerTurnId) {
+                return yield* new ProviderAdapter.ProviderAdapterSteerDeclinedError({
+                  driver,
+                  providerThreadId: turnInput.providerThread.id,
+                  providerTurnId: turnInput.providerTurnId,
+                });
+              }
               if (steersWithPrompt) return yield* steerWithPrompt(turnInput);
               const steering = flavor.steering;
               // A text-only steer leaves attachments to the orchestrator's restart.
