@@ -175,6 +175,7 @@ export function Footer({ theme, children }: { theme: AppCardTheme; children: Rea
     <View
       style={{
         flexDirection: "row",
+        flexWrap: "wrap",
         alignItems: "center",
         justifyContent: "flex-end",
         gap: 8,

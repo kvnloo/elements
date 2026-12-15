@@ -98,8 +98,10 @@ export const RouteCard = memo(function RouteCard({ props }: { props: z.infer<typ
   const brand = APP_BRANDS["google-maps"];
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const theme = legibleCardTheme(appCardTheme("google-maps", scheme));
-  const [step, setStep] = useState(0);
   const total = props.steps.length;
+  const [step, setStep] = useState(() =>
+    Math.min(Math.max(props.initialStep ?? 0, 0), Math.max(total - 1, 0)),
+  );
   const query = `origin=${encodeURIComponent(props.origin)}&destination=${encodeURIComponent(props.destination)}&travelmode=${MAPS_MODE[props.mode]}`;
   return (
     <AppCard theme={theme} label={`Directions from ${props.origin} to ${props.destination}`}>

@@ -63,6 +63,8 @@ export const routeProps = z.object({
       bounds: z.tuple([latitude, longitude, latitude, longitude]),
     })
     .optional(),
+  /** Step shown first (0-based); clamped to the step list. Defaults to 0. */
+  initialStep: z.number().int().min(0).max(LIMITS.steps).optional(),
 });
 export const pullRequestProps = z.object({
   number: z.number().int().min(1),
