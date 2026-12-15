@@ -307,13 +307,16 @@ def find_undo(nodes):
 
 # Relative age badges ("9m", "1h", "just now") and their ", 9m" suffix on a card's accessibility label tick over on
 # minute boundaries mid-swipe, which caused false-negative fingerprint mismatches on full 0.65x viewports (2 -> 2).
+# ThreadCardSwipe also renders clipped sibling underlay labels ("Snooze", "Settle") geometrically inside card.bounds
+# that FsdDump/uiautomator intermittently emit depending on animation/idle fallback state.
 _REL_TIME_TOKEN_RX = re.compile(r"^(?:now|just now|\d+[smhdw])$", re.I)
 _REL_TIME_SUFFIX_RX = re.compile(r",\s*(?:now|just now|\d+[smhdw])$", re.I)
+_SWIPE_UNDERLAY_LABELS = frozenset({"snooze", "settle"})
 
 
 def _stable_card_line(val: str) -> str:
     s = _REL_TIME_SUFFIX_RX.sub("", val.strip()).strip().lower()
-    return "" if not s or _REL_TIME_TOKEN_RX.match(s) else s
+    return "" if not s or _REL_TIME_TOKEN_RX.match(s) or s in _SWIPE_UNDERLAY_LABELS else s
 
 
 def card_fingerprint(nodes, card):

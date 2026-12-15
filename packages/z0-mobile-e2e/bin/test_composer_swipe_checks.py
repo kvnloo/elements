@@ -176,6 +176,39 @@ class FontScale2xUndo(unittest.TestCase):
         self.assertTrue(rec["fingerprint_back"], rec)
         self.assertTrue(rec["restored"], rec)
 
+    def test_sibling_swipe_underlay_labels_do_not_poison_fingerprint(self):
+        # Reproduces R52b 2e11d98 composer-run-1/2: FsdDump intermittently emits ThreadCardSwipe's clipped sibling
+        # underlay TextViews ("Snooze", "Settle") geometrically inside card.bounds before swipe, then omits them after Undo.
+        pre_row0 = node(desc="Make remote coding feel local ✦, 8m", bounds=(42, 1415, 1038, 1577))
+        pre_nodes = [
+            pre_row0,
+            node(text="Make remote coding feel local ✦", clickable=False, bounds=(123, 1438, 958, 1478)),
+            node(text="Snooze", clickable=False, bounds=(48, 1482, 150, 1512)),
+            node(text="Settle", clickable=False, bounds=(48, 1482, 150, 1512)),
+            node(desc="Make Suspense transitions buttery, 18m", bounds=(42, 1587, 1038, 1749)),
+        ]
+        fp = c.card_fingerprint(pre_nodes, pre_row0)
+        self.assertNotIn("snooze", fp)
+        self.assertNotIn("settle", fp)
+        self.assertIn("make remote coding feel local ✦", fp)
+        receipt = node(rid="com.z0:id/z0-swipe-receipt", clickable=False, bounds=(32, 1850, 1048, 1980))
+        undo_btn = node(text="Undo", bounds=(820, 1870, 1000, 1960))
+        post_swipe = [
+            node(desc="Make Suspense transitions buttery, 18m", bounds=(42, 1415, 1038, 1577)),
+            node(desc="Put the command center in your pocket, 27m", bounds=(42, 1587, 1038, 1749)),
+            receipt,
+            undo_btn,
+        ]
+        post_undo = [
+            node(desc="Make remote coding feel local ✦, 9m", bounds=(42, 1415, 1038, 1577)),
+            node(text="Make remote coding feel local ✦", clickable=False, bounds=(123, 1438, 958, 1478)),
+            node(desc="Make Suspense transitions buttery, 18m", bounds=(42, 1587, 1038, 1749)),
+        ]
+        _, rec = c.undo_swipe(FakeSession([post_undo]), self.W, self.H, nodes=post_swipe, sleep=nosleep, swiped_fp=fp)
+        self.assertEqual((rec["cards_before"], rec["cards_after"]), (2, 2))
+        self.assertTrue(rec["fingerprint_back"], rec)
+        self.assertTrue(rec["restored"], rec)
+
     def test_fingerprint_back_for_card_above_band(self):
         post_swipe, _ = load_nodes("font2x-long-1-post-swipe.nodes.json")
         post_undo, _ = load_nodes("font2x-long-2-post-undo.nodes.json")
