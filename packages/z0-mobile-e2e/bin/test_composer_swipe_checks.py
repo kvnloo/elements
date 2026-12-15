@@ -1,5 +1,6 @@
 """Offline tests: python3 -m unittest packages/z0-mobile-e2e/bin/test_composer_swipe_checks.py"""
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -171,6 +172,55 @@ class FontScale2xUndo(unittest.TestCase):
         _, rec = c.undo_swipe(FakeSession([post_swipe]), self.W, self.H, nodes=post_swipe, sleep=nosleep, swiped_fp=fp)
         self.assertFalse(rec["receipt_gone"], rec)
         self.assertFalse(rec["restored"], rec)
+
+
+class UndoTimingBudget(unittest.TestCase):
+    """R51b attempt0-flaky: swipe(0.8s) + dump + screencap(1.5-2.5s) ran into the 5s receipt, so Undo tapped a dead bar."""
+
+    W, H = 1080, 2340
+    # Slowest observed path the harness takes before tapping: sleep 0.4 + screencap 2.5 + fresh dump ~1.5.
+    WORST_PATH_S = 0.4 + 2.5 + 1.5
+
+    def test_budget_is_inside_the_app_receipt_window(self):
+        ts = (Path(__file__).resolve().parents[3] / "apps/mobile/src/z0/swipe/swipeReceipt.ts").read_text()
+        ms = int(re.search(r"export const RECEIPT_MS = ([\d_]+);", ts).group(1).replace("_", ""))
+        self.assertEqual(c.RECEIPT_MS * 1000, ms)
+        self.assertLess(c.UNDO_BUDGET_S, c.RECEIPT_MS)
+        self.assertLessEqual(self.WORST_PATH_S + 1.0, c.UNDO_BUDGET_S)  # +1s: the tap itself and adb jitter
+
+    def test_tap_inside_budget_still_undoes(self):
+        post_swipe, fp = load_nodes("font2x-long-1-post-swipe.nodes.json")
+        post_undo, _ = load_nodes("font2x-long-2-post-undo.nodes.json")
+        s = FakeSession([post_undo])
+        _, rec = c.undo_swipe(s, self.W, self.H, nodes=post_swipe, sleep=nosleep, swiped_fp=fp,
+                              swiped_at=100.0, clock=lambda: 100.0 + self.WORST_PATH_S)
+        self.assertTrue(rec["undone"])
+        self.assertFalse(rec["window_missed"])
+        self.assertEqual(rec["elapsed_s"], round(self.WORST_PATH_S, 2))
+        self.assertEqual(sum(1 for call in s.calls if call[0] == "tap"), 1)
+
+    def test_window_missed_never_taps_the_list_underneath(self):
+        post_swipe, fp = load_nodes("font2x-long-1-post-swipe.nodes.json")
+        s = FakeSession([])
+        _, rec = c.undo_swipe(s, self.W, self.H, nodes=post_swipe, sleep=nosleep, swiped_fp=fp,
+                              swiped_at=100.0, clock=lambda: 100.0 + c.UNDO_BUDGET_S + 0.01)
+        self.assertTrue(rec["window_missed"], rec)
+        self.assertFalse(rec["undone"], rec)
+        self.assertFalse(rec["restored"], rec)
+        self.assertEqual(s.calls, [])
+
+    def test_no_clock_keeps_old_behaviour(self):
+        post_swipe, fp = load_nodes("font2x-long-1-post-swipe.nodes.json")
+        post_undo, _ = load_nodes("font2x-long-2-post-undo.nodes.json")
+        _, rec = c.undo_swipe(FakeSession([post_undo]), self.W, self.H, nodes=post_swipe, sleep=nosleep, swiped_fp=fp)
+        self.assertTrue(rec["undone"])
+        self.assertNotIn("elapsed_s", rec)
+
+    def test_e2e_captures_receipt_before_the_fresh_dump(self):
+        src = (Path(__file__).resolve().parent / "composer-swipe-e2e.py").read_text()
+        short = src[src.index("Snooze\n"):src.index('check("swipe-short"')]
+        self.assertLess(short.index('shot("swipe-short-receipt")'), short.index("post_nodes = s.dump()"))
+        self.assertIn("swiped_at=swiped_at", short)
 
 
 if __name__ == "__main__":

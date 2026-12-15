@@ -1,7 +1,11 @@
 import { useSyncExternalStore } from "react";
 
-/** How long the undo / re-time receipt stays above the composer. */
-export const RECEIPT_MS = 5_000;
+/**
+ * How long the undo / re-time receipt stays above the composer.
+ * The e2e harness (composer_swipe_checks.UNDO_BUDGET_S) must keep its swipe -> screenshot -> dump -> Undo
+ * path inside this window; a harness unit test reads this line to enforce it.
+ */
+export const RECEIPT_MS = 8_000;
 
 export interface ReceiptChoice {
   readonly id: string;

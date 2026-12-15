@@ -324,11 +324,20 @@ def fingerprint_present(fp, nodes, width, height):
     return bool(fp) and any(fp <= card_fingerprint(nodes, c) for c in rows)
 
 
-def undo_swipe(session, width, height, nodes=None, settle=1.2, sleep=time.sleep, swiped_fp=None):
+RECEIPT_MS = 8.0  # keep equal to RECEIPT_MS in apps/mobile/src/z0/swipe/swipeReceipt.ts (a unit test enforces it)
+UNDO_BUDGET_S = 6.5  # latest elapsed time after the swipe at which Undo may still be tapped (RECEIPT_MS minus a tap margin)
+
+
+def undo_swipe(session, width, height, nodes=None, settle=1.2, sleep=time.sleep, swiped_fp=None,
+               swiped_at=None, clock=time.monotonic):
     """Tap Undo on the swipe receipt and report whether the swiped thread card came back.
 
-    Pass the already-dumped post-swipe `nodes`: SwipeReceiptBar auto-dismisses after RECEIPT_MS (5s) and a screenshot +
-    focus check + second dump used to eat it. `swiped_fp` = card_fingerprint() of the swiped row taken BEFORE the swipe.
+    Pass a FRESH dump of the post-swipe `nodes` (dumped after any screenshot): SwipeReceiptBar auto-dismisses after
+    RECEIPT_MS and a screencap alone takes 1.5-2.5s, so bounds dumped before it can point at a bar that is already gone
+    and the tap lands on the list underneath (R51b attempt0-flaky: cards_before=2, cards_after=0).
+    `swiped_at` = clock() right after the swipe. When more than UNDO_BUDGET_S has passed, nothing is tapped and the
+    record carries `window_missed` + `elapsed_s` so a blown budget is reported as that, not as a missing card.
+    `swiped_fp` = card_fingerprint() of the swiped row taken BEFORE the swipe.
     `restored` = undone AND receipt gone AND (cards_after > cards_before OR the fingerprint is back). The count alone
     cannot hold on a full viewport (settling row 0 pulls row 7 up, undo pushes it off again: 7 -> 7). The fingerprint
     only counts when it was absent right after the swipe (duplicate-titled rows cannot prove anything).
@@ -337,7 +346,12 @@ def undo_swipe(session, width, height, nodes=None, settle=1.2, sleep=time.sleep,
     nodes = session.dump() if nodes is None else nodes
     before = len(thread_cards(nodes, width, height))
     rec = {"undone": False, "cards_before": before, "cards_after": before, "restored": False,
-           "fingerprint_back": False, "receipt_gone": not has_receipt(nodes)}
+           "fingerprint_back": False, "receipt_gone": not has_receipt(nodes), "window_missed": False}
+    if swiped_at is not None:
+        rec["elapsed_s"] = round(clock() - swiped_at, 2)
+        if rec["elapsed_s"] > UNDO_BUDGET_S:
+            rec["window_missed"] = True
+            return nodes, rec
     btn = find_undo(nodes)
     if btn is None:
         return nodes, rec

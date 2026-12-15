@@ -575,6 +575,7 @@ const styles = StyleSheet.create({
   },
   actionsBar: {
     alignItems: "center",
+    flexWrap: "wrap",
     paddingHorizontal: 10,
     paddingVertical: 8,
     gap: 6,
