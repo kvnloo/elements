@@ -85,16 +85,17 @@ afterEach(() => {
 });
 
 describe("SwipeReceiptBar layout", () => {
-  for (const fontScale of [0.65, 1]) {
-    it(`${fontScale}x keeps chips inline in the single compact header row`, async () => {
+  it.each([0.65, 1])(
+    "%sx keeps chips inline in the single compact header row",
+    async (fontScale) => {
       rn.fontScale = fontScale;
       showReceipt(snooze);
       const root = await render();
       const header = root.querySelector('[data-testid="z0-swipe-receipt-header"]');
       expect(header?.querySelector('[data-testid="z0-swipe-receipt-retimes"]')).not.toBeNull();
       expect(style(header).flexDirection).toBe("row");
-    });
-  }
+    },
+  );
 
   it("2.0x moves the chips to their own full-width wrapping row under the header", async () => {
     rn.fontScale = 2;
@@ -115,8 +116,9 @@ describe("SwipeReceiptBar layout", () => {
     expect(header?.compareDocumentPosition(retimes as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
-  for (const fontScale of [0.65, 1, 2]) {
-    it(`${fontScale}x: Undo and every retime chip keep a literal 44dp target`, async () => {
+  it.each([0.65, 1, 2])(
+    "%sx: Undo and every retime chip keep a literal 44dp target",
+    async (fontScale) => {
       rn.fontScale = fontScale;
       showReceipt(snooze);
       const root = await render();
@@ -129,8 +131,8 @@ describe("SwipeReceiptBar layout", () => {
         expect(style(button).minWidth).toBeGreaterThanOrEqual(RECEIPT_TOUCH);
       }
       expect(Math.floor(RECEIPT_TOUCH * 2.625) / 2.625).toBeGreaterThanOrEqual(44);
-    });
-  }
+    },
+  );
 
   it("a settle receipt at 2.0x stays one compact row with Undo", async () => {
     rn.fontScale = 2;
