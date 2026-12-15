@@ -153,7 +153,9 @@ export const RouteCard = memo(function RouteCard({ props }: { props: z.infer<typ
           {`${props.distance}${props.via ? ` · via ${props.via}` : ""}`}
         </T>
       </View>
-      {props.path ? <RouteMap path={props.path} map={props.map} scheme={scheme} /> : null}
+      {props.path ? (
+        <RouteMap path={props.path} map={props.map ?? undefined} scheme={scheme} />
+      ) : null}
       {total ? (
         <View
           style={{

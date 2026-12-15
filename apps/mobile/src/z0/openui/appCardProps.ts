@@ -51,20 +51,21 @@ export const routeProps = z.object({
   minutes,
   distance: text,
   steps: z.array(name).max(LIMITS.steps),
-  via: text.optional(),
+  // nullish: the positional OpenUI DSL passes null for skipped optional args.
+  via: text.nullish(),
   path: z
     .array(z.tuple([latitude, longitude]))
     .min(2)
     .max(LIMITS.pathPoints)
-    .optional(),
+    .nullish(),
   map: z
     .object({
       image: z.url({ protocol: /^https?$/ }).max(LIMITS.url),
       bounds: z.tuple([latitude, longitude, latitude, longitude]),
     })
-    .optional(),
+    .nullish(),
   /** Step shown first (0-based); clamped to the step list. Defaults to 0. */
-  initialStep: z.number().int().min(0).max(LIMITS.steps).optional(),
+  initialStep: z.number().int().min(0).max(LIMITS.steps).nullish(),
 });
 export const pullRequestProps = z.object({
   number: z.number().int().min(1),
