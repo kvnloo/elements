@@ -76,7 +76,8 @@ export const RideOptionsCard = memo(function RideOptionsCard({
                 flexDirection: "row",
                 alignItems: "center",
                 gap: 10,
-                height: 64,
+                minHeight: 64,
+                paddingVertical: 8,
                 paddingRight: 12,
                 borderRadius: 12,
                 borderWidth: 2,
@@ -90,10 +91,17 @@ export const RideOptionsCard = memo(function RideOptionsCard({
                 contentFit="contain"
               />
               <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                  <T theme={theme} weight="medium" size={16} lines={1} style={{ flexShrink: 1 }}>
-                    {option.name}
-                  </T>
+                <T theme={theme} weight="medium" size={16}>
+                  {option.name}
+                </T>
+                <View
+                  style={{
+                    flexDirection: "row",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    columnGap: 6,
+                  }}
+                >
                   <T theme={theme} weight="medium" size={12}>{`👤 ${option.seats}`}</T>
                   {option.name === best ? (
                     <T theme={theme} weight="medium" size={11} color={theme.success}>
@@ -105,7 +113,7 @@ export const RideOptionsCard = memo(function RideOptionsCard({
                   {`${option.arrival ? `${option.arrival} · ` : ""}${option.minutes} min away`}
                 </T>
               </View>
-              <T theme={theme} weight="medium" size={16}>
+              <T theme={theme} weight="medium" size={16} style={{ flexShrink: 0 }}>
                 {option.price}
               </T>
             </Pressable>

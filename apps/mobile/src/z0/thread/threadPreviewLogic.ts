@@ -33,6 +33,40 @@ export function shouldTriggerForceTouch(sample: ForceTouchSample): boolean {
   return current >= 0.68;
 }
 
+export interface PreviewSegment {
+  readonly text: string;
+  readonly bold: boolean;
+}
+
+export interface PreviewLine {
+  readonly bullet: boolean;
+  readonly segments: ReadonlyArray<PreviewSegment>;
+}
+
+function boldSegments(line: string): ReadonlyArray<PreviewSegment> {
+  const out: PreviewSegment[] = [];
+  const rx = /\*\*(?=\S)(.+?)(?<=\S)\*\*/g;
+  let last = 0;
+  for (const m of line.matchAll(rx)) {
+    if (m.index > last) out.push({ text: line.slice(last, m.index), bold: false });
+    out.push({ text: m[1]!, bold: true });
+    last = m.index + m[0].length;
+  }
+  if (last < line.length) out.push({ text: line.slice(last), bold: false });
+  return out;
+}
+
+/**
+ * Turns the small markdown subset seen in thread previews into display lines: `- `/`* ` bullets
+ * and `**bold**` spans, so the bubble never shows raw markers.
+ */
+export function formatPreviewMarkdown(text: string): ReadonlyArray<PreviewLine> {
+  return text.split(/\r?\n/).map((raw) => {
+    const m = /^\s*[-*]\s+(.*)$/.exec(raw);
+    return { bullet: m !== null, segments: boldSegments(m ? m[1]! : raw) };
+  });
+}
+
 export interface PreviewMessageSource {
   readonly id: string;
   readonly role: "user" | "assistant" | "system";

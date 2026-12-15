@@ -96,6 +96,8 @@ export function BrandTile({ brand }: { brand: AppBrand }) {
       }}
     >
       <Text
+        allowFontScaling={false}
+        numberOfLines={1}
         style={{
           color: brand.onColor,
           fontSize: brand.mark.length > 1 ? 10 : 13,
