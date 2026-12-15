@@ -136,7 +136,10 @@ class FontScale2xUndo(unittest.TestCase):
         suspense = [n for n in post_undo if n.label.startswith("Make Suspense")][0]
         self.assertNotIn(suspense, c.thread_cards(post_undo, self.W, self.H))  # top=206 < 0.15h: swipe band unchanged
         self.assertTrue(c.fingerprint_present(frozenset({"make suspense transitions buttery, 19m"}), post_undo, self.W, self.H))
-        self.assertFalse(c.fingerprint_present(frozenset({"make suspense transitions buttery, 18m"}), post_undo, self.W, self.H))
+        # Relative age ticking 18m -> 19m mid-swipe must still match the same card; unrelated titles must not.
+        self.assertTrue(c.fingerprint_present(frozenset({"make suspense transitions buttery, 18m"}), post_undo, self.W, self.H))
+        self.assertFalse(c.fingerprint_present(frozenset({"unrelated thread title, 19m"}), post_undo, self.W, self.H))
+        self.assertFalse(c.fingerprint_present(frozenset({"19m"}), post_undo, self.W, self.H))
 
     def test_undo_restored_on_real_2x_dumps(self):
         post_swipe, fp = load_nodes("font2x-long-1-post-swipe.nodes.json")
@@ -144,9 +147,33 @@ class FontScale2xUndo(unittest.TestCase):
         _, rec = c.undo_swipe(FakeSession([post_undo]), self.W, self.H, nodes=post_swipe, sleep=nosleep, swiped_fp=fp)
         self.assertTrue(rec["undone"])
         self.assertTrue(rec["receipt_gone"])
-        # The recorded fp says "18m", the restored row now reads "19m": only the corrected count (3 > 2) proves it here.
-        self.assertFalse(rec["fingerprint_back"])
+        # The recorded fp says "18m", the restored row now reads "19m": stripping the relative age keeps fingerprint_back true.
+        self.assertTrue(rec["fingerprint_back"], rec)
         self.assertEqual((rec["cards_before"], rec["cards_after"]), (2, 3))
+        self.assertTrue(rec["restored"], rec)
+
+    def test_full_viewport_minute_tick_still_proves_restore(self):
+        # Reproduces R52b composer-run-1 (0.65x full viewport, cards_before == cards_after == 2, "9m" -> "10m").
+        pre_row0 = node(desc="Make remote coding feel local, 9m", bounds=(42, 1415, 1038, 1577))
+        pre_row0_title = node(text="Make remote coding feel local", clickable=False, bounds=(193, 1425, 850, 1490))
+        pre_row0_age = node(text="9m", clickable=False, bounds=(900, 1425, 1000, 1490))
+        row1 = node(desc="Make Suspense transitions buttery, 18m", bounds=(42, 1587, 1038, 1749))
+        row2 = node(desc="Put the command center in your pocket, 27m", bounds=(42, 1587, 1038, 1749))
+        pre_nodes = [pre_row0, pre_row0_title, pre_row0_age, row1]
+        fp = c.card_fingerprint(pre_nodes, pre_row0)
+        self.assertEqual(fp, frozenset({"make remote coding feel local"}))
+        receipt = node(rid="com.z0:id/z0-swipe-receipt", clickable=False, bounds=(32, 1850, 1048, 1980))
+        undo_btn = node(text="Undo", bounds=(820, 1870, 1000, 1960))
+        post_swipe = [node(desc="Make Suspense transitions buttery, 18m", bounds=(42, 1415, 1038, 1577)), row2, receipt, undo_btn]
+        post_undo = [
+            node(desc="Make remote coding feel local, 10m", bounds=(42, 1415, 1038, 1577)),
+            node(text="Make remote coding feel local", clickable=False, bounds=(193, 1425, 850, 1490)),
+            node(text="10m", clickable=False, bounds=(900, 1425, 1000, 1490)),
+            row1,
+        ]
+        _, rec = c.undo_swipe(FakeSession([post_undo]), self.W, self.H, nodes=post_swipe, sleep=nosleep, swiped_fp=fp)
+        self.assertEqual((rec["cards_before"], rec["cards_after"]), (2, 2))
+        self.assertTrue(rec["fingerprint_back"], rec)
         self.assertTrue(rec["restored"], rec)
 
     def test_fingerprint_back_for_card_above_band(self):

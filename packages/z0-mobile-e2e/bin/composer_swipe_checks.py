@@ -305,23 +305,43 @@ def find_undo(nodes):
     return None
 
 
+# Relative age badges ("9m", "1h", "just now") and their ", 9m" suffix on a card's accessibility label tick over on
+# minute boundaries mid-swipe, which caused false-negative fingerprint mismatches on full 0.65x viewports (2 -> 2).
+_REL_TIME_TOKEN_RX = re.compile(r"^(?:now|just now|\d+[smhdw])$", re.I)
+_REL_TIME_SUFFIX_RX = re.compile(r",\s*(?:now|just now|\d+[smhdw])$", re.I)
+
+
+def _stable_card_line(val: str) -> str:
+    s = _REL_TIME_SUFFIX_RX.sub("", val.strip()).strip().lower()
+    return "" if not s or _REL_TIME_TOKEN_RX.match(s) else s
+
+
 def card_fingerprint(nodes, card):
-    """Frozenset of the lower-cased text/label lines inside `card.bounds` (title, preview, ...), card itself included."""
-    return frozenset(
-        v.lower() for m in nodes if m is card or _inside(m, card)
+    """Frozenset of stable lower-cased text/label lines inside `card.bounds` (ticking relative timestamps stripped)."""
+    lines = (
+        _stable_card_line(v)
+        for m in nodes if m is card or _inside(m, card)
         for v in (_text(m, "label"), _text(m, "text"), _text(m, "desc")) if v
     )
+    return frozenset(s for s in lines if s)
+
+
+def _normalize_fp(fp):
+    return frozenset(s for v in (fp or ()) if (s := _stable_card_line(v)))
 
 
 def fingerprint_present(fp, nodes, width, height):
-    """True when some visible thread card carries every line of `fp` (an empty fingerprint is never present)."""
+    """True when some visible thread card carries every stable line of `fp` (an empty fingerprint is never present)."""
     # Wider than thread_cards' band on purpose: after Undo the restored row 0 sits at ~0.09h at font scale 2.0, above
     # CARD_BAND's 0.15h top edge. Presence only; swipe targeting still uses thread_cards.
+    norm = _normalize_fp(fp)
+    if not norm:
+        return False
     rows = [
         n for n in nodes
         if _row_shaped(n, width) and n.bounds[3] > 0 and n.bounds[1] < height * WIDE_BAND_BOTTOM and not _skipped_row(n, nodes)
     ]
-    return bool(fp) and any(fp <= card_fingerprint(nodes, c) for c in rows)
+    return any(norm <= card_fingerprint(nodes, c) for c in rows)
 
 
 RECEIPT_MS = 8.0  # keep equal to RECEIPT_MS in apps/mobile/src/z0/swipe/swipeReceipt.ts (a unit test enforces it)
