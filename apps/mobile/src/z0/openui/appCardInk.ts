@@ -1,7 +1,11 @@
 import type { AppCardTheme } from "@t3tools/z0-openui/app-card-themes";
 
-/** Smallest touch target (dp) for any interactive OpenUI app-card control (WCAG 2.5.8 / Material). */
-export const MIN_TOUCH = 44;
+/**
+ * Smallest touch target (dp) for any interactive OpenUI app-card control (WCAG 2.5.8 / Material).
+ * 45, not 44: at 420 dpi (2.625x) 44dp = 115.5px floors to 115px = 43.81dp, which fails a literal
+ * `>= 44.0dp` bounds check; 45dp = 118.1px floors to 118px = 44.95dp >= 44.0dp.
+ */
+export const MIN_TOUCH = 45;
 
 /** Text headroom shared with the feed-card tones; WCAG AA itself is 4.5:1. */
 export const MIN_CONTRAST = 5;

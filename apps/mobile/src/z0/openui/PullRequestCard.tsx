@@ -367,6 +367,7 @@ export const PullRequestCard = memo(function PullRequestCard({
       <View
         style={{
           flexDirection: "row",
+          flexWrap: "wrap",
           alignItems: "center",
           gap: 10,
           padding: 14,
@@ -376,23 +377,34 @@ export const PullRequestCard = memo(function PullRequestCard({
       >
         <View
           style={{
-            width: 32,
-            height: 32,
-            borderRadius: 16,
+            flexDirection: "row",
             alignItems: "center",
-            justifyContent: "center",
-            backgroundColor: foot.tone,
+            gap: 10,
+            flexGrow: 1,
+            flexShrink: 1,
+            minWidth: 180,
           }}
         >
-          <Octicon icon={foot.icon as OcticonName} color={readableInk(foot.tone)} />
-        </View>
-        <View style={{ flex: 1 }}>
-          <T theme={theme} weight="medium" size={13} lines={2}>
-            {foot.title}
-          </T>
-          <T theme={theme} size={12} color={theme.muted} lines={1}>
-            {foot.sub}
-          </T>
+          <View
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: 16,
+              alignItems: "center",
+              justifyContent: "center",
+              backgroundColor: foot.tone,
+            }}
+          >
+            <Octicon icon={foot.icon as OcticonName} color={readableInk(foot.tone)} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <T theme={theme} weight="medium" size={13}>
+              {foot.title}
+            </T>
+            <T theme={theme} size={12} color={theme.muted}>
+              {foot.sub}
+            </T>
+          </View>
         </View>
         <PillButton
           theme={theme}

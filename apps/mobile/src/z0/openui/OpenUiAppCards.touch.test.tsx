@@ -27,10 +27,19 @@ vi.mock("react-native", () => ({
       {children}
     </div>
   ),
-  Text: ({ children }: NativeProps) => <span>{children}</span>,
-  Pressable: ({ children, style, accessibilityRole, accessibilityLabel }: NativeProps) => (
+  Text: ({ children, numberOfLines }: NativeProps & { numberOfLines?: number }) => (
+    <span data-lines={numberOfLines}>{children}</span>
+  ),
+  Pressable: ({
+    children,
+    style,
+    accessibilityRole,
+    accessibilityLabel,
+    disabled,
+  }: NativeProps & { disabled?: boolean }) => (
     <div
       data-interactive="true"
+      data-disabled={disabled ? "true" : undefined}
       data-role={accessibilityRole}
       data-label={accessibilityLabel}
       data-style={JSON.stringify(resolve(style))}
@@ -168,6 +177,61 @@ describe("OpenUI app-card controls are at least 44dp", () => {
         step.label,
       ).toBeGreaterThanOrEqual(MIN_TOUCH);
     }
+  });
+
+  it("MIN_TOUCH survives 420dpi (2.625x) pixel flooring at >= 44.0dp", () => {
+    expect(MIN_TOUCH).toBeGreaterThanOrEqual(45);
+    expect(Math.floor(MIN_TOUCH * 2.625) / 2.625).toBeGreaterThanOrEqual(44);
+  });
+
+  it("PullRequestCard footer wraps and its status text is not clipped to one line", async () => {
+    const { root } = await controls(CARDS.pr);
+    const button = root.querySelector('[data-label="Open on GitHub"]')!;
+    const footer = button.parentElement!;
+    expect(JSON.parse(footer.dataset.style!)).toMatchObject({ flexWrap: "wrap" });
+    const group = footer.firstElementChild as HTMLElement;
+    expect(JSON.parse(group.dataset.style!)).toMatchObject({
+      flexGrow: 1,
+      flexShrink: 1,
+      minWidth: 180,
+    });
+    const spans = [...group.querySelectorAll("span")];
+    expect(spans.length).toBeGreaterThanOrEqual(2);
+    for (const span of spans) expect(span.dataset.lines, span.textContent ?? "").toBeUndefined();
+  });
+
+  it("RouteCard defaults to step 0 with Previous disabled", async () => {
+    const { root } = await controls(CARDS.route);
+    expect(root.querySelector('[data-label="Previous step"]')!.getAttribute("data-disabled")).toBe(
+      "true",
+    );
+    expect(root.querySelector('[data-label="Next step"]')!.getAttribute("data-disabled")).toBe(
+      null,
+    );
+  });
+
+  it("RouteCard initialStep=1 enables both Previous and Next; out-of-range clamps", async () => {
+    const base = {
+      origin: "Home",
+      destination: "Work",
+      mode: "drive",
+      minutes: 18,
+      distance: "7 mi",
+    } as const;
+    const steps = ["Head north", "Turn left", "Arrive"];
+    const state = async (initialStep: number) => {
+      const { root } = await controls(<RouteCard props={{ ...base, steps, initialStep }} />);
+      return [
+        root.querySelector('[data-label="Previous step"]')!.getAttribute("data-disabled"),
+        root.querySelector('[data-label="Next step"]')!.getAttribute("data-disabled"),
+        root.textContent ?? "",
+      ] as const;
+    };
+    const mid = await state(1);
+    expect([mid[0], mid[1]]).toEqual([null, null]);
+    expect(mid[2]).toContain("2 / 3");
+    const high = await state(99);
+    expect([high[0], high[1]]).toEqual([null, "true"]);
   });
 
   it("a check with no log is a status line, not a button", async () => {

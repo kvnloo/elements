@@ -20,6 +20,12 @@ describe("OpenUI app cards proof fixture", () => {
     for (const id of ids) expect(lines[0]).toContain(id as string);
   });
 
+  it("starts the Route card on step 2 so Previous and Next are both enabled", () => {
+    const route = lines.find((line) => line.startsWith("route = "))!;
+    expect(route).toMatch(/\], null, null, null, 1\)$/);
+    expect(route.match(/"(Head|Turn|Arrive)[^"]*"/g)!.length).toBeGreaterThanOrEqual(3);
+  });
+
   it("keeps parentheses and brackets balanced on every line", () => {
     for (const line of lines) {
       const text = line.replace(/"(?:[^"\\]|\\.)*"/g, '""');
