@@ -282,6 +282,14 @@ class UndoTimingBudget(unittest.TestCase):
         self.assertLess(short.index('shot("swipe-short-receipt")'), short.index("post_nodes = s.dump()"))
         self.assertIn("swiped_at=swiped_at", short)
 
+    def test_swipe_cancel_stays_below_force_touch_hold_threshold(self):
+        ts = (Path(__file__).resolve().parents[3] / "apps/mobile/src/z0/thread/threadPreviewLogic.ts").read_text()
+        hold_ms = int(re.search(r"export const FORCE_TOUCH_HOLD_MS = (\d+);", ts).group(1))
+        src = (Path(__file__).resolve().parent / "composer-swipe-e2e.py").read_text()
+        m = re.search(r"s\.swipe\(x0,\s*y,\s*x0 \+ int\(28 \* dp\),\s*y,\s*(\d+)\)", src)
+        self.assertIsNotNone(m)
+        self.assertLess(int(m.group(1)), hold_ms)
+
 
 if __name__ == "__main__":
     unittest.main()

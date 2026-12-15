@@ -216,7 +216,7 @@ def main():
             x0 = int(width * 0.22)
             dp = width / 411.0
             base = shot("card-rest")
-            s.swipe(x0, y, x0 + int(28 * dp), y, 400)  # past touch slop (a smaller drag is a tap now that taps work), under the 64dp arm
+            s.swipe(x0, y, x0 + int(28 * dp), y, 180)  # past touch slop (< 380ms FORCE_TOUCH_HOLD_MS, under 64dp arm)
             time.sleep(0.8)
             cancel = shot("swipe-cancel")
             card_top = max(0.0, card.bounds[1] / height)
@@ -227,7 +227,7 @@ def main():
             swiped_fp = card_fingerprint(nodes, card)  # before the swipe: proves the row is back on a full viewport
             s.swipe(x0, y, x0 + int(100 * dp), y, 500)  # 64dp <= 100dp < 176dp: Snooze
             swiped_at = time.monotonic()
-            time.sleep(0.4)  # FadeInDown is 120ms
+            time.sleep(0.25)  # FadeInDown is 120ms
             # The receipt auto-dismisses after RECEIPT_MS (8s). Capture it first (screencap ~1.5-2.5s), then dump FRESH
             # bounds and undo at once: Undo never taps bounds dumped before the screencap.
             shot("swipe-short-receipt")
@@ -245,7 +245,7 @@ def main():
             swiped_fp = card_fingerprint(nodes, cards[0]) if cards else frozenset()
             s.swipe(x0, y, x0 + int(220 * dp), y, 500)  # >= 176dp: Settle
             swiped_at = time.monotonic()
-            time.sleep(0.8)
+            time.sleep(0.4)  # FadeInDown is 120ms, RETURN_MS is 160ms
             post_nodes = s.dump()
             receipt_nodes = [n for n in post_nodes if has(n, "z0-swipe-receipt")]
             if not receipt_nodes:
