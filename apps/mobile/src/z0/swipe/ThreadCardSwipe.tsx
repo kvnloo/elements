@@ -227,7 +227,12 @@ export function ThreadCardSwipe({
         if (w > 0) cardWidth.set(w);
       }}
     >
-      <Animated.View pointerEvents="none" style={[styles.underlay, underlay]}>
+      <Animated.View
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={[styles.underlay, underlay]}
+      >
         <Animated.View style={[StyleSheet.absoluteFill, underlayContent]}>
           <Animated.View style={[styles.actionRow, styles.actionRowLeftEdge, clock]}>
             <SymbolView name="clock" size={ICON_SIZE} tintColor={snoozeAccent} type="monochrome" />

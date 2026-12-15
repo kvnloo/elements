@@ -243,11 +243,13 @@ def main():
             if cards:
                 y = (cards[0].bounds[1] + cards[0].bounds[3]) // 2
             swiped_fp = card_fingerprint(nodes, cards[0]) if cards else frozenset()
-            s.swipe(x0, y, x0 + int(220 * dp), y, 700)  # >= 176dp: Settle
+            s.swipe(x0, y, x0 + int(220 * dp), y, 500)  # >= 176dp: Settle
             swiped_at = time.monotonic()
             time.sleep(0.8)
             post_nodes = s.dump()
             receipt_nodes = [n for n in post_nodes if has(n, "z0-swipe-receipt")]
+            if not receipt_nodes:
+                shot("swipe-long-miss")
             nodes, undo_long = undo_swipe(s, width, height, nodes=post_nodes, swiped_fp=swiped_fp, swiped_at=swiped_at)
             check("swipe-long", bool(receipt_nodes), len(receipt_nodes))
             check("undo-receipt", bool(receipt_nodes), [n.label for n in receipt_nodes])

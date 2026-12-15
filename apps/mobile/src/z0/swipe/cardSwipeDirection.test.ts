@@ -80,6 +80,12 @@ describe("card swipe is rightward in either hand", () => {
     expect(source).toMatch(/action === "settle"\) playSettleWash\(\)/);
     expect(source).toContain("text-adaptive-emerald-600-400");
   });
+
+  it("hides the swipe underlay labels from accessibility trees", () => {
+    const source = NodeFS.readFileSync(new URL("./ThreadCardSwipe.tsx", import.meta.url), "utf8");
+    expect(source).toContain('importantForAccessibility="no-hide-descendants"');
+    expect(source).toContain("accessibilityElementsHidden");
+  });
 });
 
 describe("rowSwipeMode", () => {
