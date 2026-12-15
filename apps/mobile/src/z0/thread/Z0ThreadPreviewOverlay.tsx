@@ -352,10 +352,12 @@ function Z0ThreadPreviewOverlayBody() {
                     style={[styles.bubbleText, { color: isUser ? tokens.onAccent : tokens.ink }]}
                   >
                     {formatPreviewMarkdown(msg.text).map((line, lineIndex) => (
+                      // oxlint-disable-next-line react/no-array-index-key -- derived from msg.text each render; lines have no identity and are never reordered
                       <Text key={lineIndex}>
                         {lineIndex > 0 ? "\n" : ""}
                         {line.bullet ? "• " : ""}
                         {line.segments.map((seg, segIndex) => (
+                          // oxlint-disable-next-line react/no-array-index-key -- same derived, never-reordered segment list
                           <Text key={segIndex} style={seg.bold ? styles.bubbleBold : undefined}>
                             {seg.text}
                           </Text>
@@ -528,8 +530,8 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   headerBtn: {
-    width: 44,
-    height: 44,
+    width: 45,
+    height: 45,
     alignItems: "center",
     justifyContent: "center",
     borderRadius: 14,
@@ -575,13 +577,14 @@ const styles = StyleSheet.create({
   },
   actionsBar: {
     alignItems: "center",
+    flexWrap: "wrap",
     paddingHorizontal: 10,
     paddingVertical: 8,
     gap: 6,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   actionPill: {
-    minHeight: 44,
+    minHeight: 45,
     paddingHorizontal: 11,
     borderRadius: 16,
     borderWidth: 1,
