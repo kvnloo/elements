@@ -20,7 +20,6 @@ grade honestly are listed, with reasons, in surface_matrix_checks.ALLOWLIST and 
 from __future__ import annotations
 
 import argparse
-import fcntl
 import hashlib
 import json
 import os
@@ -39,6 +38,7 @@ import fsd  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import surface_matrix_checks as smc  # noqa: E402
 import surface_matrix_poll as smp  # noqa: E402
+from e2e_env import s22_device_lock  # noqa: E402
 
 LAST_RAW: list = [""]
 _parse_dump_xml = fsd.parse_dump_xml
@@ -60,7 +60,6 @@ SCHEME = os.environ.get("MATRIX_SCHEME", "t3code-preview")
 # json-uri:... pairing extra printed by scripts/mobile-showcase-fixture.ts (needs `adb reverse` per port)
 PAIR = os.environ.get("MATRIX_PAIR", "")
 PAIRED: list = []
-LOCK = Path.home() / ".local/state/s22-chatgpt.lock"
 THEMES = ["t3-chat", "grove", "ocean", "ember", "iris"]
 THEME_LABEL = {"t3-chat": "T3 Chat", "grove": "Grove", "ocean": "Ocean", "ember": "Ember", "iris": "Iris"}
 MIN_TOUCH_DP = 44
@@ -125,20 +124,6 @@ def node_contrast(img, bounds):
     return contrast(fg, bg)
 
 
-class Lease:
-    def __enter__(self):
-        LOCK.parent.mkdir(parents=True, exist_ok=True)
-        self.f = open(LOCK, "a+")
-        print("waiting for S22 lease...", flush=True)
-        fcntl.flock(self.f, fcntl.LOCK_EX)
-        print("lease held", flush=True)
-        return self
-
-    def __exit__(self, *a):
-        fcntl.flock(self.f, fcntl.LOCK_UN)
-        self.f.close()
-
-
 def adb(serial, *args):
     return subprocess.run(["adb", "-s", serial, *args], capture_output=True, text=True, timeout=30).stdout.strip()
 
@@ -191,7 +176,7 @@ def main():
     captured = 0
     deadline = time.time() + a.budget_min * 60
 
-    with Lease():
+    with s22_device_lock(a.serial):
         orig_scale = adb(a.serial, "shell", "settings", "get", "system", "font_scale")
         orig_file = out / "font_scale.orig"
         if orig_file.exists():  # a crashed run may have stranded a test scale; keep the first value
