@@ -161,8 +161,11 @@ export const RouteCard = memo(function RouteCard({ props }: { props: z.infer<typ
           style={{
             margin: 12,
             flexDirection: "row",
+            flexWrap: "wrap",
             alignItems: "center",
-            gap: 12,
+            justifyContent: "space-between",
+            columnGap: 12,
+            rowGap: 8,
             padding: 10,
             borderRadius: 12,
             borderWidth: 1,
@@ -172,44 +175,57 @@ export const RouteCard = memo(function RouteCard({ props }: { props: z.infer<typ
         >
           <View
             style={{
-              width: 28,
-              height: 28,
-              borderRadius: 14,
+              flexDirection: "row",
               alignItems: "center",
-              justifyContent: "center",
-              backgroundColor: theme.primary,
+              gap: 10,
+              flexGrow: 1,
+              flexShrink: 1,
+              minWidth: 180,
             }}
           >
-            <T theme={theme} weight="medium" size={12} color={theme.onPrimary}>
-              {step + 1}
+            <View
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: 14,
+                alignItems: "center",
+                justifyContent: "center",
+                backgroundColor: theme.primary,
+              }}
+            >
+              <T theme={theme} weight="medium" size={12} color={theme.onPrimary}>
+                {step + 1}
+              </T>
+            </View>
+            <T theme={theme} size={14} style={{ flex: 1 }}>
+              {props.steps[step]}
             </T>
           </View>
-          <T theme={theme} size={14} style={{ flex: 1 }}>
-            {props.steps[step]}
-          </T>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Previous step"
-            disabled={step === 0}
-            onPress={() => setStep(step - 1)}
-            style={{ opacity: step === 0 ? 0.35 : 1, ...STEP_BUTTON }}
-          >
-            <T theme={theme} size={18} color={theme.muted}>
-              ‹
-            </T>
-          </Pressable>
-          <T theme={theme} size={12} color={theme.muted}>{`${step + 1} / ${total}`}</T>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Next step"
-            disabled={step === total - 1}
-            onPress={() => setStep(step + 1)}
-            style={{ opacity: step === total - 1 ? 0.35 : 1, ...STEP_BUTTON }}
-          >
-            <T theme={theme} size={18} color={theme.muted}>
-              ›
-            </T>
-          </Pressable>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Previous step"
+              disabled={step === 0}
+              onPress={() => setStep(step - 1)}
+              style={{ opacity: step === 0 ? 0.35 : 1, ...STEP_BUTTON }}
+            >
+              <T theme={theme} size={18} color={theme.muted}>
+                ‹
+              </T>
+            </Pressable>
+            <T theme={theme} size={12} color={theme.muted}>{`${step + 1} / ${total}`}</T>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Next step"
+              disabled={step === total - 1}
+              onPress={() => setStep(step + 1)}
+              style={{ opacity: step === total - 1 ? 0.35 : 1, ...STEP_BUTTON }}
+            >
+              <T theme={theme} size={18} color={theme.muted}>
+                ›
+              </T>
+            </Pressable>
+          </View>
         </View>
       ) : null}
       <Footer theme={theme}>

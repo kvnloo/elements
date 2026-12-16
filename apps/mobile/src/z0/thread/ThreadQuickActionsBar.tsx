@@ -234,12 +234,15 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    flexWrap: "wrap",
+    columnGap: 8,
+    rowGap: 6,
     paddingHorizontal: 12,
     paddingBottom: 6,
   },
   pill: {
     ...DOCK_CAPSULE,
+    minHeight: 45,
     paddingHorizontal: 12,
     flexDirection: "row",
     alignItems: "center",

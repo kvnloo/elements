@@ -68,6 +68,7 @@ vi.mock("./useOpenUiCardFonts", () => ({ useOpenUiCardFontStyle: () => ({}) }));
 
 import { MailListCard } from "./MailListCard";
 import { PullRequestCard } from "./PullRequestCard";
+import { RideOptionsCard } from "./RideOptionsCard";
 import { RouteCard } from "./RouteCard";
 import { MIN_TOUCH } from "./appCardInk";
 
@@ -101,6 +102,19 @@ const CARDS = {
         minutes: 18,
         distance: "7 mi",
         steps: ["Head north", "Turn left", "Arrive"],
+      }}
+    />
+  ),
+  ride: (
+    <RideOptionsCard
+      props={{
+        app: "uber",
+        pickup: "Ferry Building",
+        dropoff: "Embarcadero",
+        options: [
+          { name: "UberX", minutes: 4, price: "$31.20", seats: 4 },
+          { name: "Comfort", minutes: 6, price: "$38.90", seats: 4, arrival: "9:42" },
+        ],
       }}
     />
   ),
@@ -232,6 +246,45 @@ describe("OpenUI app-card controls are at least 44dp", () => {
     expect(mid[2]).toContain("2 / 3");
     const high = await state(99);
     expect([high[0], high[1]]).toEqual([null, "true"]);
+  });
+
+  it("RouteCard step box wraps: step group keeps >= 180dp, pager cluster holds both step buttons", async () => {
+    const { root } = await controls(CARDS.route);
+    const prev = root.querySelector('[data-label="Previous step"]') as HTMLElement;
+    const pager = prev.parentElement!;
+    expect(JSON.parse(pager.dataset.style!)).toMatchObject({
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    });
+    expect(pager.querySelector('[data-label="Next step"]')).not.toBeNull();
+    const box = pager.parentElement!;
+    expect(JSON.parse(box.dataset.style!)).toMatchObject({ flexWrap: "wrap" });
+    expect(JSON.parse((box.firstElementChild as HTMLElement).dataset.style!)).toMatchObject({
+      flexDirection: "row",
+      gap: 10,
+      flexGrow: 1,
+      flexShrink: 1,
+      minWidth: 180,
+    });
+  });
+
+  it("RideOptionsCard rows grow (minHeight, not a fixed height) and keep the name unshrunk", async () => {
+    const { list, root } = await controls(CARDS.ride);
+    const rows = list.filter((c) => c.role === "button");
+    expect(rows.length).toBeGreaterThanOrEqual(2);
+    for (const row of rows) {
+      expect(row.style.height, row.label).toBeUndefined();
+      expect(Number(row.style.minHeight)).toBeGreaterThanOrEqual(64);
+      expect(Number(row.style.paddingVertical)).toBeGreaterThanOrEqual(8);
+    }
+    const name = [...root.querySelectorAll("span")].find((s) => s.textContent === "UberX")!;
+    expect(name.dataset.lines).toBeUndefined();
+    expect(JSON.parse(name.dataset.style ?? "{}")).not.toHaveProperty("flexShrink");
+    const meta = [...root.querySelectorAll("span")].find(
+      (s) => s.textContent === "Cheapest",
+    )!.parentElement!;
+    expect(JSON.parse(meta.dataset.style!)).toMatchObject({ flexWrap: "wrap" });
   });
 
   it("a check with no log is a status line, not a button", async () => {

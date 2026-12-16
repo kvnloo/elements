@@ -18,7 +18,7 @@ describe("swipe receipt", () => {
     vi.useRealTimers();
   });
 
-  it("stays for five seconds, then closes", () => {
+  it("stays for RECEIPT_MS, then closes", () => {
     const seen = subscribeForTest();
     showReceipt(receipt("Settled"));
     expect(seen.current()?.text).toBe("Settled");
