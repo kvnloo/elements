@@ -5,7 +5,7 @@ import { useMessages } from "gt-react-native";
 
 import type { AppSymbolName } from "../../../components/ui/AppSymbol";
 import { NativeWorkspaceTabActivityContext } from "../../../native/v5-workspace-context";
-import { armMemProbeSettle } from "../../../z0/memProbe";
+import { armMemProbePeriodic, armMemProbeSettle } from "../../../z0/memProbe";
 import { Z0ShellComposer } from "../../../z0/composer/Z0ShellComposer";
 import { ElementsIsland, type IslandStatusSummary } from "../../../z0/island/ElementsIsland";
 import { GesturePager, type GesturePagerRef } from "../../../z0/nav/GesturePager";
@@ -40,9 +40,11 @@ export function Z0WorkspaceShell(props: {
   const m = useMessages();
   const { width } = useWindowDimensions();
   const pagerRef = useRef<GesturePagerRef>(null);
-  // EXPO_PUBLIC_Z0_MEMPROBE=1 profiling builds only: one Hermes sample 12s after the shell mounts.
+  // EXPO_PUBLIC_Z0_MEMPROBE=1 profiling builds only: one Hermes sample 12s after the shell mounts, then one every 10s.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- arms and cancels an opt-in profiling timer, no state
   useEffect(() => armMemProbeSettle(), []);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- arms and cancels an opt-in profiling interval, no state
+  useEffect(() => armMemProbePeriodic(), []);
   const index = Math.max(0, props.tabs.indexOf(props.selected));
   const progress = useSharedValue(index);
   // Lazy-mount: a tab's subtree is built on first selection, then kept so swiping back is instant.

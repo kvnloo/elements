@@ -3,6 +3,7 @@
  * Logs `Z0MEMPROBE {json}` via console (no strip config found; not device-tested).
  */
 export const MEMPROBE_SETTLE_MS = 12_000;
+export const MEMPROBE_PERIOD_MS = 10_000;
 export const MEMPROBE_PREFIX = "Z0MEMPROBE ";
 
 interface HermesInternalLike {
@@ -38,6 +39,13 @@ export function armMemProbeSettle(): (() => void) | undefined {
   if (!memProbeEnabled()) return undefined;
   const handle = setTimeout(() => emitMemProbe("settle"), MEMPROBE_SETTLE_MS);
   return () => clearTimeout(handle);
+}
+
+/** Arms a `tick` sample every 10s so idle and fling arms both get a time series. Returns a cleanup, or `undefined` when disabled. */
+export function armMemProbePeriodic(): (() => void) | undefined {
+  if (!memProbeEnabled()) return undefined;
+  const handle = setInterval(() => emitMemProbe("tick"), MEMPROBE_PERIOD_MS);
+  return () => clearInterval(handle);
 }
 
 /** Test seam: restart the sequence counter. */
