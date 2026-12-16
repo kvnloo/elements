@@ -7,6 +7,7 @@ import Animated, { FadeIn, FadeOut, ZoomIn } from "react-native-reanimated";
 import { AppText } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
 import { cn } from "../../lib/cn";
+import { chartCaption } from "./chartCaption";
 import { RECEIPT_DOT, SECONDARY_PILL_OUTLINE, TONE_DOT } from "./feedCardTones";
 
 const TONE_TEXT: Readonly<Record<Tone, string>> = {
@@ -58,6 +59,7 @@ function Chart({ card }: { readonly card: Extract<FeedCard, { kind: "chart" }> }
   const { points, style, unit } = card.body;
   const min = Math.min(...points);
   const span = Math.max(...points) - min || 1;
+  const caption = chartCaption(unit);
   return (
     <View className="gap-1">
       <View className="h-16 flex-row items-end gap-0.5" accessibilityRole="image">
@@ -81,7 +83,7 @@ function Chart({ card }: { readonly card: Extract<FeedCard, { kind: "chart" }> }
           );
         })}
       </View>
-      {unit ? <AppText className="text-xs text-foreground-secondary">{unit}</AppText> : null}
+      {caption ? <AppText className="text-xs text-foreground-secondary">{caption}</AppText> : null}
     </View>
   );
 }
