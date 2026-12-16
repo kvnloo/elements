@@ -29,7 +29,6 @@ import { ThreadArrangementHost } from "./features/threads/ThreadArrangementSheet
 import * as Dialog from "./components/ui/Dialog";
 import Constants from "expo-constants";
 import { ResumeLockHost } from "./z0/ResumeLockHost";
-import { Z0ActionHost } from "./z0/actions/Z0ActionHost";
 import { CloudAuthProvider } from "./features/cloud/CloudAuthProvider";
 import { prepareNativeShowcaseCapture } from "./features/showcase/nativeShowcaseScene";
 import { installShowcaseCapture } from "./features/showcase/ShowcaseCaptureCoordinator";
@@ -127,6 +126,14 @@ const BiometricApprovalHost = afterLaunchSettled(
   () =>
     (require("./z0/BiometricApprovalSheet") as typeof import("./z0/BiometricApprovalSheet"))
       .BiometricApprovalHost,
+);
+
+// The action host pulls the feed cards, ephemeral overlay, elements bridge and driving-mode UI.
+// Z0 actions arrive from a connected environment, never before the first frame has latched.
+const Z0ActionHost = afterLaunchSettled(
+  () =>
+    (require("./z0/actions/Z0ActionHost") as typeof import("./z0/actions/Z0ActionHost"))
+      .Z0ActionHost,
 );
 
 if (process.env.EXPO_PUBLIC_SHOWCASE === "1") {

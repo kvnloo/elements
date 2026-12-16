@@ -18,4 +18,12 @@ describe("launch deferral contract", () => {
       /afterLaunchSettled\(\s*\(\) =>\s*\(require\("\.\/z0\/BiometricApprovalSheet"\)[^)]*\)\)\s*\.BiometricApprovalHost/u,
     );
   });
+
+  it("loads the z0 action host after the first latch, not at module evaluation", () => {
+    const app = read("App.tsx");
+    expect(app).not.toMatch(/^import .*z0\/actions\/Z0ActionHost/mu);
+    expect(app).toMatch(
+      /afterLaunchSettled\(\s*\(\) =>\s*\(require\("\.\/z0\/actions\/Z0ActionHost"\)[^)]*\)\)\s*\.Z0ActionHost/u,
+    );
+  });
 });
