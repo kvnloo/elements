@@ -1,6 +1,6 @@
 import type { FeedCard, Tone } from "@t3tools/z0-cards/envelope";
 import { routeCard } from "@t3tools/z0-cards/envelope";
-import { T, useGT, Var } from "gt-react-native";
+import { T, useGT, useMessages, Var } from "gt-react-native";
 import { Image, Linking, View } from "react-native";
 import Animated, { FadeIn, FadeOut, ZoomIn } from "react-native-reanimated";
 
@@ -59,7 +59,8 @@ function Chart({ card }: { readonly card: Extract<FeedCard, { kind: "chart" }> }
   const { points, style, unit } = card.body;
   const min = Math.min(...points);
   const span = Math.max(...points) - min || 1;
-  const caption = chartCaption(unit);
+  const resolve = useMessages();
+  const caption = chartCaption(unit, resolve);
   return (
     <View className="gap-1">
       <View className="h-16 flex-row items-end gap-0.5" accessibilityRole="image">

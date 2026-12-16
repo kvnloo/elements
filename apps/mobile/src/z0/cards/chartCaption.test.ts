@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { chartCaption } from "./chartCaption";
 import { Z0_GALLERY_CARDS } from "./cardGalleryFixtures";
@@ -19,5 +19,13 @@ describe("chartCaption", () => {
     const chart = Z0_GALLERY_CARDS.find((card) => card.kind === "chart");
     const body = chart?.body as { readonly unit?: string } | undefined;
     expect(chartCaption(body?.unit)).toBe("Values in k");
+  });
+
+  it("resolves through a custom resolver", () => {
+    const resolve = vi.fn(() => "Werte in k");
+    expect(chartCaption("k", resolve)).toBe("Werte in k");
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(chartCaption("  ", resolve)).toBeNull();
+    expect(resolve).toHaveBeenCalledTimes(1);
   });
 });
