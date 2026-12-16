@@ -227,7 +227,16 @@ vi.mock(
   "../../components/ui/AppSymbol",
   async () => await import("../../components/ui/AppSymbol.android"),
 );
-vi.mock("../../components/ui/Menu", async () => await import("../../components/ui/Menu.android"));
+const menuSeen = vi.hoisted(() => ({ actions: [] as ReadonlyArray<unknown>[] }));
+vi.mock("../../components/ui/Menu", async () => {
+  const real = await import("../../components/ui/Menu.android");
+  return {
+    Menu: (props: { actions: ReadonlyArray<unknown> } & Record<string, never>) => {
+      menuSeen.actions.push(props.actions);
+      return (real.Menu as (p: unknown) => ReactNode)(props);
+    },
+  };
+});
 vi.mock(
   "./thread-list-v2-row-appearance",
   async () => await import("./thread-list-v2-row-appearance.android"),
@@ -269,6 +278,7 @@ import {
   withoutSidebarRowItem,
 } from "@t3tools/client-runtime/thread-row-layout";
 import { ThreadListV2Row } from "./thread-list-v2-items";
+import { createSwipeRowActivation, SwipeRowActivationContext } from "../home/swipe-row-activation";
 // @ts-expect-error -- Vite `?raw` import; no ambient module type in this project.
 import rnghPatch from "../../../../../patches/react-native-gesture-handler@3.5.0.patch?raw";
 
@@ -423,5 +433,41 @@ describe("RNGH patch drift guard", () => {
   it("keeps the unpatched left wrapper the tally mock models", () => {
     // If PR #169's RNGH left-wrapper diet lands, update the mock and the EXPECTED tallies.
     expect(rnghPatch).not.toContain("renderLeftActions == null");
+  });
+});
+
+describe("ThreadListV2Row dormant menu gating (R57 L2)", () => {
+  const renderWith = (activeKeys: string[]) => {
+    const activation = createSwipeRowActivation();
+    activation.activate(activeKeys);
+    menuSeen.actions.length = 0;
+    const container = document.createElement("div");
+    const root = createRoot(container);
+    act(() =>
+      root.render(
+        <SwipeRowActivationContext value={activation}>
+          <ThreadListV2Row
+            {...(rowProps(makeThread()) as ComponentProps<typeof ThreadListV2Row>)}
+          />
+        </SwipeRowActivationContext>,
+      ),
+    );
+    const seen = [...menuSeen.actions];
+    act(() => root.unmount());
+    return seen;
+  };
+
+  it("builds no menu actions while the row is dormant (mid-scroll)", () => {
+    hoistedPr.current = null;
+    const seen = renderWith([]);
+    expect(seen.length).toBeGreaterThan(0);
+    for (const actions of seen) expect(actions).toHaveLength(0);
+  });
+
+  it("builds the full menu once the row is active", () => {
+    hoistedPr.current = null;
+    const seen = renderWith(["k"]);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.some((actions) => actions.length > 0)).toBe(true);
   });
 });
