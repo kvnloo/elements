@@ -122,6 +122,7 @@ import { BACK_TO_CALM_CANVAS_MIN_HEIGHT } from "./back-to-calm-canvas";
 import { threadListV2DrawDistance } from "./thread-list-draw-distance";
 import { SwipeableScrollGateProvider, useSwipeableScrollGate } from "./thread-swipe-actions";
 import { useFabScroll } from "./FabScrollContext";
+import { createReachScrollGate, createScrollOffsetBuffer } from "./home-scroll-js-gate";
 import { holdLaunchSplashForHomeRows, settleLaunchSplashHomeRows } from "./home-launch-splash";
 import {
   useWorkspaceTabControls,
@@ -322,6 +323,8 @@ export function HomeScreen(props: HomeScreenProps) {
   // One pending timer per scroll burst, not one per 16ms scroll event (see scroll-settle). Created
   // like swipeRowActivation above: React Compiler keeps both stable across renders.
   const rowActivationSettle = createScrollSettle({ quietMs: 200 });
+  const reachScrollGate = createReachScrollGate();
+  const scrollOffsetBuffer = createScrollOffsetBuffer();
   const compactZ0AndroidShell = Z0LIVE_ENABLED && Platform.OS === "android" && workspace !== null;
   // Calm empty-first opening: Zer0 sparks canvas first, threads one swipe/tap away.
   const [calmOpening, setCalmOpening] = useState(true);
@@ -349,12 +352,18 @@ export function HomeScreen(props: HomeScreenProps) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancels the pending row activation on unmount
   useEffect(() => () => rowActivationSettle.cancel(), [rowActivationSettle]);
   const handleListScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const rawY = event.nativeEvent.contentOffset.y;
-    reach.onScroll(rawY + contentTopInset);
+    const offsetY = event.nativeEvent.contentOffset.y + contentTopInset;
+    if (reachScrollGate(offsetY)) reach.onScroll(offsetY);
     onFabScroll?.(event);
-    if (workspace) workspace.recordScrollOffset("threads", Math.max(0, rawY + contentTopInset));
-    rowActivationSettle.touch(() => activateVisibleRows(listRef.current?.getState().data ?? []));
+    scrollOffsetBuffer.set(Math.max(0, offsetY));
+    rowActivationSettle.touch(() => {
+      flushScrollOffset();
+      activateVisibleRows(listRef.current?.getState().data ?? []);
+    });
   };
+  // The saved offset is only read when a search opens, so it is written once per rest.
+  const flushScrollOffset = () =>
+    scrollOffsetBuffer.flush((offset) => workspace?.recordScrollOffset("threads", offset));
   const trackListTouches = (event: GestureResponderEvent, started: boolean) => {
     const { changedTouches, touches } = event.nativeEvent;
     swipeRowActivation.trackTouches(
@@ -983,8 +992,13 @@ export function HomeScreen(props: HomeScreenProps) {
                 keyboardDismissMode="on-drag"
                 keyboardShouldPersistTaps="handled"
                 {...scrollGateHandlers}
+                onScrollEndDrag={() => {
+                  scrollGateHandlers.onScrollEndDrag();
+                  flushScrollOffset();
+                }}
                 onMomentumScrollEnd={() => {
                   scrollGateHandlers.onMomentumScrollEnd();
+                  flushScrollOffset();
                   emitMemProbe("home-scroll-end");
                 }}
                 scrollEventThrottle={16}
