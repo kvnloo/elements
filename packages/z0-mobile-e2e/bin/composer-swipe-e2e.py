@@ -46,7 +46,7 @@ from composer_swipe_checks import (  # noqa: E402
     wait_for_thread_cards,
 )
 
-from e2e_env import Z0_COMPONENT, Z0_PKG  # noqa: E402
+from e2e_env import Z0_COMPONENT, Z0_PKG, s22_device_lock  # noqa: E402
 
 PKG = Z0_PKG
 COMPONENT = Z0_COMPONENT
@@ -83,6 +83,11 @@ def main():
         "--es showcasePairingUrl so Home is populated. Default off (use when the device is already paired).",
     )
     args = ap.parse_args()
+    with s22_device_lock(args.serial):
+        _run(args)
+
+
+def _run(args):
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     receipt = {"serial": args.serial, "ok": False, "checks": {}, "failures": [], "focus": [], "screenshots": []}

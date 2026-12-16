@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path.home() / "workspace/repos/chatgpt-driver"))
 import fsd  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from e2e_env import Z0_COMPONENT, Z0_PKG, deep_link  # noqa: E402
+from e2e_env import Z0_COMPONENT, Z0_PKG, deep_link, s22_device_lock  # noqa: E402
 
 PKG = Z0_PKG
 COMPONENT = Z0_COMPONENT
@@ -264,4 +264,6 @@ if __name__ == "__main__":
     ap.add_argument("--serial", required=True)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
-    sys.exit(Run(a.serial, a.out).run())
+    with s22_device_lock(a.serial):
+        rc = Run(a.serial, a.out).run()
+    sys.exit(rc)

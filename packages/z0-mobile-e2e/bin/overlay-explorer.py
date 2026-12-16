@@ -164,7 +164,7 @@ def main():
     res = json.loads(mp.read_text()) if mp.exists() else {"cells": []}
     done = {c["cell"] for c in res["cells"]}
     deadline = time.time() + a.budget_min * 60
-    with sm.Lease():
+    with sm.s22_device_lock(a.serial):
         orig = sm.adb(a.serial, "shell", "settings", "get", "system", "font_scale")
         orig_file = out / "font_scale.orig"
         if orig_file.exists():

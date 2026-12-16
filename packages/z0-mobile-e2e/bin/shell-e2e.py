@@ -29,7 +29,7 @@ import fsd  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import shell_checks  # noqa: E402
 
-from e2e_env import Z0_COMPONENT, Z0_PKG  # noqa: E402
+from e2e_env import Z0_COMPONENT, Z0_PKG, s22_device_lock  # noqa: E402
 
 PKG = Z0_PKG
 COMPONENT = Z0_COMPONENT
@@ -49,6 +49,11 @@ def main():
     ap.add_argument("--serial", required=True)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
+    with s22_device_lock(args.serial):
+        _run(args)
+
+
+def _run(args):
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     receipt = {"serial": args.serial, "checks": {}, "failures": [], "focus": []}
