@@ -22,4 +22,24 @@ export const GLASS_PREWARM_FRAMES = 3;
 /** Wait after the launch latch so the warm-up lands once Home's first interactions have settled. */
 export const GLASS_PREWARM_IDLE_MS = 800;
 
+/** Calls `done` after `count` animation frames. The returned function cancels it. */
+export function afterFrames(
+  count: number,
+  done: () => void,
+  frame: {
+    readonly request: (cb: () => void) => number;
+    readonly cancel: (handle: number) => void;
+  } = { request: requestAnimationFrame, cancel: cancelAnimationFrame },
+): () => void {
+  let remaining = count;
+  let handle = 0;
+  const tick = () => {
+    remaining -= 1;
+    if (remaining <= 0) done();
+    else handle = frame.request(tick);
+  };
+  handle = frame.request(tick);
+  return () => frame.cancel(handle);
+}
+
 export const glassPrewarmGuard = createGlassPrewarmGuard();

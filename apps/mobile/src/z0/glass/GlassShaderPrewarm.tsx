@@ -2,7 +2,12 @@ import { useEffect, useState } from "react";
 import { Platform, StyleSheet } from "react-native";
 
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
-import { GLASS_PREWARM_FRAMES, GLASS_PREWARM_IDLE_MS, glassPrewarmGuard } from "./glassPrewarm";
+import {
+  afterFrames,
+  GLASS_PREWARM_FRAMES,
+  GLASS_PREWARM_IDLE_MS,
+  glassPrewarmGuard,
+} from "./glassPrewarm";
 import { Z0LiquidGlassView } from "./Z0LiquidGlassView";
 
 /**
@@ -29,13 +34,7 @@ export function GlassShaderPrewarm() {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- unmounts the warm-up view after it has drawn
   useEffect(() => {
     if (!mounted) return;
-    let frames = 0;
-    let handle = requestAnimationFrame(function tick() {
-      frames += 1;
-      if (frames >= GLASS_PREWARM_FRAMES) setMounted(false);
-      else handle = requestAnimationFrame(tick);
-    });
-    return () => cancelAnimationFrame(handle);
+    return afterFrames(GLASS_PREWARM_FRAMES, () => setMounted(false));
   }, [mounted]);
 
   if (!mounted) return null;
