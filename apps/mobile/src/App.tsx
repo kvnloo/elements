@@ -136,6 +136,13 @@ const Z0ActionHost = afterLaunchSettled(
       .Z0ActionHost,
 );
 
+// Compiles the lens glass shader while idle so ReachabilityHeader's first swipe does not.
+const GlassShaderPrewarm = afterLaunchSettled(
+  () =>
+    (require("./z0/glass/GlassShaderPrewarm") as typeof import("./z0/glass/GlassShaderPrewarm"))
+      .GlassShaderPrewarm,
+);
+
 if (process.env.EXPO_PUBLIC_SHOWCASE === "1") {
   prepareNativeShowcaseCapture();
 }
@@ -370,6 +377,7 @@ function AppContent() {
                 <ResumeLockHost />
                 <BiometricApprovalHost />
                 <Z0ActionHost navigate={linkToAppPath} />
+                <GlassShaderPrewarm />
               </NativeLayoutMetricsProvider>
             </GlobalVoiceInputControl>
             <OverlayPortalHost />

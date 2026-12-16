@@ -26,4 +26,16 @@ describe("launch deferral contract", () => {
       /afterLaunchSettled\(\s*\(\) =>\s*\(require\("\.\/z0\/actions\/Z0ActionHost"\)[^)]*\)\)\s*\.Z0ActionHost/u,
     );
   });
+
+  it("pre-warms the glass shader after the first latch, never at module evaluation", () => {
+    const app = read("App.tsx");
+    expect(app).not.toMatch(/^import .*glass\/GlassShaderPrewarm/mu);
+    expect(app).toMatch(
+      /afterLaunchSettled\(\s*\(\) =>\s*\(require\("\.\/z0\/glass\/GlassShaderPrewarm"\)[^)]*\)\)\s*\.GlassShaderPrewarm/u,
+    );
+  });
+
+  it("holds the Calm Sparks fetch until the launch has settled", () => {
+    expect(read("z0/sparks/CalmOpeningHost.tsx")).toContain("useZerSparks(useLaunchSettled())");
+  });
 });
