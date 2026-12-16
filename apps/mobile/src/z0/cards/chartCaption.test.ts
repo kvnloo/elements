@@ -1,3 +1,4 @@
+import type { MessageResolver } from "../../i18n/messages";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { chartCaption } from "./chartCaption";
@@ -22,7 +23,7 @@ describe("chartCaption", () => {
   });
 
   it("resolves through a custom resolver", () => {
-    const resolve = vi.fn(() => "Werte in k");
+    const resolve = vi.fn(() => "Werte in k") as unknown as MessageResolver;
     expect(chartCaption("k", resolve)).toBe("Werte in k");
     expect(resolve).toHaveBeenCalledTimes(1);
     expect(chartCaption("  ", resolve)).toBeNull();
