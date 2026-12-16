@@ -54,5 +54,5 @@ export function GlassShaderPrewarm() {
 }
 
 const styles = StyleSheet.create({
-  probe: { position: "absolute", top: 0, left: 0, width: 1, height: 1, opacity: 0.01 },
+  probe: { position: "absolute", top: 0, left: 0, width: 1, aspectRatio: 1, opacity: 0.01 },
 });
