@@ -6662,6 +6662,8 @@
     ]
   ],
   "8b479a8cc85ec5d8": "搜索会话",
+  "e74941be37aa47f4": [["_gt_1"], " active · ", ["_gt_2"], " threads in reach"],
+  "faed0df384f76d35": [["_gt_1"], " threads ready in thumb reach"],
   "d0e732994212572d": "Back to ideas",
   "f7aecd87810e8fea": "✦ Ideas",
   "265b5694c307f960": "正在搜索会话消息…",
@@ -11273,6 +11275,7 @@
       "v": "v"
     }
   ],
+  "705da89a0cfeb328": ["数值单位：", ["unit"]],
   "bbf9419b8e6f5802": "Home",
   "87001dba05eb330b": ["Run a command in ", ["_gt_1"]],
   "3c5bd60cebed6cdb": ["Reply to ", ["title"]],
@@ -11336,12 +11339,9 @@
   "d5e6c5bf1ddf711d": "No (stop asking)",
   "67ed8cd078bb9811": "No thanks",
   "9f742188f127e183": "主要工作区页面",
-  "ab0e3eace4b2c3bf": "Collapse pull-down reach header",
-  "e74941be37aa47f4": [["_gt_1"], " active · ", ["_gt_2"], " threads in reach"],
-  "faed0df384f76d35": [["_gt_1"], " threads ready in thumb reach"],
-  "0f69a88d032af30b": "Tap or scroll up to collapse",
   "159ef9fa71fdca97": "Collapse One UI reach header",
   "7524d9c7d1b6c6da": "Pull down for thumb reach",
+  "ab0e3eace4b2c3bf": "Collapse pull-down reach header",
   "759e059abd6a7235": "z0live is on this card",
   "ba43378de66d6d16": ["Approve ", ["count"], " safe"],
   "ebca1b949acd0b6f": [
