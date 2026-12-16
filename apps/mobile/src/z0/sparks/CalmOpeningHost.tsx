@@ -1,4 +1,5 @@
 import { setComposerDraftText } from "../../state/use-composer-drafts";
+import { useLaunchSettled } from "../../lib/launchSettled";
 import { HOME_COMPOSER_DRAFT_KEY } from "../composer/homeComposerIntent";
 import { z0Haptics } from "../gestures/z0Haptics";
 import { CalmSparkCanvas } from "./CalmSparkCanvas";
@@ -15,7 +16,9 @@ export function CalmOpeningHost(props: {
   readonly threadCount: number;
   readonly onRevealThreads: () => void;
 }) {
-  const { feed, settled, refresh, report } = useZerSparks(true);
+  // The canvas stays calm until the first fetch settles, so waiting for the launch latch changes no
+  // layout: the broker fetch and its pairing read just no longer compete with the first paint.
+  const { feed, settled, refresh, report } = useZerSparks(useLaunchSettled());
 
   return (
     <CalmSparkCanvas

@@ -29,8 +29,6 @@ import { ThreadArrangementHost } from "./features/threads/ThreadArrangementSheet
 import * as Dialog from "./components/ui/Dialog";
 import Constants from "expo-constants";
 import { ResumeLockHost } from "./z0/ResumeLockHost";
-import { BiometricApprovalHost } from "./z0/BiometricApprovalSheet";
-import { Z0ActionHost } from "./z0/actions/Z0ActionHost";
 import { CloudAuthProvider } from "./features/cloud/CloudAuthProvider";
 import { prepareNativeShowcaseCapture } from "./features/showcase/nativeShowcaseScene";
 import { installShowcaseCapture } from "./features/showcase/ShowcaseCaptureCoordinator";
@@ -115,10 +113,35 @@ import { pruneNewTaskFlowStates } from "./features/threads/new-task-flow-state";
 import { pruneNewTaskBranchCheckouts } from "./features/threads/new-task-branch-checkout-runtime";
 import { installAppUpdateChecksAfterFirstPaint } from "./features/updates/app-updates";
 import { perfProbe } from "./features/development/perf-probe-hooks";
+import { afterLaunchSettled } from "./lib/afterLaunchSettled";
+import { markLaunchSettled } from "./lib/launchSettled";
 
 import { consumeWindowGlassRestorePath } from "./z0/glass/native-window-glass";
 
 import "../global.css";
+
+// The sheet module builds the biometric gate at evaluation (P-256, SHA-256, expo-local-authentication,
+// expo-clipboard). Approvals poll from the first foreground after the first frame has latched.
+const BiometricApprovalHost = afterLaunchSettled(
+  () =>
+    (require("./z0/BiometricApprovalSheet") as typeof import("./z0/BiometricApprovalSheet"))
+      .BiometricApprovalHost,
+);
+
+// The action host pulls the feed cards, ephemeral overlay, elements bridge and driving-mode UI.
+// Z0 actions arrive from a connected environment, never before the first frame has latched.
+const Z0ActionHost = afterLaunchSettled(
+  () =>
+    (require("./z0/actions/Z0ActionHost") as typeof import("./z0/actions/Z0ActionHost"))
+      .Z0ActionHost,
+);
+
+// Compiles the lens glass shader while idle so ReachabilityHeader's first swipe does not.
+const GlassShaderPrewarm = afterLaunchSettled(
+  () =>
+    (require("./z0/glass/GlassShaderPrewarm") as typeof import("./z0/glass/GlassShaderPrewarm"))
+      .GlassShaderPrewarm,
+);
 
 if (process.env.EXPO_PUBLIC_SHOWCASE === "1") {
   prepareNativeShowcaseCapture();
@@ -276,6 +299,7 @@ function SplashScreenCoordinator() {
     hidden.current = true;
     settleLaunchSplashHomeRows();
     void SplashScreen.hide();
+    markLaunchSettled();
   }, [isReady, shellCachesRead, homeRowsPending, waitEnded]);
 
   return null;
@@ -353,6 +377,7 @@ function AppContent() {
                 <ResumeLockHost />
                 <BiometricApprovalHost />
                 <Z0ActionHost navigate={linkToAppPath} />
+                <GlassShaderPrewarm />
               </NativeLayoutMetricsProvider>
             </GlobalVoiceInputControl>
             <OverlayPortalHost />

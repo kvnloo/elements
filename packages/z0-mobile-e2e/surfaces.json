@@ -20,7 +20,7 @@
       "id": "dialog:App.tsx",
       "kind": "dialog",
       "file": "apps/mobile/src/App.tsx",
-      "line": 350,
+      "line": 374,
       "reach": {
         "tapPath": "opened by App.tsx (see journeys)"
       }
