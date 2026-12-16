@@ -134,7 +134,7 @@ vi.mock("react-native-gesture-handler/ReanimatedSwipeable", () => {
     readonly testID?: string;
   }) => {
     const none = { value: 0 };
-    // staging RNGH (PR #169 not merged): the left wrapper pair always mounts.
+    // Unpatched RNGH: the left wrapper pair always mounts.
     const left = AnimatedView({
       children: [props.renderLeftActions?.(none, none, {}), AnimatedView({})],
     });
@@ -265,7 +265,9 @@ vi.mock("../../components/EnvironmentMachineSymbol", () => ({
 vi.mock("../../components/ProviderIcon", async () => {
   const { host } = hosts;
   return {
-    ProviderInstanceIcon: () => host("View")({ children: host("Image")({}) }),
+    // Real structure for an SVG brand icon (claude) without a badge: the opacity lives on the
+    // Svg root, no wrapper views. components/ProviderIcon.test.tsx pins the real component.
+    ProviderInstanceIcon: () => host("RNSVG.Svg")({ children: host("RNSVG.Path")({}) }),
     providerInstanceNameLabel: () => "Claude",
   };
 });
@@ -402,7 +404,7 @@ const BADGE_PR = {
 const EXPECTED = {
   normal: 36,
   badges: 41,
-  slim: 21,
+  slim: 20,
 };
 
 describe("ThreadListV2Row host-element count (Android)", () => {
@@ -431,7 +433,7 @@ describe("ThreadListV2Row host-element count (Android)", () => {
 
 describe("RNGH patch drift guard", () => {
   it("keeps the unpatched left wrapper the tally mock models", () => {
-    // If PR #169's RNGH left-wrapper diet lands, update the mock and the EXPECTED tallies.
+    // If the RNGH left-wrapper diet patch lands, update the mock and the EXPECTED tallies.
     expect(rnghPatch).not.toContain("renderLeftActions == null");
   });
 });
