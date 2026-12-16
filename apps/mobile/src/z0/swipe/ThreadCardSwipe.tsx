@@ -10,7 +10,7 @@ import {
   type SwipeGeometry,
 } from "@t3tools/z0-gestures/swipe-detents";
 import { useGT } from "gt-react-native";
-import { use, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { AccessibilityInfo, StyleSheet, useWindowDimensions, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
@@ -29,7 +29,7 @@ import { useResolveClassNames } from "uniwind";
 import { swipeUnderlayContentStyle, swipeUnderlayWindowStyle } from "../motion/layoutFreeMotion";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { SwipeableScrollGateContext } from "../../features/home/thread-swipe-actions";
+import { useScrollGateEnabled } from "../../features/home/thread-swipe-actions";
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import { useReduceMotionEnabled } from "../../lib/appState";
 import {
@@ -102,7 +102,7 @@ export function ThreadCardSwipe({
 }) {
   const gt = useGT();
   const reducedMotion = useReduceMotionEnabled();
-  const scrollGateEnabled = use(SwipeableScrollGateContext);
+  const scrollGateEnabled = useScrollGateEnabled();
   const { width: screenWidth } = useWindowDimensions();
   const { themeVariables: theme, themeAppearance } = useAppearancePreferences();
   const dark = themeAppearance === "dark";
