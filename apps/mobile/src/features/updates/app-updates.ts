@@ -13,6 +13,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 
 import { m } from "../../i18n/messages";
+import { scheduleAfterNextFrame } from "../../lib/launchSettled";
 
 export type AppUpdateCheckState =
   | "idle"
@@ -535,16 +536,5 @@ export function installAppUpdateChecksAfterFirstPaint(
   return () => {
     cancel();
     disposeChecks?.();
-  };
-}
-
-function scheduleAfterNextFrame(run: () => void): () => void {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const frame = requestAnimationFrame(() => {
-    timer = setTimeout(run, 0);
-  });
-  return () => {
-    cancelAnimationFrame(frame);
-    clearTimeout(timer);
   };
 }

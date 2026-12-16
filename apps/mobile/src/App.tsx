@@ -115,6 +115,7 @@ import { pruneNewTaskFlowStates } from "./features/threads/new-task-flow-state";
 import { pruneNewTaskBranchCheckouts } from "./features/threads/new-task-branch-checkout-runtime";
 import { installAppUpdateChecksAfterFirstPaint } from "./features/updates/app-updates";
 import { perfProbe } from "./features/development/perf-probe-hooks";
+import { markLaunchSettled } from "./lib/launchSettled";
 
 import { consumeWindowGlassRestorePath } from "./z0/glass/native-window-glass";
 
@@ -276,6 +277,7 @@ function SplashScreenCoordinator() {
     hidden.current = true;
     settleLaunchSplashHomeRows();
     void SplashScreen.hide();
+    markLaunchSettled();
   }, [isReady, shellCachesRead, homeRowsPending, waitEnded]);
 
   return null;
