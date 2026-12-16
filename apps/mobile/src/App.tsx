@@ -29,7 +29,6 @@ import { ThreadArrangementHost } from "./features/threads/ThreadArrangementSheet
 import * as Dialog from "./components/ui/Dialog";
 import Constants from "expo-constants";
 import { ResumeLockHost } from "./z0/ResumeLockHost";
-import { BiometricApprovalHost } from "./z0/BiometricApprovalSheet";
 import { Z0ActionHost } from "./z0/actions/Z0ActionHost";
 import { CloudAuthProvider } from "./features/cloud/CloudAuthProvider";
 import { prepareNativeShowcaseCapture } from "./features/showcase/nativeShowcaseScene";
@@ -115,11 +114,20 @@ import { pruneNewTaskFlowStates } from "./features/threads/new-task-flow-state";
 import { pruneNewTaskBranchCheckouts } from "./features/threads/new-task-branch-checkout-runtime";
 import { installAppUpdateChecksAfterFirstPaint } from "./features/updates/app-updates";
 import { perfProbe } from "./features/development/perf-probe-hooks";
+import { afterLaunchSettled } from "./lib/afterLaunchSettled";
 import { markLaunchSettled } from "./lib/launchSettled";
 
 import { consumeWindowGlassRestorePath } from "./z0/glass/native-window-glass";
 
 import "../global.css";
+
+// The sheet module builds the biometric gate at evaluation (P-256, SHA-256, expo-local-authentication,
+// expo-clipboard). Approvals poll from the first foreground after the first frame has latched.
+const BiometricApprovalHost = afterLaunchSettled(
+  () =>
+    (require("./z0/BiometricApprovalSheet") as typeof import("./z0/BiometricApprovalSheet"))
+      .BiometricApprovalHost,
+);
 
 if (process.env.EXPO_PUBLIC_SHOWCASE === "1") {
   prepareNativeShowcaseCapture();

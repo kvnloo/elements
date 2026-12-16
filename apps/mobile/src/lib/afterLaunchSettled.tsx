@@ -9,10 +9,11 @@ import { useLaunchSettled } from "./launchSettled";
  */
 export function afterLaunchSettled<P extends object>(
   load: () => ComponentType<P>,
+  useSettled: () => boolean = useLaunchSettled,
 ): ComponentType<P> {
   const Host = lazyScreen(load);
   function AfterLaunchSettled(props: P) {
-    return useLaunchSettled() ? <Host {...props} /> : null;
+    return useSettled() ? <Host {...props} /> : null;
   }
   return AfterLaunchSettled;
 }
