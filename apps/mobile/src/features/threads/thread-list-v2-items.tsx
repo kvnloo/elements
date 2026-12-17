@@ -113,6 +113,7 @@ import {
 import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
+import { useJsProfileRender } from "../../z0/jsProfile";
 import {
   resolveSidebarRowLines,
   type SidebarRowLayout,
@@ -964,6 +965,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly searchQuery?: string;
   readonly simultaneousSwipeGesture?: ComponentProps<typeof ThreadSwipeable>["simultaneousWith"];
 }) {
+  useJsProfileRender("row.render");
   const { width: windowWidth } = useWindowDimensions();
   const metrics = useThreadRowMetrics();
   const gt = useGT();

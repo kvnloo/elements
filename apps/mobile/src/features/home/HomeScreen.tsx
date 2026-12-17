@@ -40,7 +40,7 @@ import {
 } from "react-native";
 import { NativeScrollViewMarker as ScrollViewMarker } from "../../native/NativeScrollViewMarker";
 import { GestureDetector, useNativeGesture } from "react-native-gesture-handler";
-import { jsProfile } from "../../z0/jsProfile";
+import { jsProfile, useJsProfileRender } from "../../z0/jsProfile";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -219,6 +219,7 @@ function renderHomeScrollView(props: ScrollViewProps) {
 }
 
 export function HomeScreen(props: HomeScreenProps) {
+  useJsProfileRender("home.render");
   const gt = useGT();
   const rowLayout = useThreadRowLayout();
   const m = useMessages();
@@ -313,11 +314,13 @@ export function HomeScreen(props: HomeScreenProps) {
   });
   const swipeRowActivation = createSwipeRowActivation();
   const activateVisibleRows = (rows: ReadonlyArray<ThreadListV2ListItem>) => {
-    const state = listRef.current?.getState();
-    if (state === undefined || !(state.end >= 0)) return;
-    swipeRowActivation.activate(
-      rows.slice(Math.max(0, state.start - 2), state.end + 3).map((row) => row.key),
-    );
+    jsProfile("home.activateVisibleRows", () => {
+      const state = listRef.current?.getState();
+      if (state === undefined || !(state.end >= 0)) return;
+      swipeRowActivation.activate(
+        rows.slice(Math.max(0, state.start - 2), state.end + 3).map((row) => row.key),
+      );
+    });
   };
   // Status-bar, accessibility and programmatic scrolls bypass the gate; activate visible rows after settling.
   // One pending timer per scroll burst, not one per 16ms scroll event (see scroll-settle). Created
@@ -548,7 +551,7 @@ export function HomeScreen(props: HomeScreenProps) {
     if (swipeEnabled) activateVisibleRows(threadListV2Items);
   }, [activateVisibleRows, swipeEnabled, threadListV2Items]);
 
-  const renderV2Item = ({ item }: { readonly item: ThreadListV2ListItem }) => {
+  const renderV2ItemBody = ({ item }: { readonly item: ThreadListV2ListItem }) => {
     if (item.type === "v2-pending") {
       const pendingScopeKey = scopedProjectKey(
         item.pendingTask.environmentId,
@@ -697,7 +700,11 @@ export function HomeScreen(props: HomeScreenProps) {
       />
     );
   };
-  const v2KeyExtractor = (item: ThreadListV2ListItem) => item.key;
+  const renderV2Item = (info: { readonly item: ThreadListV2ListItem }) =>
+    jsProfile("home.renderItem", () => renderV2ItemBody(info));
+  // LegendList gets no onViewableItemsChanged here, so there is no viewability callback to mark.
+  const v2KeyExtractor = (item: ThreadListV2ListItem) =>
+    jsProfile("home.keyExtractor", () => item.key);
 
   // extraData changes invalidate every visible row; put the minute clock on items to limit updates.
   const v2ExtraData = {

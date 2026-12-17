@@ -47,6 +47,7 @@ import Animated, {
 import { AppText as Text } from "../../components/ui/AppText";
 import type { MessageResolver } from "../../i18n/messages";
 import { setListScrolling } from "../../lib/list-scroll-activity";
+import { jsProfile } from "../../z0/jsProfile";
 import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
 import { SwipeRowActivationContext, type SwipeRowActivation } from "./swipe-row-activation";
 import { registerThreadDismissal } from "./thread-dismissal";
@@ -177,7 +178,7 @@ export function useSwipeableScrollGate(options?: {
   const update = useCallback((next: boolean) => {
     if (gateActiveRef.current !== next) {
       gateActiveRef.current = next;
-      setGateActive(next);
+      jsProfile("gate.update", () => setGateActive(next));
     }
   }, []);
   const clearSettle = useCallback(() => {
@@ -210,12 +211,14 @@ export function useSwipeableScrollGate(options?: {
 
   const onScrollBeginDrag = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      draggingRef.current = true;
-      momentumRef.current = false;
-      dragStartYRef.current = event.nativeEvent.contentOffset.y;
-      clearSettle();
-      setListScrolling(true, scrollOwnerRef.current);
-      externalOnScrollBeginDrag?.(event);
+      jsProfile("gate.onScrollBeginDrag", () => {
+        draggingRef.current = true;
+        momentumRef.current = false;
+        dragStartYRef.current = event.nativeEvent.contentOffset.y;
+        clearSettle();
+        setListScrolling(true, scrollOwnerRef.current);
+        externalOnScrollBeginDrag?.(event);
+      });
     },
     [clearSettle, externalOnScrollBeginDrag],
   );
