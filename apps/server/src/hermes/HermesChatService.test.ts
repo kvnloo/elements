@@ -11,7 +11,10 @@ import * as HermesChatService from "./HermesChatService.ts";
 const tempDirs: string[] = [];
 const savedHome = process.env["HERMES_HOME"];
 
-function seedProfile(dbPath: string, rows: ReadonlyArray<{ id: string; text: string; at: number }>) {
+function seedProfile(
+  dbPath: string,
+  rows: ReadonlyArray<{ id: string; text: string; at: number }>,
+) {
   NodeFS.mkdirSync(NodePath.dirname(dbPath), { recursive: true });
   const db = new NodeSqlite.DatabaseSync(dbPath);
   db.exec(`
@@ -56,7 +59,9 @@ describe("HermesChatService", () => {
     expect(empty.availability).toBe("hermes-off");
 
     const now = Date.now() / 1000;
-    seedProfile(NodePath.join(home, "state.db"), [{ id: "d1", text: "from default", at: now - 60 }]);
+    seedProfile(NodePath.join(home, "state.db"), [
+      { id: "d1", text: "from default", at: now - 60 },
+    ]);
     seedProfile(NodePath.join(home, "profiles", "tek", "state.db"), [
       { id: "t1", text: "from tek", at: now - 30 },
     ]);
