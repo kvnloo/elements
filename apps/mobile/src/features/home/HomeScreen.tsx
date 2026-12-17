@@ -7,7 +7,7 @@ import { useActiveNewTask } from "../../state/active-new-task";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import type { ThreadMoveDestination } from "../threads/threadOrder";
-import type { LegendListRef } from "@legendapp/list/react-native";
+import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import { THREAD_LIST_ROW_LAYOUT } from "../threads/threadListAnimations";
 import {
@@ -184,6 +184,22 @@ interface HomeScreenProps {
 }
 
 const ESTIMATED_THREAD_LIST_V2_ROW_HEIGHT = 72;
+
+/**
+ * Android uses the plain list: row layout animation and the header zIndex are iOS-only affordances
+ * that cost Android a reorder-barrier drawable on the list container and per-row layout hooks.
+ */
+const ANDROID_HOME_LIST = Platform.OS === "android";
+const HomeLegendList = (ANDROID_HOME_LIST
+  ? LegendList
+  : AnimatedLegendList) as unknown as typeof AnimatedLegendList;
+const homeListPlatformProps = ANDROID_HOME_LIST
+  ? {}
+  : {
+      itemLayoutAnimation: THREAD_LIST_ROW_LAYOUT,
+      // Lifted above the rows so an iOS filter menu's dismissal morph is not covered.
+      ListHeaderComponentStyle: { zIndex: 1 },
+    };
 // Pre-render distance is platform-specific (see thread-list-draw-distance).
 
 function HomeTopContentSpacer() {
@@ -938,8 +954,8 @@ function HomeScreenBody(props: HomeScreenProps) {
         <View className={cn("flex-1", Platform.OS !== "android" && contentBackground)}>
           <SwipeableScrollGateProvider gate={gate} activation={swipeRowActivation}>
             <GestureDetector gesture={homeListGesture}>
-              <AnimatedLegendList
-                itemLayoutAnimation={THREAD_LIST_ROW_LAYOUT}
+              <HomeLegendList
+                {...homeListPlatformProps}
                 ref={listRef}
                 onLoad={() => {
                   settleLaunchSplashHomeRows();
@@ -959,8 +975,6 @@ function HomeScreenBody(props: HomeScreenProps) {
                 recycleItems
                 extraData={v2ExtraData}
                 ListHeaderComponent={v2ListHeader}
-                // Lifted above the rows so an iOS filter menu's dismissal morph is not covered.
-                ListHeaderComponentStyle={{ zIndex: 1 }}
                 ListFooterComponent={
                   settledShelfExpanded && threadListV2Layout.hiddenSettledCount > 0 ? (
                     <ThreadListV2ShowMoreRow
