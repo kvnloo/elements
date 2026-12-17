@@ -813,6 +813,16 @@ describe("AntigravityAdapter auto-compaction", () => {
       const compaction = second.items.find((i) => i.type === "compaction");
       assert.equal(compaction?.status, "completed");
       assert.equal(compaction?.title, "Context compacted");
+      // Proof the next input shrank: the before count is the 150k session, the after count is
+      // the usage the agent reported when /compact ended.
+      assert.equal(
+        compaction?.type === "compaction" ? compaction.beforeTokenCount : undefined,
+        150_000,
+      );
+      assert.equal(
+        compaction?.type === "compaction" ? compaction.afterTokenCount : undefined,
+        12_000,
+      );
       assert.include(
         compaction?.type === "compaction" ? compaction.summary : undefined,
         "Summary of the conversation.",
@@ -3270,6 +3280,49 @@ describe("AntigravityAdapter mid-turn restart recovery", () => {
         assert.equal(agy.spawnCount(), 2);
         assert.deepEqual(resumedSessions, [SESSION_ID]);
       }).pipe(Effect.provide(layerSession)),
+  );
+
+  it.effect("takes usage from the native transcript when a silent prompt is retired", () =>
+    Effect.gen(function* () {
+      const profile = yield* makeAgyProfile("t3-agy-native-usage-");
+      const usageSent = yield* Deferred.make<void>();
+      const agy = yield* openAgyHarness({
+        profileDirectory: profile.dir,
+        flavorOverrides: {
+          hasPendingReply: () => Effect.succeed(false),
+          nativePromptUsage: () =>
+            Effect.succeed({
+              inputTokens: 400,
+              outputTokens: 25,
+              totalTokens: 1425,
+              cachedReadTokens: 1000,
+            }),
+        },
+        runtime: {
+          onStart: () => Effect.succeed(agyStartResult()),
+          onPrompt: Effect.fn("nativeUsage.onPrompt")(function* (_p, _o, ctrl) {
+            yield* ctrl.emitSessionUpdate(u.msg("Answer."));
+            yield* profile.writePlannerStep(0, { status: 3 });
+            yield* ctrl.emitSessionUpdate(AGY_USAGE);
+            yield* Deferred.succeed(usageSent, undefined);
+            return yield* Effect.never;
+          }),
+        },
+      });
+      const turn = yield* agy.thread.startTurn("turn 1");
+      yield* Deferred.await(usageSent);
+      yield* TestClock.adjust("10 seconds");
+      assert.equal((yield* turn.awaitTerminal()).status, "completed");
+      const id = yield* turn.providerTurnId;
+      const usage = agy.harness
+        .eventsOf("provider_turn.updated")
+        .find((e) => e.providerTurn.id === id && e.providerTurn.status === "completed")
+        ?.providerTurn.turnTokenUsage;
+      assert.equal(usage?.usageStatus, "complete");
+      assert.equal(usage?.inputTokens, 1400);
+      assert.equal(usage?.cachedInputTokens, 1000);
+      assert.equal(usage?.outputTokens, 25);
+    }).pipe(Effect.provide(layerSession)),
   );
 
   // regression: #53466 detach running non-daemon command after reply end so queued turns run and wake

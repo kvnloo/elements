@@ -878,6 +878,13 @@ export interface AcpAdapterFlavor {
   readonly hasPendingReply?: (sessionId: string) => Effect.Effect<boolean>;
   /** The model the agent ran the session's latest reply on, when ACP does not report it. */
   readonly executedModel?: (sessionId: string) => Effect.Effect<string | undefined>;
+  /**
+   * The session's latest prompt usage from the agent's own files, for a turn that settled
+   * without a prompt response (its runtime was recycled first).
+   */
+  readonly nativePromptUsage?: (
+    sessionId: string,
+  ) => Effect.Effect<EffectAcpSchema.Usage | undefined>;
   readonly assertComplete?: Effect.Effect<void, EffectAcpErrors.AcpError>;
   /** Interrupt the local prompt fiber before `session/cancel` (Grok wedged prompts). */
   readonly interruptPromptOnCancel?: boolean;
@@ -3290,6 +3297,8 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               readonly context: ActiveAcpTurn;
               readonly toolCallId: string;
               filtering: boolean;
+              /** The context size the agent reported when `/compact` ended: proof the next input shrank. */
+              afterUsedTokens?: number;
             }
           | undefined;
         const runtimeRestartRequired = yield* Ref.make(false);
@@ -7201,6 +7210,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
               ...(context.contextUsage?.usedTokens === undefined
                 ? {}
                 : { beforeTokenCount: context.contextUsage.usedTokens }),
+              ...(typeof toolCall.data.compactionAfterTokens === "number"
+                ? { afterTokenCount: toolCall.data.compactionAfterTokens }
+                : {}),
             };
             if (status === "completed") {
               context.contextUsage = null;
@@ -8358,6 +8370,9 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             const tool = compacting.context.tools.get(compacting.toolCallId);
             if (summary !== undefined && tool !== undefined && !compacting.context.finalized) {
               yield* emitTool(compacting.context, appendToolOutputText(tool, summary));
+            }
+            if (update.sessionUpdate === "usage_update" && Number.isFinite(update.used)) {
+              compacting.afterUsedTokens = Math.max(0, Math.round(update.used));
             }
             return;
           }
@@ -11527,6 +11542,14 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
             });
           }
           yield* reportAgentModeChanges(context.input.threadId);
+          if (
+            flavor.reportsPerTurnPromptUsage === true &&
+            flavor.nativePromptUsage !== undefined &&
+            settledStatus === "completed" &&
+            context.promptUsage === undefined
+          ) {
+            context.promptUsage = yield* flavor.nativePromptUsage(context.nativeThreadId);
+          }
           const executedModel =
             flavor.executedModel === undefined
               ? undefined
@@ -12835,7 +12858,19 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 yield* emitTool(
                   context,
                   outcome.error === undefined
-                    ? { ...current, title: "Context compacted", status: "completed" }
+                    ? {
+                        ...current,
+                        title: "Context compacted",
+                        status: "completed",
+                        ...(phase.afterUsedTokens === undefined
+                          ? {}
+                          : {
+                              data: {
+                                ...current.data,
+                                compactionAfterTokens: phase.afterUsedTokens,
+                              },
+                            }),
+                      }
                     : {
                         ...current,
                         status: "failed",
