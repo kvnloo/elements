@@ -309,6 +309,7 @@ import * as AnalyticsService from "./telemetry/AnalyticsService.ts";
 import { commandFeatureUsage, featureUsage } from "./telemetry/FeatureUsage.ts";
 import type { TelemetryOwner } from "./telemetry/Identify.ts";
 import * as UsageService from "./usage/UsageService.ts";
+import * as HermesChatService from "./hermes/HermesChatService.ts";
 import * as TraceDiagnostics from "./diagnostics/TraceDiagnostics.ts";
 import * as TriageService from "./triage/TriageService.ts";
 import * as PullRequestService from "./pullRequest/PullRequestService.ts";
@@ -3388,6 +3389,7 @@ const layerWsRpc = (
                 Effect.orElseSucceed(() => null),
               );
         const usage = yield* UsageService.UsageService;
+        const hermesChat = yield* HermesChatService.HermesChatService;
         const worktreeSetupTracker = yield* WorktreeSetupTracker.WorktreeSetupTracker;
         const projectCloneTracker = yield* ProjectCloneTracker.ProjectCloneTracker;
         const repositoryIdentityResolver =
@@ -4328,6 +4330,8 @@ const layerWsRpc = (
             processResourceMonitor.readHistory(input),
           [WS_METHODS.serverGetUsageSummary]: (input) => usage.readSummary(input),
           [WS_METHODS.serverRefreshUsageRates]: (_input) => usage.refreshRates,
+          [WS_METHODS.hermesChatList]: (input) => hermesChat.list(input),
+          [WS_METHODS.hermesChatTranscript]: (input) => hermesChat.transcript(input),
           [WS_METHODS.serverCheckOtlpEndpoint]: (input) => otlpEndpointCheck.check(input),
           [WS_METHODS.serverListTextGeneratorModels]: (input) => textGenerators.listModels(input),
           [WS_METHODS.serverPrepareTriage]: (input) => triage.prepare(input),

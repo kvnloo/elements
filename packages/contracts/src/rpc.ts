@@ -441,6 +441,12 @@ import {
   ProviderConsumeResetCreditInput,
   ProviderConsumeResetCreditResult,
 } from "./providerUsageLimits.ts";
+import {
+  HermesChatListInput,
+  HermesChatListResult,
+  HermesChatTranscript,
+  HermesChatTranscriptInput,
+} from "./hermesChat.ts";
 import { UsagePricing, UsageReadError, UsageSummary, UsageSummaryInput } from "./usage.ts";
 import {
   StorageCleanupReport,
@@ -683,6 +689,8 @@ export const WS_METHODS = {
   serverReportClientActivity: "server.reportClientActivity",
   serverGetUsageSummary: "server.getUsageSummary",
   serverRefreshUsageRates: "server.refreshUsageRates",
+  hermesChatList: "hermes.chatList",
+  hermesChatTranscript: "hermes.chatTranscript",
 
   workflowsSubscribe: "workflows.subscribe",
   workflowsCounts: "workflows.counts",
@@ -1324,6 +1332,18 @@ const WsServerGetUsageSummaryRpc = Rpc.make(WS_METHODS.serverGetUsageSummary, {
 const WsServerRefreshUsageRatesRpc = Rpc.make(WS_METHODS.serverRefreshUsageRates, {
   payload: Schema.Struct({}),
   success: UsagePricing,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsHermesChatListRpc = Rpc.make(WS_METHODS.hermesChatList, {
+  payload: HermesChatListInput,
+  success: HermesChatListResult,
+  error: EnvironmentAuthorizationError,
+});
+
+const WsHermesChatTranscriptRpc = Rpc.make(WS_METHODS.hermesChatTranscript, {
+  payload: HermesChatTranscriptInput,
+  success: HermesChatTranscript,
   error: EnvironmentAuthorizationError,
 });
 
@@ -2794,6 +2814,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsServerPrepareTriageRpc,
   WsServerGetUsageSummaryRpc,
   WsServerRefreshUsageRatesRpc,
+  WsHermesChatListRpc,
+  WsHermesChatTranscriptRpc,
   WsServerSignalProcessRpc,
   WsWorkflowsSubscribeRpc,
   WsWorkflowsCountsRpc,
