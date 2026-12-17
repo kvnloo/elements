@@ -529,7 +529,6 @@ export function ThreadSwipeable(props: ThreadSwipeableProps) {
     translation: SharedValue<number>,
     methods: SwipeableMethods,
   ) => {
-    if (dormant) return null;
     // RNGH measures the slot when the pan activates, before JS receives the start-drag event.
     return (
       <View style={actionSlotStyle}>
@@ -588,7 +587,8 @@ export function ThreadSwipeable(props: ThreadSwipeableProps) {
             onSwipeableWillOpen={handleWillOpen}
             overshootFriction={1}
             overshootRight
-            renderRightActions={renderRightActions}
+            // Dormant rows drop the action slot view; the children subtree is unchanged, so waking never remounts.
+            renderRightActions={dormant ? undefined : renderRightActions}
             rightThreshold={actionsWidth * 0.42}
             // Only iPad trackpad pans need rows to swipe while the list scrolls; on Android touch it
             // lets a diagonal swipe scroll the list, which the scroll gate turns into a closed row.

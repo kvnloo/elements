@@ -186,6 +186,8 @@ export function providerInstanceNameLabel(props: {
     : null;
 }
 
+const DIMMED_ICON_STYLE = { opacity: 0.6 } as const;
+
 export function ProviderInstanceIcon(props: {
   readonly iconUrl?: string | null;
   readonly provider: string | null | undefined;
@@ -197,6 +199,13 @@ export function ProviderInstanceIcon(props: {
   readonly surfaceClassName?: string;
 }) {
   const accentColor = normalizeProviderAccentColor(props.accentColor);
+  if (!props.showBadge) {
+    return (
+      <View style={DIMMED_ICON_STYLE}>
+        <ProviderIcon iconUrl={props.iconUrl} provider={props.provider} size={props.size} />
+      </View>
+    );
+  }
   return (
     <View style={{ position: "relative" }}>
       <View style={{ opacity: 0.6 }}>
