@@ -19,6 +19,14 @@ const escapedWorkspaceRoot = workspaceRoot.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"
 const generatedDeviceStreamRoot = path.join(__dirname, ".generated", "device-stream");
 const generatedPreviewStreamRoot = path.join(__dirname, ".generated", "preview-stream");
 
+// Evaluate a module on first use instead of at bundle start, so launch skips the code Home's first
+// frame never calls. Revert this block alone if an import-order side effect surfaces.
+config.transformer = {
+  ...config.transformer,
+  getTransformOptions: async () => ({
+    transform: { experimentalImportSupport: true, inlineRequires: true },
+  }),
+};
 config.watchFolders = [...new Set([...(config.watchFolders ?? []), workspaceRoot])];
 config.resolver = {
   ...config.resolver,
