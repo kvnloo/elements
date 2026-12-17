@@ -40,6 +40,7 @@ import {
 } from "react-native";
 import { NativeScrollViewMarker as ScrollViewMarker } from "../../native/NativeScrollViewMarker";
 import { GestureDetector, useNativeGesture } from "react-native-gesture-handler";
+import { jsProfileRender } from "../../z0/jsProfile";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -217,7 +218,7 @@ function renderHomeScrollView(props: ScrollViewProps) {
   return <HomeScrollView {...props} />;
 }
 
-export function HomeScreen(props: HomeScreenProps) {
+function HomeScreenBody(props: HomeScreenProps) {
   const gt = useGT();
   const rowLayout = useThreadRowLayout();
   const m = useMessages();
@@ -1011,3 +1012,5 @@ export function HomeScreen(props: HomeScreenProps) {
     </View>
   );
 }
+
+export const HomeScreen = jsProfileRender("home.render", HomeScreenBody);

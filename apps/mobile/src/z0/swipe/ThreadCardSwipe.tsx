@@ -38,6 +38,7 @@ import {
   themeColorWithAlpha,
 } from "../../lib/mobileTheme";
 import { z0Haptics } from "../gestures/z0Haptics";
+import { jsProfileRender } from "../jsProfile";
 import { criticalProgress } from "../nav/pagerMotion";
 import {
   CARD_SWIPE_ACTIVE_OFFSET_X,
@@ -91,7 +92,7 @@ function fireHaptic(kind: DetentHaptic) {
  * claims the card. A Settle commit washes the full card in the success green. Uses a rounded clipping frame and opaque-backed high-contrast action pills so
  * the swipe tray reads cleanly against live wallpapers without rectangular bleed.
  */
-export function ThreadCardSwipe({
+function ThreadCardSwipeBody({
   children,
   canSnooze,
   onCommit,
@@ -276,6 +277,8 @@ export function ThreadCardSwipe({
     </View>
   );
 }
+
+export const ThreadCardSwipe = jsProfileRender("cardSwipe.render", ThreadCardSwipeBody);
 
 const styles = StyleSheet.create({
   clip: {
