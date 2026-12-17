@@ -1,0 +1,2 @@
+{"baseline_sha256": "cd3d740a0380334f590d21f8d1c4dc8c00ef27a7d693506026fb1de2a6c0802e", "evidence_ref": "genesis", "op": "promote", "sha256": "cd3d740a0380334f590d21f8d1c4dc8c00ef27a7d693506026fb1de2a6c0802e", "ts": 1797404710.5315504}
+{"baseline_sha256": "cd3d740a0380334f590d21f8d1c4dc8c00ef27a7d693506026fb1de2a6c0802e", "evidence_ref": "tier_b:20261216", "op": "promote", "sha256": "af9aba985b01f204d88afe8431d05485ee97ed21d293a3b1238a42f67b26d10e", "ts": 1797405664.1365244}

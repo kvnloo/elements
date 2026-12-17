@@ -1,0 +1,9 @@
+{
+ "sha": "ee7a9f51384c4cf970c8b9b54249270636e6c0a67dfea99b797b2a17e1315ee2",
+ "ids": [
+  "B01_indexed_line_loop",
+  "B13_flush_literal_chunk",
+  "B15_bom_check_charcode"
+ ],
+ "loc": 13
+}

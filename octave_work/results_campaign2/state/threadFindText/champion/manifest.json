@@ -1,0 +1,17 @@
+{
+  "artifacts": {
+    "af9aba985b01f204d88afe8431d05485ee97ed21d293a3b1238a42f67b26d10e": {
+      "admitted_at": 1797405664.135284,
+      "baseline_sha256": "cd3d740a0380334f590d21f8d1c4dc8c00ef27a7d693506026fb1de2a6c0802e",
+      "evidence_ref": "tier_b:20261216",
+      "name": "artifact-af9aba985b01"
+    },
+    "cd3d740a0380334f590d21f8d1c4dc8c00ef27a7d693506026fb1de2a6c0802e": {
+      "admitted_at": 1797404710.5302632,
+      "baseline_sha256": "cd3d740a0380334f590d21f8d1c4dc8c00ef27a7d693506026fb1de2a6c0802e",
+      "evidence_ref": "genesis",
+      "name": "artifact-cd3d740a0380"
+    }
+  },
+  "schema": 1
+}

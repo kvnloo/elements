@@ -1,0 +1,79 @@
+--- a/packages/shared/src/threadFindText.ts
++++ b/packages/shared/src/threadFindText.ts
+@@ -178,23 +178,42 @@
+       : insightProcessor
+     : processor;
+   const tree = renderer.runSync(renderer.parse(markdown), markdown);
+-  const resolvedPaths = (hrefs: string[]) =>
+-    hrefs.flatMap((href) => {
++  const resolvedPaths = (hrefs: string[]) => {
++    const out: string[] = [];
++    for (const href of hrefs) {
+       const resolved = resolveMarkdownFileLink(href, cwd, cwd, homeDirectory);
+-      return resolved ? [resolved.position.path] : [];
+-    });
+-  const paths = [
+-    ...resolvedPaths(
+-      extractMarkdownLinkHrefs(renderCodexInlineDirectivesAsMarkdown(markdown, { gfm: true })).map(
+-        (href) => encodeMarkdownLinkBoundaryWhitespace(decodeMarkdownLinkEscapes(href), true),
+-      ),
+-    ),
+-    // Inline `C:\x` that chat keeps as code is not a chip, so it takes no part in naming.
+-    ...resolvedPaths(
+-      extractInlineCodeSpans(markdown).flatMap((span) => inlineCodeFilePathCandidate(span) ?? []),
+-    ).filter((path) => windowsDrivePaths !== false || !isWindowsDrivePath(path)),
+-  ];
+-  const parentSuffixes = buildFileLinkParentSuffixByPath(paths);
++      if (resolved) out.push(resolved.position.path);
++    }
++    return out;
++  };
++  // Chip naming needs every linked path, but only once the first chip renders.
++  let parentSuffixes: ReturnType<typeof buildFileLinkParentSuffixByPath> | undefined;
++  const fileParentSuffixes = () => {
++    if (parentSuffixes !== undefined) return parentSuffixes;
++    const linkSource = markdown.includes(":codex-file-citation")
++      ? renderCodexInlineDirectivesAsMarkdown(markdown, { gfm: true })
++      : markdown;
++    const paths = [
++      ...(linkSource.includes("](")
++        ? resolvedPaths(
++            extractMarkdownLinkHrefs(linkSource).map((href) =>
++              encodeMarkdownLinkBoundaryWhitespace(decodeMarkdownLinkEscapes(href), true),
++            ),
++          )
++        : []),
++      // Inline `C:\x` that chat keeps as code is not a chip, so it takes no part in naming.
++      ...(markdown.includes("`")
++        ? resolvedPaths(
++            extractInlineCodeSpans(markdown).flatMap(
++              (span) => inlineCodeFilePathCandidate(span) ?? [],
++            ),
++          ).filter((path) => windowsDrivePaths !== false || !isWindowsDrivePath(path))
++        : []),
++    ];
++    parentSuffixes = buildFileLinkParentSuffixByPath(paths);
++    return parentSuffixes;
++  };
++  const hasSkillSigil = skills.length > 0 && /\p{Sc}/u.test(markdown);
+   const segments: string[] = [];
+   let text = "";
+   let trimFloor = 0;
+@@ -276,7 +295,7 @@
+         } else if (node.tagName === "img" && inAnchor) {
+           // A chip inside a link would nest links, so ChatMarkdown shows the alt text instead.
+           text += String(node.properties?.alt ?? "") || fileBasename(resolved.position.path);
+-        } else text += fileLinkLabel(resolved.position, parentSuffixes);
++        } else text += fileLinkLabel(resolved.position, fileParentSuffixes());
+         return;
+       }
+     }
+@@ -296,7 +315,7 @@
+     if (block) flush();
+     if (node.type === "text" || (userMessage && node.type === "raw")) {
+       let value = node.value ?? "";
+-      if (inlineSkills) {
++      if (inlineSkills && hasSkillSigil) {
+         let cursor = 0;
+         let rendered = "";
+         for (const { start, end, skill } of matchInlineSkills(value, skills)) {
