@@ -50,10 +50,10 @@ function hostCount(node: ReactNode): number {
 }
 
 describe("ProviderInstanceIcon host views", () => {
-  it("renders a Claude logo as View + Svg + Path with no extra opacity wrapper (was 4 hosts)", () => {
+  it("renders a Claude logo as Svg + Path with its dimming on the Svg itself (was 4 hosts)", () => {
     expect(
       hostCount(<ProviderInstanceIcon provider="claudeAgent" displayName="Claude" size={14} />),
-    ).toBe(3);
+    ).toBe(2);
   });
 
   it("keeps the badge wrapper only when a badge is shown", () => {
