@@ -13,6 +13,12 @@ import {
   EVENT_LOG_PRUNE_MARK,
   EVENT_LOG_PRUNED_THROUGH,
 } from "../persistence/OrchestrationEventStore.ts";
+import {
+  appendEventArchive,
+  eventLogRetentionDays,
+  isEventArchiveEnabled,
+  resolveArchiveDirectory,
+} from "../persistence/EventArchive.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 
 export class ProjectionMaintenanceError extends Schema.TaggedError<ProjectionMaintenanceError>()(
@@ -52,7 +58,8 @@ export class ProjectionMaintenanceV2 extends Context.Service<
 >()("t3/orchestration-v2/ProjectionMaintenance/ProjectionMaintenanceV2") {}
 
 // Reconnect replay and command-id retries read this tail; older cursors resync from a snapshot.
-const RETAINED_EVENT_HISTORY = Duration.days(1);
+// T3_EVENT_LOG_RETENTION_DAYS overrides the default of one day.
+const retainedEventHistory = () => Duration.days(eventLogRetentionDays());
 // Small pages bound work on the reader worker and synchronous fallback.
 const PAGE_SIZE = 50;
 const REFERENCE_SCAN_WINDOW = 1000;
@@ -109,6 +116,42 @@ export const layer: Layer.Layer<ProjectionMaintenanceV2, never, SqlClient.SqlCli
         last_sequence = excluded.last_sequence,
         updated_at = excluded.updated_at
     `;
+
+    // Archives the rows a delete is about to remove. Returns false when the archive could not be
+    // written, and the caller then must not delete (fail closed). Runs inside the delete's
+    // transaction so the archived rows are exactly the rows the same transaction deletes.
+    let databaseFile: string | undefined | null = null;
+    let lastArchiveWarning = 0;
+    const archiveBeforeDelete = Effect.fnUntraced(function* (sequences: ReadonlyArray<number>) {
+      if (sequences.length === 0 || !isEventArchiveEnabled()) return true;
+      if (databaseFile === null) {
+        const databases = yield* sql<{ readonly name: string; readonly file: string }>`
+          PRAGMA database_list
+        `.pipe(Effect.orElseSucceed(() => []));
+        databaseFile = databases.find((database) => database.name === "main")?.file;
+      }
+      const directory = resolveArchiveDirectory(databaseFile);
+      if (directory === undefined) return true;
+      const rows = yield* sql<Record<string, unknown>>`
+        SELECT * FROM orchestration_events
+        WHERE sequence IN ${sql.in(sequences)}
+        ORDER BY sequence ASC
+      `;
+      const attempt = yield* Effect.try({
+        try: () => appendEventArchive(directory, rows),
+        catch: (cause) => new ProjectionMaintenanceError({ operation: "archive events", cause }),
+      }).pipe(Effect.result);
+      if (attempt._tag === "Success") return true;
+      const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+      if (nowMs - lastArchiveWarning > 60_000) {
+        lastArchiveWarning = nowMs;
+        yield* Effect.logWarning(
+          "event archive write failed; skipping event-log delete so no rows are lost",
+          { directory, cause: String(attempt.failure.cause) },
+        );
+      }
+      return false;
+    });
 
     // Collects anchors whose prompt later rows borrow through promptSequence.
     const readPromptReferences = Effect.fnUntraced(function* (
@@ -209,6 +252,7 @@ export const layer: Layer.Layer<ProjectionMaintenanceV2, never, SqlClient.SqlCli
               }
               const obsolete = candidates.filter((sequence) => !referenced.has(sequence));
               if (obsolete.length === 0) return 0;
+              if (!(yield* archiveBeforeDelete(obsolete))) return 0;
               yield* sql`DELETE FROM orchestration_events WHERE sequence IN ${sql.in(obsolete)}`;
               return obsolete.length;
             }),
@@ -252,8 +296,13 @@ export const layer: Layer.Layer<ProjectionMaintenanceV2, never, SqlClient.SqlCli
         const obsolete = rows.filter((row) => row.imported === 1).map((row) => row.sequence);
         yield* Effect.yieldNow;
         if (obsolete.length > 0) {
-          yield* sql`DELETE FROM orchestration_events WHERE sequence IN ${sql.in(obsolete)}`;
-          deletedEventCount += obsolete.length;
+          deletedEventCount += yield* sql.withTransaction(
+            Effect.gen(function* () {
+              if (!(yield* archiveBeforeDelete(obsolete))) return 0;
+              yield* sql`DELETE FROM orchestration_events WHERE sequence IN ${sql.in(obsolete)}`;
+              return obsolete.length;
+            }),
+          );
           yield* Effect.yieldNow;
         }
         yield* betweenPages;
@@ -473,9 +522,11 @@ export const layer: Layer.Layer<ProjectionMaintenanceV2, never, SqlClient.SqlCli
           `);
         }
         // Keep only what the pruner keeps for any stream: replay still delivers the deletion.
-        yield* drain(sql`
-          DELETE FROM orchestration_events
-          WHERE sequence IN (
+        // Select, archive, and delete the same sequences in one transaction.
+        yield* drain(
+          sql.withTransaction(
+            Effect.gen(function* () {
+              const batch = yield* sql<{ readonly sequence: number }>`
             SELECT sequence FROM orchestration_events
               INDEXED BY idx_orchestration_events_agent_stream_sequence
             WHERE application_event_version = 2
@@ -491,13 +542,20 @@ export const layer: Layer.Layer<ProjectionMaintenanceV2, never, SqlClient.SqlCli
                   AND aggregate_kind = 'thread'
                   AND stream_id = ${threadId}
               )
+              AND ${stillDeleted}
             -- Newest first: a row borrowing its prompt goes before the anchor it borrows from.
             ORDER BY sequence DESC
             LIMIT ${PURGE_BATCH_SIZE}
-          )
-            AND ${stillDeleted}
-          RETURNING 1 AS purged
-        `);
+          `;
+              const sequences = batch.map((row) => row.sequence);
+              if (sequences.length === 0) return [];
+              // Fail closed: an empty result ends the drain with the rows still in place.
+              if (!(yield* archiveBeforeDelete(sequences))) return [];
+              yield* sql`DELETE FROM orchestration_events WHERE sequence IN ${sql.in(sequences)}`;
+              return sequences;
+            }),
+          ),
+        );
         // Settled requests can hold answers, feedback, and titles. A failed one stays as the
         // marker that keeps a deleted thread's worktree, so only its text goes.
         yield* sql`
@@ -544,7 +602,7 @@ export const layer: Layer.Layer<ProjectionMaintenanceV2, never, SqlClient.SqlCli
       );
 
     // A pass prunes through the mark the previous pass left once that mark is a day old, so
-    // at least RETAINED_EVENT_HISTORY of events always remains. Receipts stay for idempotency.
+    // at least the retained event history of events always remains. Receipts stay for idempotency.
     const pruneEventStore = Effect.fn("ProjectionMaintenance.pruneEventStore")(
       function* (betweenPages: Effect.Effect<void> = Effect.void) {
         const now = yield* DateTime.now;
@@ -572,7 +630,7 @@ export const layer: Layer.Layer<ProjectionMaintenanceV2, never, SqlClient.SqlCli
         const markIsDue =
           mark !== undefined &&
           DateTime.toEpochMillis(now) - Date.parse(mark.updated_at) >=
-            Duration.toMillis(RETAINED_EVENT_HISTORY);
+            Duration.toMillis(retainedEventHistory());
         if (mark !== undefined && markIsDue) {
           const throughSequence = Math.max(Math.min(mark.last_sequence, projected), prunedThrough);
           if (throughSequence > prunedThrough) {
