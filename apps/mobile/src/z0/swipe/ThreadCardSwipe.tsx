@@ -29,7 +29,7 @@ import { useResolveClassNames } from "uniwind";
 import { swipeUnderlayContentStyle, swipeUnderlayWindowStyle } from "../motion/layoutFreeMotion";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { SwipeableScrollGateContext } from "../../features/home/thread-swipe-actions";
+import { SwipeableScrollGateContext } from "../../features/home/scroll-gate";
 import { useAppearancePreferences } from "../../features/settings/appearance/AppearancePreferencesProvider";
 import { useReduceMotionEnabled } from "../../lib/appState";
 import {
@@ -103,7 +103,8 @@ function ThreadCardSwipeBody({
 }) {
   const gt = useGT();
   const reducedMotion = useReduceMotionEnabled();
-  const scrollGateEnabled = use(SwipeableScrollGateContext);
+  // Constant identity: the gate flips a SharedValue, never React state, so this row never re-renders on scroll.
+  const scrollBlocked = use(SwipeableScrollGateContext)?.blocked;
   const { width: screenWidth } = useWindowDimensions();
   const { themeVariables: theme, themeAppearance } = useAppearancePreferences();
   const dark = themeAppearance === "dark";
@@ -149,15 +150,19 @@ function ThreadCardSwipeBody({
   };
 
   const pan = usePanGesture({
-    enabled: scrollGateEnabled,
+    // Constant config so the native pan is never rebuilt; the scroll gate is checked in onActivate.
     // Rightward past 14dp in both handedness modes; leftward past 10dp fails the card pan.
     activeOffsetX: CARD_SWIPE_ACTIVE_OFFSET_X,
     failOffsetX: CARD_SWIPE_FAIL_OFFSET_X,
     failOffsetY: CARD_SWIPE_FAIL_OFFSET_Y,
-    onBegin: (event) => {
+    // Geometry waits for activation, so vertical scrolls and stationary holds run no worklet at all.
+    onActivate: (event) => {
       const width = cardWidth.get() > 0 ? cardWidth.get() : screenWidth;
       swipeGeom.set(adaptiveSwipeGeometry(width, event.absoluteX, screenWidth));
-      blocked.set(arbitrateCardSwipe({ x: event.absoluteX }, { dx: 0, dy: 0 }) === "yield");
+      blocked.set(
+        scrollBlocked?.get() === true ||
+          arbitrateCardSwipe({ x: event.absoluteX }, { dx: 0, dy: 0 }) === "yield",
+      );
     },
     onUpdate: (event) => {
       if (blocked.get()) return;
