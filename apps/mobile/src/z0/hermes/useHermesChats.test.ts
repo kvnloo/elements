@@ -2,6 +2,8 @@ import { describe, expect, it } from "vite-plus/test";
 import type { HermesChatConversation } from "@t3tools/contracts";
 
 import {
+  hermesChatsNotice,
+  hermesChatsStatus,
   filterHermesConversations,
   formatHermesConversationTitle,
   formatHermesRelativeAge,
@@ -35,6 +37,22 @@ const SAMPLE: HermesChatConversation[] = [
     running: true,
   },
 ];
+
+describe("hermesChatsStatus", () => {
+  it("separates an old server from an empty, off, or failing one", () => {
+    expect(hermesChatsStatus({ availability: "ready", error: null })).toBe("ready");
+    expect(hermesChatsStatus({ availability: "hermes-off", error: null })).toBe("hermes-off");
+    expect(hermesChatsStatus({ availability: "unavailable", error: null })).toBe("unavailable");
+    expect(hermesChatsStatus({ availability: null, error: null })).toBe("loading");
+    expect(
+      hermesChatsStatus({ availability: null, error: "Unknown request tag: hermes.chatList" }),
+    ).toBe("unsupported");
+    expect(hermesChatsStatus({ availability: null, error: "socket closed" })).toBe("error");
+    expect(hermesChatsNotice("unsupported")).toContain("too old");
+    expect(hermesChatsNotice("ready")).toBeNull();
+    expect(hermesChatsNotice("hermes-off")).toBeNull();
+  });
+});
 
 describe("useHermesChats helpers", () => {
   it("formats titles and relative ages cleanly", () => {

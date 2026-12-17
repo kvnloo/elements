@@ -5,8 +5,13 @@ import { useMemo } from "react";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 
+import { hermesChatsStatus } from "./hermesChatHelpers";
+
 export {
   filterHermesConversations,
+  hermesChatsNotice,
+  hermesChatsStatus,
+  type HermesChatsStatus,
   formatHermesConversationTitle,
   formatHermesRelativeAge,
 } from "./hermesChatHelpers";
@@ -18,8 +23,8 @@ export interface ScopedHermesConversation extends HermesChatConversation {
 
 /**
  * Reads multi-profile Hermes conversations from the active environment's T3 server.
- * Gracefully returns an empty list against older T3 servers (such as stock 0.1.11) that do not
- * yet expose `hermes.chatList`.
+ * Against older T3 servers that do not expose `hermes.chatList` the list is empty and `status`
+ * is `unsupported`, so the UI can say so instead of showing nothing.
  */
 export function useHermesChats(environmentId: EnvironmentId | null, environmentLabel = "Studio") {
   const query = useEnvironmentQuery(
@@ -50,6 +55,7 @@ export function useHermesChats(environmentId: EnvironmentId | null, environmentL
     conversations,
     profiles,
     availability: data?.availability ?? null,
+    status: hermesChatsStatus({ availability: data?.availability ?? null, error: query.error }),
     isPending: query.isPending && data === null,
     refresh: query.refresh,
   };

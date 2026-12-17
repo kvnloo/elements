@@ -2,6 +2,48 @@ import type { HermesChatConversation } from "@t3tools/contracts";
 
 import type { HomeStatusFilter } from "../filters/homeFilterStore";
 
+export type HermesChatsStatus =
+  | "loading"
+  | "ready"
+  /** Server answered but has no Hermes home. */
+  | "hermes-off"
+  /** Server has Hermes but could not read any profile store. */
+  | "unavailable"
+  /** Server predates `hermes.chatList`; the list is not empty, it cannot exist. */
+  | "unsupported"
+  /** Request failed for another reason. */
+  | "error";
+
+const UNSUPPORTED_RPC_ERROR = /unknown|unsupported|not[ _-]?found|not[ _-]?implemented|no handler/i;
+
+/** Tells an old server that lacks the RPC apart from an empty or failing one. */
+export function hermesChatsStatus(input: {
+  readonly availability: string | null;
+  readonly error: string | null;
+}): HermesChatsStatus {
+  if (input.availability === "ready") return "ready";
+  if (input.availability === "hermes-off") return "hermes-off";
+  if (input.availability === "unavailable") return "unavailable";
+  if (input.error !== null) {
+    return UNSUPPORTED_RPC_ERROR.test(input.error) ? "unsupported" : "error";
+  }
+  return "loading";
+}
+
+/** One line telling the user why no Hermes chats show; null when nothing is wrong. */
+export function hermesChatsNotice(status: HermesChatsStatus): string | null {
+  switch (status) {
+    case "unsupported":
+      return "This server is too old to list Hermes chats. Update T3 on the host.";
+    case "unavailable":
+      return "Hermes chats could not be read on this server.";
+    case "error":
+      return "Hermes chats failed to load. Pull to retry.";
+    default:
+      return null;
+  }
+}
+
 export function formatHermesConversationTitle(conv: HermesChatConversation): string {
   const title = conv.title?.trim();
   if (title) return title;

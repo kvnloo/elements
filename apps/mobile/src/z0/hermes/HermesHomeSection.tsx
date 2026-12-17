@@ -12,6 +12,7 @@ import { useHomeExtraFilters } from "../filters/homeFilterStore";
 import { z0Haptics } from "../gestures/z0Haptics";
 import {
   filterHermesConversations,
+  hermesChatsNotice,
   formatHermesConversationTitle,
   formatHermesRelativeAge,
   useHermesChats,
@@ -31,7 +32,7 @@ export function HermesHomeSection(props: {
 }) {
   const navigation = useNavigation();
   const extraFilters = useHomeExtraFilters();
-  const { conversations } = useHermesChats(props.environmentId, props.environmentLabel);
+  const { conversations, status } = useHermesChats(props.environmentId, props.environmentLabel);
   const { themeVariables: theme, themeAppearance } = useAppearancePreferences();
   const [expanded, setExpanded] = useState(false);
 
@@ -42,7 +43,27 @@ export function HermesHomeSection(props: {
     status: extraFilters.status,
   });
 
-  if (matching.length === 0) return null;
+  const notice = hermesChatsNotice(status);
+  if (matching.length === 0 && notice === null) return null;
+
+  if (matching.length === 0 && notice !== null) {
+    return (
+      <View testID="hermes-home-notice" style={{ paddingHorizontal: 18, paddingTop: 10 }}>
+        <Text
+          style={{
+            fontSize: 12,
+            color: themeColorWithContrast(
+              theme["--color-foreground-muted"],
+              theme["--color-grouped-card"],
+              3.2,
+            ),
+          }}
+        >
+          HERMES · {notice}
+        </Text>
+      </View>
+    );
+  }
 
   const dark = themeAppearance === "dark";
   const screenBg = flattenThemeColor(theme["--color-screen"], dark ? "#0c0c0a" : "#ffffff");
