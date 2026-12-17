@@ -35,6 +35,7 @@ import {
   describeAntigravitySubagentLaunches,
   readAntigravityChildrenAtWork,
   readAntigravityExecutedModel,
+  readAntigravityPromptUsage,
   readAntigravityPendingReply,
   readAntigravitySubagentTranscript,
 } from "../../provider/acp/AntigravityChildWork.ts";
@@ -356,6 +357,19 @@ export function makeAntigravityAcpAdapterFlavor(
             }),
           executedModel: (sessionId: string) =>
             readAntigravityExecutedModel({ profileDirectory, sessionId }),
+          nativePromptUsage: (sessionId: string) =>
+            readAntigravityPromptUsage({ profileDirectory, sessionId }).pipe(
+              Effect.map((usage) =>
+                usage === undefined
+                  ? undefined
+                  : {
+                      inputTokens: usage.inputTokens,
+                      outputTokens: usage.outputTokens,
+                      totalTokens: usage.inputTokens + usage.cachedReadTokens + usage.outputTokens,
+                      cachedReadTokens: usage.cachedReadTokens,
+                    },
+              ),
+            ),
         }),
   };
 }
