@@ -24,11 +24,8 @@ import { pipe } from "effect/Function";
 import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
-import { ProjectChipIconRasterizer } from "./native/ProjectChipIconImages";
-import { ThreadArrangementHost } from "./features/threads/ThreadArrangementSheet";
 import * as Dialog from "./components/ui/Dialog";
 import Constants from "expo-constants";
-import { ResumeLockHost } from "./z0/ResumeLockHost";
 import { CloudAuthProvider } from "./features/cloud/CloudAuthProvider";
 import { prepareNativeShowcaseCapture } from "./features/showcase/nativeShowcaseScene";
 import { installShowcaseCapture } from "./features/showcase/ShowcaseCaptureCoordinator";
@@ -81,8 +78,6 @@ import {
 } from "./lib/foundation-fast-refresh";
 import { useMobileNavigationTheme } from "./lib/useMobileNavigationTheme";
 import { installUiRuntimeMemoryWarningGc } from "./lib/useUiRuntimeMemoryWarningGc";
-import { SubscriptionUsageCoordinator } from "./widgets/SubscriptionUsageCoordinator";
-import { ConnectDeviceApprovalCoordinator } from "./features/connection/ConnectDeviceApprovalCoordinator";
 import { installSubscriptionUsageRefresh } from "./widgets/useSubscriptionUsage";
 import { GlobalVoiceInputControl } from "./features/voice-input/GlobalVoiceInputControl";
 import {
@@ -141,6 +136,36 @@ const GlassShaderPrewarm = afterLaunchSettled(
   () =>
     (require("./z0/glass/GlassShaderPrewarm") as typeof import("./z0/glass/GlassShaderPrewarm"))
       .GlassShaderPrewarm,
+);
+
+// None of these hosts provides a context Home's first frame reads, and each renders nothing, or only
+// subscribes, until something happens after launch (a sheet opens, a glyph is queued, a connection
+// needs approval, the app returns from background). Their modules evaluate after the first latch.
+const ThreadArrangementHost = afterLaunchSettled(
+  () =>
+    (
+      require("./features/threads/ThreadArrangementSheet") as typeof import("./features/threads/ThreadArrangementSheet")
+    ).ThreadArrangementHost,
+);
+const ProjectChipIconRasterizer = afterLaunchSettled(
+  () =>
+    (require("./native/ProjectChipIconImages") as typeof import("./native/ProjectChipIconImages"))
+      .ProjectChipIconRasterizer,
+);
+const ResumeLockHost = afterLaunchSettled(
+  () => (require("./z0/ResumeLockHost") as typeof import("./z0/ResumeLockHost")).ResumeLockHost,
+);
+const SubscriptionUsageCoordinator = afterLaunchSettled(
+  () =>
+    (
+      require("./widgets/SubscriptionUsageCoordinator") as typeof import("./widgets/SubscriptionUsageCoordinator")
+    ).SubscriptionUsageCoordinator,
+);
+const ConnectDeviceApprovalCoordinator = afterLaunchSettled(
+  () =>
+    (
+      require("./features/connection/ConnectDeviceApprovalCoordinator") as typeof import("./features/connection/ConnectDeviceApprovalCoordinator")
+    ).ConnectDeviceApprovalCoordinator,
 );
 
 if (process.env.EXPO_PUBLIC_SHOWCASE === "1") {
