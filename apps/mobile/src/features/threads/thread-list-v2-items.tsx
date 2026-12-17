@@ -33,7 +33,16 @@ import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useNavigation } from "@react-navigation/native";
 import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react-native";
-import { memo, useCallback, useMemo, useState, type ComponentProps, type ReactNode } from "react";
+import {
+  cloneElement,
+  isValidElement as isElement,
+  memo,
+  useCallback,
+  useMemo,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import {
   Platform,
   Pressable,
@@ -886,12 +895,12 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
               {sidebarPane ? (
                 rowContent
               ) : (
-                <View>
-                  <View className={THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME}>{rowContent}</View>
-                  {THREAD_LIST_V2_ROW_DIVIDERS && props.showTrailingDivider !== false ? (
-                    <View className="ml-5 h-px bg-border-subtle" />
-                  ) : null}
-                </View>
+                <ThreadListV2RowBox
+                  className={THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME}
+                  showTrailingDivider={props.showTrailingDivider}
+                >
+                  {rowContent}
+                </ThreadListV2RowBox>
               )}
             </RowPressable>
           </Menu>
@@ -1863,12 +1872,12 @@ function ThreadListV2RowBody(props: {
         {sidebarPane ? (
           cardContent
         ) : (
-          <View>
-            <View className={THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME}>{cardContent}</View>
-            {THREAD_LIST_V2_ROW_DIVIDERS && props.showTrailingDivider !== false ? (
-              <View className="ml-5 h-px bg-border-subtle" />
-            ) : null}
-          </View>
+          <ThreadListV2RowBox
+            className={THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME}
+            showTrailingDivider={props.showTrailingDivider}
+          >
+            {cardContent}
+          </ThreadListV2RowBox>
         )}
       </RowPressable>
     ) : (
@@ -2131,6 +2140,26 @@ export interface ThreadRowItemContent {
   };
 }
 
+/**
+ * The padded row body. Only a row with a trailing divider needs an outer View to stack it; without
+ * one (Android) the padded View is the single wrapper.
+ */
+function ThreadListV2RowBox(props: {
+  readonly className: string;
+  readonly showTrailingDivider: boolean | undefined;
+  readonly children: ReactNode;
+}) {
+  if (THREAD_LIST_V2_ROW_DIVIDERS && props.showTrailingDivider !== false) {
+    return (
+      <View>
+        <View className={props.className}>{props.children}</View>
+        <View className="ml-5 h-px bg-border-subtle" />
+      </View>
+    );
+  }
+  return <View className={props.className}>{props.children}</View>;
+}
+
 /** Null when the thread has nothing to show for the item. */
 export function threadRowItemNode(
   token: SidebarRowToken,
@@ -2149,7 +2178,7 @@ export function threadRowItemNode(
         </Text>
       );
       return content.description ? (
-        <View className="min-w-0 shrink">
+        <View className="min-w-0">
           {title}
           <Text
             testID="thread-row-description"
@@ -2398,11 +2427,17 @@ export function ThreadRowLines(props: {
       const grows =
         token.id === "spacer" ||
         (token.id === "title" && !tokens.some((other) => other.id === "spacer"));
+      const className = cn("min-w-0", grows ? "flex-1" : isTextItem(token) ? "shrink" : "shrink-0");
+      // A plain View/Text root takes the wrapper's classes itself; anything else (fragments,
+      // Pressables, the status node) keeps the wrapper so its own layout is untouched.
+      if (isElement(node) && (node.type === View || node.type === Text)) {
+        return cloneElement(node, {
+          key: token.key,
+          className: cn((node.props as { className?: string }).className, className),
+        } as Record<string, unknown>);
+      }
       return (
-        <View
-          key={token.key}
-          className={cn("min-w-0", grows ? "flex-1" : isTextItem(token) ? "shrink" : "shrink-0")}
-        >
+        <View key={token.key} className={className}>
           {node}
         </View>
       );

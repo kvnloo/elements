@@ -67,6 +67,8 @@ vi.mock("../../components/EnvironmentMachineSymbol", () => ({
   EnvironmentMachineSymbol: host("Symbol"),
 }));
 vi.mock("../../components/ProjectFavicon", () => ({ ProjectFavicon: host("Image") }));
+// The Android appearance module: its dividers are off, which is what Rank 4 (no outer View) relies on.
+vi.mock("./thread-list-v2-row-appearance", () => import("./thread-list-v2-row-appearance.android"));
 vi.mock("./CustomSnoozeSheet", () => ({ CustomSnoozeSheet: () => null }));
 vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
   useAppearancePreferences: () => ({ themeAppearance: "dark" }),
@@ -127,7 +129,7 @@ vi.mock("../../z0/composer/attachedThreadStore", () => ({
   setAttachedThread: noop,
 }));
 
-import { ThreadListV2Row } from "./thread-list-v2-items";
+import { ThreadListV2Row, ThreadRowLines, ThreadRowStatus } from "./thread-list-v2-items";
 
 let container: HTMLElement | null = null;
 afterEach(() => {
@@ -228,9 +230,90 @@ function hostCount(node: ReactNode): number {
   return count;
 }
 
+const content = {
+  environmentId: "e1",
+  title: "Fix the flaky swipe start",
+  titleClassName: "text-base",
+  description: null,
+  project: { title: "elements", faviconPath: null, projectIcon: null, workspaceRoot: "/w" },
+  branch: null,
+  issues: undefined,
+  pr: null,
+  environmentLabel: "studio",
+  agents: {
+    instance: { driverKind: "claudeAgent", displayName: "Claude", showBadge: false },
+    iconUrl: null,
+    nameLabel: null,
+  },
+  subagents: 0,
+  timeLabel: "2m",
+  metrics: {
+    titleLineHeight: 20,
+    metadataLineHeight: 16,
+    projectIconSize: 16,
+    machineIconSize: 12,
+    onTitleTextLayout: undefined,
+  },
+  tone: { text: "t", icon: "i", mutedIcon: "m", time: "tm", providerSurfaceColor: undefined },
+} as never;
+
+const lines = (layout: Record<string, unknown>) =>
+  ({ top: [], middle: [], bottom: [], keepLines: [], ...layout }) as never;
+const tok = (id: string) => ({ id, key: id });
+
+describe("ThreadRowLines host-view ceilings (Android: no per-token wrapper Views)", () => {
+  it("top / bottom: title + time over agents", () => {
+    const layout = lines({ top: [tok("title"), tok("time")], bottom: [tok("agents")] });
+    // top line + bottom line + title Text + agents View/Svg/Path + trailing View + time Text
+    expect(hostCount(<ThreadRowLines content={content} layout={layout} />)).toBeLessThanOrEqual(7);
+  });
+
+  it("top / middle / bottom: icon, title, project, environment, agents", () => {
+    const layout = lines({
+      top: [tok("projectIcon"), tok("title"), tok("time")],
+      middle: [tok("projectName"), tok("environment")],
+      bottom: [tok("agents")],
+    });
+    expect(hostCount(<ThreadRowLines content={content} layout={layout} />)).toBeLessThanOrEqual(13);
+  });
+
+  it("belowTitle: only the title line gains one column wrapper plus the block", () => {
+    const layout = lines({ top: [tok("title"), tok("time")], bottom: [tok("agents")] });
+    const plain = hostCount(<ThreadRowLines content={content} layout={layout} />);
+    const below = hostCount(
+      <ThreadRowLines content={content} layout={layout} belowTitle={<span />} />,
+    );
+    expect(below - plain).toBe(2);
+  });
+
+  it("error row: the error Text replaces the line's text items", () => {
+    const layout = lines({ top: [tok("title"), tok("time")], bottom: [tok("agents")] });
+    const error = { text: "boom", className: "text-danger-foreground" };
+    expect(
+      hostCount(<ThreadRowLines content={content} layout={layout} error={error} />),
+    ).toBeLessThanOrEqual(9);
+  });
+
+  it("woke status: keeps its own Pressable root and adds Symbol + Text", () => {
+    const layout = lines({ top: [tok("title"), tok("time")], bottom: [tok("agents")] });
+    const status = (
+      <ThreadRowStatus
+        environmentId={"e1" as never}
+        selected={false}
+        value={{ kind: "woke", onDismiss: noop } as never}
+      />
+    );
+    const plain = hostCount(<ThreadRowLines content={content} layout={layout} />);
+    // Pressable + Symbol + Text replace the time Text in the trailing slot.
+    expect(
+      hostCount(<ThreadRowLines content={content} layout={layout} status={status} />) - plain,
+    ).toBe(2);
+  });
+});
+
 describe("ThreadListV2Row host views", () => {
-  it("renders a one-agent card row in 16 native views (was 18: -1 icon dim wrapper, -1 line wrapper)", () => {
-    expect(hostCount(row())).toBe(16);
+  it("renders a one-agent card row in 12 native views (was 15 on the Android appearance: -1 outer View, -2 token wrappers)", () => {
+    expect(hostCount(row())).toBe(12);
   });
 
   it("renders a recycled row once when thread.id changes (no setState-during-render)", () => {
