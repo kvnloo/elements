@@ -40,6 +40,7 @@ import {
 } from "react-native";
 import { NativeScrollViewMarker as ScrollViewMarker } from "../../native/NativeScrollViewMarker";
 import { GestureDetector, useNativeGesture } from "react-native-gesture-handler";
+import { jsProfile } from "../../z0/jsProfile";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -289,7 +290,7 @@ export function HomeScreen(props: HomeScreenProps) {
   };
 
   const handleScrollBeginDrag = () => {
-    openSwipeableRef.current?.close();
+    jsProfile("home.scrollBeginDrag", () => openSwipeableRef.current?.close());
   };
   const openThreadPullRequests = useOpenThreadPullRequests();
   const handleOpenThreadPullRequests = (
@@ -350,17 +351,23 @@ export function HomeScreen(props: HomeScreenProps) {
   useEffect(() => () => rowActivationSettle.cancel(), [rowActivationSettle]);
   const handleListScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const rawY = event.nativeEvent.contentOffset.y;
-    reach.onScroll(rawY + contentTopInset);
-    onFabScroll?.(event);
-    if (workspace) workspace.recordScrollOffset("threads", Math.max(0, rawY + contentTopInset));
-    rowActivationSettle.touch(() => activateVisibleRows(listRef.current?.getState().data ?? []));
+    jsProfile("home.reach.onScroll", () => reach.onScroll(rawY + contentTopInset));
+    jsProfile("home.fab.onScroll", () => onFabScroll?.(event));
+    jsProfile("home.recordScrollOffset", () => {
+      if (workspace) workspace.recordScrollOffset("threads", Math.max(0, rawY + contentTopInset));
+    });
+    jsProfile("home.rowActivationSettle.touch", () =>
+      rowActivationSettle.touch(() => activateVisibleRows(listRef.current?.getState().data ?? [])),
+    );
   };
   const trackListTouches = (event: GestureResponderEvent, started: boolean) => {
-    const { changedTouches, touches } = event.nativeEvent;
-    swipeRowActivation.trackTouches(
-      started ? changedTouches.map((touch) => String(touch.identifier)) : [],
-      touches.map((touch) => String(touch.identifier)),
-    );
+    jsProfile("home.trackListTouches", () => {
+      const { changedTouches, touches } = event.nativeEvent;
+      swipeRowActivation.trackTouches(
+        started ? changedTouches.map((touch) => String(touch.identifier)) : [],
+        touches.map((touch) => String(touch.identifier)),
+      );
+    });
   };
   const { swipeEnabled, scrollGateHandlers } = useSwipeableScrollGate({
     onScroll: handleListScroll,
