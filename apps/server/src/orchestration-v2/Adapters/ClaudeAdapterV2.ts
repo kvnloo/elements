@@ -7397,14 +7397,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           context.bashHeartbeats.set(toolUseId, heartbeats);
           const runMs = Math.min(heartbeats * CLAUDE_BASH_HEARTBEAT_MS, elapsedSeconds * 1000);
           if (runMs <= CLAUDE_BASH_STALL_MS || context.retryBudgetFailure !== undefined) return;
-          const { readEnv } = yield* readSettingsSnapshot(
-            liveQuery.settingsCwd,
-            liveQuery.launchArgSettings,
-          );
           const configuredMs = Math.max(
-            ...["BASH_MAX_TIMEOUT_MS", "BASH_DEFAULT_TIMEOUT_MS"].map(
-              (name) => Number.parseInt(readEnv(name) ?? "", 10) || 0,
-            ),
+            ...(yield* Effect.forEach(["BASH_MAX_TIMEOUT_MS", "BASH_DEFAULT_TIMEOUT_MS"], (name) =>
+              resolveClaudeEnv(liveQuery.settingsCwd, liveQuery.launchArgSettings, name),
+            )).map((value) => Number.parseInt(value ?? "", 10) || 0),
           );
           if (runMs <= configuredMs + CLAUDE_BASH_STALL_GRACE_MS) return;
           yield* failStalledTurn(
