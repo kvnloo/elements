@@ -12,10 +12,10 @@ const ANDROID_VIEWPORT_DP = 891;
 
 describe("threadListV2DrawDistance", () => {
   it("uses 300 dp on Android and leaves iOS and other platforms at 1000 dp", () => {
-    expect(threadListV2DrawDistance("android")).toBe(300);
+    expect(threadListV2DrawDistance("android")).toBe(150);
     expect(threadListV2DrawDistance("ios")).toBe(1_000);
     expect(threadListV2DrawDistance("web")).toBe(1_000);
-    expect(THREAD_LIST_V2_DRAW_DISTANCE_ANDROID).toBe(300);
+    expect(THREAD_LIST_V2_DRAW_DISTANCE_ANDROID).toBe(150);
     expect(THREAD_LIST_V2_DRAW_DISTANCE_DEFAULT).toBe(1_000);
   });
 
