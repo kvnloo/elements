@@ -1,5 +1,4 @@
 // @effect-diagnostics nodeBuiltinImport:off - readdir with file types avoids an lstat per child
-import * as NodeFSP from "node:fs/promises";
 import * as NodeModule from "node:module";
 
 import type {
@@ -37,6 +36,7 @@ import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import { PROJECT_FAVICON_EXTENSIONS, isProjectFaviconPath } from "@t3tools/shared/projectFavicon";
 import { scoreSubsequenceMatch } from "@t3tools/shared/searchRanking";
 
+import { guardedReaddirWithTypes } from "../fs/guardedReaddir.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import { type IgnoreDecision, type IgnoreFile, parseIgnoreFile } from "./IgnorePatterns.ts";
 
@@ -508,7 +508,7 @@ const scanDirectory = Effect.fn("WorkspaceSearchIndex.scanDirectory")(function* 
 ) {
   // Effect's readDirectory returns bare names; one lstat per child would cost far more.
   const children = yield* Effect.promise(() =>
-    NodeFSP.readdir(path.join(cwd, directory), { withFileTypes: true }).catch(() => []),
+    guardedReaddirWithTypes(path.join(cwd, directory)).catch(() => []),
   );
   const links: ProjectEntry[] = [];
   const linkPaths: string[] = [];
