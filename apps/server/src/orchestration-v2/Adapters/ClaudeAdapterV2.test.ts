@@ -14865,7 +14865,17 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       if (terminal.status !== "failed") return;
       assert.equal(terminal.failure.code, "claude_bash_stalled");
       assert.isTrue(yield* Deferred.isDone(closeRequested), "the query must be closed");
-    }).pipe(Effect.provide(layerAdapterTest)),
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
   );
 
   it.effect.each(["api_error", "overloaded_status"] as const)(
