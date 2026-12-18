@@ -47,6 +47,7 @@ import Animated, {
 import { AppText as Text } from "../../components/ui/AppText";
 import type { MessageResolver } from "../../i18n/messages";
 import { setListScrolling } from "../../lib/list-scroll-activity";
+import { jsProfile } from "../../z0/jsProfile";
 import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
 import { SwipeRowActivationContext, type SwipeRowActivation } from "./swipe-row-activation";
 import { registerThreadDismissal } from "./thread-dismissal";
@@ -177,7 +178,7 @@ export function useSwipeableScrollGate(options?: {
   const update = useCallback((next: boolean) => {
     if (gateActiveRef.current !== next) {
       gateActiveRef.current = next;
-      setGateActive(next);
+      jsProfile("gate.update", () => setGateActive(next));
     }
   }, []);
   const clearSettle = useCallback(() => {
@@ -210,12 +211,14 @@ export function useSwipeableScrollGate(options?: {
 
   const onScrollBeginDrag = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-      draggingRef.current = true;
-      momentumRef.current = false;
-      dragStartYRef.current = event.nativeEvent.contentOffset.y;
-      clearSettle();
-      setListScrolling(true, scrollOwnerRef.current);
-      externalOnScrollBeginDrag?.(event);
+      jsProfile("gate.onScrollBeginDrag", () => {
+        draggingRef.current = true;
+        momentumRef.current = false;
+        dragStartYRef.current = event.nativeEvent.contentOffset.y;
+        clearSettle();
+        setListScrolling(true, scrollOwnerRef.current);
+        externalOnScrollBeginDrag?.(event);
+      });
     },
     [clearSettle, externalOnScrollBeginDrag],
   );
@@ -529,7 +532,6 @@ export function ThreadSwipeable(props: ThreadSwipeableProps) {
     translation: SharedValue<number>,
     methods: SwipeableMethods,
   ) => {
-    if (dormant) return null;
     // RNGH measures the slot when the pan activates, before JS receives the start-drag event.
     return (
       <View style={actionSlotStyle}>
@@ -588,7 +590,8 @@ export function ThreadSwipeable(props: ThreadSwipeableProps) {
             onSwipeableWillOpen={handleWillOpen}
             overshootFriction={1}
             overshootRight
-            renderRightActions={renderRightActions}
+            // Dormant rows drop the action slot view; the children subtree is unchanged, so waking never remounts.
+            renderRightActions={dormant ? undefined : renderRightActions}
             rightThreshold={actionsWidth * 0.42}
             // Only iPad trackpad pans need rows to swipe while the list scrolls; on Android touch it
             // lets a diagonal swipe scroll the list, which the scroll gate turns into a closed row.

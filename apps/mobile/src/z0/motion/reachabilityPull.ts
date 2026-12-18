@@ -23,6 +23,7 @@ import {
 } from "react-native-reanimated";
 
 import { useReduceMotionEnabled } from "../../lib/appState";
+import { jsProfile } from "../jsProfile";
 import { z0Haptics } from "../gestures/z0Haptics";
 
 /** The spring the One UI header settled on; kept so the reach motion feels the same. */
@@ -180,11 +181,12 @@ export function useReachabilityPull(options: {
     enabled: active,
     activeOffsetY: [-8, 8],
     failOffsetX: [-24, 24],
+    // runOnJS: true keeps these on the JS thread; jsProfile must never run inside a worklet.
     runOnJS: true,
     simultaneousWith: scrollGesture,
-    onActivate: begin,
-    onUpdate: update,
-    onDeactivate: end,
+    onActivate: () => jsProfile("reach.begin", begin),
+    onUpdate: (event: PanFrame) => jsProfile("reach.update", () => update(event)),
+    onDeactivate: (event: PanEnd) => jsProfile("reach.end", () => end(event)),
     onFinalize: () => {
       sessionRef.current = null;
     },
