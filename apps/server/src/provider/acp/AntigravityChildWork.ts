@@ -1566,11 +1566,9 @@ export const readAntigravityExecutedModel = Effect.fn("readAntigravityExecutedMo
 );
 
 /**
- * Sums the per-step token counters agy writes to `transcript.jsonl` for the session's latest
- * prompt: every step after the last `USER_INPUT`. ACP reports none of this when the prompt
- * response never returns (a silent prompt whose runtime is recycled). `CHECKPOINT` steps are
- * the compaction's own summary call, not this prompt's work. Undefined when the prompt's
- * `USER_INPUT` is outside the byte-capped tail or no step carries counters.
+ * Sums agy's per-step counters after the last `USER_INPUT`, for prompts whose ACP response never
+ * returned. `CHECKPOINT` steps are the compaction's own call, not this prompt's work. Undefined
+ * when `USER_INPUT` is outside the byte-capped tail or no step carries counters.
  */
 export const sumAntigravityPromptUsage = (lines: ReadonlyArray<string>) => {
   let inputTokens = 0;
