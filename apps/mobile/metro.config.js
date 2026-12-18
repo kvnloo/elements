@@ -19,6 +19,19 @@ const escapedWorkspaceRoot = workspaceRoot.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"
 const generatedDeviceStreamRoot = path.join(__dirname, ".generated", "device-stream");
 const generatedPreviewStreamRoot = path.join(__dirname, ".generated", "preview-stream");
 
+// Evaluate a module on first use instead of at bundle start, so launch skips the code Home's first
+// frame never calls. Revert this block alone if an import-order side effect surfaces.
+const baseGetTransformOptions = config.transformer?.getTransformOptions;
+config.transformer = {
+  ...config.transformer,
+  getTransformOptions: async (...args) => {
+    const base = (await baseGetTransformOptions?.(...args)) ?? {};
+    return {
+      ...base,
+      transform: { ...base.transform, experimentalImportSupport: true, inlineRequires: true },
+    };
+  },
+};
 config.watchFolders = [...new Set([...(config.watchFolders ?? []), workspaceRoot])];
 config.resolver = {
   ...config.resolver,
@@ -46,6 +59,30 @@ config.resolver = {
     moduleName === "katex"
       ? { type: "sourceFile", filePath: katexStubPath }
       : (resolveBeforeKatexStub ?? context.resolveRequest)(context, moduleName, platform),
+};
+
+// With inlineRequires on, Metro stops applying the "import" export condition to these imports, so
+// workspace packages that export only
+// {types, import} (e.g. @t3tools/shared/themePalettes) then fail to resolve in release bundles.
+// Retry with "import" added, and only after the normal resolution has failed.
+const resolveBeforeImportRetry = config.resolver.resolveRequest;
+config.resolver = {
+  ...config.resolver,
+  resolveRequest: (context, moduleName, platform) => {
+    const resolve = (ctx) =>
+      (resolveBeforeImportRetry ?? ctx.resolveRequest)(ctx, moduleName, platform);
+    try {
+      return resolve(context);
+    } catch (error) {
+      const conditions = context.unstable_conditionNames ?? [];
+      if (conditions.includes("import")) throw error;
+      try {
+        return resolve({ ...context, unstable_conditionNames: [...conditions, "import"] });
+      } catch {
+        throw error;
+      }
+    }
+  },
 };
 
 async function applyClerkZ0liveStub() {

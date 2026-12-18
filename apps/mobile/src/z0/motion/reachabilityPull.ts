@@ -134,6 +134,9 @@ interface PanEnd extends PanFrame {
  * the scroll offset, so it works on Android (offset stays 0 under the pull) and iOS (it goes negative).
  * `onScroll` takes the content offset measured from the top of the content.
  */
+const REACH_COMPACT_ACTIVE_OFFSET_Y: [number, number] = [-Number.MAX_SAFE_INTEGER, 8];
+const REACH_EXPANDED_ACTIVE_OFFSET_Y: [number, number] = [-8, 8];
+
 export function useReachabilityPull(options: {
   readonly enabled: boolean;
   readonly onRefresh?: () => Promise<unknown> | void;
@@ -178,7 +181,10 @@ export function useReachabilityPull(options: {
 
   const pan = usePanGesture({
     enabled: active,
-    activeOffsetY: [-8, 8],
+    // Compact only opens on a downward pull. Claiming upward drags too woke this JS-thread pan on
+    // every list scroll (159 reach.begin/update calls in the first 250 ms) for no possible effect.
+    activeOffsetY:
+      core?.stage === "expanded" ? REACH_EXPANDED_ACTIVE_OFFSET_Y : REACH_COMPACT_ACTIVE_OFFSET_Y,
     failOffsetX: [-24, 24],
     runOnJS: true,
     simultaneousWith: scrollGesture,

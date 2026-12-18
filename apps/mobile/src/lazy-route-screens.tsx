@@ -576,3 +576,9 @@ export const FullscreenThreadRouteScreen = lazyScreen(
       require("./features/threads/ThreadRouteScreen") as typeof import("./features/threads/ThreadRouteScreen")
     ).FullscreenThreadRouteScreen,
 );
+export const NewTaskRouteScreen = lazyScreen(
+  () =>
+    (
+      require("./features/threads/NewTaskRouteScreen") as typeof import("./features/threads/NewTaskRouteScreen")
+    ).NewTaskRouteScreen,
+);
