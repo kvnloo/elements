@@ -72,7 +72,6 @@ import {
   type ThreadPrPresentation,
 } from "../../state/thread-pr-presentation";
 import { useThreadPr } from "../../state/use-thread-pr";
-import { useSwipeRowDormant } from "../home/swipe-row-activation";
 import { ThreadSwipeable } from "../home/thread-swipe-actions";
 import { rememberSnoozePreset, pickSnoozePreset, showReceipt } from "../../z0/swipe/swipeReceipt";
 import { useRowSwipeMode } from "../../z0/swipe/swipeMode";
@@ -111,6 +110,7 @@ import {
   useThreadHostPressureNote,
 } from "./ThreadHostPressureIcon";
 import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
+import { jsProfileRender } from "../../z0/jsProfile";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
 import {
@@ -643,7 +643,6 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
   );
   const titleLineHeight =
     Platform.OS === "android" ? androidTitleLineHeight : titleTypography.lineHeight * fontScale;
-  const dormant = useSwipeRowDormant(props.activationKey);
   const theme = useUniwindTheme();
   const sidebarPane = props.pane === "sidebar";
   const selected = props.selected ?? false;
@@ -839,7 +838,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
         />
       ) : null}
       <ThreadSwipeable
-        dormant={dormant}
+        activationKey={props.activationKey}
         threadKey={pendingTask.key}
         backgroundColor={rowAppearance.swipeBackgroundColor}
         containerStyle={rowAppearance.swipeContainerStyle}
@@ -902,7 +901,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
   );
 });
 
-export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
+function ThreadListV2RowBody(props: {
   readonly thread: EnvironmentThreadShell;
   readonly variant: "card" | "slim";
   readonly hasQueuedMessages?: boolean;
@@ -990,7 +989,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   } = props;
   const snoozedRow = props.snoozed === true;
   const pinnedRow = props.pinned === true;
-  const dormant = useSwipeRowDormant(props.activationKey);
 
   const selectThread = () => onSelectThread(thread);
   const { providerStack, providerIconUrl } = useMemo(() => {
@@ -2025,7 +2023,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         <CustomSnoozeSheet onClose={() => setCustomSnoozeOpen(false)} onSnooze={handleSnooze} />
       )}
       <ThreadSwipeable
-        dormant={dormant}
+        activationKey={props.activationKey}
         threadKey={`${thread.environmentId}:${thread.id}`}
         backgroundColor={rowAppearance.swipeBackgroundColor}
         compactActions={variant === "slim"}
@@ -2060,7 +2058,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       </ThreadSwipeable>
     </View>
   );
-});
+}
+
+export const ThreadListV2Row = memo(jsProfileRender("row.render", ThreadListV2RowBody));
 
 export type ThreadRowMetrics = ReturnType<typeof useThreadRowMetrics>;
 
@@ -2417,43 +2417,45 @@ export function ThreadRowLines(props: {
         const isTitleLine = line === titleLine;
         const shown =
           line === "top" && slotTime ? tokens.filter((token) => token !== slotTime) : tokens;
-        return (
-          <View key={line}>
-            <View
-              className={cn("flex-row gap-2", isTitleLine ? "items-start" : "mt-1 items-center")}
-              style={{
-                // A kept line holds one line of metadata even when it has nothing to show.
-                minHeight: isTitleLine ? metrics.titleLineHeight : metrics.metadataLineHeight,
-                paddingLeft: isTitleLine ? 0 : titleTextInset,
-              }}
-            >
-              {line === errorLine && props.error ? (
-                <>
-                  <Text className={cn("flex-1 text-xs", props.error.className)} numberOfLines={1}>
-                    {props.error.text}
-                  </Text>
-                  {renderItems(
-                    shown.filter((token) => !isTextItem(token) && token.id !== "spacer"),
-                  )}
-                </>
-              ) : (
-                renderItems(shown)
-              )}
-              {line === "top" ? (
-                <View
-                  className="ml-auto flex-row items-center gap-1.5"
-                  style={{ minHeight: metrics.titleLineHeight }}
-                >
-                  {props.topTrailing}
-                  {trailing}
-                </View>
-              ) : null}
-            </View>
-            {isTitleLine && props.belowTitle ? (
-              <View className="mt-1" style={{ paddingLeft: titleTextInset }}>
-                {props.belowTitle}
+        const lineRow = (
+          <View
+            key={line}
+            className={cn("flex-row gap-2", isTitleLine ? "items-start" : "mt-1 items-center")}
+            style={{
+              // A kept line holds one line of metadata even when it has nothing to show.
+              minHeight: isTitleLine ? metrics.titleLineHeight : metrics.metadataLineHeight,
+              paddingLeft: isTitleLine ? 0 : titleTextInset,
+            }}
+          >
+            {line === errorLine && props.error ? (
+              <>
+                <Text className={cn("flex-1 text-xs", props.error.className)} numberOfLines={1}>
+                  {props.error.text}
+                </Text>
+                {renderItems(shown.filter((token) => !isTextItem(token) && token.id !== "spacer"))}
+              </>
+            ) : (
+              renderItems(shown)
+            )}
+            {line === "top" ? (
+              <View
+                className="ml-auto flex-row items-center gap-1.5"
+                style={{ minHeight: metrics.titleLineHeight }}
+              >
+                {props.topTrailing}
+                {trailing}
               </View>
             ) : null}
+          </View>
+        );
+        // Only the title line with a below-title block needs a column wrapper around its row.
+        if (!(isTitleLine && props.belowTitle)) return lineRow;
+        return (
+          <View key={line}>
+            {lineRow}
+            <View className="mt-1" style={{ paddingLeft: titleTextInset }}>
+              {props.belowTitle}
+            </View>
           </View>
         );
       })}
