@@ -296,6 +296,45 @@ describe("handoff budget", () => {
     assert.isAtMost(historyCost(selected.messages, selected.context), 192_000);
   });
 
+  it("keeps every ask of a TPU-shaped thread (288 asks, 1.8 KB average) at the default budget", () => {
+    // Measured on the real TPU thread: 288 asks, 524 KB of ask text, run beside tool-heavy history.
+    const candidates = Array.from({ length: 288 * 4 }, (_, i) =>
+      i % 4 === 0
+        ? message(`user:${i}`, "user", `Ask ${i}: ${"u".repeat(i % 40 === 0 ? 10_000 : 1_300)}`)
+        : message(`assistant:${i}`, "assistant", "a".repeat(2_500)),
+    );
+    const userIds = candidates.filter((m) => m.role === "user").map((m) => m.itemId);
+    const budget = handoffByteCap(DEFAULT_HANDOFF_TOKEN_CAP);
+    const selected = selectHistory({ messages: candidates, coverage: "thread", budget });
+    assert.deepEqual(
+      selected.messages.filter((m) => m.role === "user").map((m) => m.itemId),
+      userIds,
+    );
+    assert.isAtMost(historyCost(selected.messages, selected.context), budget);
+  });
+
+  it("keeps agent- and system-authored user messages off the ledger", () => {
+    const person = message("user:person", "user", "Ship the fix");
+    const scheduled = {
+      ...message("user:cron", "user", "x".repeat(50_000)),
+      createdBy: "agent",
+    } as const;
+    const budget = 20_000;
+    const selected = selectHistory({
+      messages: [person, scheduled, message("assistant:1", "assistant", "Done")],
+      coverage: "thread",
+      budget,
+    });
+    assert.include(
+      selected.messages.map((m) => m.itemId),
+      person.itemId,
+    );
+    assert.notInclude(
+      selected.messages.map((m) => m.itemId),
+      scheduled.itemId,
+    );
+  });
+
   it("shortens only long user messages when the ledger exceeds its share", () => {
     const candidates = [
       message("user:first", "user", "first ask"),
