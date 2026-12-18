@@ -3,6 +3,8 @@ import type {
   CollaboratorProfileInput,
   DraftDmInput,
   DraftDmResult,
+  WavelengthFeed,
+  WavelengthPlaybook,
 } from "@t3tools/contracts";
 import { SocialError } from "@t3tools/contracts";
 import * as Config from "effect/Config";
@@ -31,6 +33,8 @@ export class SocialService extends Context.Service<
     readonly getCollaboratorProfile: (
       input: CollaboratorProfileInput,
     ) => Effect.Effect<CollaboratorProfile, SocialError>;
+    readonly getFeed: () => Effect.Effect<WavelengthFeed>;
+    readonly getPlaybook: (repo: string) => Effect.Effect<WavelengthPlaybook | null>;
     readonly draftDm: (input: DraftDmInput) => Effect.Effect<DraftDmResult, SocialError>;
   }
 >()("t3/social/SocialService") {}
@@ -59,6 +63,12 @@ export const makeSocialService = (input: {
         enrichment,
       );
     }),
+    getFeed: Effect.fn("SocialService.getFeed")(() =>
+      Effect.promise(() => input.wavelength.feed()),
+    ),
+    getPlaybook: Effect.fn("SocialService.getPlaybook")((repo: string) =>
+      Effect.promise(() => input.wavelength.playbook(repo)),
+    ),
     draftDm: Effect.fn("SocialService.draftDm")(function* (request) {
       const [remote, enrichment] = yield* Effect.all(
         [

@@ -14,6 +14,14 @@ export function createSocialEnvironmentAtoms<R, E>(
       label: "environment-data:social:collaborator-profile",
       tag: WS_METHODS.socialGetCollaboratorProfile,
     }),
+    feed: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:social:feed",
+      tag: WS_METHODS.socialGetFeed,
+    }),
+    playbook: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:social:playbook",
+      tag: WS_METHODS.socialGetPlaybook,
+    }),
     draftDm: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:social:draft-dm",
       tag: WS_METHODS.socialDraftDm,

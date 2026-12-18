@@ -146,6 +146,7 @@ import {
   UsageLimitAccountScreen,
   UsageRouteScreen,
   HermesRouteScreen,
+  WavelengthRouteScreen,
   FullscreenThreadRouteScreen,
   ThreadRouteScreen,
   WorkflowRunRouteScreen,
@@ -204,6 +205,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsOpenSourceLicense: msg("License notice"),
   SettingsUsage: msg("Usage"),
   SettingsHermes: msg("Hermes"),
+  SettingsWavelength: msg("Wavelength"),
   ComponentCatalog: msg("UI components"),
   NewTaskProject: msg("Choose project"),
   NewTaskEnvironment: msg("Environment"),
@@ -442,6 +444,11 @@ const SETTINGS_SCREENS = {
   SettingsHermes: createNativeStackScreen({
     screen: HermesRouteScreen,
     linking: "settings/hermes",
+    options: settingsPage(),
+  }),
+  SettingsWavelength: createNativeStackScreen({
+    screen: WavelengthRouteScreen,
+    linking: "settings/wavelength",
     options: settingsPage(),
   }),
   SettingsAuth: createNativeStackScreen({

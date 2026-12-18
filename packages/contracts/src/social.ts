@@ -133,3 +133,51 @@ export class SocialError extends Schema.TaggedError<SocialError>()("SocialError"
     return this.detail;
   }
 }
+
+/** A null feed is unavailable. An empty array means the read succeeded with no items. */
+export const WavelengthFeed = Schema.Struct({
+  owed: Schema.NullOr(
+    Schema.Array(
+      Schema.Struct({
+        who: Schema.String,
+        repo: Schema.String,
+        threadUrl: Schema.NullOr(Schema.String),
+      }),
+    ),
+  ),
+  pulse: Schema.NullOr(
+    Schema.Array(
+      Schema.Struct({
+        handle: Schema.String,
+        label: Schema.String,
+        score: Schema.Number,
+        activeRepos: Schema.Array(Schema.String),
+        recentCommits: Schema.Number,
+        summary: Schema.String,
+      }),
+    ),
+  ),
+  radar: Schema.NullOr(
+    Schema.Array(
+      Schema.Struct({
+        repo: Schema.String,
+        stars: Schema.Number,
+        score: Schema.Number,
+        description: Schema.String,
+        discoveredAt: Schema.String,
+      }),
+    ),
+  ),
+});
+export type WavelengthFeed = typeof WavelengthFeed.Type;
+
+export const WavelengthPlaybook = Schema.Struct({
+  repo: Schema.String,
+  maxOpenPrs: Schema.NullOr(Schema.Number),
+  defaultBranch: Schema.String,
+  rules: Schema.Array(Schema.String),
+  bans: Schema.Array(Schema.String),
+  reviewers: Schema.Array(Schema.String),
+  updatedAt: Schema.String,
+});
+export type WavelengthPlaybook = typeof WavelengthPlaybook.Type;

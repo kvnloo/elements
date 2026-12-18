@@ -88,6 +88,7 @@ import {
   UserPlusIcon,
   WorkflowIcon,
   BotIcon,
+  RadioIcon,
 } from "lucide-react";
 import { openThreadFind } from "./chat/threadFindStore";
 import { dispatchPreviewAction } from "./preview/previewActionBus";
@@ -1891,6 +1892,17 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
+
+  actionItems.push({
+    kind: "action",
+    value: "action:wavelength",
+    searchTerms: ["wavelength", "inbox", "owed replies", "pulse", "builders", "radar", "playbooks"],
+    title: gt`Open Wavelength`,
+    icon: <RadioIcon className={ITEM_ICON_CLASS} />,
+    run: async () => {
+      await navigate({ to: "/settings/wavelength" });
+    },
+  });
 
   if (hermesReachable) {
     actionItems.push({

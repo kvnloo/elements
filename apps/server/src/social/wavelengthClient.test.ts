@@ -235,3 +235,134 @@ describe("withWavelength", () => {
     expect(merged.warmPaths).toBeUndefined();
   });
 });
+
+describe("Wavelength feeds", () => {
+  it("reads ranked lists independently and retries explicitly after a failed probe", async () => {
+    const requests: string[] = [];
+    const client = makeWavelengthClient({
+      fetch: async (input, init) => {
+        expect(init?.redirect).toBe("error");
+        const path = String(input).replace("http://127.0.0.1:7742/api/v1/", "");
+        requests.push(path);
+        if (path.startsWith("who/")) return json({}, 503);
+        if (path === "owed?limit=50")
+          return json({
+            items: [
+              {
+                who: "alice",
+                status: "open",
+                repo: "org/widgets",
+                thread_url: "https://github.com/org/widgets/issues/9",
+              },
+              { who: "bob", status: "open", thread_url: "javascript:alert(1)" },
+              { who: "charlie", status: "closed" },
+            ],
+          });
+        if (path === "pulse?limit=30") return json({}, 500);
+        if (path === "radar?limit=30") return json({ items: [] });
+        return json({}, 404);
+      },
+    });
+    await client.who("offline");
+    expect(await client.feed()).toEqual({
+      owed: [
+        { who: "alice", repo: "org/widgets", threadUrl: "https://github.com/org/widgets/issues/9" },
+        { who: "bob", repo: "", threadUrl: null },
+      ],
+      pulse: null,
+      radar: [],
+    });
+    await client.who("online");
+    expect(requests).toHaveLength(5);
+  });
+
+  it("rejects malformed envelopes and ignores untrusted repository URLs", async () => {
+    const client = makeWavelengthClient({
+      fetch: async (input) => {
+        if (String(input).includes("/owed")) return json({ other: [] });
+        if (String(input).includes("/pulse"))
+          return json({
+            items: [
+              {
+                handle: "@bob",
+                score: 9.5,
+                label: "warming",
+                active_repos: ["org/widgets", "../other"],
+                recent_commits: 2,
+                summary: "2 commits",
+              },
+            ],
+          });
+        return json({
+          items: [
+            {
+              repo: "org/widgets",
+              stars: 42,
+              score: 10,
+              url: "https://example.org",
+              description: "Tools",
+              discovered_at: "2026-01-01",
+            },
+            { repo: "org/..", stars: 42, score: 10 },
+          ],
+        });
+      },
+    });
+    expect(await client.feed()).toEqual({
+      owed: null,
+      pulse: [
+        {
+          handle: "bob",
+          score: 9.5,
+          label: "warming",
+          activeRepos: ["org/widgets"],
+          recentCommits: 2,
+          summary: "2 commits",
+        },
+      ],
+      radar: [
+        {
+          repo: "org/widgets",
+          stars: 42,
+          score: 10,
+          description: "Tools",
+          discoveredAt: "2026-01-01",
+        },
+      ],
+    });
+  });
+
+  it("only accepts a playbook for the requested repo and never fetches arbitrary paths", async () => {
+    const calls: string[] = [];
+    const client = makeWavelengthClient({
+      fetch: async (input) => {
+        calls.push(String(input));
+        return json({
+          found: true,
+          repo: "org/widgets",
+          default_branch: "next",
+          max_open_prs: 0,
+          rules: ["Test first", null],
+          bans: ["generated code"],
+          reviewers: ["bob"],
+          updated_at: "2026-01-01",
+        });
+      },
+    });
+    for (const name of ["org/..", "a/b/c", "/etc", "x/%2e%2e", "a/b?x", "a/b#c"]) {
+      expect(await client.playbook(name)).toBeNull();
+    }
+    expect(calls).toEqual([]);
+    expect(await client.playbook("Org/widgets")).toEqual({
+      repo: "Org/widgets",
+      defaultBranch: "next",
+      maxOpenPrs: 0,
+      rules: ["Test first"],
+      bans: ["generated code"],
+      reviewers: ["bob"],
+      updatedAt: "2026-01-01",
+    });
+    expect(calls).toEqual(["http://127.0.0.1:7742/api/v1/repo/Org/widgets/playbook"]);
+    expect(await client.playbook("org/other")).toBeNull();
+  });
+});

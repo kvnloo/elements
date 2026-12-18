@@ -209,6 +209,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.sourceControlStarred]: "source-control",
   [WS_METHODS.sourceControlStar]: "source-control",
   [WS_METHODS.socialGetCollaboratorProfile]: "source-control",
+  [WS_METHODS.socialGetFeed]: "source-control",
+  [WS_METHODS.socialGetPlaybook]: "source-control",
   [WS_METHODS.socialDraftDm]: "source-control",
   [WS_METHODS.projectCloneStart]: "source-control",
   [WS_METHODS.projectCloneCancel]: "source-control",

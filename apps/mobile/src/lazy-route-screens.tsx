@@ -528,6 +528,13 @@ export const UsageRouteScreen = lazyScreen(
       require("./features/usage/UsageRouteScreen") as typeof import("./features/usage/UsageRouteScreen")
     ).UsageRouteScreen,
 );
+export const WavelengthRouteScreen = lazyScreen(
+  () =>
+    (
+      require("./features/social/WavelengthRouteScreen") as typeof import("./features/social/WavelengthRouteScreen")
+    ).WavelengthRouteScreen,
+);
+
 export const HermesRouteScreen = lazyScreen(
   () =>
     (

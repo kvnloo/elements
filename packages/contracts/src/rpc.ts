@@ -521,6 +521,8 @@ import {
   DraftDmInput,
   DraftDmResult,
   SocialError,
+  WavelengthFeed,
+  WavelengthPlaybook,
 } from "./social.ts";
 import {
   HermesCronError,
@@ -821,6 +823,8 @@ export const WS_METHODS = {
   sourceControlStar: "sourceControl.star",
   socialGetCollaboratorProfile: "social.getCollaboratorProfile",
   socialDraftDm: "social.draftDm",
+  socialGetFeed: "social.getFeed",
+  socialGetPlaybook: "social.getPlaybook",
   projectCloneStart: "projectClone.start",
   projectCloneCancel: "projectClone.cancel",
   projectCloneRetry: "projectClone.retry",
@@ -1766,6 +1770,18 @@ const WsSourceControlStarRpc = Rpc.make(WS_METHODS.sourceControlStar, {
 const WsSocialGetCollaboratorProfileRpc = Rpc.make(WS_METHODS.socialGetCollaboratorProfile, {
   payload: CollaboratorProfileInput,
   success: CollaboratorProfile,
+  error: Schema.Union([SocialError, EnvironmentAuthorizationError]),
+});
+
+const WsSocialGetFeedRpc = Rpc.make(WS_METHODS.socialGetFeed, {
+  payload: Schema.Struct({}),
+  success: WavelengthFeed,
+  error: Schema.Union([SocialError, EnvironmentAuthorizationError]),
+});
+
+const WsSocialGetPlaybookRpc = Rpc.make(WS_METHODS.socialGetPlaybook, {
+  payload: Schema.Struct({ repo: Schema.String }),
+  success: Schema.NullOr(WavelengthPlaybook),
   error: Schema.Union([SocialError, EnvironmentAuthorizationError]),
 });
 
@@ -2995,6 +3011,8 @@ const CoreWsRpcGroup = RpcGroup.make(
   WsSourceControlStarRpc,
   WsSocialGetCollaboratorProfileRpc,
   WsSocialDraftDmRpc,
+  WsSocialGetFeedRpc,
+  WsSocialGetPlaybookRpc,
   WsProjectCloneStartRpc,
   WsProjectCloneCancelRpc,
   WsProjectCloneRetryRpc,

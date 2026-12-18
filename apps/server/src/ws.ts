@@ -3177,6 +3177,8 @@ export const layerWsRpc = (
         [WS_METHODS.sourceControlStarred]: (input) => sourceControlSignIn.starred(input),
         [WS_METHODS.sourceControlStar]: (input) => sourceControlSignIn.star(input),
         [WS_METHODS.socialGetCollaboratorProfile]: (input) => social.getCollaboratorProfile(input),
+        [WS_METHODS.socialGetFeed]: () => social.getFeed(),
+        [WS_METHODS.socialGetPlaybook]: ({ repo }) => social.getPlaybook(repo),
         [WS_METHODS.socialDraftDm]: (input) => social.draftDm(input),
         [WS_METHODS.projectCloneStart]: (input) =>
           projectCloneTracker.start(input, {

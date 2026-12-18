@@ -343,6 +343,15 @@ describe("searchSettings", () => {
     }
   });
 
+  it("finds Wavelength by each feed and its playbook switch", () => {
+    for (const query of ["owed replies", "builders", "radar", "playbooks"]) {
+      expect(
+        searchSettings(query).map((item) => item.to),
+        query,
+      ).toContain("/settings/wavelength");
+    }
+  });
+
   it("keeps catalog result ids unique", () => {
     const ids = SETTINGS_SEARCH_ITEMS.map((item) => item.id);
     expect(new Set(ids).size).toBe(ids.length);

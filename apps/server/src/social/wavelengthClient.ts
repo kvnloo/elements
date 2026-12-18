@@ -4,6 +4,8 @@ import type {
   SocialAccountLink,
   SocialProvider,
   WavelengthOwedThread,
+  WavelengthFeed,
+  WavelengthPlaybook,
   WavelengthReciprocity,
   WavelengthWarmPath,
 } from "@t3tools/contracts";
@@ -36,6 +38,8 @@ export interface WavelengthDraft {
 }
 
 export interface WavelengthClient {
+  readonly feed: () => Promise<WavelengthFeed>;
+  readonly playbook: (repo: string) => Promise<WavelengthPlaybook | null>;
   /** Null when Wavelength is down, does not know the login, or answers something unreadable. */
   readonly who: (login: string) => Promise<WavelengthEnrichment | null>;
   readonly draftDm: (input: DraftDmInput) => Promise<WavelengthDraft | null>;
@@ -211,6 +215,77 @@ export const mapWavelengthDraft = (body: unknown): WavelengthDraft | null => {
   };
 };
 
+const validRepo = (repo: string) =>
+  /^[a-z0-9][a-z0-9-]{0,38}\/(?!\.{1,2}$)[a-z0-9_.-]{1,100}$/iu.test(repo);
+
+const stringList = (value: unknown) => mapList(value, (item) => text(item) ?? null);
+const nonNegative = (value: unknown) =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+
+function readItems<T>(body: unknown, parse: (row: Record<string, unknown>) => T | null) {
+  if (!isRecord(body) || !Array.isArray(body["items"])) return null;
+  const rows = mapList(body["items"], (row) => (isRecord(row) ? parse(row) : null));
+  return rows.length === 0 && body["items"].length > 0 ? null : rows;
+}
+
+function mapFeed(owed: unknown, pulse: unknown, radar: unknown): WavelengthFeed {
+  return {
+    owed: readItems(owed, (row) => {
+      const who = text(row["who"]);
+      if (!who || row["status"] !== "open") return null;
+      return {
+        who,
+        repo: text(row["repo"]) ?? "",
+        threadUrl: safeHttpsUrl(text(row["thread_url"])),
+      };
+    }),
+    pulse: readItems(pulse, (row) => {
+      const handle = text(row["handle"])?.replace(/^@/u, "");
+      const score = nonNegative(row["score"]);
+      if (!handle || score === null) return null;
+      return {
+        handle,
+        score,
+        label: text(row["label"]) ?? "",
+        activeRepos: stringList(row["active_repos"]).filter(validRepo),
+        recentCommits: nonNegative(row["recent_commits"]) ?? 0,
+        summary: text(row["summary"]) ?? "",
+      };
+    }),
+    radar: readItems(radar, (row) => {
+      const repo = text(row["repo"]);
+      const score = nonNegative(row["score"]);
+      const stars = nonNegative(row["stars"]);
+      if (!repo || !validRepo(repo) || score === null || stars === null) return null;
+      return {
+        repo,
+        score,
+        stars,
+        description: text(row["description"]) ?? "",
+        discoveredAt: text(row["discovered_at"]) ?? "",
+      };
+    }),
+  };
+}
+
+function mapPlaybook(body: unknown, repo: string): WavelengthPlaybook | null {
+  if (
+    !isRecord(body) ||
+    body["found"] !== true ||
+    text(body["repo"])?.toLowerCase() !== repo.toLowerCase()
+  )
+    return null;
+  return {
+    repo,
+    maxOpenPrs: nonNegative(body["max_open_prs"]),
+    defaultBranch: text(body["default_branch"]) ?? "",
+    rules: stringList(body["rules"]),
+    bans: stringList(body["bans"]),
+    reviewers: stringList(body["reviewers"]),
+    updatedAt: text(body["updated_at"]) ?? "",
+  };
+}
+
 export interface WavelengthClientOptions {
   readonly baseUrl?: string | undefined;
   readonly fetch?: typeof fetch | undefined;
@@ -227,26 +302,47 @@ export const makeWavelengthClient = (options: WavelengthClientOptions = {}): Wav
   const backoffMs = options.backoffMs ?? WAVELENGTH_BACKOFF_MS;
   let downUntil = 0;
 
-  const request = async (path: string, init?: RequestInit): Promise<unknown | null> => {
-    if (now() < downUntil) return null;
+  // Opening or refreshing the feed is an explicit retry. One failed list must not
+  // suppress the other two or disable profile lookups on a healthy server.
+  const request = async (
+    path: string,
+    init?: RequestInit,
+    background = true,
+  ): Promise<unknown | null> => {
+    if (background && now() < downUntil) return null;
     try {
       const response = await doFetch(`${baseUrl}${path}`, {
         ...init,
+        redirect: "error",
         signal: AbortSignal.timeout(timeoutMs),
       });
       // A 404 means "no such person", not "service down".
       if (!response.ok) {
-        if (response.status >= 500) downUntil = now() + backoffMs;
+        if (background && response.status >= 500) downUntil = now() + backoffMs;
         return null;
       }
-      return await response.json();
+      const data: unknown = await response.json();
+      downUntil = 0;
+      return data;
     } catch {
-      downUntil = now() + backoffMs;
+      if (background) downUntil = now() + backoffMs;
       return null;
     }
   };
 
   return {
+    feed: async () => {
+      const [owed, pulse, radar] = await Promise.all([
+        request("/api/v1/owed?limit=50", undefined, false),
+        request("/api/v1/pulse?limit=30", undefined, false),
+        request("/api/v1/radar?limit=30", undefined, false),
+      ]);
+      return mapFeed(owed, pulse, radar);
+    },
+    playbook: async (repo) => {
+      if (!validRepo(repo)) return null;
+      return mapPlaybook(await request("/api/v1/repo/" + repo + "/playbook"), repo);
+    },
     who: async (login) =>
       mapWavelengthWho(await request(`/api/v1/who/${encodeURIComponent(login)}?platform=github`)),
     draftDm: async (input) => {

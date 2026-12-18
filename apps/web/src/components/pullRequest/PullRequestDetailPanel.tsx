@@ -49,6 +49,7 @@ import {
   useState,
   type ComponentProps,
 } from "react";
+import { RepoPlaybook } from "../social/RepoPlaybook";
 import { CollaboratorContextProvider } from "../social/CollaboratorContext";
 import { msg, T, useGT, useMessages, Var, select, plural, part, type Msg } from "gt-react";
 
@@ -2039,6 +2040,9 @@ function PullRequestDetailPanelBody({
                 }
               />
             ) : null}
+            {detail?.provider === "github" && (
+              <RepoPlaybook environmentId={environmentId} repo={detail.repository} />
+            )}
           </div>
         </div>
 

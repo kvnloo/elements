@@ -15,6 +15,8 @@ import {
   safeExternalHref,
   visibleAccounts,
   warmPathLabel,
+  wavelengthView,
+  playbookContent,
 } from "./socialLogic.ts";
 
 const account = (provider: SocialAccountLink["provider"], url: string, handle?: string) =>
@@ -184,5 +186,74 @@ describe("draftHref", () => {
     expect(draftHref("https://github.com/octo", "private")).toBe("https://github.com/octo");
     expect(draftHref("beeper://send?text=old", "edited", true)).toBeNull();
     expect(draftHref("javascript:alert(1)", "edited")).toBeNull();
+  });
+});
+
+describe("Wavelength feeds", () => {
+  it("distinguishes offline, no results and a failed feed without hiding the working lists", () => {
+    const data = { owed: [], pulse: null, radar: [] };
+    const query = { data, error: null };
+    expect(wavelengthView(query, "pulse")).toMatchObject({
+      status: "Some feeds unavailable",
+      message: "Couldn’t load Pulse. Refresh to try again.",
+      rows: null,
+    });
+    expect(wavelengthView(query, "owed").rows).toEqual([]);
+    expect(
+      wavelengthView({ data: { owed: null, pulse: null, radar: null }, error: null }, "owed")
+        .message,
+    ).toContain("wavelength serve");
+    expect(wavelengthView({ data, error: "Access denied" }, "owed")).toMatchObject({
+      status: "Access denied",
+      rows: null,
+    });
+    expect(wavelengthView({ data: null, error: null }, "radar").status).toBe("Connecting…");
+  });
+
+  it("keeps the newest thread once and displays an unsafe link as plain text", () => {
+    const latest = {
+      who: "bob",
+      repo: "org/widgets",
+      threadUrl: "https://github.com/org/widgets/pull/7",
+    };
+    const view = wavelengthView(
+      {
+        data: {
+          owed: [
+            latest,
+            { ...latest, who: "earlier" },
+            { ...latest, threadUrl: "https://a:b@example.org" },
+          ],
+          pulse: [],
+          radar: [],
+        },
+        error: null,
+      },
+      "owed",
+    );
+    expect(view.rows).toHaveLength(2);
+    expect(view.rows?.[0]).toMatchObject({
+      title: "org/widgets #7",
+      description: "Reply to bob",
+      href: latest.threadUrl,
+    });
+    expect(view.rows?.[1]?.href).toBeUndefined();
+  });
+
+  it("preserves zero limits, removes duplicate rules and labels restrictions", () => {
+    expect(
+      playbookContent({
+        repo: "org/widgets",
+        defaultBranch: "dev",
+        maxOpenPrs: 0,
+        rules: ["Test", "Test"],
+        bans: ["generated code"],
+        reviewers: ["@alice", "bob"],
+        updatedAt: "2026-02-12T01:45:00Z",
+      }),
+    ).toEqual({
+      summary: "Base dev · Open PR limit 0",
+      lines: ["Test", "Avoid generated code", "Reviewers · @alice, @bob", "Updated 2026-02-12"],
+    });
   });
 });

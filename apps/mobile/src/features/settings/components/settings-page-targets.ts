@@ -26,6 +26,7 @@ export const SETTINGS_PAGE_TARGETS = [
   "SettingsUxFeedback",
   "SettingsOpenSourceLicenses",
   "SettingsUsage",
+  "SettingsWavelength",
 ] as const;
 
 export type SettingsPageTarget = (typeof SETTINGS_PAGE_TARGETS)[number];

@@ -19,6 +19,7 @@ Fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code).
   - Not yet ported: the Hermes patch bundle, GitHub-release update lookup, Hindsight memory, gateway chat hubs, Kanban, cron notifications, and the legacy V1 `hermes_run_json` importer.
 - z0live call mode for Android, behind `EXPO_PUBLIC_Z0LIVE=1` (port from kvnloo/dash, MIT). See [z0live call mode](#z0live-call-mode).
 - Social Wave 1: GitHub social accounts, a tappable Collaborator Card on pull request and issue surfaces (web and mobile), a draft-only Draft DM, Pair in Guest Thread, and an optional Wavelength bridge. See [Social](#social).
+- Social Wave 2 adds Settings → Wavelength on web and mobile, with an inbox for owed replies, Pulse for active builders, Radar for new repositories, and expandable playbooks on GitHub pull requests.
 
 ## Differences from upstream that aren't features
 
@@ -54,12 +55,13 @@ Provenance and licenses for the Dash port are in `apps/mobile/src/z0/vendor/`.
 
 ## Social
 
-Fork-owned code lives in `apps/server/src/social/`, `apps/web/src/components/social/`, `apps/mobile/src/features/social/`, `packages/contracts/src/social.ts` and `packages/client-runtime/src/state/social*.ts`. The RPCs are `social.getCollaboratorProfile` and `social.draftDm`.
+Fork-owned code lives in `apps/server/src/social/`, `apps/web/src/components/social/`, `apps/mobile/src/features/social/`, `packages/contracts/src/social.ts` and `packages/client-runtime/src/state/social*.ts`. The social RPCs require `orchestration:operate` because profiles, drafts, feeds and playbooks can include private Wavelength data.
 
 - Profiles come from the GitHub `user(login)` GraphQL query (cached about 5 minutes), normalized and deduped into `SocialAccountLink[]`. Drivers without `readUserSocialProfile` return no profile.
 - Draft DM is human-in-the-loop. It generates, edits, copies, opens a deep link or hands off to Beeper. It never sends a DM, email or GitHub write.
 - Open replies appear on the collaborator card on web and mobile. Selecting a reply opens the original conversation without marking it resolved.
-- Wavelength is optional. `WAVELENGTH_API_URL` (default `http://127.0.0.1:7742`) is called with a 1 s timeout and a 30 s negative backoff, so an absent service changes nothing.
+- Open Wavelength from Settings → Code or the command palette and select the machine that runs the service. Inbox opens the original conversation, Pulse opens a collaborator card for a GitHub handle, and Radar opens the repository on GitHub. Refresh retries all three feeds independently. Each device can disable playbook lookups.
+- Wavelength is optional. `WAVELENGTH_API_URL` (default `http://127.0.0.1:7742`) is called by the Elements server with a 1 s timeout. Background lookups pause for 30 s after a connection failure. Opening or refreshing the feeds retries immediately.
 - Pair in Guest Thread reuses the existing guest share. On web it needs a thread in scope. On mobile the PR and issue routes have no thread, so the button stays hidden until a surface passes `threadId`.
 - Social paths are exempt from the i18n lint rule (see `vite.config.ts`).
 

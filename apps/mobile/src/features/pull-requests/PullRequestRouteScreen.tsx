@@ -11,6 +11,7 @@ import {
   resolvePullRequestAnchorRange,
   resolvePullRequestReviewAnchor,
 } from "@t3tools/shared/pullRequestAnchor";
+import { RepoPlaybook } from "../social/RepoPlaybook";
 import { CollaboratorContext } from "../social/CollaboratorContext";
 import { CollaboratorTrigger } from "../social/CollaboratorAvatarButton";
 import { T, useGT, useMessages, Var, plural, part, select } from "gt-react-native";
@@ -986,6 +987,12 @@ function PullRequestRouteBody({ route }: StaticScreenProps<PullRequestParams>) {
                           }}
                         >
                           <PullRequestIdentity pr={identity} params={params} />
+                          {identity.provider === "github" && (
+                            <RepoPlaybook
+                              environmentId={EnvironmentId.make(params.environmentId)}
+                              repo={params.repository}
+                            />
+                          )}
                           {/* UIKit draws the tapped control's glass lens outside the hidden
                               tab's opacity, so only the visible tab mounts the control. */}
                           {Platform.OS !== "ios" || section === tab ? (

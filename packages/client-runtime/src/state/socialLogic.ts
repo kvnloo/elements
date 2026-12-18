@@ -4,6 +4,8 @@ import type {
   SocialAccountLink,
   SocialProvider,
   WavelengthWarmPath,
+  WavelengthFeed,
+  WavelengthPlaybook,
 } from "@t3tools/contracts";
 
 /** Presentation logic shared by the web and mobile Collaborator Cards. Nothing here sends a message. */
@@ -213,4 +215,135 @@ export function draftHref(raw: string | null | undefined, text: string, beeper =
   } catch {
     return null;
   }
+}
+
+export const WAVELENGTH_TABS = [
+  {
+    value: "owed",
+    label: "Inbox",
+    title: "Owed replies",
+    empty: "You’re caught up. No open replies.",
+  },
+  { value: "pulse", label: "Pulse", title: "Hot builders", empty: "No recent builder activity." },
+  {
+    value: "radar",
+    label: "Radar",
+    title: "Day-0 repositories",
+    empty: "No new repositories discovered.",
+  },
+] as const;
+
+const WAVELENGTH_SETUP =
+  "Run wavelength serve on the connected machine, then refresh. Elements uses port 7742 unless WAVELENGTH_API_URL is set on the server.";
+
+export interface WavelengthRow {
+  readonly key: string;
+  readonly title: string;
+  readonly description: string;
+  readonly detail: string;
+  readonly href?: string | undefined;
+  readonly actor?: { login: string; name: null; avatarUrl: null };
+  readonly repo?: string | undefined;
+}
+
+function day(value: string) {
+  return value.match(/^\d{4}-\d{2}-\d{2}/u)?.[0];
+}
+
+function wavelengthRows(feed: WavelengthFeed, tab: keyof WavelengthFeed): WavelengthRow[] | null {
+  switch (tab) {
+    case "owed": {
+      if (!feed.owed) return null;
+      const seen = new Set<string>();
+      return feed.owed.flatMap(({ who, repo, threadUrl }, index) => {
+        const link = replyLinks([
+          { summary: repo || "Thread", ...(threadUrl ? { url: threadUrl } : {}) },
+        ])[0];
+        if (link && seen.has(link.href)) return [];
+        if (link) seen.add(link.href);
+        return [
+          {
+            key: link?.href ?? String(index),
+            title: link?.label ?? (repo || "Thread"),
+            description: "Reply to " + who,
+            detail: link ? "" : "Link unavailable",
+            href: link?.href,
+          },
+        ];
+      });
+    }
+    case "pulse":
+      return (
+        feed.pulse?.map(({ handle, activeRepos, summary, recentCommits, label, score }) => ({
+          key: handle,
+          title: "@" + handle,
+          description: summary || recentCommits + (recentCommits === 1 ? " commit" : " commits"),
+          detail: [label, "Score " + score, activeRepos.slice(0, 3).join(", ")]
+            .filter(Boolean)
+            .join(" · "),
+          ...(handle !== "ghost" && /^[a-z0-9][a-z0-9-]{0,38}$/iu.test(handle)
+            ? {
+                actor: { login: handle, name: null, avatarUrl: null },
+                repo: activeRepos.length === 1 ? activeRepos[0] : undefined,
+              }
+            : {}),
+        })) ?? null
+      );
+    case "radar":
+      return (
+        feed.radar?.map(({ repo, stars, score, description, discoveredAt }) => ({
+          key: repo,
+          title: repo,
+          description,
+          detail: [stars + (stars === 1 ? " star" : " stars"), "Score " + score, day(discoveredAt)]
+            .filter(Boolean)
+            .join(" · "),
+          href: "https://github.com/" + repo,
+        })) ?? null
+      );
+  }
+}
+
+export function wavelengthView(
+  query: { readonly data: WavelengthFeed | null; readonly error: string | null },
+  tab: keyof WavelengthFeed,
+) {
+  const feed = query.error ? null : query.data;
+  const tabs = WAVELENGTH_TABS.map((item) => ({
+    ...item,
+    rows: feed && wavelengthRows(feed, item.value),
+  }));
+  const active = tabs.find(({ value }) => value === tab) ?? tabs[0]!;
+  const available = tabs.filter(({ rows }) => rows !== null).length;
+  let status = "Connected";
+  let message: string = active.empty;
+  if (!feed) {
+    status = query.error ?? "Connecting…";
+    message = query.error ? "Check your environment connection and permissions." : "Loading feeds…";
+  } else if (available === 0) {
+    status = "Wavelength unavailable";
+    message = WAVELENGTH_SETUP;
+  } else if (available < tabs.length) {
+    status = "Some feeds unavailable";
+    if (!active.rows) message = "Couldn’t load " + active.label + ". Refresh to try again.";
+  }
+  return { tabs, title: active.title, rows: active.rows, status, message };
+}
+
+export function playbookContent(book: WavelengthPlaybook) {
+  const summary = [
+    book.defaultBranch && "Base " + book.defaultBranch,
+    book.maxOpenPrs !== null && "Open PR limit " + book.maxOpenPrs,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const lines = [
+    ...book.rules,
+    ...book.bans.map((ban) => "Avoid " + ban),
+    book.reviewers.length
+      ? "Reviewers · " + book.reviewers.map((who) => "@" + who.replace(/^@/u, "")).join(", ")
+      : "",
+    day(book.updatedAt) && "Updated " + day(book.updatedAt),
+  ].filter((line): line is string => Boolean(line));
+  return { summary, lines: Array.from(new Set(lines)) };
 }

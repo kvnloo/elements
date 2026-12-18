@@ -200,9 +200,11 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.sourceControlLookupRepository]: AuthOrchestrationReadScope,
   [WS_METHODS.sourceControlAppAccess]: AuthOrchestrationReadScope,
   [WS_METHODS.sourceControlStarred]: AuthOrchestrationReadScope,
-  // Fork: reads a public profile and drafts text. Neither writes anywhere.
-  [WS_METHODS.socialGetCollaboratorProfile]: AuthOrchestrationReadScope,
-  [WS_METHODS.socialDraftDm]: AuthOrchestrationReadScope,
+  // Profile enrichment and drafts can also expose the operator's private Wavelength graph.
+  [WS_METHODS.socialGetCollaboratorProfile]: AuthOrchestrationOperateScope,
+  [WS_METHODS.socialDraftDm]: AuthOrchestrationOperateScope,
+  [WS_METHODS.socialGetFeed]: AuthOrchestrationOperateScope,
+  [WS_METHODS.socialGetPlaybook]: AuthOrchestrationOperateScope,
   [WS_METHODS.subscribeProjectClones]: AuthOrchestrationReadScope,
   [WS_METHODS.projectsListEntries]: AuthFilesystemReadScope,
   [WS_METHODS.projectsListIgnoredFiles]: AuthFilesystemReadScope,

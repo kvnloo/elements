@@ -351,6 +351,13 @@ export function CommandPalette(props: {
         run: () => openSettings(navigation, "SettingsEnvironments"),
       },
       {
+        key: "wavelength",
+        kind: "action",
+        title: gt`Wavelength`,
+        searchTerms: ["owed replies", "inbox", "pulse", "builders", "radar", "playbooks"],
+        run: () => openSettings(navigation, "SettingsWavelength"),
+      },
+      {
         key: "scheduledTasks",
         kind: "action",
         title: gt`Scheduled tasks`,

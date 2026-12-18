@@ -19,7 +19,13 @@ const SECTIONS = [
       { id: "SettingsVoice", label: "Voice" },
     ],
   },
-  { title: "Code", rows: [{ id: "SettingsProjectOverview", label: "Projects" }] },
+  {
+    title: "Code",
+    rows: [
+      { id: "SettingsProjectOverview", label: "Projects" },
+      { id: "SettingsWavelength", label: "Wavelength" },
+    ],
+  },
   {
     title: "Server settings",
     rows: [
@@ -60,6 +66,8 @@ describe("filterSettingsSections", () => {
       expected: [["Server settings", ["Provider accounts"]]],
     },
     { query: "usage", expected: [[null, ["Usage"]]] },
+    { query: "owed replies", expected: [["Code", ["Wavelength"]]] },
+    { query: "radar", expected: [["Code", ["Wavelength"]]] },
     { query: "pin", expected: [["Code", ["Projects"]]] },
     { query: "pin project", expected: [["Code", ["Projects"]]] },
     { query: "pinned projects", expected: [["Code", ["Projects"]]] },

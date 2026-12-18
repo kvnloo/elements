@@ -6,6 +6,8 @@ import { layer, SocialService, makeSocialService } from "./SocialService.ts";
 import type { WavelengthClient } from "./wavelengthClient.ts";
 
 const offline: WavelengthClient = {
+  feed: async () => ({ owed: null, pulse: null, radar: null }),
+  playbook: async () => null,
   who: async () => null,
   draftDm: async () => null,
 };
@@ -51,6 +53,7 @@ describe("SocialService", () => {
       const service = makeSocialService({
         readUserSocialProfile: undefined,
         wavelength: {
+          ...offline,
           who: async () => ({ reciprocity: { state: "COOLDOWN_30D" } }) as never,
           draftDm: async () =>
             ({
