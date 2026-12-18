@@ -14814,8 +14814,10 @@ describe("ClaudeAdapterV2 background wake turns", () => {
   ] as const)("fails a turn whose Bash call heartbeats past the $timeout Bash timeout", (options) =>
     Effect.gen(function* () {
       const closeRequested = yield* Deferred.make<void>();
+      const interruptSent = yield* Deferred.make<void>();
       const harness = yield* makeWakeHarnessWithOptions({
         environment: options.environment,
+        interrupt: Deferred.succeed(interruptSent, undefined),
         close: (sdkMessages) =>
           Deferred.succeed(closeRequested, undefined).pipe(
             Effect.andThen(Queue.shutdown(sdkMessages)),
@@ -14860,6 +14862,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       }
       assert.lengthOf(harness.terminalEvents(), 0);
       yield* heartbeat("toolu_bash_hung", (options.lastQuietHeartbeat + 1) * 30);
+      yield* Deferred.await(interruptSent);
+      yield* TestClock.adjust("20 seconds");
       const terminal = yield* Queue.take(harness.terminalReceipts);
       assert.equal(terminal.status, "failed");
       if (terminal.status !== "failed") return;
