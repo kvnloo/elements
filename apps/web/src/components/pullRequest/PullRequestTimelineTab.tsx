@@ -1,3 +1,4 @@
+import { CollaboratorPopover } from "../social/CollaboratorPopover";
 import {
   parsePullRequestAnchor,
   pullRequestAnchorMatchesUrl,
@@ -166,13 +167,15 @@ function ActorTimelineMarker({
     <IconMarker className={className} icon={fallback} />
   ) : (
     <TimelineMarker className={className}>
-      <PullRequestActorAvatar
-        actor={actor}
-        className={cn(
-          "size-7 bg-muted text-3xs transition-opacity",
-          muted && "opacity-45 grayscale",
-        )}
-      />
+      <CollaboratorPopover actor={actor}>
+        <PullRequestActorAvatar
+          actor={actor}
+          className={cn(
+            "size-7 bg-muted text-3xs transition-opacity",
+            muted && "opacity-45 grayscale",
+          )}
+        />
+      </CollaboratorPopover>
     </TimelineMarker>
   );
 }

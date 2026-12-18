@@ -212,6 +212,26 @@ export const RepositoryPermission = Schema.Literals(["ADMIN", "MAINTAIN", "MODER
 export type RepositoryPermission = typeof RepositoryPermission.Type
 
 /**
+ * Software or company that hosts social media accounts.
+ *
+ * - `BLUESKY`: Decentralized microblogging social platform.
+ * - `FACEBOOK`: Social media and networking website.
+ * - `GENERIC`: Catch-all for social media providers that do not yet have specific handling.
+ * - `HOMETOWN`: Fork of Mastodon with a greater focus on local posting.
+ * - `INSTAGRAM`: Social media website with a focus on photo and video sharing.
+ * - `LINKEDIN`: Professional networking website.
+ * - `MASTODON`: Open-source federated microblogging service.
+ * - `NPM`: JavaScript package registry.
+ * - `REDDIT`: Social news aggregation and discussion website.
+ * - `THREADS`: Microblogging social platform.
+ * - `TWITCH`: Live-streaming service.
+ * - `TWITTER`: Microblogging website.
+ * - `YOUTUBE`: Online video platform.
+ */
+export const SocialAccountProvider = Schema.Literals(["BLUESKY", "FACEBOOK", "GENERIC", "HOMETOWN", "INSTAGRAM", "LINKEDIN", "MASTODON", "NPM", "REDDIT", "THREADS", "TWITCH", "TWITTER", "YOUTUBE"])
+export type SocialAccountProvider = typeof SocialAccountProvider.Type
+
+/**
  * The possible commit status states.
  *
  * - `ERROR`: Status is errored.

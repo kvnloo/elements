@@ -1,3 +1,4 @@
+import { CollaboratorContextProvider } from "../social/CollaboratorContext";
 import { RegistryContext, useAtomValue } from "@effect/atom-react";
 import { issueEventSentence, issueWriteAccess } from "@t3tools/client-runtime/issue-presentation";
 import { createIssueCommentPager } from "@t3tools/client-runtime/state/issues";
@@ -37,7 +38,14 @@ import {
   UsersIcon,
 } from "lucide-react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
-import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import { flushSync } from "react-dom";
 
 import { RefreshIcon } from "~/components/ui/refresh-icon";
@@ -430,7 +438,28 @@ function IssueEventText({
 
 const issueScrollPositions = new LRUCache<number>(128, 64 * 1024);
 
-export function IssueDetailPanel({
+export function IssueDetailPanel(props: ComponentProps<typeof IssueDetailPanelBody>) {
+  const { environmentId, threadRef = null, reference, listEntry = null } = props;
+  const title = listEntry?.title ?? "";
+  const value = {
+    environmentId,
+    threadRef,
+    subject: {
+      // Only a GitHub issue has a repository-and-number a Draft DM can cite.
+      ...(reference.tracker === "github" ? { repositoryFullName: reference.scope } : {}),
+      ...(Number.isFinite(Number(reference.key))
+        ? { issue: { number: Number(reference.key), title } }
+        : {}),
+    },
+  };
+  return (
+    <CollaboratorContextProvider value={value}>
+      <IssueDetailPanelBody {...props} />
+    </CollaboratorContextProvider>
+  );
+}
+
+function IssueDetailPanelBody({
   environmentId,
   reference,
   threadRef = null,

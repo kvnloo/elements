@@ -19,6 +19,7 @@ import { parseMarkdownDocument } from "../../lib/markdownDocument";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView, type AppSymbolName } from "../../components/ui/AppSymbol";
 import { byTimestamp, relativeTime } from "../../lib/time";
+import { CollaboratorTrigger } from "../social/CollaboratorAvatarButton";
 import { PullRequestAvatar } from "./PullRequestPresentation";
 import { PullRequestMarkdown } from "./PullRequestMarkdown";
 import { PullRequestCommentFooter } from "./PullRequestReactions";
@@ -107,7 +108,9 @@ function TimelineComment({
       tone={approved ? "success" : changes ? "danger" : undefined}
     >
       <View accessible accessibilityRole="header" className="flex-row items-center gap-2">
-        <PullRequestAvatar actor={comment.author} size={22} />
+        <CollaboratorTrigger actor={comment.author}>
+          <PullRequestAvatar actor={comment.author} size={22} />
+        </CollaboratorTrigger>
         <View className="min-w-0 flex-1">
           <Text className="text-sm">
             {approved ? (
@@ -279,7 +282,9 @@ export function pullRequestTimelineRows(
       content: (
         <TimelineEvent icon="text.bubble" tone={thread.isResolved ? "success" : undefined}>
           <View accessible accessibilityRole="header" className="flex-row items-center gap-2">
-            <PullRequestAvatar actor={thread.comments[0]?.author ?? null} size={22} />
+            <CollaboratorTrigger actor={thread.comments[0]?.author ?? null}>
+              <PullRequestAvatar actor={thread.comments[0]?.author ?? null} size={22} />
+            </CollaboratorTrigger>
             <Text className="flex-1 text-sm">
               <T>
                 <Text className="font-t3-medium">

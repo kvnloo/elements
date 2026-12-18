@@ -29,6 +29,8 @@ import { m, type MessageResolver } from "~/i18n/messages";
 import { useOpenLink } from "~/browser/useOpenLink";
 import { cn } from "~/lib/utils";
 
+import { CollaboratorPopover } from "../social/CollaboratorPopover";
+import { useCollaboratorContext } from "../social/CollaboratorContext";
 import { Badge } from "../ui/badge";
 import { InlineButton } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -509,6 +511,7 @@ export function PullRequestActorLabel({
 }) {
   const gt = useGT();
   const openLink = useOpenLink(threadRef);
+  const collaborator = useCollaboratorContext();
   const login = actor?.login ?? "ghost";
   const label = (
     <span className={cn("flex min-w-0 items-baseline", variant === "label" && "gap-1.5")}>
@@ -520,6 +523,14 @@ export function PullRequestActorLabel({
   );
   const placement = cn("flex min-w-0 shrink", className);
   if (!tooltip) return <span className={placement}>{label}</span>;
+  // Fork: inside a pull request or issue, tapping a person opens their Collaborator Card.
+  if (collaborator !== null && actor !== null && actor.login !== "ghost") {
+    return (
+      <CollaboratorPopover actor={actor} className={placement}>
+        {label}
+      </CollaboratorPopover>
+    );
+  }
   return (
     <SharedTooltipTrigger
       render={

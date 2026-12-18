@@ -14,9 +14,10 @@ import type {
   IssueState,
   IssueSummary,
 } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { T, useGT, useMessages, Var, plural, part } from "gt-react-native";
-import { useContext, useState } from "react";
+import { useContext, useMemo, useState } from "react";
 import { Platform, Pressable, Share, View } from "react-native";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
@@ -56,6 +57,8 @@ import {
   PullRequestMarkdown,
   PullRequestMarkdownRepository,
 } from "../pull-requests/PullRequestMarkdown";
+import { CollaboratorContext } from "../social/CollaboratorContext";
+import { CollaboratorTrigger } from "../social/CollaboratorAvatarButton";
 import { PullRequestAvatar } from "../pull-requests/PullRequestPresentation";
 import { ReactionPills } from "../pull-requests/PullRequestReactions";
 import { PullRequestSectionHeading } from "../pull-requests/PullRequestSectionHeading";
@@ -171,7 +174,9 @@ function IssueIdentity(props: {
         {issue.title}
       </Text>
       <View className="flex-row items-center gap-2">
-        <PullRequestAvatar actor={issue.author} size={20} />
+        <CollaboratorTrigger actor={issue.author}>
+          <PullRequestAvatar actor={issue.author} size={20} />
+        </CollaboratorTrigger>
         <Text className="min-w-0 flex-1 text-xs font-t3-medium" numberOfLines={1}>
           {issue.author?.login ?? gt`Unknown author`}
         </Text>
@@ -224,7 +229,9 @@ function IssueIdentity(props: {
         ) : null}
         {issue.assignees.map((actor) => (
           <View key={actor.login} className="flex-row items-center gap-1.5">
-            <PullRequestAvatar actor={actor} size={18} />
+            <CollaboratorTrigger actor={actor}>
+              <PullRequestAvatar actor={actor} size={18} />
+            </CollaboratorTrigger>
             <Text className="text-xs font-t3-medium">{actor.login}</Text>
           </View>
         ))}
@@ -382,7 +389,9 @@ function IssueCommentCard(props: {
       }
     >
       <View accessible accessibilityRole="header" className="flex-row items-center gap-2">
-        <PullRequestAvatar actor={comment.author} size={22} />
+        <CollaboratorTrigger actor={comment.author}>
+          <PullRequestAvatar actor={comment.author} size={22} />
+        </CollaboratorTrigger>
         <Text className="min-w-0 flex-1 text-sm font-t3-medium" numberOfLines={1}>
           {comment.author?.login ?? gt`Unknown author`}
         </Text>
@@ -452,7 +461,9 @@ function IssueEventRow({
   };
   return (
     <View className="flex-row items-center gap-2 px-1">
-      <PullRequestAvatar actor={event.actor} size={18} />
+      <CollaboratorTrigger actor={event.actor}>
+        <PullRequestAvatar actor={event.actor} size={18} />
+      </CollaboratorTrigger>
       <Text className="min-w-0 flex-1 text-xs text-foreground-muted">
         <Text className="text-xs font-t3-medium">
           {event.actor?.login ?? gt({ context: "an unknown person" })`Someone`}
@@ -511,7 +522,23 @@ function IssueLoadingBody() {
 
 // Selecting another issue reuses this route, so the draft, older comments and errors are keyed.
 export function IssueRouteScreen({ route }: StaticScreenProps<IssueParams>) {
-  return <IssueRoute key={issueParamsKey(route.params)} params={route.params} />;
+  const { params } = route;
+  const value = useMemo(
+    () => ({
+      environmentId: EnvironmentId.make(params.environmentId),
+      subject: {
+        ...(params.tracker === "github" ? { repositoryFullName: params.scope } : {}),
+        issue: { number: Number(params.issueKey), title: "" },
+      },
+      threadId: null,
+    }),
+    [params.environmentId, params.tracker, params.scope, params.issueKey],
+  );
+  return (
+    <CollaboratorContext.Provider value={value}>
+      <IssueRoute key={issueParamsKey(params)} params={params} />
+    </CollaboratorContext.Provider>
+  );
 }
 
 function IssueRoute({ params }: { readonly params: IssueParams }) {

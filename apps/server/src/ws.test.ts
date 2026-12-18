@@ -141,6 +141,7 @@ import * as EscapeCanary from "./security/EscapeCanary.ts";
 import * as SparksService from "./sparks/SparksService.ts";
 import * as HermesCronService from "./hermes/HermesCronService.ts";
 import * as HermesMemoryService from "./hermes/HermesMemoryService.ts";
+import * as SocialService from "./social/SocialService.ts";
 import * as HermesRunService from "./hermes/HermesRunService.ts";
 import * as HermesSkillsService from "./hermes/HermesSkillsService.ts";
 import * as ResourceTelemetry from "./resourceTelemetry/ResourceTelemetry.ts";
@@ -964,6 +965,7 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   Layer.mock(EscapeCanary.SecurityCanaryService)({}),
   Layer.mock(HermesCronService.HermesCronService)({}),
   Layer.mock(HermesMemoryService.HermesMemoryService)({}),
+  Layer.mock(SocialService.SocialService)({}),
   Layer.mock(HermesRunService.HermesRunService)({}),
   Layer.mock(HermesSkillsService.HermesSkillsService)({}),
   Layer.mock(ResourceTelemetry.ResourceTelemetry)({}),

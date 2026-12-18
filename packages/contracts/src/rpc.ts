@@ -516,6 +516,13 @@ import {
   HermesMemorySnapshot,
 } from "./hermesMemory.ts";
 import {
+  CollaboratorProfile,
+  CollaboratorProfileInput,
+  DraftDmInput,
+  DraftDmResult,
+  SocialError,
+} from "./social.ts";
+import {
   HermesCronError,
   HermesCronListInput,
   HermesCronGetRunOutputInput,
@@ -812,6 +819,8 @@ export const WS_METHODS = {
   sourceControlAppAccess: "sourceControl.appAccess",
   sourceControlStarred: "sourceControl.starred",
   sourceControlStar: "sourceControl.star",
+  socialGetCollaboratorProfile: "social.getCollaboratorProfile",
+  socialDraftDm: "social.draftDm",
   projectCloneStart: "projectClone.start",
   projectCloneCancel: "projectClone.cancel",
   projectCloneRetry: "projectClone.retry",
@@ -1751,6 +1760,20 @@ const WsSourceControlStarRpc = Rpc.make(WS_METHODS.sourceControlStar, {
   payload: SourceControlStarredInput,
   success: Schema.Boolean,
   error: EnvironmentAuthorizationError,
+});
+
+// Fork: the Collaborator Card. Reads a public GitHub profile and optional local Wavelength context.
+const WsSocialGetCollaboratorProfileRpc = Rpc.make(WS_METHODS.socialGetCollaboratorProfile, {
+  payload: CollaboratorProfileInput,
+  success: CollaboratorProfile,
+  error: Schema.Union([SocialError, EnvironmentAuthorizationError]),
+});
+
+// Fork: drafts DM text and links only. Nothing is sent.
+const WsSocialDraftDmRpc = Rpc.make(WS_METHODS.socialDraftDm, {
+  payload: DraftDmInput,
+  success: DraftDmResult,
+  error: Schema.Union([SocialError, EnvironmentAuthorizationError]),
 });
 
 // Returns when the project exists and cloning starts; progress uses the subscription.
@@ -2970,6 +2993,8 @@ const CoreWsRpcGroup = RpcGroup.make(
   WsSourceControlAppAccessRpc,
   WsSourceControlStarredRpc,
   WsSourceControlStarRpc,
+  WsSocialGetCollaboratorProfileRpc,
+  WsSocialDraftDmRpc,
   WsProjectCloneStartRpc,
   WsProjectCloneCancelRpc,
   WsProjectCloneRetryRpc,

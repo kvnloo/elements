@@ -1,0 +1,35 @@
+# The public profile behind the Collaborator Card. Read with `readUserSocialProfile`.
+query UserSocialProfile($login: String!) {
+  user(login: $login) {
+    login
+    name
+    avatarUrl
+    url
+    bio
+    company
+    location
+    email
+    twitterUsername
+    websiteUrl
+    followers {
+      totalCount
+    }
+    following {
+      totalCount
+    }
+    status {
+      message
+      emoji
+    }
+    sponsorsListing {
+      url
+    }
+    socialAccounts(first: 10) {
+      nodes {
+        provider
+        displayName
+        url
+      }
+    }
+  }
+}
