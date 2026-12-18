@@ -47,7 +47,7 @@ const seconds = z
   .min(0)
   .max(LIMITS.minutes * 60);
 
-export const rideOptionsProps = z.object({
+const rideOptionsProps = z.object({
   app: z.enum(["uber", "lyft"]),
   pickup: name,
   dropoff: name,
@@ -64,7 +64,7 @@ export const rideOptionsProps = z.object({
     .min(1)
     .max(LIMITS.rideOptions),
 });
-export const mailListProps = z.object({
+const mailListProps = z.object({
   query: text,
   messages: z
     .array(
@@ -79,7 +79,7 @@ export const mailListProps = z.object({
     )
     .max(LIMITS.messages),
 });
-export const routeProps = z.object({
+const routeProps = z.object({
   origin: name,
   destination: name,
   mode: z.enum(["drive", "walk", "transit", "bike"]),
@@ -99,7 +99,7 @@ export const routeProps = z.object({
     })
     .optional(),
 });
-export const pullRequestProps = z.object({
+const pullRequestProps = z.object({
   number: z.number().int().min(1),
   title: name,
   state: z.enum(["open", "conflict", "ready", "merged", "closed"]),

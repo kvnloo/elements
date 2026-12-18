@@ -1,7 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-owned OpenUI ephemeral-cards surface; English-only until graduation. */
 
 export const MAX_PINNED_OPENUI_WEB = 3;
-export const MAX_PINNED_OPENUI_WEB_CODE_LENGTH = 65_536;
+const MAX_PINNED_OPENUI_WEB_CODE_LENGTH = 65_536;
 
 export type PinnedOpenUiWebKind = "openui-v1" | "openui-v2" | "z0-swarm";
 

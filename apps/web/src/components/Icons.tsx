@@ -1,5 +1,4 @@
 import React, { type SVGProps, useId } from "react";
-import hermesLogo from "~/assets/hermes.png";
 import { cn } from "~/lib/utils";
 export type Icon = React.FC<SVGProps<SVGSVGElement>>;
 
@@ -151,30 +150,7 @@ export const CursorIcon: Icon = ({ className, ...props }) => (
   </svg>
 );
 
-export const HermesIcon: Icon = ({ className, ...props }) => (
-  <svg
-    {...props}
-    viewBox="0 0 256 256"
-    fill="none"
-    className={cn("invert dark:invert-0", className)}
-  >
-    <image href={hermesLogo} width="256" height="256" />
-  </svg>
-);
-
 // The logo is a raster, so mask with it to take currentColor like stroke icons.
-export const HermesGlyphIcon: Icon = (props) => {
-  const maskId = `${useId()}-hermes-glyph`;
-  return (
-    <svg {...props} viewBox="0 0 256 256" fill="none">
-      <mask id={maskId}>
-        <image href={hermesLogo} width="256" height="256" />
-      </mask>
-      <rect width="256" height="256" fill="currentColor" mask={`url(#${maskId})`} />
-    </svg>
-  );
-};
-
 export const TraeIcon: Icon = (props) => (
   <svg {...props} viewBox="0 0 24 24" fill="currentColor">
     {}

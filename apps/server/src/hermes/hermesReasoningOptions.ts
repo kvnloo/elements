@@ -23,14 +23,14 @@ import {
 } from "./hermesReasoningConfig.ts";
 
 /** Descriptor id, also the key a stored selection is keyed by. */
-export const HERMES_REASONING_OPTION_ID = "reasoningEffort";
+const HERMES_REASONING_OPTION_ID = "reasoningEffort";
 
 /**
  * Choice that hands the model back to whatever Hermes is configured to do —
  * the way out of a level, without inventing a "reasoning off" state Hermes
  * treats as something else entirely.
  */
-export const HERMES_REASONING_DEFAULT_CHOICE_ID = "default";
+const HERMES_REASONING_DEFAULT_CHOICE_ID = "default";
 
 const LEVEL_LABELS: Readonly<Record<HermesReasoningLevel, string>> = {
   minimal: "Minimal",
@@ -118,7 +118,7 @@ export function buildHermesModelCapabilities(input: {
  * that does not offer it. Validating against the model's own ladder keeps a stale pick from writing
  * a level Hermes would reject.
  */
-export function resolveHermesReasoningSelection(input: {
+function resolveHermesReasoningSelection(input: {
   readonly slug: string;
   readonly selections: ReadonlyArray<ProviderOptionSelection> | null | undefined;
   readonly cache: HermesReasoningContext["cache"];

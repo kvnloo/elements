@@ -40,6 +40,9 @@
         "e2e.config.ts",
         "prove-scenario.ts",
         "scenarios/*.ts",
+        // Run directly: `node scripts/harness-doctor.mjs`, and the mobile e2e drivers boot the fixture.
+        "harness-doctor.mjs",
+        "mobile-showcase-fixture.ts",
         "setup-worktree.ts",
         "sign-macos.ts",
         "prepare-server-compile-cache.cjs",
@@ -105,7 +108,13 @@
     "apps/web": {
       // Worktree setup (scripts/setup-worktree.ts) runs this directly, and evidence
       // fixtures run under node.
-      "entry": ["src/epubPreviewMain.tsx!", "scripts/warm-dep-cache.ts", "test/fixtures/**/*.mjs"],
+      "entry": [
+        "src/epubPreviewMain.tsx!",
+        "scripts/warm-dep-cache.ts",
+        "test/fixtures/**/*.mjs",
+        // Shot by hand with VITE_APP_CARDS_FILM / VITE_HARNESS_OUT set; skipped otherwise.
+        "src/z0/openui/film/*.renders.tsx",
+      ],
       // UI component modules are copied and adapted as cohesive sets. Keep their
       // named subcomponents even before they have callers; the file audit still
       // reports an entire component module when nothing imports it.
@@ -121,6 +130,12 @@
         "index.ts!",
         "fingerprint.config.js",
         "plugins/*.cjs",
+        // app.config.ts loads the plugin by path; metro.config.js loads the stub by path.
+        "modules/z0-system-surfaces/plugin/*.cjs",
+        "scripts/katex-stub.cjs",
+        "scripts/generate-merged-tabler-icons.mjs",
+        // build-z0live-apk.sh runs the node tests directly.
+        "src/z0/openui/*.node-test.ts",
         "scripts/generate-device-stream.mts",
         "src/features/devices/device-stream.browser.ts!",
         "src/features/browser/preview-stream.browser.ts!",
@@ -139,6 +154,16 @@
     "apps/mobile/modules/t3-source-text": {
       // React Native codegen discovers component specifications by filename.
       "entry": ["src/*NativeComponent.ts!"],
+    },
+    "packages/z0-openui": {
+      // Lab tools run by hand with node, and the kit-document builder reads card-entry.js by path.
+      // build-z0live-apk.sh runs the node tests directly.
+      "entry": [
+        "lab/*.mjs",
+        "lab/dogfood/*.mjs",
+        "lab/ephemeral-ui/*.{mjs,js}",
+        "src/*.node-test.ts",
+      ],
     },
     "infra/task-cache": {
       "ignore": ["vendor/**"],

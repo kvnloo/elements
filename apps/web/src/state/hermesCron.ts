@@ -59,23 +59,12 @@ const hermesEnvironmentIdAtom = Atom.make(
  * Drives the sidebar entry point: with no Hermes there is nothing to schedule,
  * so the button never appears rather than leading to an explanatory page.
  */
-export function useHermesEnvironmentId(): EnvironmentId | null {
+function useHermesEnvironmentId(): EnvironmentId | null {
   return useAtomValue(hermesEnvironmentIdAtom);
 }
 
 export function useHermesEnvironmentIds(): ReadonlyArray<EnvironmentId> {
   return useAtomValue(hermesEnvironmentIdsAtom);
-}
-
-export function useHermesEnvironmentEnabled(environmentId: EnvironmentId): boolean {
-  const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
-  return (
-    config !== null &&
-    config !== undefined &&
-    deriveProviderInstanceEntries(config.providers).some(
-      (entry) => entry.driverKind === HERMES_DRIVER_KIND && entry.enabled,
-    )
-  );
 }
 
 export interface HermesCronState {

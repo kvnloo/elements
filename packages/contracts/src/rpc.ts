@@ -2764,7 +2764,7 @@ export class RpcScopeAuthorization extends RpcMiddleware.Service<RpcScopeAuthori
  * Fork: the Hermes RPCs. They are a group of their own so the server implements them in a separate
  * handler layer: one handler map for every RPC exceeds TypeScript's instantiation limit (TS2589).
  */
-export const HermesWsRpcGroup = RpcGroup.make(
+const HermesWsRpcGroup = RpcGroup.make(
   WsHermesSkillsListRpc,
   WsHermesSkillsGetRpc,
   WsSubscribeHermesSkillsRpc,
@@ -2807,7 +2807,7 @@ const WsSecurityCanaryRpc = Rpc.make(WS_METHODS.securityCanary, {
 });
 
 /** Fork: Zer0 Sparks + live mechanical enforcement canary RPCs in their own group. */
-export const Zer0WsRpcGroup = RpcGroup.make(
+const Zer0WsRpcGroup = RpcGroup.make(
   WsSparksListRpc,
   WsSparksExcludeRpc,
   WsSparksIngestRpc,
@@ -2815,7 +2815,7 @@ export const Zer0WsRpcGroup = RpcGroup.make(
 ).middleware(RpcScopeAuthorization);
 
 /** Every RPC upstream T3 Code serves; the fork's own are in `HermesWsRpcGroup` & `Zer0WsRpcGroup`. */
-export const CoreWsRpcGroup = RpcGroup.make(
+const CoreWsRpcGroup = RpcGroup.make(
   WsIssuesListRpc,
   WsIssuesDetailRpc,
   WsIssuesCommentsRpc,

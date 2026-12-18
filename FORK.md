@@ -16,7 +16,7 @@ Fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code).
 - Hermes Agent provider, behind a flag (port from NateWeav/t3code-hermes, MIT). See [Credits](#credits).
   - Landed: ACP provider, driver, adapter, text generation, usage, icons, and the shared ACP/provider-core hooks it needs. The `hermes` driver is disabled by default (`DEFAULT_DISABLED_PROVIDER_DRIVERS`); enable it per instance in settings.
   - Panels and cron-as-thread: Hermes Skills, Tasks (cron), and Memory (Hermes's own MEMORY.md and USER.md) panels on web (`/hermes`, Settings → Hermes) and mobile (`SettingsHermes`); `HermesSkillsService`, `HermesCronService`, `HermesMemoryService`, `HermesRunService`; the `hermesRun` field and `thread.hermes-run.set` command on the V2 thread. Everything is inert until an environment enables the `hermes` driver. The panels are English-only and exempt from the i18n lint rule (see `vite.config.ts`).
-  - Not yet ported: the Hermes patch bundle (`hermesPatchFiles.generated.ts` is an empty stub), GitHub-release update lookup, Hindsight memory, gateway chat hubs, Kanban, cron notifications, and the legacy V1 `hermes_run_json` importer.
+  - Not yet ported: the Hermes patch bundle, GitHub-release update lookup, Hindsight memory, gateway chat hubs, Kanban, cron notifications, and the legacy V1 `hermes_run_json` importer.
 - z0live call mode for Android, behind `EXPO_PUBLIC_Z0LIVE=1` (port from kvnloo/dash, MIT). See [z0live call mode](#z0live-call-mode).
 
 ## Differences from upstream that aren't features
@@ -42,11 +42,10 @@ A call survives switching apps and locking the screen. `apps/mobile/modules/z0-c
 
 ### Touch points (upstream files edited)
 
-| File                                                | Change                                                                                                       |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `apps/mobile/package.json`                          | `react-native-webrtc` 155.0.1 (autolinked; no config plugin; `RECORD_AUDIO` already comes from `expo-audio`) |
-| `apps/mobile/src/Stack.tsx`                         | import + `...Z0_SCREENS` in the root stack (empty when the flag is off)                                      |
-| `apps/mobile/src/features/threads/ThreadHeader.tsx` | `useZ0CallAction()` pushes one header action (null when the flag is off)                                     |
+| File                        | Change                                                                                                       |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `apps/mobile/package.json`  | `react-native-webrtc` 155.0.1 (autolinked; no config plugin; `RECORD_AUDIO` already comes from `expo-audio`) |
+| `apps/mobile/src/Stack.tsx` | import + `...Z0_SCREENS` in the root stack (empty when the flag is off)                                      |
 
 `pnpm-lock.yaml` also changes. On a conflict take ours, then `pnpm install --lockfile-only --ignore-scripts`. Check the budget with `git diff origin/main...HEAD --stat -- . ':!apps/mobile/src/z0' ':!pnpm-lock.yaml' ':!FORK.md'` (at most 6 files).
 

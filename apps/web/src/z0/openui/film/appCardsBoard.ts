@@ -2,7 +2,7 @@
 // basemap, the way the demo connectors return them. Shared by the browser test and preview renders.
 import ferrySfoMap from "../../../../test/fixtures/ferry-sfo-map.png";
 
-export const FERRY_SFO = JSON.stringify([
+const FERRY_SFO = JSON.stringify([
   [37.79384, -122.39395],
   [37.79325, -122.39321],
   [37.79372, -122.39261],

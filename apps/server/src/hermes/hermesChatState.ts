@@ -34,7 +34,7 @@ const EXCLUDED_WITH_KANBAN_SQL = [...EXCLUDED_SOURCES, "kanban"]
 
 const VISIBLE_ROLES = `('user', 'assistant', 'tool')`;
 /** Longest user or assistant message text returned; the rest is cut with an ellipsis. */
-export const HERMES_CHAT_MESSAGE_TEXT_MAX = 8_000;
+const HERMES_CHAT_MESSAGE_TEXT_MAX = 8_000;
 const TOOL_LINE_MAX = 160;
 const PREVIEW_MAX = 140;
 const REPLY_TO_MAX = 160;

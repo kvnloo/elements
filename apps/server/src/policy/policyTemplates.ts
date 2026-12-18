@@ -410,7 +410,7 @@ export interface PersonalPrivacyPolicyPreset {
   readonly document: ManagedPolicyDocument;
 }
 
-export const PERSONAL_PRIVACY_POLICY_PRESETS: Readonly<
+const PERSONAL_PRIVACY_POLICY_PRESETS: Readonly<
   Record<SecurityPrivacyPosture, PersonalPrivacyPolicyPreset>
 > = {
   "local-vault": {

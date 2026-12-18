@@ -14,7 +14,7 @@ import { z } from "zod/v4";
 
 import { useRenderedAppearance } from "~/hooks/useTheme";
 
-export const kitCardsProps = z.object({
+const kitCardsProps = z.object({
   title: z.string().max(LIMITS.title),
   cards: z
     .array(
@@ -40,7 +40,7 @@ type KitCardsProps = z.infer<typeof kitCardsProps>;
 // The generated kit is large, so it loads only once a board actually has kit cards.
 const loadDocument = () => import("@t3tools/z0-openui/openui-kit-card-document");
 
-export const KitCardsPanel = memo(function KitCardsPanel({ props }: { props: KitCardsProps }) {
+const KitCardsPanel = memo(function KitCardsPanel({ props }: { props: KitCardsProps }) {
   const scheme = useRenderedAppearance() === "light" ? "light" : "dark";
   const frame = useRef<HTMLIFrameElement>(null);
   const [doc, setDoc] = useState<{ html: string; revision: string } | null>(null);

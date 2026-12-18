@@ -54,7 +54,7 @@ function modelOverrideVariants(slug: string): ReadonlyArray<string> {
  * prefix, which is how the CLI's own `/reasoning` writes it and what Hermes
  * matches first.
  */
-export function hermesReasoningOverrideKey(slug: string | null | undefined): string | null {
+function hermesReasoningOverrideKey(slug: string | null | undefined): string | null {
   return parseHermesModelSlug(slug)?.model ?? null;
 }
 

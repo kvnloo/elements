@@ -124,21 +124,3 @@ export function isHermesRunSourceBusy(
 export function hermesRunIdPrefix(run: Pick<ThreadHermesRun, "profile" | "sessionId">): string {
   return `hermes-run:${run.profile}:${run.sessionId}`;
 }
-
-/**
- * Whether a thread's latest activity is a mirrored default-profile cron run Hermes Tasks already
- * announces, so it isn't alerted twice. Once a reply starts a run (`latestRunId`), the thread
- * alerts as usual.
- */
-export function isHermesTasksAnnouncedTurn(thread: {
-  readonly hermesRun?: ThreadHermesRun | null | undefined;
-  readonly latestRunId?: string | null | undefined;
-}): boolean {
-  const run = thread.hermesRun;
-  return (
-    run != null &&
-    run.profile === "default" &&
-    run.sourceKey.startsWith("cron:") &&
-    (thread.latestRunId ?? null) === null
-  );
-}

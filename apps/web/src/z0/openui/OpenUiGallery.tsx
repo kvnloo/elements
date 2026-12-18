@@ -37,7 +37,7 @@ import { Dialog, DialogPopup, DialogTitle } from "../../components/ui/dialog";
 import { useOpenUiImage } from "./openUiImageSource";
 
 const short = (max: number) => z.string().max(max);
-export const galleryProps = z.object({
+const galleryProps = z.object({
   title: short(LIMITS.title),
   slides: z
     .array(
@@ -193,7 +193,7 @@ function NavButton({ side, onClick }: { side: "left" | "right"; onClick: () => v
   );
 }
 
-export const GalleryPanel = memo(function GalleryPanel({ props }: { props: GalleryProps }) {
+const GalleryPanel = memo(function GalleryPanel({ props }: { props: GalleryProps }) {
   const slides = props.slides;
   const groups = galleryGroups(slides);
   const [index, setIndex] = useState(0);

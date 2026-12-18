@@ -202,7 +202,7 @@ function probeLinuxSandbox(): SecurityCanaryProbe {
 }
 
 /** Runs the platform-appropriate empirical OS sandbox escape probe. */
-export function probeOsSandbox(platform: string): SecurityCanaryProbe {
+function probeOsSandbox(platform: string): SecurityCanaryProbe {
   if (platform === "darwin") return probeMacOsSeatbelt();
   if (platform === "linux") return probeLinuxSandbox();
   return {

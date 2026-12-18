@@ -14,7 +14,7 @@ import * as NodePath from "node:path";
  * (`hermes_constants.VALID_REASONING_EFFORTS`). Order is load-bearing: the
  * ceiling rules below cap by position.
  */
-export const HERMES_REASONING_LEVELS = [
+const HERMES_REASONING_LEVELS = [
   "minimal",
   "low",
   "medium",
@@ -268,7 +268,7 @@ function isGpt56(bare: string): boolean {
  * thinking budgets with no `max` tier, so they must be capped at xhigh rather
  * than silently falling back to an 8k budget. 4.6+ is adaptive.
  */
-export function isPreAdaptiveAnthropic(bare: string): boolean {
+function isPreAdaptiveAnthropic(bare: string): boolean {
   if (!bare.includes("claude")) return false;
   if (/claude-3\b/.test(bare) || /claude-3[.-]/.test(bare)) return true;
 
@@ -289,9 +289,7 @@ export function isPreAdaptiveAnthropic(bare: string): boolean {
  * Z.AI tier for a native-`zai` GLM model (port of `_zai_glm_classification`): `effort` for
  * GLM-5.2+, `thinking` (on/off) for 4.5 to 5.1, `forced` for the 4.7 family, or `null`.
  */
-export function classifyZaiGlm(
-  parsed: ParsedHermesModelSlug,
-): "effort" | "thinking" | "forced" | null {
+function classifyZaiGlm(parsed: ParsedHermesModelSlug): "effort" | "thinking" | "forced" | null {
   const provider = parsed.provider;
   if (provider === null) return null;
   if (!["zai", "glm", "z-ai", "z.ai", "zhipu"].includes(provider)) return null;

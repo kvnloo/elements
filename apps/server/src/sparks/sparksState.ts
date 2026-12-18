@@ -24,8 +24,8 @@ import {
 import { isPrivateOrMetadataHost } from "../security/SentinelProxy.ts";
 
 export const SPARKS_DIR_NAME = "sparks";
-export const CAPTURED_JSONL_NAME = "captured.jsonl";
-export const EXCLUDED_JSON_NAME = "excluded.json";
+const CAPTURED_JSONL_NAME = "captured.jsonl";
+const EXCLUDED_JSON_NAME = "excluded.json";
 export const COMPANION_TOKEN_NAME = "companion.token";
 const COMPANION_TOKEN_BYTES = 32;
 const AGENTSVIEW_LIMIT = 40;
@@ -254,7 +254,7 @@ function deriveThumbnailUrl(explicit: string | null, url: string | null): string
 }
 
 /** Computes a stable deterministic Spark ID for deduplication and 1-tap exclusion. */
-export function deterministicSparkId(
+function deterministicSparkId(
   source: SparkSource,
   canonicalUrl: string | null,
   fallbackKey: string,
@@ -265,7 +265,7 @@ export function deterministicSparkId(
 }
 
 /** Builds 2-3 concise creation prompt suggestions tailored to the spark and AI Passport focuses. */
-export function buildPromptSuggestions(
+function buildPromptSuggestions(
   spark: Pick<SparkItem, "source" | "mediaKind" | "title" | "tags">,
   passport: SparkPassportSummary | null,
 ): readonly string[] {
@@ -370,7 +370,7 @@ export function verifyCompanionTokenValue(baseDir: string, candidate: string | u
 }
 
 /** Reads excluded spark IDs from `<baseDir>/sparks/excluded.json`. */
-export function readExcludedSparkIds(baseDir: string): ReadonlySet<string> {
+function readExcludedSparkIds(baseDir: string): ReadonlySet<string> {
   const excludedPath = NodePath.join(baseDir, SPARKS_DIR_NAME, EXCLUDED_JSON_NAME);
   try {
     const parsed: unknown = JSON.parse(NodeFS.readFileSync(excludedPath, "utf8"));

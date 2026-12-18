@@ -148,10 +148,6 @@ export const HermesPatchUpdateHermesResult = Schema.Struct({
 });
 export type HermesPatchUpdateHermesResult = typeof HermesPatchUpdateHermesResult.Type;
 
-/** Where the user's own Hermes edits went when the update could not put them back. */
-export const describeParkedHermesEdits = (stash: string) =>
-  `Your own edits did not fit the new Hermes and are saved in git stash ${stash}; restore them with \`git stash apply ${stash}\` in the Hermes checkout.`;
-
 export const HermesGatewayRestartInput = Schema.Struct({});
 export type HermesGatewayRestartInput = typeof HermesGatewayRestartInput.Type;
 

@@ -167,39 +167,6 @@ export interface HermesGatewaySessionFixture {
   readonly originJson?: string;
 }
 
-/** Inserts a session the way the messaging gateway writes one. */
-export function insertHermesGatewaySession(
-  db: NodeSqlite.DatabaseSync,
-  session: HermesGatewaySessionFixture,
-) {
-  const keyed = session.sessionKey !== null;
-  db.prepare(
-    `INSERT INTO sessions (id, source, session_key, chat_type, display_name, origin_json,
-       parent_session_id, started_at, ended_at, end_reason, last_activity_at, title)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(
-    session.id,
-    session.source ?? "discord",
-    session.sessionKey,
-    keyed ? "thread" : null,
-    keyed ? (session.displayName ?? "Guild / #general / help") : null,
-    keyed
-      ? (session.originJson ??
-          JSON.stringify({
-            platform: "discord",
-            chat_type: "thread",
-            user_name: session.userName ?? "Yato",
-          }))
-      : null,
-    session.parentSessionId ?? null,
-    session.startedAt,
-    session.endedAt ?? null,
-    session.endReason ?? null,
-    session.lastActivityAt ?? null,
-    session.title ?? null,
-  );
-}
-
 export interface HermesMessageFixture {
   readonly sessionId: string;
   readonly role: "user" | "assistant" | "tool" | "system" | "session_meta";

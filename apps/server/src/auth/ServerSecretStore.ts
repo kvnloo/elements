@@ -153,9 +153,7 @@ export const isSecretAlreadyExistsError = (error: SecretStoreError): boolean =>
   "cause" in error && isPlatformError(error.cause) && error.cause.reason._tag === "AlreadyExists";
 
 /** 8-byte file header marking AES-256-GCM encrypted `.bin` secret payloads (`T3ENC1\0\0`). */
-export const ENCRYPTED_SECRET_MAGIC = Uint8Array.from([
-  0x54, 0x33, 0x45, 0x4e, 0x43, 0x31, 0x00, 0x00,
-]);
+const ENCRYPTED_SECRET_MAGIC = Uint8Array.from([0x54, 0x33, 0x45, 0x4e, 0x43, 0x31, 0x00, 0x00]);
 const ENCRYPTED_IV_BYTES = 12;
 const ENCRYPTED_TAG_BYTES = 16;
 const ENCRYPTED_HEADER_BYTES =
@@ -177,7 +175,7 @@ export const isEncryptedSecretPayload = (bytes: Uint8Array): boolean =>
   hasEncryptedSecretMagic(bytes) && bytes.byteLength >= ENCRYPTED_HEADER_BYTES;
 
 /** Parses a 32-byte key from hex, base64, or SHA-256 of an env passphrase. */
-export function deriveMasterKeyFromEnv(rawValue: string): Uint8Array {
+function deriveMasterKeyFromEnv(rawValue: string): Uint8Array {
   const trimmed = rawValue.trim();
   if (/^[0-9a-f]{64}$/i.test(trimmed)) {
     return Uint8Array.from(Buffer.from(trimmed, "hex"));

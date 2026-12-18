@@ -108,7 +108,6 @@ describe("leaking overlays paint on overlay-solid", () => {
     "../../features/threads/McpSignInSheet.tsx",
     "../../features/threads/LinkRequestCard.tsx",
     "../../features/threads/NewTaskContextPickerScreens.tsx",
-    "../gestures/Z0RadialWheelHost.tsx",
     "../../lib/nativeTheme.ts",
   ];
   it.each(files)("%s", (file) => {

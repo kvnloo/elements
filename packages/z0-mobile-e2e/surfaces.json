@@ -2403,15 +2403,6 @@
       }
     },
     {
-      "id": "modal:z0/gestures/Z0RadialWheelHost.tsx",
-      "kind": "modal",
-      "file": "apps/mobile/src/z0/gestures/Z0RadialWheelHost.tsx",
-      "line": 93,
-      "reach": {
-        "tapPath": "opened by Z0RadialWheelHost.tsx (see journeys)"
-      }
-    },
-    {
       "id": "modal:z0/glass/Z0GlassPopover.tsx",
       "kind": "modal",
       "file": "apps/mobile/src/z0/glass/Z0GlassPopover.tsx",

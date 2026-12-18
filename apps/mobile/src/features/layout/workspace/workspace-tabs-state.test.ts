@@ -314,9 +314,6 @@ vi.mock("@effect/atom-react", () => ({ useAtomValue: () => [] }));
 vi.mock("../../../z0/call-controller", () => ({
   callState: { useStore: () => false },
 }));
-vi.mock("../../../z0/nav/GelNav", () => ({
-  GelNavIconButton: () => null,
-}));
 vi.mock("../../../components/ui/Pane", () => ({ usePaneRole: () => "screen" }));
 vi.mock("./AndroidWorkspaceSidebar.android", () => ({ AndroidWorkspaceSidebar: () => null }));
 vi.mock("../../../components/ui/WorkspaceAppBar.android", () => ({
