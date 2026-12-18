@@ -183,6 +183,43 @@ describe("handoff budget", () => {
     assert.isAtMost(historyCost(selected.messages, selected.context), 3_000);
   });
 
+  it("carries every user message oldest first, however many assistant items follow", () => {
+    const candidates = Array.from({ length: 1_200 }, (_, i) =>
+      i % 5 === 0
+        ? message(`user:${i}`, "user", `Ask ${i}: ${"u".repeat(200)}`)
+        : message(`assistant:${i}`, "assistant", "a".repeat(2_000)),
+    );
+    const userIds = candidates.filter((m) => m.role === "user").map((m) => m.itemId);
+    const selected = selectHistory({
+      messages: candidates,
+      coverage: "thread:handoff runs 1-1200",
+      budget: 192_000,
+    });
+    const keptUsers = selected.messages.filter((m) => m.role === "user");
+    assert.deepEqual(
+      keptUsers.map((m) => m.itemId),
+      userIds,
+    );
+    assert.isTrue(keptUsers.every((m, i) => m.text === candidates[i * 5]!.text));
+    assert.isAbove(selected.omittedItems, 0);
+    assert.include(selected.context, "First turn after a model switch");
+    assert.isAtMost(historyCost(selected.messages, selected.context), 192_000);
+  });
+
+  it("shortens only long user messages when the ledger exceeds its share", () => {
+    const candidates = [
+      message("user:first", "user", "first ask"),
+      message("user:long", "user", "L".repeat(150_000)),
+      ...Array.from({ length: 300 }, (_, i) => message(`user:${i}`, "user", `short ask ${i}`)),
+    ];
+    const selected = selectHistory({ messages: candidates, coverage: "c", budget: 192_000 });
+    assert.equal(selected.messages.length, 302);
+    assert.include(selected.messages[1]!.text, "t3_thread_read");
+    assert.equal(selected.messages[8]!.text, "short ask 6");
+    assert.equal(selected.messages[0]!.text, "first ask");
+    assert.isAtMost(historyCost(selected.messages, selected.context), 192_000);
+  });
+
   it("points history recovery at the omitted items instead of a read from the thread's start", () => {
     const omitted = message("item:omitted", "assistant", "o".repeat(4_000));
     const selected = selectHistory({
@@ -306,7 +343,7 @@ describe("handoff budget", () => {
       assert.equal(
         handoffBudget({
           ...base,
-          tokenCap: 64_000,
+          tokenCap: 16_000,
           modelContextWindow: 1_000_000,
           userText: "x".repeat(70_000),
           attachments,
@@ -490,7 +527,7 @@ describe("handoff delivery", () => {
   ])("records omitted recovery coverage separately from $label text", ({ native }) =>
     Effect.gen(function* () {
       const omittedBeforeDelivery = TurnItemId.make("item:omitted-during-preparation");
-      const oversized = message("item:oversized", "user", "x".repeat(20_000));
+      const oversized = message("item:oversized", "assistant", "x".repeat(20_000));
       let durable: OrchestrationV2ContextHandoff = {
         ...handoff,
         history: {
