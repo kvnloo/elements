@@ -568,7 +568,8 @@ export function ThreadSwipeable(props: ThreadSwipeableProps) {
   );
 
   return (
-    <View style={collapsedInList ? COLLAPSED_ROW_STYLE : undefined}>
+    // Non-collapsable: this root is the row's measurable list cell, so callers mount no extra View.
+    <View collapsable={false} style={collapsedInList ? COLLAPSED_ROW_STYLE : undefined}>
       <Animated.View style={dismissStyle}>
         <View onLayout={onRowLayout}>
           <ReanimatedSwipeable

@@ -46,8 +46,11 @@ export const ProjectFavicon = memo(function ProjectFavicon(props: {
   readonly projectIcon?: ProjectIconOverride | null;
   /** Projects whose icon to show, in order, when this project has none. */
   readonly fallbackProjects?: ReadonlyArray<ProjectFaviconSource>;
+  /** Dims the icon on its own root view, so callers need no wrapper View for opacity. */
+  readonly opacity?: number;
 }) {
   const size = props.size ?? 42;
+  const opacityStyle = props.opacity === undefined ? undefined : { opacity: props.opacity };
   const symbol = resolveProjectIconSymbol(props.projectIcon);
   const glyph = resolveProjectIconGlyph(props.projectIcon, props.projectTitle);
   const faviconUrl = useAtomValue(
@@ -73,6 +76,7 @@ export const ProjectFavicon = memo(function ProjectFavicon(props: {
       <SymbolView
         name={symbol.name}
         size={size}
+        style={opacityStyle}
         tintColorClassName={projectIconColorClassNames(symbol.color).tint}
         type="monochrome"
       />
@@ -80,7 +84,7 @@ export const ProjectFavicon = memo(function ProjectFavicon(props: {
   }
 
   if (glyph !== null) {
-    return <ProjectIconGlyphView glyph={glyph} size={size} />;
+    return <ProjectIconGlyphView glyph={glyph} size={size} opacity={props.opacity} />;
   }
 
   if (renderableFaviconUrl === null && props.fallbackProjects?.length) {
@@ -90,12 +94,14 @@ export const ProjectFavicon = memo(function ProjectFavicon(props: {
         projectTitle={props.projectTitle}
         size={size}
         open={props.open}
+        opacity={props.opacity}
       />
     );
   }
 
   return (
     <ProjectFaviconImage
+      opacity={props.opacity}
       key={cacheKey}
       cacheKey={cacheKey}
       faviconUrl={renderableFaviconUrl}
@@ -116,6 +122,7 @@ function FallbackProjectFavicon(props: {
   readonly projectTitle: string;
   readonly size: number;
   readonly open: boolean | undefined;
+  readonly opacity: number | undefined;
 }) {
   const [project, ...laterProjects] = props.projects;
   if (!project) return null;
@@ -128,16 +135,30 @@ function FallbackProjectFavicon(props: {
       projectTitle={props.projectTitle}
       size={props.size}
       fallbackProjects={laterProjects}
+      {...(props.opacity === undefined ? {} : { opacity: props.opacity })}
       {...(props.open === undefined ? {} : { open: props.open })}
     />
   );
 }
 
-function ProjectIconGlyphView(props: { readonly glyph: ProjectIconGlyph; readonly size: number }) {
+function ProjectIconGlyphView(props: {
+  readonly glyph: ProjectIconGlyph;
+  readonly size: number;
+  readonly opacity?: number | undefined;
+}) {
   const { glyph, size } = props;
+  const opacityStyle = props.opacity === undefined ? undefined : { opacity: props.opacity };
   if (glyph.kind === "emoji") {
     return (
-      <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+      <View
+        style={{
+          width: size,
+          height: size,
+          alignItems: "center",
+          justifyContent: "center",
+          ...opacityStyle,
+        }}
+      >
         <AppText
           allowFontScaling={false}
           style={{
@@ -172,6 +193,7 @@ function MonogramGlyphView(props: {
         borderRadius: size * 0.25,
         alignItems: "center",
         justifyContent: "center",
+        ...opacityStyle,
       }}
     >
       <AppText
@@ -199,6 +221,7 @@ function ProjectFaviconImage(props: {
   readonly open?: boolean;
   readonly projectTitle: string;
   readonly size: number;
+  readonly opacity?: number | undefined;
 }) {
   const gt = useGT();
   const faviconRequest = createProjectFaviconRequest(props.cacheKey, props.faviconUrl);
@@ -236,6 +259,7 @@ function ProjectFaviconImage(props: {
         height: props.size,
         alignItems: "center",
         justifyContent: "center",
+        ...(props.opacity === undefined ? {} : { opacity: props.opacity }),
       }}
     >
       {showImage ? null : fallbackGlyph ? (
