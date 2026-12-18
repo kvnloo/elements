@@ -2,7 +2,7 @@
 import * as NodeURL from "node:url";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, it } from "@effect/vitest";
+import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -15,6 +15,7 @@ import {
   readAntigravityChildWork,
   readAntigravityPendingReply,
   readAntigravitySubagentTranscript,
+  sumAntigravityPromptUsage,
   transcriptToSubagentEntries,
 } from "./AntigravityChildWork.ts";
 import { sanitizeAntigravityToolPayload } from "./AntigravityProtocol.ts";
@@ -1359,4 +1360,33 @@ it.layer(NodeServices.layer)("readAntigravityChildWork", (it) => {
         ]);
       }),
   );
+});
+
+describe("sumAntigravityPromptUsage", () => {
+  const line = (type: string, i?: number, c?: number, o?: number) =>
+    JSON.stringify({
+      step_index: 0,
+      type,
+      ...(o === undefined ? {} : { input_tokens: i, cache_read_tokens: c, output_tokens: o }),
+    });
+  it("sums the steps after the last USER_INPUT and skips the checkpoint", () => {
+    const lines = [
+      line("USER_INPUT"),
+      line("PLANNER_RESPONSE", 9, 9, 9),
+      line("USER_INPUT"),
+      line("PLANNER_RESPONSE", 100, 1000, 10),
+      line("GENERIC"),
+      line("PLANNER_RESPONSE", 50, 1100, 5),
+      line("CHECKPOINT", 7, 7, 7),
+    ];
+    expect(sumAntigravityPromptUsage(lines)).toEqual({
+      inputTokens: 150,
+      cachedReadTokens: 2100,
+      outputTokens: 15,
+    });
+  });
+  it("is undefined when the prompt start is outside the tail or no step has counters", () => {
+    expect(sumAntigravityPromptUsage([line("PLANNER_RESPONSE", 1, 1, 1)])).toBeUndefined();
+    expect(sumAntigravityPromptUsage([line("USER_INPUT"), line("GENERIC")])).toBeUndefined();
+  });
 });
