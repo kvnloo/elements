@@ -1,4 +1,4 @@
-/* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
+import { useAtomValue } from "@effect/atom-react";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -12,6 +12,7 @@ import type {
   ThreadIntelTopicInsightsResult,
   ThreadIntelTopicThread,
 } from "@t3tools/contracts";
+import { msg, useGT, useMessages } from "gt-react-native";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Pressable, ScrollView, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -40,19 +41,19 @@ import {
 type MobilePmTab = "priorities" | "diamonds" | "consolidate" | "threads";
 
 const LENSES: ReadonlyArray<{ readonly id: ThreadIntelLens; readonly label: string }> = [
-  { id: "pm_overview", label: "Overview" },
-  { id: "diamonds", label: "Diamonds" },
-  { id: "consolidate", label: "Consolidate" },
-  { id: "reprioritize", label: "Prioritize" },
+  { id: "pm_overview", label: msg("Overview") },
+  { id: "diamonds", label: msg("Diamonds") },
+  { id: "consolidate", label: msg("Consolidate") },
+  { id: "reprioritize", label: msg("Prioritize") },
 ];
 
 const HEALTH_META: Readonly<
   Record<ThreadIntelHealthSignal, { readonly label: string; readonly color: string }>
 > = {
-  on_track: { label: "On Track", color: "#34d399" },
-  ready_to_consolidate: { label: "Ready to Merge", color: "#38bdf8" },
-  fragmented: { label: "Fragmented", color: "#f59e0b" },
-  stalled: { label: "Needs Unblocking", color: "#f43f5e" },
+  on_track: { label: msg("On Track"), color: "#34d399" },
+  ready_to_consolidate: { label: msg("Ready to Merge"), color: "#38bdf8" },
+  fragmented: { label: msg("Fragmented"), color: "#f59e0b" },
+  stalled: { label: msg("Needs Unblocking"), color: "#f43f5e" },
 };
 
 export interface Z0TopicInsightsSheetProps {
@@ -93,9 +94,15 @@ function Z0TopicInsightsSheetInner(
   const insets = useSafeAreaInsets();
   const request = props.request;
   const environmentId = request?.environmentId ?? props.fallbackEnvironmentId;
+  const gt = useGT();
+  const messages = useMessages();
+  const canRunInsights = useAtomValue(
+    serverEnvironment.threadIntelTopicInsights.permissionAtom(environmentId ?? null),
+  );
   const runInsights = useAtomCommand(serverEnvironment.threadIntelTopicInsights, {
     reportFailure: false,
   });
+  const synthesizeFailedMessage = gt`Could not synthesize topic.`;
   const { themeVariables: theme, themeAppearance } = useAppearancePreferences();
 
   const initialLens = request?.lens ?? "pm_overview";
@@ -130,7 +137,7 @@ function Z0TopicInsightsSheetInner(
     readonly excludeThreadIds?: ReadonlyArray<ThreadId> | undefined;
   }) => {
     const clean = opts.topicText.trim();
-    if (!environmentId || clean.length < 2) return;
+    if (!environmentId || !canRunInsights || clean.length < 2) return;
     const seq = ++seqRef.current;
     setLoading(true);
     setError(null);
@@ -161,7 +168,7 @@ function Z0TopicInsightsSheetInner(
             ? failure.message
             : typeof failure === "object" && failure !== null && "message" in failure
               ? String((failure as { message: unknown }).message)
-              : "Could not synthesize topic.",
+              : synthesizeFailedMessage,
         );
       }
       return;
@@ -293,7 +300,7 @@ function Z0TopicInsightsSheetInner(
       >
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Close Topic PM studio"
+          accessibilityLabel={gt`Close Topic PM studio`}
           onPress={closeMobileTopicInsights}
           style={{
             position: "absolute",
@@ -341,15 +348,17 @@ function Z0TopicInsightsSheetInner(
           >
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ fontSize: 17, fontWeight: "700", color: fg }}>
-                Topic PM &amp; Diamonds
+                {gt`Topic PM & Diamonds`}
               </Text>
               <Text style={{ fontSize: 12, color: muted }}>
-                Consolidate threads, manipulate context, and reprioritize
+                {canRunInsights
+                  ? gt`Consolidate threads, manipulate context, and reprioritize`
+                  : gt`This connection cannot run AI analysis on this environment.`}
               </Text>
             </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Close"
+              accessibilityLabel={gt`Close`}
               onPress={closeMobileTopicInsights}
               style={({ pressed }) => ({
                 width: 44,
@@ -369,7 +378,7 @@ function Z0TopicInsightsSheetInner(
             <TextInput
               value={topic}
               onChangeText={setTopic}
-              placeholder="Topic (e.g. voice, search, diamonds)…"
+              placeholder={gt`Topic (e.g. voice, search, diamonds)…`}
               placeholderTextColor={muted}
               returnKeyType="search"
               onSubmitEditing={() =>
@@ -393,8 +402,8 @@ function Z0TopicInsightsSheetInner(
             />
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Analyze topic"
-              disabled={loading || topic.trim().length < 2 || !environmentId}
+              accessibilityLabel={gt`Analyze topic`}
+              disabled={loading || topic.trim().length < 2 || !environmentId || !canRunInsights}
               onPress={() => {
                 z0Haptics.tick();
                 setExcludedIds(new Set());
@@ -418,7 +427,9 @@ function Z0TopicInsightsSheetInner(
               {loading ? (
                 <AppActivityIndicator size="small" />
               ) : (
-                <Text style={{ fontSize: 13, fontWeight: "700", color: primaryFg }}>Analyze</Text>
+                <Text style={{ fontSize: 13, fontWeight: "700", color: primaryFg }}>
+                  {gt({ context: "verb, runs analysis" })`Analyze`}
+                </Text>
               )}
             </Pressable>
           </View>
@@ -471,7 +482,7 @@ function Z0TopicInsightsSheetInner(
                       color: active ? fg : muted,
                     }}
                   >
-                    {item.label}
+                    {messages(item.label)}
                   </Text>
                 </Pressable>
               );
@@ -502,7 +513,7 @@ function Z0TopicInsightsSheetInner(
               }}
             >
               <Text style={{ fontSize: 12, fontWeight: "600", color: fg }}>
-                {includeSettled ? "Settled: On" : "Settled: Off"}
+                {includeSettled ? gt`Settled: On` : gt`Settled: Off`}
               </Text>
             </Pressable>
             {hasContextEdits ? (
@@ -527,7 +538,7 @@ function Z0TopicInsightsSheetInner(
                   type="monochrome"
                 />
                 <Text style={{ fontSize: 12, fontWeight: "700", color: primaryFg }}>
-                  {`Re-run (${selectedCount})`}
+                  {gt`Re-run (${{ count: selectedCount }})`}
                 </Text>
               </Pressable>
             ) : null}
@@ -554,7 +565,7 @@ function Z0TopicInsightsSheetInner(
               <View style={{ alignItems: "center", paddingVertical: 48, gap: 10 }}>
                 <AppActivityIndicator size="large" />
                 <Text style={{ fontSize: 13, color: muted, textAlign: "center" }}>
-                  {`Scanning threads for “${topic}” and surfacing diamonds…`}
+                  {gt`Scanning threads for “${{ topic }}” and surfacing diamonds…`}
                 </Text>
               </View>
             ) : null}
@@ -593,11 +604,11 @@ function Z0TopicInsightsSheetInner(
                           color: HEALTH_META[result.healthSignal].color,
                         }}
                       >
-                        {HEALTH_META[result.healthSignal].label}
+                        {messages(HEALTH_META[result.healthSignal].label)}
                       </Text>
                     </View>
                     <Text style={{ fontSize: 11, color: muted }}>
-                      {`${selectedCount}/${result.threads.length} in context · ${result.totalThreadsScanned} scanned`}
+                      {gt`${{ selected: selectedCount }}/${{ total: result.threads.length }} in context · ${{ scanned: result.totalThreadsScanned }} scanned`}
                     </Text>
                   </View>
                   <Text style={{ fontSize: 13, lineHeight: 19, color: fg }}>
@@ -610,9 +621,15 @@ function Z0TopicInsightsSheetInner(
                   {(
                     [
                       { id: "priorities", label: `P0-P2 (${result.priorities.length})` },
-                      { id: "diamonds", label: `Diamonds (${result.diamonds.length})` },
-                      { id: "consolidate", label: `Merge (${result.consolidations.length})` },
-                      { id: "threads", label: `Pool (${result.threads.length})` },
+                      {
+                        id: "diamonds",
+                        label: gt`Diamonds (${{ count: result.diamonds.length }})`,
+                      },
+                      {
+                        id: "consolidate",
+                        label: gt`Merge (${{ count: result.consolidations.length }})`,
+                      },
+                      { id: "threads", label: gt`Pool (${{ count: result.threads.length }})` },
                     ] as const
                   ).map((tab) => {
                     const selected = activeTab === tab.id;
@@ -692,7 +709,7 @@ function Z0TopicInsightsSheetInner(
                         <Text style={{ fontSize: 13, color: fg }}>{item.nextStep}</Text>
                         <Text
                           style={{ fontSize: 12, color: muted }}
-                        >{`Why now: ${item.whyNow}`}</Text>
+                        >{gt`Why now: ${{ reason: item.whyNow }}`}</Text>
                         <View style={{ flexDirection: "row", gap: 8, paddingTop: 4 }}>
                           {item.threadIds.length > 0 ? (
                             <Pressable
@@ -711,7 +728,7 @@ function Z0TopicInsightsSheetInner(
                             >
                               <SymbolView name="pin" size={13} tintColor={fg} type="monochrome" />
                               <Text style={{ fontSize: 12, fontWeight: "600", color: fg }}>
-                                Pin
+                                {gt({ context: "button, pin threads" })`Pin`}
                               </Text>
                             </Pressable>
                           ) : null}
@@ -738,7 +755,7 @@ function Z0TopicInsightsSheetInner(
                               type="monochrome"
                             />
                             <Text style={{ fontSize: 12, fontWeight: "700", color: primaryFg }}>
-                              Launch next step
+                              {gt`Launch next step`}
                             </Text>
                           </Pressable>
                         </View>
@@ -802,7 +819,7 @@ function Z0TopicInsightsSheetInner(
                           }}
                         >
                           <Text style={{ fontSize: 13, fontWeight: "700", color: primaryFg }}>
-                            Build this diamond
+                            {gt`Build this diamond`}
                           </Text>
                         </Pressable>
                       </View>
@@ -843,7 +860,7 @@ function Z0TopicInsightsSheetInner(
                               }}
                             >
                               <Text style={{ fontSize: 12, fontWeight: "600", color: fg }}>
-                                {`Settle ${cluster.settleThreadIds.length} dupes`}
+                                {gt`Settle dupes (${{ count: cluster.settleThreadIds.length }})`}
                               </Text>
                             </Pressable>
                           ) : null}
@@ -866,7 +883,7 @@ function Z0TopicInsightsSheetInner(
                             }}
                           >
                             <Text style={{ fontSize: 12, fontWeight: "700", color: primaryFg }}>
-                              Consolidate into new thread
+                              {gt`Consolidate into new thread`}
                             </Text>
                           </Pressable>
                         </View>
@@ -921,7 +938,15 @@ function Z0TopicInsightsSheetInner(
                                 {thread.title}
                               </Text>
                               <Text style={{ fontSize: 11, color: muted }}>
-                                {`${thread.relevance} · ${thread.workState.replace(/_/g, " ")}${thread.openPrCount > 0 ? ` · ${thread.openPrCount} open PR` : ""}`}
+                                {[
+                                  thread.relevance,
+                                  thread.workState.replace(/_/g, " "),
+                                  thread.openPrCount > 0
+                                    ? gt`${{ count: thread.openPrCount }} open PR`
+                                    : null,
+                                ]
+                                  .filter(Boolean)
+                                  .join(" · ")}
                               </Text>
                             </Pressable>
                           </View>
@@ -1018,7 +1043,7 @@ function Z0TopicInsightsSheetInner(
               >
                 <SymbolView name="star.fill" size={15} tintColor={primaryFg} type="monochrome" />
                 <Text style={{ fontSize: 14, fontWeight: "700", color: primaryFg }}>
-                  {`Launch Master Thread (${selectedCount})`}
+                  {gt`Launch Master Thread (${{ count: selectedCount }})`}
                 </Text>
               </Pressable>
             </View>

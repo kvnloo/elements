@@ -1,4 +1,4 @@
-/* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
+import { useAtomValue } from "@effect/atom-react";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -13,6 +13,7 @@ import type {
   ThreadIntelAskSearchResult,
 } from "@t3tools/contracts";
 import { looksLikeNaturalLanguageQuery } from "@t3tools/shared/fuzzyThreadSearch";
+import { T, useGT, Var } from "gt-react";
 import { BotIcon, CompassIcon, Loader2Icon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -42,7 +43,12 @@ export function SidebarThreadIntelPanel({
   triggerNonce,
   onSelectThread,
 }: SidebarThreadIntelPanelProps) {
+  const gt = useGT();
   const trimmed = query.trim();
+  const canAsk = useAtomValue(serverEnvironment.threadIntelAskSearch.permissionAtom(environmentId));
+  const canOpenTopicPm = useAtomValue(
+    serverEnvironment.threadIntelTopicInsights.permissionAtom(environmentId),
+  );
   const askCommand = useAtomCommand(serverEnvironment.threadIntelAskSearch, {
     reportFailure: false,
   });
@@ -54,6 +60,7 @@ export function SidebarThreadIntelPanel({
   const [result, setResult] = useState<ThreadIntelAskSearchResult | null>(null);
   const lastTriggeredNonceRef = useRef(triggerNonce);
   const requestSeqRef = useRef(0);
+  const searchFailedMessage = gt`AI thread search failed.`;
 
   const loading = pendingQuery !== null && pendingQuery === trimmed.toLowerCase();
   const visibleResult =
@@ -62,7 +69,7 @@ export function SidebarThreadIntelPanel({
     errorState && errorState.query === trimmed.toLowerCase() ? errorState.message : null;
 
   const runAskAi = useStableCallback(async () => {
-    if (!environmentId || trimmed.length < 2) return;
+    if (!environmentId || !canAsk || trimmed.length < 2) return;
     const seq = ++requestSeqRef.current;
     const lower = trimmed.toLowerCase();
     setPendingQuery(lower);
@@ -83,7 +90,7 @@ export function SidebarThreadIntelPanel({
         const failure = squashAtomCommandFailure(outcome);
         setErrorState({
           query: lower,
-          message: thrownErrorMessage(failure, m) ?? "AI thread search failed.",
+          message: thrownErrorMessage(failure, m) ?? searchFailedMessage,
         });
       }
       return;
@@ -102,7 +109,7 @@ export function SidebarThreadIntelPanel({
     }
   }, [triggerNonce, trimmed, environmentId, runAskAi]);
 
-  if (trimmed.length < 2 || !environmentId) return null;
+  if (trimmed.length < 2 || !environmentId || !canAsk) return null;
 
   const emphasizeAi = instantResultCount === 0 || looksLikeNaturalLanguageQuery(trimmed);
 
@@ -146,20 +153,22 @@ export function SidebarThreadIntelPanel({
           ) : (
             <BotIcon className="size-3" />
           )}
-          <span className="truncate">{loading ? "Asking AI…" : "Ask AI to find"}</span>
+          <span className="truncate">{loading ? gt`Asking AI…` : gt`Ask AI to find`}</span>
         </Button>
-        <Button
-          type="button"
-          size="xs"
-          variant="outline"
-          onClick={() => openPmStudio()}
-          className="shrink-0"
-          title="Pull every thread on this topic for PM consolidation, Diamonds in the Rough, and reprioritization"
-          data-testid="sidebar-topic-pm-button"
-        >
-          <CompassIcon className="size-3" />
-          <span>Topic PM</span>
-        </Button>
+        {canOpenTopicPm ? (
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            onClick={() => openPmStudio()}
+            className="shrink-0"
+            title={gt`Pull every thread on this topic for PM consolidation, Diamonds in the Rough, and reprioritization`}
+            data-testid="sidebar-topic-pm-button"
+          >
+            <CompassIcon className="size-3" />
+            <span>{gt`Topic PM`}</span>
+          </Button>
+        ) : null}
       </div>
 
       {visibleError ? (
@@ -175,10 +184,10 @@ export function SidebarThreadIntelPanel({
               <div className="mb-0.5 flex flex-wrap items-center gap-1.5 text-3xs text-muted-foreground">
                 <span className="inline-flex items-center gap-1 font-medium text-foreground">
                   <BotIcon className="size-2.5 text-primary" />
-                  {visibleResult.mode === "llm" ? "AI Match" : "Fuzzy Fallback"}
+                  {visibleResult.mode === "llm" ? gt`AI Match` : gt`Fuzzy Fallback`}
                 </span>
                 {visibleResult.modelLabel ? <span>· {visibleResult.modelLabel}</span> : null}
-                <span>· {visibleResult.totalThreadsScanned} scanned</span>
+                <span>{gt`· ${{ count: visibleResult.totalThreadsScanned }} scanned`}</span>
                 <span>· {(visibleResult.durationMs / 1000).toFixed(1)}s</span>
               </div>
               <p className="leading-snug text-foreground/90">{visibleResult.answerSummary}</p>
@@ -190,7 +199,7 @@ export function SidebarThreadIntelPanel({
             </div>
             <button
               type="button"
-              aria-label="Dismiss AI search results"
+              aria-label={gt`Dismiss AI search results`}
               onClick={() => setResult(null)}
               className="rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
             >
@@ -232,7 +241,7 @@ export function SidebarThreadIntelPanel({
                       {match.linkedPrCount > 0 ? (
                         <>
                           <span>·</span>
-                          <span>{match.linkedPrCount} PR</span>
+                          <span>{gt`${{ count: match.linkedPrCount }} PR`}</span>
                         </>
                       ) : null}
                     </div>
@@ -242,14 +251,17 @@ export function SidebarThreadIntelPanel({
             </ul>
           ) : null}
 
-          {visibleResult.suggestedTopic || visibleResult.matches.length >= 2 ? (
+          {canOpenTopicPm && (visibleResult.suggestedTopic || visibleResult.matches.length >= 2) ? (
             <button
               type="button"
               onClick={() => openPmStudio(visibleResult.suggestedTopic)}
               className="flex w-full items-center justify-between gap-2 rounded-md border border-primary/25 bg-primary/10 px-2 py-1.5 text-left text-2xs font-medium text-primary transition-colors hover:bg-primary/15"
             >
               <span className="truncate">
-                Consolidate &amp; hunt diamonds for “{visibleResult.suggestedTopic || trimmed}”
+                <T>
+                  Consolidate &amp; hunt diamonds for “
+                  <Var>{visibleResult.suggestedTopic || trimmed}</Var>”
+                </T>
               </span>
               <CompassIcon className="size-3.5 shrink-0" />
             </button>

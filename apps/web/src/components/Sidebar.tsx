@@ -3448,6 +3448,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               searchTrailingAccessory={
                 <SidebarSearchIntelButtons
                   visible={threadSearchQuery.trim().length >= 2}
+                  environmentId={primaryEnvironmentId ?? connectedEnvironmentIds[0] ?? null}
                   onAskAi={() => setAskAiTriggerNonce((count) => count + 1)}
                   onOpenTopicPm={() =>
                     openTopicInsightsDialog({

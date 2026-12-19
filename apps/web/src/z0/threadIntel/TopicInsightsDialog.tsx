@@ -1,4 +1,4 @@
-/* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
+import { useAtomValue } from "@effect/atom-react";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
@@ -18,6 +18,7 @@ import type {
   ThreadIntelTopicThread,
 } from "@t3tools/contracts";
 import { useRouter } from "@tanstack/react-router";
+import { msg, part, plural, T, useGT, useMessages, Var } from "gt-react";
 import {
   ArrowUpRightIcon,
   BotIcon,
@@ -71,29 +72,33 @@ const LENSES: ReadonlyArray<{
   readonly label: string;
   readonly hint: string;
 }> = [
-  { id: "pm_overview", label: "PM Overview", hint: "Full synthesis" },
-  { id: "diamonds", label: "Diamonds", hint: "Overlooked high-leverage gems" },
-  { id: "consolidate", label: "Consolidate", hint: "Dedupe & merge tracks" },
-  { id: "reprioritize", label: "Reprioritize", hint: "Ruthless P0/P1/P2 stack-rank" },
+  { id: "pm_overview", label: msg("PM Overview"), hint: msg("Full synthesis") },
+  { id: "diamonds", label: msg("Diamonds"), hint: msg("Overlooked high-leverage gems") },
+  { id: "consolidate", label: msg("Consolidate"), hint: msg("Dedupe & merge tracks") },
+  {
+    id: "reprioritize",
+    label: msg("Reprioritize"),
+    hint: msg("Ruthless P0/P1/P2 stack-rank"),
+  },
 ];
 
 const HEALTH_STYLE: Readonly<
   Record<ThreadIntelHealthSignal, { readonly label: string; readonly className: string }>
 > = {
   on_track: {
-    label: "On Track",
+    label: msg("On Track"),
     className: "bg-success/15 text-success border-success/30",
   },
   ready_to_consolidate: {
-    label: "Ready to Consolidate",
+    label: msg("Ready to Consolidate"),
     className: "bg-info/15 text-info border-info/30",
   },
   fragmented: {
-    label: "Fragmented",
+    label: msg("Fragmented"),
     className: "bg-warning/15 text-warning border-warning/30",
   },
   stalled: {
-    label: "Needs Unblocking",
+    label: msg("Needs Unblocking"),
     className: "bg-destructive/15 text-destructive border-destructive/30",
   },
 };
@@ -142,9 +147,17 @@ function TopicInsightsDialogContent(props: {
   const { defaultProjectRef, handleNewThread } = useHandleNewThread();
   const { pinThread, settleThread } = useThreadActions();
   const { copyToClipboard } = useCopyToClipboard();
+  const gt = useGT();
+  const messages = useMessages();
+  const canRunInsights = useAtomValue(
+    serverEnvironment.threadIntelTopicInsights.permissionAtom(props.environmentId),
+  );
   const runInsightsCmd = useAtomCommand(serverEnvironment.threadIntelTopicInsights, {
     reportFailure: false,
   });
+  const analyzeFailedMessage = gt`Failed to analyze topic threads.`;
+  const noProjectTitle = gt`No project available`;
+  const noProjectDescription = gt`Add or select a project to launch a consolidated thread.`;
 
   const [topic, setTopic] = useState(props.initialTopic);
   const [lens, setLens] = useState<ThreadIntelLens>(props.initialLens);
@@ -178,7 +191,7 @@ function TopicInsightsDialogContent(props: {
       readonly excludeIds?: ReadonlyArray<ThreadId> | undefined;
     }) => {
       const cleanTopic = opts.topicText.trim();
-      if (!props.environmentId || cleanTopic.length < 2) return;
+      if (!props.environmentId || !canRunInsights || cleanTopic.length < 2) return;
       const seq = ++seqRef.current;
       setLoading(true);
       setError(null);
@@ -205,7 +218,7 @@ function TopicInsightsDialogContent(props: {
       if (outcome._tag === "Failure") {
         if (!isAtomCommandInterrupted(outcome)) {
           const failure = squashAtomCommandFailure(outcome);
-          setError(thrownErrorMessage(failure, m) ?? "Failed to analyze topic threads.");
+          setError(thrownErrorMessage(failure, m) ?? analyzeFailedMessage);
         }
         return;
       }
@@ -316,8 +329,8 @@ function TopicInsightsDialogContent(props: {
     if (!projectRef) {
       toastManager.add({
         type: "warning",
-        title: "No project available",
-        description: "Add or select a project to launch a consolidated thread.",
+        title: noProjectTitle,
+        description: noProjectDescription,
       });
       return;
     }
@@ -340,7 +353,13 @@ function TopicInsightsDialogContent(props: {
     if (count > 0) {
       toastManager.add({
         type: "success",
-        title: `Pinned ${count} priority thread${count === 1 ? "" : "s"}`,
+        title: gt`${plural(
+          { count },
+          {
+            one: part`Pinned ${{ count }} priority thread`,
+            other: part`Pinned ${{ count }} priority threads`,
+          },
+        )}`,
       });
     }
   };
@@ -360,7 +379,10 @@ function TopicInsightsDialogContent(props: {
     if (count > 0) {
       toastManager.add({
         type: "success",
-        title: `Settled ${count} thread${count === 1 ? "" : "s"}`,
+        title: gt`${plural(
+          { count },
+          { one: part`Settled ${{ count }} thread`, other: part`Settled ${{ count }} threads` },
+        )}`,
       });
     }
   };
@@ -402,7 +424,13 @@ function TopicInsightsDialogContent(props: {
     copyToClipboard(brief, undefined);
     toastManager.add({
       type: "success",
-      title: `Copied consolidated brief (${selectedCount} threads)`,
+      title: gt`${plural(
+        { count: selectedCount },
+        {
+          one: part`Copied consolidated brief (${{ count: selectedCount }} thread)`,
+          other: part`Copied consolidated brief (${{ count: selectedCount }} threads)`,
+        },
+      )}`,
     });
   };
 
@@ -439,11 +467,20 @@ function TopicInsightsDialogContent(props: {
             <CompassIcon className="size-4" />
           </span>
           <div>
-            <DialogTitle>Topic PM &amp; Diamonds Studio</DialogTitle>
+            <DialogTitle>
+              <T>Topic PM &amp; Diamonds Studio</T>
+            </DialogTitle>
             <DialogDescription>
-              Consolidate threads, surface overlooked diamonds in the rough, manipulate context, and
-              reprioritize into flow.
+              <T>
+                Consolidate threads, surface overlooked diamonds in the rough, manipulate context,
+                and reprioritize into flow.
+              </T>
             </DialogDescription>
+            {canRunInsights ? null : (
+              <p className="mt-1 text-xs text-muted-foreground">
+                <T>This connection cannot run AI analysis on this environment.</T>
+              </p>
+            )}
           </div>
         </div>
 
@@ -463,21 +500,23 @@ function TopicInsightsDialogContent(props: {
           <Input
             value={topic}
             onChange={(event) => setTopic(event.target.value)}
-            placeholder="Topic or theme (e.g. mobile search UX, token savings, voice orb)…"
+            placeholder={gt`Topic or theme (e.g. mobile search UX, token savings, voice orb)…`}
             className="min-w-60 flex-1"
             data-testid="topic-insights-input"
           />
           <Button
             type="submit"
             size="sm"
-            disabled={loading || topic.trim().length < 2 || !props.environmentId}
+            disabled={
+              loading || topic.trim().length < 2 || !props.environmentId || !canRunInsights
+            }
           >
             {loading ? (
               <Loader2Icon className="size-3.5 animate-spin" />
             ) : (
               <BotIcon className="size-3.5" />
             )}
-            <span>{loading ? "Synthesizing…" : "Analyze"}</span>
+            <span>{loading ? gt`Synthesizing…` : gt({ context: "verb, runs analysis" })`Analyze`}</span>
           </Button>
         </form>
 
@@ -508,11 +547,11 @@ function TopicInsightsDialogContent(props: {
                           : "border-border/70 bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
                       )}
                     >
-                      {option.label}
+                      {messages(option.label)}
                     </button>
                   }
                 />
-                <TooltipPopup side="bottom">{option.hint}</TooltipPopup>
+                <TooltipPopup side="bottom">{messages(option.hint)}</TooltipPopup>
               </Tooltip>
             ))}
           </div>
@@ -534,7 +573,7 @@ function TopicInsightsDialogContent(props: {
                   }
                 }}
               />
-              <span>Settled</span>
+              <span>{gt({ context: "filter, include settled threads" })`Settled`}</span>
             </label>
             <label className="inline-flex cursor-pointer items-center gap-1.5">
               <Checkbox
@@ -552,7 +591,7 @@ function TopicInsightsDialogContent(props: {
                   }
                 }}
               />
-              <span>Archived</span>
+              <span>{gt({ context: "filter, include archived threads" })`Archived`}</span>
             </label>
             {hasContextEdits ? (
               <Button
@@ -563,7 +602,7 @@ function TopicInsightsDialogContent(props: {
                 onClick={handleResynthesizeWithSelected}
               >
                 <RefreshCwIcon className="size-3" />
-                <span>Re-synthesize ({selectedCount})</span>
+                <span>{gt`Re-synthesize (${{ count: selectedCount }})`}</span>
               </Button>
             ) : null}
           </div>
@@ -581,7 +620,11 @@ function TopicInsightsDialogContent(props: {
           {loading && !result ? (
             <div className="flex flex-col items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
               <Loader2Icon className="size-6 animate-spin text-primary" />
-              <span>Pulling every thread related to “{topic}” and hunting diamonds…</span>
+              <span>
+                <T>
+                  Pulling every thread related to “<Var>{topic}</Var>” and hunting diamonds…
+                </T>
+              </span>
             </div>
           ) : null}
 
@@ -589,8 +632,10 @@ function TopicInsightsDialogContent(props: {
             <div className="flex flex-col items-center justify-center gap-2 py-16 text-center text-sm text-muted-foreground">
               <CompassIcon className="size-8 text-muted-foreground/60" />
               <p className="max-w-md">
-                Enter any topic above to pull every related conversation, spot overlooked diamonds
-                in the rough, settle duplicates, and launch a unified next priority.
+                <T>
+                  Enter any topic above to pull every related conversation, spot overlooked
+                  diamonds in the rough, settle duplicates, and launch a unified next priority.
+                </T>
               </p>
             </div>
           ) : null}
@@ -606,14 +651,13 @@ function TopicInsightsDialogContent(props: {
                         HEALTH_STYLE[result.healthSignal].className,
                       )}
                     >
-                      {HEALTH_STYLE[result.healthSignal].label}
+                      {messages(HEALTH_STYLE[result.healthSignal].label)}
                     </span>
                     <span className="text-2xs text-muted-foreground">
-                      {selectedCount} / {result.threads.length} threads in context ·{" "}
-                      {result.totalThreadsScanned} scanned
-                      {result.modelLabel
-                        ? ` · ${result.modelLabel}`
-                        : " · Heuristic fallback"} ·{" "}
+                      {gt`${{ selected: selectedCount }} / ${{ total: result.threads.length }} threads in context · ${{ scanned: result.totalThreadsScanned }} scanned`}
+                      {" · "}
+                      {result.modelLabel ?? gt`Heuristic fallback`}
+                      {" · "}
                       {(result.durationMs / 1000).toFixed(1)}s
                     </span>
                   </div>
@@ -629,25 +673,25 @@ function TopicInsightsDialogContent(props: {
                   [
                     {
                       id: "priorities",
-                      label: "Priorities",
+                      label: gt`Priorities`,
                       count: result.priorities.length,
                       icon: ListChecksIcon,
                     },
                     {
                       id: "diamonds",
-                      label: "Diamonds",
+                      label: gt`Diamonds`,
                       count: result.diamonds.length,
                       icon: GemIcon,
                     },
                     {
                       id: "consolidate",
-                      label: "Consolidate",
+                      label: gt({ context: "tab, merge duplicate threads" })`Consolidate`,
                       count: result.consolidations.length,
                       icon: CombineIcon,
                     },
                     {
                       id: "threads",
-                      label: "Context Pool",
+                      label: gt`Context Pool`,
                       count: result.threads.length,
                       icon: LayersIcon,
                     },
@@ -680,7 +724,7 @@ function TopicInsightsDialogContent(props: {
                 <div className="space-y-3">
                   {result.priorities.length === 0 ? (
                     <p className="py-6 text-center text-xs text-muted-foreground">
-                      No priority items returned for this scope.
+                      <T>No priority items returned for this scope.</T>
                     </p>
                   ) : (
                     result.priorities.map((item) => (
@@ -711,7 +755,7 @@ function TopicInsightsDialogContent(props: {
                                 onClick={() => void handlePinIds(item.threadIds)}
                               >
                                 <PinIcon className="size-3" />
-                                <span>Pin</span>
+                                <span>{gt({ context: "button, pin threads" })`Pin`}</span>
                               </Button>
                             ) : null}
                             <Button
@@ -723,13 +767,13 @@ function TopicInsightsDialogContent(props: {
                               }
                             >
                               <ArrowUpRightIcon className="size-3" />
-                              <span>Launch next step</span>
+                              <span>{gt`Launch next step`}</span>
                             </Button>
                           </div>
                         </div>
                         <p className="mt-1.5 text-xs text-foreground/90">{item.nextStep}</p>
                         <p className="mt-1 text-2xs text-muted-foreground">
-                          Why now: {item.whyNow}
+                          {gt`Why now: ${{ reason: item.whyNow }}`}
                         </p>
                         {renderThreadPills(item.threadIds)}
                       </div>
@@ -739,7 +783,7 @@ function TopicInsightsDialogContent(props: {
                   {result.decisionsNeeded.length > 0 ? (
                     <div className="space-y-2 pt-2">
                       <h4 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        Decisions Needed
+                        <T>Decisions Needed</T>
                       </h4>
                       {result.decisionsNeeded.map((decision) => (
                         <div
@@ -762,7 +806,7 @@ function TopicInsightsDialogContent(props: {
                                     )
                                   }
                                 >
-                                  Choose: {opt}
+                                  {gt`Choose: ${{ option: opt }}`}
                                 </Button>
                               ))}
                             </div>
@@ -779,8 +823,10 @@ function TopicInsightsDialogContent(props: {
                 <div className="space-y-3">
                   {result.diamonds.length === 0 ? (
                     <p className="py-6 text-center text-xs text-muted-foreground">
-                      No overlooked diamonds surfaced yet. Try switching the focus lens to{" "}
-                      <strong>Diamonds</strong>.
+                      <T>
+                        No overlooked diamonds surfaced yet. Try switching the focus lens to{" "}
+                        <strong>Diamonds</strong>.
+                      </T>
                     </p>
                   ) : (
                     result.diamonds.map((diamond: ThreadIntelDiamond) => (
@@ -798,7 +844,7 @@ function TopicInsightsDialogContent(props: {
                               {diamond.title}
                             </h4>
                             <span className="rounded bg-muted px-1.5 py-0.5 text-3xs text-muted-foreground">
-                              {diamond.effort} effort
+                              {gt`${{ effort: diamond.effort }} effort`}
                             </span>
                             <span className="rounded bg-muted px-1.5 py-0.5 text-3xs text-muted-foreground">
                               {diamond.state.replace(/_/g, " ")}
@@ -817,7 +863,7 @@ function TopicInsightsDialogContent(props: {
                             className="shrink-0"
                           >
                             <GemIcon className="size-3" />
-                            <span>Build diamond</span>
+                            <span>{gt`Build diamond`}</span>
                           </Button>
                         </div>
                         <p className="mt-1.5 text-xs text-foreground/90">{diamond.summary}</p>
@@ -837,7 +883,7 @@ function TopicInsightsDialogContent(props: {
                 <div className="space-y-3">
                   {result.consolidations.length === 0 ? (
                     <p className="py-6 text-center text-xs text-muted-foreground">
-                      No duplicate or overlapping clusters detected in this topic.
+                      <T>No duplicate or overlapping clusters detected in this topic.</T>
                     </p>
                   ) : (
                     result.consolidations.map((cluster: ThreadIntelConsolidation) => (
@@ -863,7 +909,15 @@ function TopicInsightsDialogContent(props: {
                                 onClick={() => void handleSettleIds(cluster.settleThreadIds)}
                               >
                                 <CheckIcon className="size-3" />
-                                <span>Settle {cluster.settleThreadIds.length} dupes</span>
+                                <span>
+                                  {gt`${plural(
+                                    { count: cluster.settleThreadIds.length },
+                                    {
+                                      one: part`Settle ${{ count: cluster.settleThreadIds.length }} dupe`,
+                                      other: part`Settle ${{ count: cluster.settleThreadIds.length }} dupes`,
+                                    },
+                                  )}`}
+                                </span>
                               </Button>
                             ) : null}
                             <Button
@@ -878,7 +932,7 @@ function TopicInsightsDialogContent(props: {
                               }
                             >
                               <CombineIcon className="size-3" />
-                              <span>Consolidate into new thread</span>
+                              <span>{gt`Consolidate into new thread`}</span>
                             </Button>
                           </div>
                         </div>
@@ -893,8 +947,10 @@ function TopicInsightsDialogContent(props: {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-2xs text-muted-foreground">
                     <span>
-                      Toggle threads to shape the context brief or re-synthesize without noisy
-                      threads.
+                      <T>
+                        Toggle threads to shape the context brief or re-synthesize without noisy
+                        threads.
+                      </T>
                     </span>
                     <div className="flex items-center gap-2">
                       <button
@@ -904,7 +960,7 @@ function TopicInsightsDialogContent(props: {
                           setSelectedThreadIds(new Set(result.threads.map((t) => t.threadId)))
                         }
                       >
-                        Select all
+                        <T>Select all</T>
                       </button>
                       <button
                         type="button"
@@ -919,7 +975,7 @@ function TopicInsightsDialogContent(props: {
                           )
                         }
                       >
-                        Core only
+                        <T>Core only</T>
                       </button>
                     </div>
                   </div>
@@ -943,7 +999,7 @@ function TopicInsightsDialogContent(props: {
                           <Checkbox
                             checked={included}
                             onCheckedChange={() => toggleThreadContext(thread.threadId)}
-                            aria-label={`Include ${thread.title} in context`}
+                            aria-label={gt`Include ${{ title: thread.title }} in context`}
                           />
                         </div>
                         <div className="min-w-0 flex-1">
@@ -963,12 +1019,12 @@ function TopicInsightsDialogContent(props: {
                             </span>
                             {thread.openPrCount > 0 ? (
                               <span className="rounded bg-info/15 px-1.5 py-0.5 text-3xs text-info">
-                                {thread.openPrCount} open PR
+                                {gt`${{ count: thread.openPrCount }} open PR`}
                               </span>
                             ) : null}
                             {thread.mergedPrCount > 0 ? (
                               <span className="rounded bg-success/15 px-1.5 py-0.5 text-3xs text-success">
-                                {thread.mergedPrCount} merged
+                                {gt`${{ count: thread.mergedPrCount }} merged`}
                               </span>
                             ) : null}
                           </div>
@@ -976,11 +1032,13 @@ function TopicInsightsDialogContent(props: {
                             {thread.oneLineTakeaway}
                           </p>
                           <p className="mt-0.5 text-2xs text-muted-foreground">
-                            PM recommendation:{" "}
-                            <span className="font-medium text-foreground">
-                              {thread.recommendedAction.replace(/_/g, " ")}
-                            </span>
-                            : {thread.recommendedReason}
+                            <T>
+                              PM recommendation:{" "}
+                              <span className="font-medium text-foreground">
+                                <Var>{thread.recommendedAction.replace(/_/g, " ")}</Var>
+                              </span>
+                              : <Var>{thread.recommendedReason}</Var>
+                            </T>
                           </p>
                         </div>
                         <div className="flex shrink-0 items-center gap-1">
@@ -989,7 +1047,7 @@ function TopicInsightsDialogContent(props: {
                               type="button"
                               size="xs"
                               variant="ghost"
-                              title="Pin thread"
+                              title={gt`Pin thread`}
                               onClick={() => void handlePinIds([thread.threadId])}
                             >
                               <PinIcon className="size-3" />
@@ -1000,7 +1058,7 @@ function TopicInsightsDialogContent(props: {
                               type="button"
                               size="xs"
                               variant="ghost"
-                              title="Settle thread"
+                              title={gt`Settle thread`}
                               onClick={() => void handleSettleIds([thread.threadId])}
                             >
                               <CheckIcon className="size-3" />
@@ -1012,7 +1070,7 @@ function TopicInsightsDialogContent(props: {
                             variant="outline"
                             onClick={() => navigateToThread(thread.threadId)}
                           >
-                            Open
+                            <T>Open</T>
                           </Button>
                         </div>
                       </div>
@@ -1037,7 +1095,7 @@ function TopicInsightsDialogContent(props: {
                   onClick={() => void handlePinIds(recommendedPinIds)}
                 >
                   <PinIcon className="size-3" />
-                  <span>Pin P0s ({recommendedPinIds.length})</span>
+                  <span>{gt`Pin P0s (${{ count: recommendedPinIds.length }})`}</span>
                 </Button>
               ) : null}
               {recommendedSettleIds.length > 0 ? (
@@ -1048,7 +1106,7 @@ function TopicInsightsDialogContent(props: {
                   onClick={() => void handleSettleIds(recommendedSettleIds)}
                 >
                   <CheckIcon className="size-3" />
-                  <span>Settle dupes ({recommendedSettleIds.length})</span>
+                  <span>{gt`Settle dupes (${{ count: recommendedSettleIds.length }})`}</span>
                 </Button>
               ) : null}
             </div>
@@ -1062,7 +1120,7 @@ function TopicInsightsDialogContent(props: {
                 onClick={handleCopyBrief}
               >
                 <CopyIcon className="size-3" />
-                <span>Copy brief</span>
+                <span>{gt`Copy brief`}</span>
               </Button>
               <Button
                 type="button"
@@ -1078,7 +1136,7 @@ function TopicInsightsDialogContent(props: {
                 data-testid="launch-master-thread-button"
               >
                 <ArrowUpRightIcon className="size-3.5" />
-                <span>Launch Master Thread ({selectedCount})</span>
+                <span>{gt`Launch Master Thread (${{ count: selectedCount }})`}</span>
               </Button>
             </div>
           </div>

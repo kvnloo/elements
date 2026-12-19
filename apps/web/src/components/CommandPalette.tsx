@@ -1562,11 +1562,18 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
-  const topicPmAction = buildTopicPmPaletteAction({
-    environmentId: primaryEnvironmentId ?? environments[0]?.environmentId ?? null,
-    query: deferredQuery,
-    iconClassName: ITEM_ICON_CLASS,
-  });
+  const topicPmEnvironmentId = primaryEnvironmentId ?? environments[0]?.environmentId ?? null;
+  const canRunTopicPm = useAtomValue(
+    serverEnvironment.threadIntelTopicInsights.permissionAtom(topicPmEnvironmentId),
+  );
+  const topicPmAction = buildTopicPmPaletteAction(
+    {
+      environmentId: canRunTopicPm ? topicPmEnvironmentId : null,
+      query: deferredQuery,
+      iconClassName: ITEM_ICON_CLASS,
+    },
+    gt,
+  );
   if (topicPmAction) actionItems.push(topicPmAction);
 
   if (portForwardItem) actionItems.push(portForwardItem);

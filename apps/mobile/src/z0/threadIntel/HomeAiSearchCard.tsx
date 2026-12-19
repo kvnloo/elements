@@ -1,4 +1,4 @@
-/* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
+import { useAtomValue } from "@effect/atom-react";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -12,6 +12,7 @@ import type {
   ThreadIntelAskSearchResult,
 } from "@t3tools/contracts";
 import { looksLikeNaturalLanguageQuery } from "@t3tools/shared/fuzzyThreadSearch";
+import { useGT } from "gt-react-native";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 
@@ -47,8 +48,16 @@ export interface HomeAiSearchCardProps {
  * Built to Plane C contrast and >= 44dp touch-target standards.
  */
 export function HomeAiSearchCard(props: HomeAiSearchCardProps) {
+  const gt = useGT();
   const trimmed = props.query.trim();
   const store = useMobileThreadIntelStore();
+  const canAsk = useAtomValue(
+    serverEnvironment.threadIntelAskSearch.permissionAtom(props.environmentId),
+  );
+  const canOpenTopicPm = useAtomValue(
+    serverEnvironment.threadIntelTopicInsights.permissionAtom(props.environmentId),
+  );
+  const searchFailedMessage = gt`AI search failed.`;
   const askCommand = useAtomCommand(serverEnvironment.threadIntelAskSearch, {
     reportFailure: false,
   });
@@ -70,7 +79,7 @@ export function HomeAiSearchCard(props: HomeAiSearchCardProps) {
     errorState && errorState.query === trimmed.toLowerCase() ? errorState.message : null;
 
   const runAskAi = async (queryText = trimmed) => {
-    if (!props.environmentId || queryText.length < 2) return;
+    if (!props.environmentId || !canAsk || queryText.length < 2) return;
     const seq = ++requestSeqRef.current;
     const lower = queryText.toLowerCase();
     setPendingQuery(lower);
@@ -96,7 +105,7 @@ export function HomeAiSearchCard(props: HomeAiSearchCardProps) {
             ? failure.message
             : typeof failure === "object" && failure !== null && "message" in failure
               ? String((failure as { message: unknown }).message)
-              : "AI search failed.";
+              : searchFailedMessage;
         setErrorState({ query: lower, message: msg });
       }
       return;
@@ -119,7 +128,7 @@ export function HomeAiSearchCard(props: HomeAiSearchCardProps) {
     }
   }, [store.askAiNonce, store.askAiQuery, props.environmentId]);
 
-  if (trimmed.length < 2 || !props.environmentId) return null;
+  if (trimmed.length < 2 || !props.environmentId || !canAsk) return null;
 
   const dark = themeAppearance === "dark";
   const screenBg = flattenThemeColor(theme["--color-screen"], dark ? "#0c0c0a" : "#ffffff");
@@ -172,7 +181,7 @@ export function HomeAiSearchCard(props: HomeAiSearchCardProps) {
         <Pressable
           testID="home-ask-ai-button"
           accessibilityRole="button"
-          accessibilityLabel={`Ask AI to find threads matching ${trimmed}`}
+          accessibilityLabel={gt`Ask AI to find threads matching ${{ query: trimmed }}`}
           disabled={loading}
           onPress={() => {
             z0Haptics.tick();
@@ -211,34 +220,36 @@ export function HomeAiSearchCard(props: HomeAiSearchCardProps) {
               color: emphasizeAi ? primaryFg : fg,
             }}
           >
-            {loading ? "Asking AI…" : "Ask AI to find"}
+            {loading ? gt`Asking AI…` : gt`Ask AI to find`}
           </Text>
         </Pressable>
 
-        <Pressable
-          testID="home-topic-pm-button"
-          accessibilityRole="button"
-          accessibilityLabel={`Open Topic PM insights for ${trimmed}`}
-          onPress={() => openPm()}
-          style={({ pressed }) => ({
-            minHeight: 44,
-            borderRadius: 12,
-            paddingHorizontal: 12,
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "center",
-            gap: 6,
-            backgroundColor: rowBg,
-            borderWidth: 1,
-            borderColor: border,
-            opacity: pressed ? 0.8 : 1,
-          })}
-        >
-          <SymbolView name="target" size={14} tintColor={fg} type="monochrome" />
-          <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: "600", color: fg }}>
-            Topic PM
-          </Text>
-        </Pressable>
+        {canOpenTopicPm ? (
+          <Pressable
+            testID="home-topic-pm-button"
+            accessibilityRole="button"
+            accessibilityLabel={gt`Open Topic PM insights for ${{ topic: trimmed }}`}
+            onPress={() => openPm()}
+            style={({ pressed }) => ({
+              minHeight: 44,
+              borderRadius: 12,
+              paddingHorizontal: 12,
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 6,
+              backgroundColor: rowBg,
+              borderWidth: 1,
+              borderColor: border,
+              opacity: pressed ? 0.8 : 1,
+            })}
+          >
+            <SymbolView name="target" size={14} tintColor={fg} type="monochrome" />
+            <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: "600", color: fg }}>
+              {gt`Topic PM`}
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
 
       {visibleError ? (
@@ -258,7 +269,14 @@ export function HomeAiSearchCard(props: HomeAiSearchCardProps) {
           <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ fontSize: 11, fontWeight: "600", color: muted }}>
-                {`${visibleResult.mode === "llm" ? "AI Match" : "Fuzzy Fallback"}${visibleResult.modelLabel ? ` · ${visibleResult.modelLabel}` : ""} · ${visibleResult.totalThreadsScanned} scanned · ${(visibleResult.durationMs / 1000).toFixed(1)}s`}
+                {[
+                  visibleResult.mode === "llm" ? gt`AI Match` : gt`Fuzzy Fallback`,
+                  visibleResult.modelLabel,
+                  gt`${{ count: visibleResult.totalThreadsScanned }} scanned`,
+                  `${(visibleResult.durationMs / 1000).toFixed(1)}s`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </Text>
               <Text style={{ fontSize: 13, lineHeight: 18, color: fg }}>
                 {visibleResult.answerSummary}
@@ -269,7 +287,7 @@ export function HomeAiSearchCard(props: HomeAiSearchCardProps) {
             </View>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Dismiss AI results"
+              accessibilityLabel={gt`Dismiss AI results`}
               onPress={() => setResult(null)}
               style={({ pressed }) => ({
                 width: 36,
@@ -288,7 +306,7 @@ export function HomeAiSearchCard(props: HomeAiSearchCardProps) {
             <Pressable
               key={match.threadId}
               accessibilityRole="button"
-              accessibilityLabel={`Open thread ${match.title}`}
+              accessibilityLabel={gt`Open thread ${{ title: match.title }}`}
               onPress={() => handleOpenMatch(match)}
               style={({ pressed }) => ({
                 borderRadius: 12,
@@ -333,15 +351,22 @@ export function HomeAiSearchCard(props: HomeAiSearchCardProps) {
                 {match.why}
               </Text>
               <Text style={{ fontSize: 11, color: muted }}>
-                {`${match.projectTitle} · ${match.status}${match.linkedPrCount > 0 ? ` · ${match.linkedPrCount} PR` : ""}`}
+                {[
+                  match.projectTitle,
+                  match.status,
+                  match.linkedPrCount > 0 ? gt`${{ count: match.linkedPrCount }} PR` : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </Text>
             </Pressable>
           ))}
 
-          {visibleResult.suggestedTopic || visibleResult.matches.length >= 2 ? (
+          {canOpenTopicPm &&
+          (visibleResult.suggestedTopic || visibleResult.matches.length >= 2) ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Consolidate topic ${visibleResult.suggestedTopic || trimmed}`}
+              accessibilityLabel={gt`Consolidate topic ${{ topic: visibleResult.suggestedTopic || trimmed }}`}
               onPress={() => openPm(visibleResult.suggestedTopic)}
               style={({ pressed }) => ({
                 minHeight: 44,
@@ -361,7 +386,7 @@ export function HomeAiSearchCard(props: HomeAiSearchCardProps) {
                 numberOfLines={1}
                 style={{ flex: 1, fontSize: 12, fontWeight: "600", color: fg }}
               >
-                {`Run Topic PM & Diamonds on “${visibleResult.suggestedTopic || trimmed}”`}
+                {gt`Run Topic PM & Diamonds on “${{ topic: visibleResult.suggestedTopic || trimmed }}”`}
               </Text>
               <SymbolView name="arrow.up.right" size={14} tintColor={gold} type="monochrome" />
             </Pressable>

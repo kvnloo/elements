@@ -425,6 +425,49 @@ it.effect("hands out a link code or a guest link only within what the session it
   }).pipe(Effect.scoped),
 );
 
+it.effect("runs thread intel, which spends this environment's models, only for an operator", () =>
+  Effect.gen(function* () {
+    const tested = [WS_METHODS.threadIntelAskSearch, WS_METHODS.threadIntelTopicInsights] as const;
+    const group = WsRpcGroup.omit(
+      ...[...WsRpcGroup.requests.keys()].filter(
+        (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, (typeof tested)[number]> =>
+          !(tested as ReadonlyArray<string>).includes(tag),
+      ),
+    );
+    const handled: string[] = [];
+    const handlers = Layer.mergeAll(
+      group.toLayerHandler(WS_METHODS.threadIntelAskSearch, () =>
+        Effect.sync(() => handled.push("ask")).pipe(Effect.andThen(Effect.die("no model here"))),
+      ),
+      group.toLayerHandler(WS_METHODS.threadIntelTopicInsights, () =>
+        Effect.sync(() => handled.push("topic")).pipe(Effect.andThen(Effect.die("no model here"))),
+      ),
+    );
+    const clientWith = (scopes: Parameters<typeof RpcAuthorization.layer>[0]) =>
+      RpcTest.makeClient(group).pipe(
+        Effect.provide(Layer.merge(handlers, RpcAuthorization.layer(scopes))),
+      );
+    const refused = {
+      _tag: "EnvironmentAuthorizationError",
+      requiredPermission: AuthOrchestrationOperateScope,
+    };
+
+    const reader = yield* clientWith([AuthOrchestrationReadScope]);
+    expect(
+      yield* reader[WS_METHODS.threadIntelAskSearch]({ query: "auth bug" }).pipe(Effect.flip),
+    ).toMatchObject(refused);
+    expect(
+      yield* reader[WS_METHODS.threadIntelTopicInsights]({ topic: "auth" }).pipe(Effect.flip),
+    ).toMatchObject(refused);
+    expect(handled).toEqual([]);
+
+    const operator = yield* clientWith([AuthOrchestrationReadScope, AuthOrchestrationOperateScope]);
+    yield* operator[WS_METHODS.threadIntelAskSearch]({ query: "auth bug" }).pipe(Effect.exit);
+    yield* operator[WS_METHODS.threadIntelTopicInsights]({ topic: "auth" }).pipe(Effect.exit);
+    expect(handled).toEqual(["ask", "topic"]);
+  }).pipe(Effect.scoped),
+);
+
 it.effect.each([WS_METHODS.subscribeVcsBranch, WS_METHODS.subscribeVcsStatus] as const)(
   "enforces read permission on stream %s",
   (method) =>

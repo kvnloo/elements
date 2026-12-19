@@ -148,8 +148,6 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.sparksList]: AuthOrchestrationReadScope,
   [WS_METHODS.sparksExclude]: AuthOrchestrationOperateScope,
   [WS_METHODS.sparksIngest]: AuthOrchestrationOperateScope,
-  [WS_METHODS.threadIntelAskSearch]: AuthOrchestrationReadScope,
-  [WS_METHODS.threadIntelTopicInsights]: AuthOrchestrationReadScope,
   [WS_METHODS.securityCanary]: AuthDiagnosticsReadScope,
   [WS_METHODS.serverRefreshUsageRates]: AuthDiagnosticsReadScope,
   [WS_METHODS.serverSignalProcess]: AuthEnvironmentMaintainScope,
