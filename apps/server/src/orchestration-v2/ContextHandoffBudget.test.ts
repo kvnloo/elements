@@ -296,6 +296,28 @@ describe("handoff budget", () => {
     assert.isAtMost(historyCost(selected.messages, selected.context), 192_000);
   });
 
+  it("keeps all 232 asks of a ple-shaped thread verbatim and in order, buried in 5,000+ other items", () => {
+    // ple: 232 person asks, 5,384 omitted assistant/tool items before this fix kept only 8 asks.
+    const candidates = Array.from({ length: 232 * 24 }, (_, i) =>
+      i % 24 === 0
+        ? message(`user:${i}`, "user", `Ask #${i / 24 + 1}: ${"é\n\"q\" ".repeat(20)}end-${i}`)
+        : message(`assistant:${i}`, "assistant", "a".repeat(1_500)),
+    );
+    const asks = candidates.filter((m) => m.role === "user");
+    assert.equal(asks.length, 232);
+    const selected = selectHistory({
+      messages: candidates,
+      coverage: "thread",
+      budget: handoffByteCap(DEFAULT_HANDOFF_TOKEN_CAP),
+    });
+    const kept = selected.messages.filter((m) => m.role === "user");
+    assert.equal(kept.length, 232);
+    assert.deepEqual(
+      kept.map((m) => [m.itemId, m.text]),
+      asks.map((m) => [m.itemId, m.text]),
+    );
+  });
+
   it("keeps every ask of a TPU-shaped thread (288 asks, 1.8 KB average) at the default budget", () => {
     // Measured on the real TPU thread: 288 asks, 524 KB of ask text, run beside tool-heavy history.
     const candidates = Array.from({ length: 288 * 4 }, (_, i) =>
