@@ -964,7 +964,9 @@ function Z0TopicInsightsSheetInner(
                                 justifyContent: "center",
                               }}
                             >
-                              <Text style={{ fontSize: 12, color: fg }}>Open</Text>
+                              <Text style={{ fontSize: 12, color: fg }}>
+                                {gt({ context: "button, open thread" })`Open`}
+                              </Text>
                             </Pressable>
                             {!thread.pinned ? (
                               <Pressable
@@ -979,7 +981,9 @@ function Z0TopicInsightsSheetInner(
                                   justifyContent: "center",
                                 }}
                               >
-                                <Text style={{ fontSize: 12, color: fg }}>Pin</Text>
+                                <Text style={{ fontSize: 12, color: fg }}>
+                                  {gt({ context: "button, pin threads" })`Pin`}
+                                </Text>
                               </Pressable>
                             ) : null}
                             {thread.status !== "settled" ? (
@@ -995,7 +999,9 @@ function Z0TopicInsightsSheetInner(
                                   justifyContent: "center",
                                 }}
                               >
-                                <Text style={{ fontSize: 12, color: fg }}>Settle</Text>
+                                <Text style={{ fontSize: 12, color: fg }}>
+                                  {gt({ context: "button, settle thread" })`Settle`}
+                                </Text>
                               </Pressable>
                             ) : null}
                           </View>
