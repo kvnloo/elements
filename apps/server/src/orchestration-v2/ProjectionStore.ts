@@ -768,6 +768,13 @@ export interface ProjectionStoreV2Shape {
     threadId: ThreadId,
     runIds?: ReadonlyArray<RunId>,
   ) => Effect.Effect<ReadonlyArray<OrchestrationV2TurnItem>, ProjectionStoreV2Error>;
+  /**
+   * Every message a person sent on the thread, oldest first, whether or not it became a turn
+   * item (a steer into a running turn may not) and whatever run it belongs to.
+   */
+  readonly getThreadUserAsks: (
+    threadId: ThreadId,
+  ) => Effect.Effect<ReadonlyArray<OrchestrationV2ConversationMessage>, ProjectionStoreV2Error>;
   readonly getThreadProjection: (
     threadId: ThreadId,
   ) => Effect.Effect<OrchestrationV2ThreadProjection, ProjectionStoreV2Error>;
@@ -5789,6 +5796,22 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         effect.pipe(Effect.mapError((cause) => new ProjectionStoreReadError({ threadId, cause }))),
     );
 
+    const getThreadUserAsks: ProjectionStoreV2Shape["getThreadUserAsks"] = Effect.fn(
+      "ProjectionStore.getThreadUserAsks",
+    )(
+      function* (threadId) {
+        const rows = yield* sql<PayloadRow>`
+          SELECT payload_json FROM orchestration_v2_projection_messages
+          WHERE thread_id = ${threadId} AND role = 'user' AND streaming = 0
+            AND COALESCE(json_extract(payload_json, '$.createdBy'), 'user') = 'user'
+          ORDER BY created_at ASC, message_id ASC
+        `;
+        return yield* decodeRows(decodeMessagePayload, threadId)(rows);
+      },
+      (effect, threadId) =>
+        effect.pipe(Effect.mapError((cause) => new ProjectionStoreReadError({ threadId, cause }))),
+    );
+
     const getThreadProjection: ProjectionStoreV2Shape["getThreadProjection"] = (threadId) =>
       sql
         .withTransaction(readProjection(threadId, new Set()))
@@ -10468,6 +10491,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getThreadProjection: readOnReader(getThreadProjection),
       getTurnStartContext: readOnReader(getTurnStartContext),
       getTurnStartHistory: readOnReader(getTurnStartHistory),
+      getThreadUserAsks: readOnReader(getThreadUserAsks),
       getRuntimeRecoveryProjection: readOnReader(getRuntimeRecoveryProjection),
       getRunningTurnContext: readOnReader(getRunningTurnContext),
       getThreadProviderContext: readOnReader(getThreadProviderContext),

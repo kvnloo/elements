@@ -150,6 +150,7 @@ import {
   ContextHandoffServiceV2,
   readForkHistoryItems,
   readInheritedHandoffItems,
+  readUserAsks,
   visibleConversationItems,
   visibleDeltaRunOrdinals,
 } from "./ContextHandoffService.ts";
@@ -2029,6 +2030,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       Effect.mapError((cause) => new OrchestratorProjectionError({ threadId: thread.id, cause })),
     );
 
+  const readHandoffAsks = (
+    threadId: ThreadId,
+    input: Omit<Parameters<typeof readUserAsks>[1], "threadId">,
+  ) =>
+    readUserAsks(projectionStore, { threadId, ...input }).pipe(
+      Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
+    );
+
   /** Includes tombstones, which still reserve their id. */
   const findThread = (threadId: ThreadId) =>
     projectionStore
@@ -3125,6 +3134,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                     coveredRuns.map((run) => run.id),
                   )),
                 ],
+                ...(needsFullContext
+                  ? {
+                      asks: yield* readHandoffAsks(threadId, {
+                        runs: projection.runs,
+                        fromOrdinal: contextBoundary,
+                        throughOrdinal: queuedRun.ordinal,
+                      }),
+                    }
+                  : {}),
                 createdAt: now,
               })
               .pipe(
@@ -7245,6 +7263,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                   .filter((run) => run.ordinal >= contextBoundary)
                   .map((run) => run.id),
           ),
+          asks: yield* readHandoffAsks(input.command.threadId, {
+            runs: input.projection.runs,
+            fromOrdinal: contextBoundary,
+            throughOrdinal: targetRun.ordinal,
+          }),
           runs: input.projection.runs,
           createdAt: now,
         })
@@ -9708,6 +9731,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 ? "full_thread_summary"
                 : "delta_since_target_last_seen",
               items: providerSwitchItems,
+              ...(providerSwitchNeedsFullContext
+                ? {
+                    asks: yield* readHandoffAsks(command.threadId, {
+                      runs: projection.runs,
+                      fromOrdinal: contextBoundary,
+                      throughOrdinal: ordinal,
+                      current: {
+                        id: command.messageId,
+                        threadId: command.threadId,
+                        runId,
+                        text: command.text,
+                        createdBy: command.createdBy,
+                      },
+                    }),
+                  }
+                : {}),
               runs: projection.runs,
               createdAt: now,
             })
