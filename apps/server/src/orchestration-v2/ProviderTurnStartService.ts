@@ -1685,6 +1685,12 @@ export const layer: Layer.Layer<
                     ),
               ),
             ],
+            asks: yield* ContextHandoffService.readUserAsks(projectionStore, {
+              threadId: projection.thread.id,
+              runs: projection.runs,
+              fromOrdinal: from,
+              throughOrdinal: run.ordinal,
+            }),
             createdAt,
           });
           return { handoff, transferId, createdAt };

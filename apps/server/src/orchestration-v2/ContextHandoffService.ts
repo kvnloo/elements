@@ -1,7 +1,11 @@
 import {
+  type MessageId,
   type OrchestrationV2AppThread,
+  type OrchestrationV2ConversationMessage,
   OrchestrationV2ContextHandoff,
+  type OrchestrationV2HistoricalMessage,
   type OrchestrationV2TurnItem,
+  type TurnItemId,
   type OrchestrationV2Run,
   type OrchestrationV2ThreadProjection,
   ProviderInstanceId,
@@ -86,6 +90,8 @@ export interface ContextHandoffServiceV2Shape {
       "delta_since_target_last_seen" | "full_thread_summary"
     >;
     readonly items: ReadonlyArray<OrchestrationV2TurnItem>;
+    /** Every person-sent message on the thread; full summaries add the ones `items` lacks. */
+    readonly asks?: ReadonlyArray<HandoffAsk>;
     readonly createdAt: DateTime.Utc;
   }) => Effect.Effect<OrchestrationV2ContextHandoff, ContextHandoffServiceV2Error>;
   /** Parent activity after the fork point, prepended to a side chat's first provider turn. */
@@ -372,6 +378,71 @@ function makeLegacyImportSummary(items: ReadonlyArray<OrchestrationV2TurnItem>):
   return [header, ...selected].join("\n\n");
 }
 
+export type HandoffAsk = Pick<
+  OrchestrationV2ConversationMessage,
+  "id" | "threadId" | "runId" | "text" | "createdBy"
+>;
+
+/**
+ * Person-sent messages a full-thread handoff must carry: the live runs from the context
+ * boundary through the target run. `current` is the target's own message when it is not stored yet.
+ */
+export const readUserAsks = Effect.fn("orchestrationV2.contextHandoff.readUserAsks")(function* (
+  projectionStore: Pick<ProjectionStoreV2Shape, "getThreadUserAsks">,
+  input: {
+    readonly threadId: ThreadId;
+    readonly runs: ReadonlyArray<Pick<OrchestrationV2Run, "id" | "ordinal" | "status">>;
+    readonly fromOrdinal: number;
+    readonly throughOrdinal: number;
+    readonly current?: HandoffAsk;
+  },
+) {
+  const stored = yield* projectionStore.getThreadUserAsks(input.threadId);
+  const ordinalByRun = new Map(
+    input.runs.flatMap((run) => (run.status === "rolled_back" ? [] : [[run.id, run.ordinal]])),
+  );
+  const asks = stored.filter((ask) => {
+    const ordinal = ask.runId === null ? undefined : ordinalByRun.get(ask.runId);
+    return ordinal !== undefined && ordinal >= input.fromOrdinal && ordinal <= input.throughOrdinal;
+  });
+  return input.current === undefined || asks.some((ask) => ask.id === input.current!.id)
+    ? asks
+    : [...asks, input.current];
+});
+
+/**
+ * Turn items miss two kinds of ask: a steer that never became an item, and the message that
+ * starts the target run (outside the covered runs). Add them from the message record, each
+ * after the last row of its own run, or at the end when that run has no rows.
+ */
+export function withUserAsks(
+  messages: ReadonlyArray<OrchestrationV2HistoricalMessage>,
+  asks: ReadonlyArray<HandoffAsk>,
+  itemIdFor: (messageId: MessageId) => TurnItemId,
+): ReadonlyArray<OrchestrationV2HistoricalMessage> {
+  const present = new Set(messages.map((message) => message.itemId));
+  const merged = [...messages];
+  for (const ask of asks) {
+    const itemId = itemIdFor(ask.id);
+    if (present.has(itemId) || ask.createdBy !== "user") continue;
+    present.add(itemId);
+    const row: OrchestrationV2HistoricalMessage = {
+      role: "user",
+      text: ask.text,
+      threadId: ask.threadId,
+      runId: ask.runId,
+      itemId,
+      providerThreadId: null,
+      status: "completed",
+      kind: "user_message",
+      createdBy: "user",
+    };
+    const after = ask.runId === null ? -1 : merged.findLastIndex((m) => m.runId === ask.runId);
+    merged.splice(after === -1 ? merged.length : after + 1, 0, row);
+  }
+  return merged;
+}
+
 const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffService.layer")(
   function* () {
     const idAllocator = yield* IdAllocator.IdAllocatorV2;
@@ -528,6 +599,7 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
         "delta_since_target_last_seen" | "full_thread_summary"
       >;
       readonly items: ReadonlyArray<OrchestrationV2TurnItem>;
+      readonly asks?: ReadonlyArray<HandoffAsk>;
       readonly createdAt: DateTime.Utc;
     }) {
       const handoffId = yield* idAllocator.allocate
@@ -553,18 +625,24 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
         ...input,
         threadId: input.sourceThreadId ?? input.threadId,
       });
+      const fromItems = input.items.flatMap((item) => {
+        const message = historicalMessage(item);
+        return message === null
+          ? []
+          : [
+              {
+                ...message,
+                ...(item.runId === null ? {} : { runStatus: runStatuses.get(item.runId) }),
+              },
+            ];
+      });
       const selected = selectHistory({
-        messages: input.items.flatMap((item) => {
-          const message = historicalMessage(item);
-          return message === null
-            ? []
-            : [
-                {
-                  ...message,
-                  ...(item.runId === null ? {} : { runStatus: runStatuses.get(item.runId) }),
-                },
-              ];
-        }),
+        messages:
+          input.strategy === "full_thread_summary" && input.asks !== undefined
+            ? withUserAsks(fromItems, input.asks, (messageId) =>
+                idAllocator.derive.userTurnItem({ messageId }),
+              )
+            : fromItems,
         coverage,
         budget: historyBudget,
       });
