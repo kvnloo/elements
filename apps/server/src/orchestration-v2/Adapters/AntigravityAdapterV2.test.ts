@@ -46,7 +46,7 @@ import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
-import { makeAcpAdapterV2 } from "@t3tools/provider-acp/server/adapter";
+import { acpAutoCompactDecision, makeAcpAdapterV2 } from "@t3tools/provider-acp/server/adapter";
 import { makeAntigravityAcpRuntime } from "../../provider/acp/AntigravityAcpSupport.ts";
 import { normalizeAntigravitySessionUpdate } from "../../provider/acp/AntigravityProtocol.ts";
 import { ANTIGRAVITY_SIGN_IN_REQUIRED_MESSAGE } from "../../provider/antigravityAuthSupport.ts";
@@ -59,6 +59,7 @@ import {
   type AntigravityAdapterV2RuntimeInput,
   makeAntigravityAcpAdapterFlavor,
   makeAntigravityAdapterV2,
+  parseAntigravityAutoCompactOverride,
 } from "./AntigravityAdapterV2.ts";
 
 const flavor = makeAntigravityAcpAdapterFlavor({
@@ -373,6 +374,69 @@ describe("AntigravityAdapterV2 compaction", () => {
         );
       }).pipe(Effect.provide(layerSession)),
   );
+});
+
+describe("AntigravityAdapterV2 auto-compaction", () => {
+  it("reads AGY_CLI_AUTO_COMPACT_OVERRIDE like the interactive CLI", () => {
+    assert.equal(parseAntigravityAutoCompactOverride("138800", undefined), 138_800);
+    assert.equal(parseAntigravityAutoCompactOverride(" 138K ", undefined), 138_000);
+    assert.equal(parseAntigravityAutoCompactOverride("0.2M", undefined), 200_000);
+    assert.equal(parseAntigravityAutoCompactOverride("20%", undefined), 209_715);
+    assert.equal(parseAntigravityAutoCompactOverride("20%", 200_000), 40_000);
+    for (const disabled of [undefined, "", " ", "0", "0K", "0%", "120%", "-5", "1e5", "12KB"]) {
+      assert.isUndefined(parseAntigravityAutoCompactOverride(disabled, 1_048_576), disabled);
+    }
+  });
+
+  it("sets a threshold only when the override is valid", () => {
+    const options = {
+      instanceId: ProviderInstanceId.make("antigravity-test"),
+      random: undefined as never,
+      fileSystem: undefined as never,
+      path: undefined as never,
+      host: undefined as never,
+      selfInvocation: undefined as never,
+      makeRuntime: () => Effect.die("not spawned in this test"),
+      withProcess: <A, E, R>(_stop: unknown, task: Effect.Effect<A, E, R>) => task,
+      defaultModel: Effect.undefined,
+    };
+    const on = makeAntigravityAcpAdapterFlavor({ ...options, autoCompactOverride: "138800" });
+    assert.equal(on.resolveAutoCompactThreshold?.(undefined), 138_800);
+    assert.isUndefined(makeAntigravityAcpAdapterFlavor(options).resolveAutoCompactThreshold);
+    assert.isUndefined(
+      makeAntigravityAcpAdapterFlavor({ ...options, autoCompactOverride: "junk" })
+        .resolveAutoCompactThreshold,
+    );
+  });
+
+  it("compacts at the threshold and cannot loop after a failed attempt", () => {
+    assert.isFalse(
+      acpAutoCompactDecision({ threshold: 138_800, usedTokens: 138_799, lastAttempt: undefined })
+        .compact,
+    );
+    assert.isFalse(
+      acpAutoCompactDecision({ threshold: undefined, usedTokens: 900_000, lastAttempt: undefined })
+        .compact,
+    );
+    const first = acpAutoCompactDecision({
+      threshold: 138_800,
+      usedTokens: 140_000,
+      lastAttempt: undefined,
+    });
+    assert.isTrue(first.compact);
+    const attempt = { attemptedAtTokens: 140_000, succeeded: false, turnsSince: 0 };
+    const next = acpAutoCompactDecision({ threshold: 138_800, usedTokens: 141_000, lastAttempt: attempt });
+    assert.isFalse(next.compact);
+    assert.equal(next.lastAttempt?.turnsSince, 1);
+    assert.isTrue(
+      acpAutoCompactDecision({ threshold: 138_800, usedTokens: 170_000, lastAttempt: attempt })
+        .compact,
+    );
+    assert.isUndefined(
+      acpAutoCompactDecision({ threshold: 138_800, usedTokens: 20_000, lastAttempt: attempt })
+        .lastAttempt,
+    );
+  });
 });
 
 describe("AntigravityAdapterV2 session open", () => {
