@@ -481,3 +481,80 @@ it.effect("portable fork history stops at /clear (freshContext) and drops ancest
     assert.deepEqual(texts, ["after clear"]);
   }),
 );
+
+const askThread = ThreadId.make("thread-asks");
+const askRun = (n: number) => RunId.make(`run-${n}`);
+const askItemId = (id: string) => TurnItemId.make(`turn-item:message:${id}`);
+const askRow = (id: string, runId: RunId | null, text: string) => ({
+  role: "user" as const,
+  text,
+  threadId: askThread,
+  runId,
+  itemId: askItemId(id),
+  providerThreadId: null,
+  status: "completed",
+  kind: "user_message",
+  createdBy: "user" as const,
+});
+const askMessage = (id: string, runId: RunId | null, text: string) => ({
+  id: MessageId.make(id),
+  threadId: askThread,
+  runId,
+  text,
+  createdBy: "user" as const,
+});
+
+it("withUserAsks adds person messages that never became turn items", () => {
+  const messages = [askRow("m1", askRun(1), "first"), askRow("m3", askRun(2), "third")];
+  const merged = ContextHandoffService.withUserAsks(
+    messages,
+    [
+      askMessage("m1", askRun(1), "first"),
+      askMessage("m2", askRun(1), "steer"),
+      askMessage("m3", askRun(2), "third"),
+      askMessage("m4", null, "orphan"),
+    ],
+    (id) => askItemId(id),
+  );
+  assert.deepStrictEqual(
+    merged.map((m) => m.text),
+    ["first", "steer", "third", "orphan"],
+  );
+});
+
+it("withUserAsks skips agent-authored messages", () => {
+  const merged = ContextHandoffService.withUserAsks(
+    [],
+    [{ ...askMessage("a1", askRun(1), "wake"), createdBy: "agent" as const }],
+    (id) => askItemId(id),
+  );
+  assert.deepStrictEqual(merged, []);
+});
+
+it.effect("readUserAsks keeps asks in live runs and appends the unsaved current one", () =>
+  Effect.gen(function* () {
+    const store = {
+      getThreadUserAsks: () =>
+        Effect.succeed([
+          askMessage("m0", askRun(1), "before boundary"),
+          askMessage("m1", askRun(2), "live"),
+          askMessage("m2", askRun(3), "rolled back"),
+        ]),
+    };
+    const asks = yield* ContextHandoffService.readUserAsks(store as never, {
+      threadId: askThread,
+      runs: [
+        { id: askRun(1), ordinal: 1, status: "completed" },
+        { id: askRun(2), ordinal: 2, status: "completed" },
+        { id: askRun(3), ordinal: 3, status: "rolled_back" },
+      ] as never,
+      fromOrdinal: 2,
+      throughOrdinal: 4,
+      current: askMessage("m9", askRun(4), "now"),
+    });
+    assert.deepStrictEqual(
+      asks.map((a) => a.text),
+      ["live", "now"],
+    );
+  }),
+);
