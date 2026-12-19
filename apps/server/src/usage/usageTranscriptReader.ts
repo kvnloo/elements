@@ -16,6 +16,7 @@ import type {
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { isolatedReaddir, isolatedReaddirNames } from "../fs/IsolatedReaddir.ts";
 import { createTranscriptJsonReader } from "../project/AgentSessionJson.ts";
 
 export interface TranscriptFile {
@@ -95,7 +96,7 @@ export async function listTranscriptFiles(
     else await new Promise<void>((resume) => waiting.push(resume));
     let entries;
     try {
-      entries = await NodeFSP.readdir(dir, { withFileTypes: true });
+      entries = await isolatedReaddir(dir);
     } catch {
       failedPaths += 1;
       return [];
@@ -231,7 +232,7 @@ async function onDiskNames(
   for (const part of parts) {
     let entries: string[];
     try {
-      entries = await NodeFSP.readdir(current);
+      entries = [...(await isolatedReaddirNames(current))];
     } catch {
       return undefined;
     }

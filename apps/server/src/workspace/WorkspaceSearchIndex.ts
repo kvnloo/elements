@@ -36,7 +36,7 @@ import { splitsSurrogatePair } from "@t3tools/shared/assistantCitations";
 import { PROJECT_FAVICON_EXTENSIONS, isProjectFaviconPath } from "@t3tools/shared/projectFavicon";
 import { scoreSubsequenceMatch } from "@t3tools/shared/searchRanking";
 
-import { guardedReaddirWithTypes } from "../fs/guardedReaddir.ts";
+import { isolatedReaddir } from "../fs/IsolatedReaddir.ts";
 import * as VcsProcess from "../vcs/VcsProcess.ts";
 import { type IgnoreDecision, type IgnoreFile, parseIgnoreFile } from "./IgnorePatterns.ts";
 
@@ -508,7 +508,7 @@ const scanDirectory = Effect.fn("WorkspaceSearchIndex.scanDirectory")(function* 
 ) {
   // Effect's readDirectory returns bare names; one lstat per child would cost far more.
   const children = yield* Effect.promise(() =>
-    guardedReaddirWithTypes(path.join(cwd, directory)).catch(() => []),
+    isolatedReaddir(path.join(cwd, directory)).catch(() => []),
   );
   const links: ProjectEntry[] = [];
   const linkPaths: string[] = [];
