@@ -1,4 +1,5 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
+import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Keyboard, Pressable, View, type ViewInstance } from "react-native";
@@ -32,6 +33,7 @@ import {
 import { buildModelOptions, resolveSelectableModelSelection } from "../../lib/modelOptions";
 import { scopedProjectKey, scopedThreadKey } from "../../lib/scopedEntities";
 import { useEnvironmentServerConfig, useVisibleThreadShells } from "../../state/entities";
+import { serverEnvironment } from "../../state/server";
 import {
   getComposerDraftSnapshot,
   setComposerDraftText,
@@ -54,6 +56,7 @@ import { ActiveFilterStrip } from "../filters/ActiveFilterStrip";
 import { composerTextToSearchQuery, setHomeSearchQuery } from "../filters/homeFilterStore";
 import { Z0LIVE_ENABLED } from "../flag";
 import { Z0ComposerMicButton } from "../gestures/Z0ComposerMicButton";
+import { MOBILE_TYPOGRAPHY } from "../../lib/typography";
 import { z0Haptics } from "../gestures/z0Haptics";
 import type { WindowOrigin } from "../motion/threadWindowMorph";
 import { KeyboardDock } from "./KeyboardDock";
@@ -68,6 +71,10 @@ import {
 import { SparkContextChip } from "../sparks/SparkContextChip";
 import { clearActiveSpark, useActiveSpark } from "../sparks/sparkContextStore";
 import { buildSparkCreationPrompt } from "../sparks/sparksHelpers";
+import {
+  openMobileTopicInsights,
+  triggerMobileAskAiSearch,
+} from "../threadIntel/mobileThreadIntelStore";
 import type { ComposerCommandItem } from "../../features/threads/ComposerCommandPopover";
 
 export { HOME_COMPOSER_DRAFT_KEY } from "./homeComposerIntent";
@@ -92,6 +99,12 @@ export function AttachedComposer(props: AttachedComposerProps) {
   const { usesLargeControls, paddingVertical } = useComposerChrome();
   const threadShells = useVisibleThreadShells();
   const config = useEnvironmentServerConfig(props.environmentId);
+  const canAskAi = useAtomValue(
+    serverEnvironment.threadIntelAskSearch.permissionAtom(props.environmentId),
+  );
+  const canOpenTopicPm = useAtomValue(
+    serverEnvironment.threadIntelTopicInsights.permissionAtom(props.environmentId),
+  );
   const draft = useComposerDraft(HOME_COMPOSER_DRAFT_KEY);
   const [usagePanel, setUsagePanel] = useState<UsageLimitsReport | null>(null);
   const [editorTouched, setEditorTouched] = useState(false);
@@ -363,41 +376,151 @@ export function AttachedComposer(props: AttachedComposerProps) {
             testID="home-send-preview-bar"
             style={{
               marginBottom: 6,
-              minHeight: 38,
-              borderRadius: 14,
-              borderWidth: 1,
-              borderColor: barBorder,
-              backgroundColor: barBg,
-              flexDirection: "row",
-              alignItems: "center",
-              paddingHorizontal: 12,
-              gap: 8,
+              gap: 6,
             }}
           >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Start new chat: ${trimmedText}`}
-              disabled={submitting}
-              onPress={submit}
-              style={({ pressed }) => ({
-                flex: 1,
+            {trimmedText.length >= 2 && props.environmentId && (canAskAi || canOpenTopicPm) ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                {canAskAi ? (
+                  <Pressable
+                    testID="home-composer-ask-ai"
+                    accessibilityRole="button"
+                    accessibilityLabel={gt`Ask AI to find threads matching ${{ query: trimmedText }}`}
+                    onPress={() => {
+                      z0Haptics.tick();
+                      Keyboard.dismiss();
+                      triggerMobileAskAiSearch(trimmedText);
+                    }}
+                    style={({ pressed }) => ({
+                      flex: 1,
+                      minHeight: 40,
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: themeColorWithAlpha(primary, 0.55),
+                      backgroundColor: barBg,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: 6,
+                      paddingHorizontal: 10,
+                      opacity: pressed ? 0.75 : 1,
+                    })}
+                  >
+                    <SymbolView name="star.fill" size={13} tintColor={primary} type="monochrome" />
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontSize: MOBILE_TYPOGRAPHY.caption.fontSize,
+                        fontWeight: "700",
+                        color: foregroundColor,
+                      }}
+                    >
+                      {gt`Ask AI to find`}
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {canOpenTopicPm ? (
+                  <Pressable
+                    testID="home-composer-topic-pm"
+                    accessibilityRole="button"
+                    accessibilityLabel={gt`Open Topic PM insights for ${{ topic: trimmedText }}`}
+                    onPress={() => {
+                      z0Haptics.tick();
+                      Keyboard.dismiss();
+                      openMobileTopicInsights({
+                        topic: trimmedText,
+                        environmentId: props.environmentId,
+                      });
+                    }}
+                    style={({ pressed }) => ({
+                      minHeight: 40,
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: barBorder,
+                      backgroundColor: barBg,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: 6,
+                      paddingHorizontal: 12,
+                      opacity: pressed ? 0.75 : 1,
+                    })}
+                  >
+                    <SymbolView
+                      name="target"
+                      size={13}
+                      tintColor={foregroundColor}
+                      type="monochrome"
+                    />
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontSize: MOBILE_TYPOGRAPHY.caption.fontSize,
+                        fontWeight: "700",
+                        color: foregroundColor,
+                      }}
+                    >
+                      {gt`Topic PM`}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+            <View
+              style={{
+                minHeight: 38,
+                borderRadius: 14,
+                borderWidth: 1,
+                borderColor: barBorder,
+                backgroundColor: barBg,
                 flexDirection: "row",
                 alignItems: "center",
+                paddingHorizontal: 12,
                 gap: 8,
-                paddingVertical: 8,
-                opacity: pressed ? 0.72 : 1,
-              })}
+              }}
             >
-              <SymbolView name="arrow.up.circle" size={16} tintColor={primary} type="monochrome" />
-              <Text
-                numberOfLines={1}
-                ellipsizeMode="tail"
-                style={{ flex: 1, fontSize: 12, color: foregroundColor }}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Start new chat: ${trimmedText}`}
+                disabled={submitting}
+                onPress={submit}
+                style={({ pressed }) => ({
+                  flex: 1,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 8,
+                  paddingVertical: 8,
+                  opacity: pressed ? 0.72 : 1,
+                })}
               >
-                {`New chat${props.activeHarnessLabel ? ` (${props.activeHarnessLabel})` : project ? ` in ${project.title}` : ""}: "${trimmedText}"`}
-              </Text>
-              <Text style={{ fontSize: 11, fontWeight: "700", color: primaryText }}>Send</Text>
-            </Pressable>
+                <SymbolView
+                  name="arrow.up.circle"
+                  size={16}
+                  tintColor={primary}
+                  type="monochrome"
+                />
+                <Text
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                  style={{
+                    flex: 1,
+                    fontSize: MOBILE_TYPOGRAPHY.caption.fontSize,
+                    color: foregroundColor,
+                  }}
+                >
+                  {`New chat${props.activeHarnessLabel ? ` (${props.activeHarnessLabel})` : project ? ` in ${project.title}` : ""}: "${trimmedText}"`}
+                </Text>
+                <Text
+                  style={{
+                    fontSize: MOBILE_TYPOGRAPHY.micro.fontSize,
+                    fontWeight: "700",
+                    color: primaryText,
+                  }}
+                >
+                  Send
+                </Text>
+              </Pressable>
+            </View>
           </Animated.View>
         ) : null}
         {activeSpark ? (

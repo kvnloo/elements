@@ -220,6 +220,7 @@ import { withSocketHeartbeat } from "./socketHeartbeat.ts";
 import * as HermesChatService from "./hermes/HermesChatService.ts";
 import * as EscapeCanary from "./security/EscapeCanary.ts";
 import * as SparksService from "./sparks/SparksService.ts";
+import * as ThreadIntelService from "./z0/threadIntel/ThreadIntelService.ts";
 import * as HermesCronService from "./hermes/HermesCronService.ts";
 import * as HermesSkillsService from "./hermes/HermesSkillsService.ts";
 import * as HermesMemoryService from "./hermes/HermesMemoryService.ts";
@@ -1676,6 +1677,7 @@ export const layerWsRpc = (
       const resourceTelemetry = yield* ResourceTelemetry.ResourceTelemetry;
       const hermesChat = yield* HermesChatService.HermesChatService;
       const sparks = yield* SparksService.SparksService;
+      const threadIntel = yield* ThreadIntelService.ThreadIntelService;
       const securityCanary = yield* EscapeCanary.SecurityCanaryService;
       const hermesCron = yield* HermesCronService.HermesCronService;
       const hermesSkills = yield* HermesSkillsService.HermesSkillsService;
@@ -3996,6 +3998,8 @@ export const layerWsRpc = (
         [WS_METHODS.sparksList]: (input) => sparks.list(input),
         [WS_METHODS.sparksExclude]: (input) => sparks.exclude(input),
         [WS_METHODS.sparksIngest]: (input) => sparks.ingest(input),
+        [WS_METHODS.threadIntelAskSearch]: (input) => threadIntel.askSearch(input),
+        [WS_METHODS.threadIntelTopicInsights]: (input) => threadIntel.topicInsights(input),
         [WS_METHODS.securityCanary]: (input) => securityCanary.run(input),
         [WS_METHODS.subscribeHermesSkills]: (_input) => Stream.unwrap(hermesSkills.subscribe),
         [WS_METHODS.subscribeHermesMemory]: () => Stream.unwrap(hermesMemory.subscribe),

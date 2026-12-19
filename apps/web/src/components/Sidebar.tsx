@@ -267,6 +267,9 @@ import {
 import { SidebarContent, SidebarGroup, useSidebarMobile } from "./ui/sidebar";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
 import { SidebarHeaderIconButton, SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
+import { SidebarSearchIntelButtons } from "~/z0/threadIntel/SidebarSearchIntelButtons";
+import { SidebarThreadIntelPanel } from "~/z0/threadIntel/SidebarThreadIntelPanel";
+import { openTopicInsightsDialog } from "~/z0/threadIntel/threadIntelDialogState";
 import { TooltipScrollDismissArea } from "./ui/tooltip";
 import {
   composerDraftHasUserContent,
@@ -1069,6 +1072,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const [optimisticDrop, setOptimisticDrop] = useState<SidebarOptimisticDrop | null>(null);
   const threadSearchInputRef = useRef<HTMLInputElement>(null);
   const [threadSearchQuery, setThreadSearchQuery] = useState("");
+  const [askAiTriggerNonce, setAskAiTriggerNonce] = useState(0);
   const [searchHighlightKey, setSearchHighlightKey] = useState<string | null>(null);
   const connectedEnvironmentIds = useConnectedEnvironmentIds();
   const queuePendingFileDrop = useSidebarPendingFileDropStore((s) => s.queuePendingFileDrop);
@@ -1584,6 +1588,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       event.preventDefault();
       event.stopPropagation();
       clearThreadSearch();
+      return;
+    }
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && isSearchingThreads) {
+      event.preventDefault();
+      setAskAiTriggerNonce((count) => count + 1);
       return;
     }
     if (threadSearchResults.length === 0) return;
@@ -3436,11 +3445,42 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               searchResultCount={threadSearchResults.length}
               activeSearchResultIndex={activeSearchResultIndex}
               onClearSearch={clearThreadSearch}
+              searchTrailingAccessory={
+                <SidebarSearchIntelButtons
+                  visible={threadSearchQuery.trim().length >= 2}
+                  environmentId={primaryEnvironmentId ?? connectedEnvironmentIds[0] ?? null}
+                  onAskAi={() => setAskAiTriggerNonce((count) => count + 1)}
+                  onOpenTopicPm={() =>
+                    openTopicInsightsDialog({
+                      topic: threadSearchQuery,
+                      environmentId: primaryEnvironmentId ?? connectedEnvironmentIds[0] ?? null,
+                      projectIds:
+                        scopedProjectGroups.length > 0
+                          ? scopedProjectRefs.map((ref) => ref.projectId)
+                          : undefined,
+                    })
+                  }
+                />
+              }
             />
           </SidebarGroup>
         }
       >
         <SidebarGroup className="flex-1" role="presentation">
+          {isSearchingThreads ? (
+            <SidebarThreadIntelPanel
+              query={threadSearchQuery}
+              environmentId={primaryEnvironmentId ?? connectedEnvironmentIds[0] ?? null}
+              projectIds={
+                scopedProjectGroups.length > 0
+                  ? scopedProjectRefs.map((ref) => ref.projectId)
+                  : undefined
+              }
+              instantResultCount={threadSearchResults.length}
+              triggerNonce={askAiTriggerNonce}
+              onSelectThread={navigateToThread}
+            />
+          ) : null}
           {isSearchingThreads ? (
             threadSearchResults.length > 0 ? (
               <DndContext

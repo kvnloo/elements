@@ -237,6 +237,7 @@ import * as CodexUsageHistory from "./usage/CodexUsageHistory.ts";
 import * as HermesChatService from "./hermes/HermesChatService.ts";
 import * as EscapeCanary from "./security/EscapeCanary.ts";
 import * as SparksService from "./sparks/SparksService.ts";
+import * as ThreadIntelService from "./z0/threadIntel/ThreadIntelService.ts";
 import * as HermesCronService from "./hermes/HermesCronService.ts";
 import * as HermesSkillsService from "./hermes/HermesSkillsService.ts";
 import * as HermesMemoryService from "./hermes/HermesMemoryService.ts";
@@ -843,7 +844,12 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   Layer.provideMerge(RuntimeLayer.layerEventInfrastructure),
   // Settlement registers queued settle scripts in PendingSettleScripts; storage cleanup reads them.
   Layer.provideMerge(
-    Layer.mergeAll(ProjectStore.layer, ThreadSearch.layer, PendingSettleScripts.layer),
+    Layer.mergeAll(
+      ProjectStore.layer,
+      ThreadSearch.layer,
+      ThreadIntelService.layer,
+      PendingSettleScripts.layer,
+    ),
   ),
   Layer.provideMerge(SecretCheck.layer),
   Layer.provideMerge(SecretResolver.layer),

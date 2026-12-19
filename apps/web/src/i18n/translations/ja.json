@@ -6176,6 +6176,9 @@
   "769c0da063acca07": "Enter を押すと、このフォルダーを作成してプロジェクトとして追加します。",
   "265b5694c307f960": "スレッドのメッセージを検索しています…",
   "e51036642a853dac": "スレッドのメッセージを検索できませんでした。",
+  "de7a9e2ae606f7d5": ["Topic PM & Diamonds: “", ["topic"], "”"],
+  "1e0e39d841e452db": "Topic PM & Diamonds Studio",
+  "4eb7966260643f69": "Pull every thread on a topic, surface diamonds in the rough, consolidate, and reprioritize",
   "1fe6afb5ec4534b7": "セットアップが必要です",
   "f94fbc833a41a38e": [
     {
@@ -21141,6 +21144,158 @@
   "819c3ca502415a0b": "ローカル環境は無効になっています。",
   "79183ccad52902e4": "ターミナルの入力",
   "44d5235a44eca3e1": "ターミナルのスクロールバック",
+  "5737ad891f3c36d8": "Ask AI to find matching thread",
+  "cb9e04627cc778e9": "Ask AI to find thread (⌘Enter)",
+  "dffd69a143d11a20": "Open Topic PM & Diamonds Studio",
+  "19b564b410735627": "AI thread search failed.",
+  "c97bc020771aefac": "Asking AI…",
+  "e335221c80e812aa": "Ask AI to find",
+  "98e154da9a48adfc": "Pull every thread on this topic for PM consolidation, Diamonds in the Rough, and reprioritization",
+  "d68c3a713e84c53e": "Topic PM",
+  "f75825c784ddaf32": "AI Match",
+  "7f8ff2e6240f3205": "Fuzzy Fallback",
+  "50715bf5ea90a9de": ["· ", ["count"], " scanned"],
+  "66190471ff29479f": "Dismiss AI search results",
+  "8edcbb0f5fecb592": [["count"], " PR"],
+  "6bcd15e19295a327": [
+    "Consolidate & hunt diamonds for “",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "”"
+  ],
+  "8ed0f352efbf2430": "PM Overview",
+  "5a94bee050ec023f": "Full synthesis",
+  "cb4818c3d75d6dda": "Diamonds",
+  "3bb2461db7cd650d": "Overlooked high-leverage gems",
+  "ee2e08be223cca77": "Consolidate",
+  "4016ff7864823aad": "Dedupe & merge tracks",
+  "d785d3957c860e56": "Reprioritize",
+  "c91d8ce9ca0498d5": "Ruthless P0/P1/P2 stack-rank",
+  "bebc121af133bccf": "On Track",
+  "dcda420865893b66": "Ready to Consolidate",
+  "226607e9f637e718": "Fragmented",
+  "adc2cb7136ce578d": "Needs Unblocking",
+  "47a2f5139ef8b2f9": "Failed to analyze topic threads.",
+  "563b7873be3bc844": "No project available",
+  "8391731f70a4bac2": "Add or select a project to launch a consolidated thread.",
+  "0089b4f4e50f73a1": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Pinned ", ["count"], " priority thread"],
+        "other": ["Pinned ", ["count"], " priority threads"]
+      }
+    ]
+  ],
+  "2e7823c3a1ea0564": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Settled ", ["count"], " thread"],
+        "other": ["Settled ", ["count"], " threads"]
+      }
+    ]
+  ],
+  "6715f614c403b6d4": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Copied consolidated brief (", ["count"], " thread)"],
+        "other": ["Copied consolidated brief (", ["count"], " threads)"]
+      }
+    ]
+  ],
+  "4b118207ed5b2231": "Topic or theme (e.g. mobile search UX, token savings, voice orb)…",
+  "6c80938471174427": "Synthesizing…",
+  "a4cc17f1d5057523": "Analyze",
+  "785a81e85a85636b": "Settled",
+  "e0d139818ee68479": "Archived",
+  "b6331c10eff549bd": ["Re-synthesize (", ["count"], ")"],
+  "40272c04a5ef55fe": [
+    ["selected"],
+    " / ",
+    ["total"],
+    " threads in context · ",
+    ["scanned"],
+    " scanned"
+  ],
+  "e0feb8beb3ea2476": "Heuristic fallback",
+  "494abf20dfd1b8eb": "Priorities",
+  "307e864598958062": "Consolidate",
+  "7736c969c4889e17": "Context Pool",
+  "abfaa6784b97605e": "Pin",
+  "221a7854895a0623": "Launch next step",
+  "87e202d00b399e23": ["Why now: ", ["reason"]],
+  "ed08ba409ff621ec": ["Choose: ", ["option"]],
+  "072aa5f2b60bae95": [["effort"], " effort"],
+  "898bd31fe9bff50d": "Build diamond",
+  "5d423af460ec5597": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Settle ", ["count"], " dupe"],
+        "other": ["Settle ", ["count"], " dupes"]
+      }
+    ]
+  ],
+  "22b1ed8c117c6295": "Consolidate into new thread",
+  "1b47c309c319bb31": ["Include ", ["title"], " in context"],
+  "6bae28f6c744fd69": [["count"], " open PR"],
+  "b51c6bd6509e58cb": [["count"], " merged"],
+  "de6757312ccfe43a": ["Pin P0s (", ["count"], ")"],
+  "88ca23914170f512": ["Settle dupes (", ["count"], ")"],
+  "2c8e5a3b1921298c": "Copy brief",
+  "687a7fb47adb8017": ["Launch Master Thread (", ["count"], ")"],
+  "114bff4fc2d8d630": "Topic PM & Diamonds Studio",
+  "86d86087d5abbb50": "Consolidate threads, surface overlooked diamonds in the rough, manipulate context, and reprioritize into flow.",
+  "e3f6ca78396891af": "This connection cannot run AI analysis on this environment.",
+  "5204d1baa208ef4a": [
+    "Pulling every thread related to “",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "” and hunting diamonds…"
+  ],
+  "3544661465070230": "Enter any topic above to pull every related conversation, spot overlooked diamonds in the rough, settle duplicates, and launch a unified next priority.",
+  "cbe10e7b173ea233": "No priority items returned for this scope.",
+  "b586f2154040aa29": "Decisions Needed",
+  "76c973e65b3bc99b": [
+    "No overlooked diamonds surfaced yet. Try switching the focus lens to",
+    " ",
+    {
+      "t": "strong",
+      "i": 1,
+      "c": "Diamonds"
+    },
+    "."
+  ],
+  "342da1b33859848f": "No duplicate or overlapping clusters detected in this topic.",
+  "c19e1cc3dcbc20bc": "Toggle threads to shape the context brief or re-synthesize without noisy threads.",
+  "0b96baa8cf0f6bf3": "Core only",
+  "96899c5068795703": [
+    "PM recommendation:",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    ": ",
+    {
+      "i": 3,
+      "v": "v"
+    }
+  ],
   "5d91deb6e6c5cb88": "Ready",
   "76439bacc395222b": "Throttled",
   "983b2b056cdc3088": "Degraded",

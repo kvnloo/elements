@@ -282,6 +282,7 @@ import { ProjectFilePicker } from "./files/ProjectFilePicker";
 import { openLinkPullRequestDialog } from "./pullRequest/LinkPullRequestDialog";
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
 import { openGuestShareDialog } from "./chat/guestShareDialogState";
+import { buildTopicPmPaletteAction } from "~/z0/threadIntel/SidebarSearchIntelButtons";
 import { openUseInAnotherApp } from "./mcp/UseInAnotherAppDialog";
 import { ProjectContentSearchDialog } from "./search/ProjectContentSearchDialog";
 import { primaryServerKeybindingsAtom } from "../state/server";
@@ -1560,6 +1561,20 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
+
+  const topicPmEnvironmentId = primaryEnvironmentId ?? environments[0]?.environmentId ?? null;
+  const canRunTopicPm = useAtomValue(
+    serverEnvironment.threadIntelTopicInsights.permissionAtom(topicPmEnvironmentId),
+  );
+  const topicPmAction = buildTopicPmPaletteAction(
+    {
+      environmentId: canRunTopicPm ? topicPmEnvironmentId : null,
+      query: deferredQuery,
+      iconClassName: ITEM_ICON_CLASS,
+    },
+    gt,
+  );
+  if (topicPmAction) actionItems.push(topicPmAction);
 
   if (portForwardItem) actionItems.push(portForwardItem);
 

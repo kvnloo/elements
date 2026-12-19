@@ -16,7 +16,13 @@ import {
 } from "@t3tools/client-runtime/state/shell";
 import { pickableProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
 import { threadSearchMatchKey } from "@t3tools/client-runtime/state/thread-search";
-import { type EnvironmentId, type SidebarProjectGroupingMode } from "@t3tools/contracts";
+import {
+  type EnvironmentId,
+  type MessageId,
+  type ProjectId,
+  type SidebarProjectGroupingMode,
+  type ThreadId,
+} from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import {
   use,
@@ -80,6 +86,13 @@ import { filterHermesConversations, useHermesChats } from "../../z0/hermes/useHe
 import { AppText as Text } from "../../components/ui/AppText";
 import { CalmOpeningHost } from "../../z0/sparks/CalmOpeningHost";
 import { RecentSparksRail } from "../../z0/sparks/RecentSparksRail";
+import { HomeAiSearchCard } from "../../z0/threadIntel/HomeAiSearchCard";
+import { Z0TopicInsightsSheet } from "../../z0/threadIntel/Z0TopicInsightsSheet";
+import {
+  createNewTaskDraft,
+  setComposerDraftText,
+  waitForComposerDraftsLoaded,
+} from "../../state/use-composer-drafts";
 
 import { useThreadListNow } from "../threads/use-thread-list-now";
 import { useSearchScrollRestoration } from "../layout/workspace/useSearchScrollRestoration";
@@ -806,9 +819,97 @@ export function HomeScreen(props: HomeScreenProps) {
     <HomeTopContentSpacer />
   );
 
+  const handleOpenIntelThread = (input: {
+    readonly environmentId: EnvironmentId;
+    readonly threadId: ThreadId;
+    readonly messageId?: MessageId | null;
+  }) => {
+    if (input.messageId) {
+      requestThreadMessageJump(
+        scopedThreadKey(input.environmentId, input.threadId),
+        input.messageId,
+      );
+    }
+    const found = props.threads.find(
+      (candidate) =>
+        candidate.environmentId === input.environmentId && candidate.id === input.threadId,
+    );
+    if (found) {
+      onSelectThread(found);
+    }
+  };
+
+  const handleLaunchIntelPromptThread = async (input: {
+    readonly environmentId: EnvironmentId;
+    readonly projectId: ProjectId | null;
+    readonly prompt: string;
+    readonly title: string;
+  }) => {
+    const targetProject =
+      (input.projectId
+        ? props.projects.find(
+            (p) => p.environmentId === input.environmentId && p.id === input.projectId,
+          )
+        : null) ??
+      props.projects.find((p) => p.environmentId === input.environmentId) ??
+      props.projects[0] ??
+      null;
+    if (!targetProject) return;
+    try {
+      await waitForComposerDraftsLoaded();
+    } catch {
+      return;
+    }
+    const draftKey = createNewTaskDraft({
+      environmentId: targetProject.environmentId,
+      projectId: targetProject.id,
+    });
+    setComposerDraftText(draftKey, input.prompt);
+    props.onOpenNewTaskDraft(draftKey, input.title || targetProject.title);
+  };
+
+  const aiSearchEnvironmentId = hermesEnvironment?.environmentId ?? searchEnvironmentIds[0] ?? null;
+  const aiSearchProjectIds =
+    v2ScopedProjectGroup === null
+      ? undefined
+      : v2ScopedProjectGroup.projectRefs.map((ref) => ref.projectId);
+
+  const aiSearchCardNode = hasSearchQuery ? (
+    <HomeAiSearchCard
+      query={props.searchQuery}
+      environmentId={aiSearchEnvironmentId}
+      projectIds={aiSearchProjectIds}
+      instantResultCount={threadListV2Items.length}
+      onOpenMatch={handleOpenIntelThread}
+    />
+  ) : null;
+
+  const topicInsightsSheetNode = (
+    <Z0TopicInsightsSheet
+      fallbackEnvironmentId={aiSearchEnvironmentId}
+      onOpenThread={(environmentId, threadId) => handleOpenIntelThread({ environmentId, threadId })}
+      onPinThread={(environmentId, threadId) => {
+        const found = props.threads.find(
+          (t) => t.environmentId === environmentId && t.id === threadId,
+        );
+        if (found) handlePinThread(found);
+      }}
+      onSettleThread={(environmentId, threadId) => {
+        const found = props.threads.find(
+          (t) => t.environmentId === environmentId && t.id === threadId,
+        );
+        if (found) handleSettleThread(found);
+      }}
+      onLaunchPromptThread={(input) => {
+        void handleLaunchIntelPromptThread(input);
+      }}
+    />
+  );
+
   const v2ListHeader = (
     <>
       {listHeader}
+      {aiSearchCardNode}
       {compactZ0AndroidShell ? (
         // The calm canvas owns Sparks (Zer0 feed); a quiet way back to it from the thread list.
         <Pressable
@@ -916,12 +1017,11 @@ export function HomeScreen(props: HomeScreenProps) {
   if (Platform.OS === "android" && threadListV2Items.length === 0 && matchingHermesCount === 0) {
     return (
       <ScreenContent surface="screen">
-        <View
-          className="flex-1 items-center justify-center px-4"
-          style={{ paddingBottom: insets.bottom }}
-        >
-          {v2ListEmpty}
+        <View className="flex-1" style={{ paddingBottom: insets.bottom }}>
+          {aiSearchCardNode}
+          <View className="flex-1 items-center justify-center px-4">{v2ListEmpty}</View>
         </View>
+        {topicInsightsSheetNode}
       </ScreenContent>
     );
   }
@@ -1008,6 +1108,7 @@ export function HomeScreen(props: HomeScreenProps) {
         </View>
       </ScreenContent>
       {Z0LIVE_ENABLED ? <SwipeReceiptBar /> : null}
+      {topicInsightsSheetNode}
     </View>
   );
 }

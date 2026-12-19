@@ -5,7 +5,7 @@
     "dialog": 1,
     "route": 116,
     "form-sheet": 16,
-    "sheet-component": 43,
+    "sheet-component": 44,
     "state": 10,
     "menu": 39,
     "bottom-sheet": 7,
@@ -13,7 +13,7 @@
     "modal": 10,
     "popover": 2,
     "toast": 4,
-    "total": 251
+    "total": 252
   },
   "surfaces": [
     {
@@ -2500,6 +2500,15 @@
       "line": 89,
       "reach": {
         "deepLink": "elements://z0/phantomat-demo"
+      }
+    },
+    {
+      "id": "sheet-component:z0/threadIntel/Z0TopicInsightsSheet.tsx",
+      "kind": "sheet-component",
+      "file": "apps/mobile/src/z0/threadIntel/Z0TopicInsightsSheet.tsx",
+      "line": 1,
+      "reach": {
+        "tapPath": "rendered by a parent of Z0TopicInsightsSheet.tsx"
       }
     }
   ]

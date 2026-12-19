@@ -139,6 +139,7 @@ import * as RepositoryIdentityResolver from "./project/RepositoryIdentityResolve
 import * as HermesChatService from "./hermes/HermesChatService.ts";
 import * as EscapeCanary from "./security/EscapeCanary.ts";
 import * as SparksService from "./sparks/SparksService.ts";
+import * as ThreadIntelService from "./z0/threadIntel/ThreadIntelService.ts";
 import * as HermesCronService from "./hermes/HermesCronService.ts";
 import * as HermesMemoryService from "./hermes/HermesMemoryService.ts";
 import * as HermesRunService from "./hermes/HermesRunService.ts";
@@ -961,6 +962,7 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   // Ws.layer also serves the fork's Hermes RPCs.
   Layer.mock(HermesChatService.HermesChatService)({}),
   Layer.mock(SparksService.SparksService)({}),
+  Layer.mock(ThreadIntelService.ThreadIntelService)({}),
   Layer.mock(EscapeCanary.SecurityCanaryService)({}),
   Layer.mock(HermesCronService.HermesCronService)({}),
   Layer.mock(HermesMemoryService.HermesMemoryService)({}),
