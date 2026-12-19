@@ -507,16 +507,16 @@ function TopicInsightsDialogContent(props: {
           <Button
             type="submit"
             size="sm"
-            disabled={
-              loading || topic.trim().length < 2 || !props.environmentId || !canRunInsights
-            }
+            disabled={loading || topic.trim().length < 2 || !props.environmentId || !canRunInsights}
           >
             {loading ? (
               <Loader2Icon className="size-3.5 animate-spin" />
             ) : (
               <BotIcon className="size-3.5" />
             )}
-            <span>{loading ? gt`Synthesizing…` : gt({ context: "verb, runs analysis" })`Analyze`}</span>
+            <span>
+              {loading ? gt`Synthesizing…` : gt({ context: "verb, runs analysis" })`Analyze`}
+            </span>
           </Button>
         </form>
 
@@ -633,8 +633,8 @@ function TopicInsightsDialogContent(props: {
               <CompassIcon className="size-8 text-muted-foreground/60" />
               <p className="max-w-md">
                 <T>
-                  Enter any topic above to pull every related conversation, spot overlooked
-                  diamonds in the rough, settle duplicates, and launch a unified next priority.
+                  Enter any topic above to pull every related conversation, spot overlooked diamonds
+                  in the rough, settle duplicates, and launch a unified next priority.
                 </T>
               </p>
             </div>

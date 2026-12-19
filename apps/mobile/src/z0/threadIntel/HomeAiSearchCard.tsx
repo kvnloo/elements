@@ -362,8 +362,7 @@ export function HomeAiSearchCard(props: HomeAiSearchCardProps) {
             </Pressable>
           ))}
 
-          {canOpenTopicPm &&
-          (visibleResult.suggestedTopic || visibleResult.matches.length >= 2) ? (
+          {canOpenTopicPm && (visibleResult.suggestedTopic || visibleResult.matches.length >= 2) ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={gt`Consolidate topic ${{ topic: visibleResult.suggestedTopic || trimmed }}`}
