@@ -10361,6 +10361,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                       runs: projection.runs,
                       fromOrdinal: contextBoundary,
                       throughOrdinal: ordinal,
+                      current: {
+                        id: command.messageId,
+                        threadId: command.threadId,
+                        runId,
+                        text: command.text,
+                        createdBy: command.createdBy,
+                      },
                     }),
                   }
                 : {}),
