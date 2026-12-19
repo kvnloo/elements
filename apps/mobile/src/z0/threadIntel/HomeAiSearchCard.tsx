@@ -25,8 +25,10 @@ import {
   themeColorWithAlpha,
   themeColorWithContrast,
 } from "../../lib/mobileTheme";
+import { MOBILE_TYPOGRAPHY } from "../../lib/typography";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { resolveDockColors } from "../dock/dockTokens";
 import { z0Haptics } from "../gestures/z0Haptics";
 import { SPARK_GOLD_DARK, SPARK_GOLD_LIGHT } from "../sparks/sparksHelpers";
 import { openMobileTopicInsights, useMobileThreadIntelStore } from "./mobileThreadIntelStore";
@@ -131,14 +133,15 @@ export function HomeAiSearchCard(props: HomeAiSearchCardProps) {
   if (trimmed.length < 2 || !props.environmentId || !canAsk) return null;
 
   const dark = themeAppearance === "dark";
-  const screenBg = flattenThemeColor(theme["--color-screen"], dark ? "#0c0c0a" : "#ffffff");
-  const cardBg = flattenThemeColor(theme["--color-card-alt"], dark ? "#161816" : "#f4f3ee");
+  const { screen: screenBg, background: cardBg } = resolveDockColors(theme, dark);
   const rowBg = flattenThemeColor(theme["--color-secondary"], cardBg);
   const border = theme["--color-border"];
   const fg = themeColorWithContrast(theme["--color-foreground"], cardBg, 4.5);
   const muted = themeColorWithContrast(theme["--color-foreground-muted"], cardBg, 3.2);
   const primary = flattenThemeColor(theme["--color-primary"], screenBg);
   const primaryFg = themeColorWithContrast(theme["--color-primary-foreground"], primary, 4.5);
+  const dangerFg = themeColorWithContrast(theme["--color-danger-foreground"], cardBg, 4.5);
+  const confidentFg = themeColorWithContrast(theme["--color-primary-text"], cardBg, 4.5);
   const gold = dark ? SPARK_GOLD_DARK : SPARK_GOLD_LIGHT;
   const emphasizeAi = props.instantResultCount === 0 || looksLikeNaturalLanguageQuery(trimmed);
 
@@ -215,7 +218,7 @@ export function HomeAiSearchCard(props: HomeAiSearchCardProps) {
           <Text
             numberOfLines={1}
             style={{
-              fontSize: 13,
+              fontSize: MOBILE_TYPOGRAPHY.label.fontSize,
               fontWeight: "600",
               color: emphasizeAi ? primaryFg : fg,
             }}
@@ -245,7 +248,10 @@ export function HomeAiSearchCard(props: HomeAiSearchCardProps) {
             })}
           >
             <SymbolView name="target" size={14} tintColor={fg} type="monochrome" />
-            <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: "600", color: fg }}>
+            <Text
+              numberOfLines={1}
+              style={{ fontSize: MOBILE_TYPOGRAPHY.label.fontSize, fontWeight: "600", color: fg }}
+            >
               {gt`Topic PM`}
             </Text>
           </Pressable>
@@ -257,10 +263,12 @@ export function HomeAiSearchCard(props: HomeAiSearchCardProps) {
           style={{
             borderRadius: 10,
             padding: 10,
-            backgroundColor: themeColorWithAlpha("#ef4444", 0.14),
+            backgroundColor: themeColorWithAlpha(dangerFg, 0.14),
           }}
         >
-          <Text style={{ fontSize: 12, color: "#f87171" }}>{visibleError}</Text>
+          <Text style={{ fontSize: MOBILE_TYPOGRAPHY.caption.fontSize, color: dangerFg }}>
+            {visibleError}
+          </Text>
         </View>
       ) : null}
 
@@ -268,7 +276,13 @@ export function HomeAiSearchCard(props: HomeAiSearchCardProps) {
         <View style={{ gap: 8 }} testID="home-ask-ai-results">
           <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={{ fontSize: 11, fontWeight: "600", color: muted }}>
+              <Text
+                style={{
+                  fontSize: MOBILE_TYPOGRAPHY.micro.fontSize,
+                  fontWeight: "600",
+                  color: muted,
+                }}
+              >
                 {[
                   visibleResult.mode === "llm" ? gt`AI Match` : gt`Fuzzy Fallback`,
                   visibleResult.modelLabel,
@@ -278,11 +292,15 @@ export function HomeAiSearchCard(props: HomeAiSearchCardProps) {
                   .filter(Boolean)
                   .join(" · ")}
               </Text>
-              <Text style={{ fontSize: 13, lineHeight: 18, color: fg }}>
+              <Text
+                style={{ fontSize: MOBILE_TYPOGRAPHY.label.fontSize, lineHeight: 18, color: fg }}
+              >
                 {visibleResult.answerSummary}
               </Text>
               {visibleResult.fallbackReason ? (
-                <Text style={{ fontSize: 11, color: muted }}>{visibleResult.fallbackReason}</Text>
+                <Text style={{ fontSize: MOBILE_TYPOGRAPHY.micro.fontSize, color: muted }}>
+                  {visibleResult.fallbackReason}
+                </Text>
               ) : null}
             </View>
             <Pressable
@@ -290,9 +308,9 @@ export function HomeAiSearchCard(props: HomeAiSearchCardProps) {
               accessibilityLabel={gt`Dismiss AI results`}
               onPress={() => setResult(null)}
               style={({ pressed }) => ({
-                width: 36,
-                height: 36,
-                borderRadius: 18,
+                minWidth: 44,
+                minHeight: 44,
+                borderRadius: 22,
                 alignItems: "center",
                 justifyContent: "center",
                 opacity: pressed ? 0.65 : 1,
@@ -321,7 +339,12 @@ export function HomeAiSearchCard(props: HomeAiSearchCardProps) {
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                 <Text
                   numberOfLines={1}
-                  style={{ flex: 1, fontSize: 14, fontWeight: "600", color: fg }}
+                  style={{
+                    flex: 1,
+                    fontSize: MOBILE_TYPOGRAPHY.footnote.fontSize,
+                    fontWeight: "600",
+                    color: fg,
+                  }}
                 >
                   {match.title}
                 </Text>
@@ -331,26 +354,33 @@ export function HomeAiSearchCard(props: HomeAiSearchCardProps) {
                     paddingHorizontal: 7,
                     paddingVertical: 2,
                     backgroundColor: themeColorWithAlpha(
-                      match.confidence >= 0.8 ? "#34d399" : primary,
+                      match.confidence >= 0.8 ? confidentFg : primary,
                       0.18,
                     ),
                   }}
                 >
                   <Text
                     style={{
-                      fontSize: 11,
+                      fontSize: MOBILE_TYPOGRAPHY.micro.fontSize,
                       fontWeight: "700",
-                      color: match.confidence >= 0.8 ? "#34d399" : fg,
+                      color: match.confidence >= 0.8 ? confidentFg : fg,
                     }}
                   >
                     {`${Math.round(match.confidence * 100)}%`}
                   </Text>
                 </View>
               </View>
-              <Text numberOfLines={2} style={{ fontSize: 12, lineHeight: 16, color: muted }}>
+              <Text
+                numberOfLines={2}
+                style={{
+                  fontSize: MOBILE_TYPOGRAPHY.caption.fontSize,
+                  lineHeight: 16,
+                  color: muted,
+                }}
+              >
                 {match.why}
               </Text>
-              <Text style={{ fontSize: 11, color: muted }}>
+              <Text style={{ fontSize: MOBILE_TYPOGRAPHY.micro.fontSize, color: muted }}>
                 {[
                   match.projectTitle,
                   match.status,
@@ -383,7 +413,12 @@ export function HomeAiSearchCard(props: HomeAiSearchCardProps) {
             >
               <Text
                 numberOfLines={1}
-                style={{ flex: 1, fontSize: 12, fontWeight: "600", color: fg }}
+                style={{
+                  flex: 1,
+                  fontSize: MOBILE_TYPOGRAPHY.caption.fontSize,
+                  fontWeight: "600",
+                  color: fg,
+                }}
               >
                 {gt`Run Topic PM & Diamonds on “${{ topic: visibleResult.suggestedTopic || trimmed }}”`}
               </Text>

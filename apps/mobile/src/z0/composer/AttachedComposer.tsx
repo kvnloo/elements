@@ -54,6 +54,7 @@ import { ActiveFilterStrip } from "../filters/ActiveFilterStrip";
 import { composerTextToSearchQuery, setHomeSearchQuery } from "../filters/homeFilterStore";
 import { Z0LIVE_ENABLED } from "../flag";
 import { Z0ComposerMicButton } from "../gestures/Z0ComposerMicButton";
+import { MOBILE_TYPOGRAPHY } from "../../lib/typography";
 import { z0Haptics } from "../gestures/z0Haptics";
 import type { WindowOrigin } from "../motion/threadWindowMorph";
 import { KeyboardDock } from "./KeyboardDock";
@@ -399,7 +400,11 @@ export function AttachedComposer(props: AttachedComposerProps) {
                   <SymbolView name="star.fill" size={13} tintColor={primary} type="monochrome" />
                   <Text
                     numberOfLines={1}
-                    style={{ fontSize: 12, fontWeight: "700", color: foregroundColor }}
+                    style={{
+                      fontSize: MOBILE_TYPOGRAPHY.caption.fontSize,
+                      fontWeight: "700",
+                      color: foregroundColor,
+                    }}
                   >
                     Ask AI to find
                   </Text>
@@ -438,7 +443,11 @@ export function AttachedComposer(props: AttachedComposerProps) {
                   />
                   <Text
                     numberOfLines={1}
-                    style={{ fontSize: 12, fontWeight: "700", color: foregroundColor }}
+                    style={{
+                      fontSize: MOBILE_TYPOGRAPHY.caption.fontSize,
+                      fontWeight: "700",
+                      color: foregroundColor,
+                    }}
                   >
                     Topic PM
                   </Text>
@@ -481,11 +490,23 @@ export function AttachedComposer(props: AttachedComposerProps) {
                 <Text
                   numberOfLines={1}
                   ellipsizeMode="tail"
-                  style={{ flex: 1, fontSize: 12, color: foregroundColor }}
+                  style={{
+                    flex: 1,
+                    fontSize: MOBILE_TYPOGRAPHY.caption.fontSize,
+                    color: foregroundColor,
+                  }}
                 >
                   {`New chat${props.activeHarnessLabel ? ` (${props.activeHarnessLabel})` : project ? ` in ${project.title}` : ""}: "${trimmedText}"`}
                 </Text>
-                <Text style={{ fontSize: 11, fontWeight: "700", color: primaryText }}>Send</Text>
+                <Text
+                  style={{
+                    fontSize: MOBILE_TYPOGRAPHY.micro.fontSize,
+                    fontWeight: "700",
+                    color: primaryText,
+                  }}
+                >
+                  Send
+                </Text>
               </Pressable>
             </View>
           </Animated.View>

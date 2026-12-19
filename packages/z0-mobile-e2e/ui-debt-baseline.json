@@ -1,11 +1,11 @@
 {
   "schemaVersion": "elements.ui-debt.v1",
   "totals": {
-    "hex": 454,
+    "hex": 449,
     "rgba": 54,
     "transparent": 52,
-    "fontSizeNumeric": 197,
-    "heightNumeric": 157
+    "fontSizeNumeric": 195,
+    "heightNumeric": 155
   },
   "files": {
     "hex": {
@@ -76,10 +76,8 @@
       "apps/mobile/src/z0/nav/GelNav.tsx": 7,
       "apps/mobile/src/z0/onboarding/SecurityPostureBadge.tsx": 8,
       "apps/mobile/src/z0/onboarding/onboardingPrompt.ts": 2,
-      "apps/mobile/src/z0/openui/MailListCard.tsx": 2,
       "apps/mobile/src/z0/openui/OpenUiCharts.tsx": 3,
       "apps/mobile/src/z0/openui/OpenUiGallery.tsx": 15,
-      "apps/mobile/src/z0/openui/PullRequestCard.tsx": 3,
       "apps/mobile/src/z0/sparks/CalmSparkCanvas.tsx": 5,
       "apps/mobile/src/z0/sparks/RecentSparksDeck.tsx": 4,
       "apps/mobile/src/z0/sparks/RecentSparksRail.tsx": 4,
@@ -175,7 +173,6 @@
       "apps/mobile/src/z0/appwidgets/Z0MiniApp.tsx": 3,
       "apps/mobile/src/z0/attention/Z0AttentionCard.tsx": 5,
       "apps/mobile/src/z0/attention/ZeroKeyboardDock.tsx": 1,
-      "apps/mobile/src/z0/composer/AttachedComposer.tsx": 2,
       "apps/mobile/src/z0/composer/ComposerModelPickerSheet.tsx": 2,
       "apps/mobile/src/z0/composer/HomeFilterButton.tsx": 1,
       "apps/mobile/src/z0/feedback/SettingsUxFeedbackRouteScreen.tsx": 1,
@@ -272,9 +269,9 @@
       "apps/mobile/src/z0/openui/OpenUiGallery.tsx": 5,
       "apps/mobile/src/z0/openui/OpenUiReport.tsx": 2,
       "apps/mobile/src/z0/openui/PullRequestCard.tsx": 2,
-      "apps/mobile/src/z0/openui/RideOptionsCard.tsx": 3,
+      "apps/mobile/src/z0/openui/RideOptionsCard.tsx": 2,
       "apps/mobile/src/z0/openui/RouteCard.tsx": 2,
-      "apps/mobile/src/z0/openui/appCardParts.tsx": 2,
+      "apps/mobile/src/z0/openui/appCardParts.tsx": 1,
       "apps/mobile/src/z0/phantomat/phantomatStore.ts": 1,
       "apps/mobile/src/z0/sparks/CalmSparkCanvas.tsx": 3,
       "apps/mobile/src/z0/sparks/RecentSparksDeck.tsx": 5,

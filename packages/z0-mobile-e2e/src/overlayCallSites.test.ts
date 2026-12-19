@@ -107,7 +107,7 @@ describe("overlay call sites", () => {
       counts[k] = (counts[k] ?? 0) + 1;
     }
     expect(counts).toEqual({
-      "themed presenter": 93,
+      "themed presenter": 94,
       allowlisted: 21,
       "no rendered JSX (types/contract only)": 4,
       "native presenter": 2,

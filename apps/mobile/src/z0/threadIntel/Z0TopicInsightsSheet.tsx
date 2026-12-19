@@ -27,9 +27,12 @@ import {
   flattenThemeColor,
   themeColorWithAlpha,
   themeColorWithContrast,
+  type MobileThemeVariable,
 } from "../../lib/mobileTheme";
+import { MOBILE_TYPOGRAPHY } from "../../lib/typography";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { useOverlayTokens } from "../glass/themedOverlay";
 import { z0Haptics } from "../gestures/z0Haptics";
 import { SPARK_GOLD_DARK, SPARK_GOLD_LIGHT } from "../sparks/sparksHelpers";
 import {
@@ -47,14 +50,21 @@ const LENSES: ReadonlyArray<{ readonly id: ThreadIntelLens; readonly label: stri
   { id: "reprioritize", label: msg("Prioritize") },
 ];
 
+/** Theme token each health signal reads its colour from (never a local palette). */
 const HEALTH_META: Readonly<
-  Record<ThreadIntelHealthSignal, { readonly label: string; readonly color: string }>
+  Record<ThreadIntelHealthSignal, { readonly label: string; readonly token: MobileThemeVariable }>
 > = {
-  on_track: { label: msg("On Track"), color: "#34d399" },
-  ready_to_consolidate: { label: msg("Ready to Merge"), color: "#38bdf8" },
-  fragmented: { label: msg("Fragmented"), color: "#f59e0b" },
-  stalled: { label: msg("Needs Unblocking"), color: "#f43f5e" },
+  on_track: { label: msg("On Track"), token: "--color-primary-text" },
+  ready_to_consolidate: { label: msg("Ready to Merge"), token: "--color-update-foreground" },
+  fragmented: { label: msg("Fragmented"), token: "--color-warning-foreground" },
+  stalled: { label: msg("Needs Unblocking"), token: "--color-danger-foreground" },
 };
+
+const TIER_TOKEN: Readonly<Record<string, MobileThemeVariable>> = {
+  P0: "--color-danger-foreground",
+  P1: "--color-warning-foreground",
+};
+const TIER_TOKEN_DEFAULT: MobileThemeVariable = "--color-update-foreground";
 
 export interface Z0TopicInsightsSheetProps {
   readonly fallbackEnvironmentId: EnvironmentId | null;
@@ -202,13 +212,17 @@ function Z0TopicInsightsSheetInner(
   );
 
   const dark = themeAppearance === "dark";
-  const sheetBg = flattenThemeColor(theme["--color-card-alt"], dark ? "#161618" : "#f7f7f8");
+  const overlay = useOverlayTokens();
+  const sheetBg = overlay.tint;
   const cardBg = flattenThemeColor(theme["--color-secondary"], sheetBg);
-  const border = theme["--color-border"];
-  const fg = themeColorWithContrast(theme["--color-foreground"], sheetBg, 4.5);
+  const border = overlay.rimA;
+  const fg = overlay.ink;
   const muted = themeColorWithContrast(theme["--color-foreground-muted"], sheetBg, 3.2);
-  const primary = flattenThemeColor(theme["--color-primary"], sheetBg);
-  const primaryFg = themeColorWithContrast(theme["--color-primary-foreground"], primary, 4.5);
+  const primary = overlay.accent;
+  const primaryFg = overlay.onAccent;
+  const dangerFg = overlay.danger;
+  const toneColor = (token: MobileThemeVariable) =>
+    themeColorWithContrast(theme[token], sheetBg, 4.5);
   const gold = dark ? SPARK_GOLD_DARK : SPARK_GOLD_LIGHT;
 
   const selectedCount = selectedIds.size;
@@ -308,7 +322,7 @@ function Z0TopicInsightsSheetInner(
             right: 0,
             bottom: 0,
             left: 0,
-            backgroundColor: dark ? "rgba(0, 0, 0, 0.65)" : "rgba(0, 0, 0, 0.35)",
+            backgroundColor: overlay.scrim,
           }}
         />
         <View
@@ -331,7 +345,7 @@ function Z0TopicInsightsSheetInner(
             <View
               style={{
                 width: 40,
-                height: 4,
+                minHeight: 4,
                 borderRadius: 2,
                 backgroundColor: themeColorWithAlpha(fg, 0.22),
               }}
@@ -347,10 +361,16 @@ function Z0TopicInsightsSheetInner(
             }}
           >
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={{ fontSize: 17, fontWeight: "700", color: fg }}>
+              <Text
+                style={{
+                  fontSize: MOBILE_TYPOGRAPHY.headline.fontSize,
+                  fontWeight: "700",
+                  color: fg,
+                }}
+              >
                 {gt`Topic PM & Diamonds`}
               </Text>
-              <Text style={{ fontSize: 12, color: muted }}>
+              <Text style={{ fontSize: MOBILE_TYPOGRAPHY.caption.fontSize, color: muted }}>
                 {canRunInsights
                   ? gt`Consolidate threads, manipulate context, and reprioritize`
                   : gt`This connection cannot run AI analysis on this environment.`}
@@ -361,8 +381,8 @@ function Z0TopicInsightsSheetInner(
               accessibilityLabel={gt`Close`}
               onPress={closeMobileTopicInsights}
               style={({ pressed }) => ({
-                width: 44,
-                height: 44,
+                minWidth: 44,
+                minHeight: 44,
                 borderRadius: 22,
                 alignItems: "center",
                 justifyContent: "center",
@@ -396,7 +416,7 @@ function Z0TopicInsightsSheetInner(
                 borderColor: border,
                 backgroundColor: cardBg,
                 paddingHorizontal: 12,
-                fontSize: 14,
+                fontSize: MOBILE_TYPOGRAPHY.footnote.fontSize,
                 color: fg,
               }}
             />
@@ -427,7 +447,13 @@ function Z0TopicInsightsSheetInner(
               {loading ? (
                 <AppActivityIndicator size="small" />
               ) : (
-                <Text style={{ fontSize: 13, fontWeight: "700", color: primaryFg }}>
+                <Text
+                  style={{
+                    fontSize: MOBILE_TYPOGRAPHY.label.fontSize,
+                    fontWeight: "700",
+                    color: primaryFg,
+                  }}
+                >
                   {gt({ context: "verb, runs analysis" })`Analyze`}
                 </Text>
               )}
@@ -477,7 +503,7 @@ function Z0TopicInsightsSheetInner(
                 >
                   <Text
                     style={{
-                      fontSize: 12,
+                      fontSize: MOBILE_TYPOGRAPHY.caption.fontSize,
                       fontWeight: active ? "700" : "500",
                       color: active ? fg : muted,
                     }}
@@ -512,7 +538,13 @@ function Z0TopicInsightsSheetInner(
                 justifyContent: "center",
               }}
             >
-              <Text style={{ fontSize: 12, fontWeight: "600", color: fg }}>
+              <Text
+                style={{
+                  fontSize: MOBILE_TYPOGRAPHY.caption.fontSize,
+                  fontWeight: "600",
+                  color: fg,
+                }}
+              >
                 {includeSettled ? gt`Settled: On` : gt`Settled: Off`}
               </Text>
             </Pressable>
@@ -537,7 +569,13 @@ function Z0TopicInsightsSheetInner(
                   tintColor={primaryFg}
                   type="monochrome"
                 />
-                <Text style={{ fontSize: 12, fontWeight: "700", color: primaryFg }}>
+                <Text
+                  style={{
+                    fontSize: MOBILE_TYPOGRAPHY.caption.fontSize,
+                    fontWeight: "700",
+                    color: primaryFg,
+                  }}
+                >
                   {gt`Re-run (${{ count: selectedCount }})`}
                 </Text>
               </Pressable>
@@ -554,17 +592,25 @@ function Z0TopicInsightsSheetInner(
                 style={{
                   borderRadius: 12,
                   padding: 12,
-                  backgroundColor: themeColorWithAlpha("#ef4444", 0.14),
+                  backgroundColor: themeColorWithAlpha(dangerFg, 0.14),
                 }}
               >
-                <Text style={{ fontSize: 13, color: "#f87171" }}>{error}</Text>
+                <Text style={{ fontSize: MOBILE_TYPOGRAPHY.label.fontSize, color: dangerFg }}>
+                  {error}
+                </Text>
               </View>
             ) : null}
 
             {loading && !result ? (
               <View style={{ alignItems: "center", paddingVertical: 48, gap: 10 }}>
                 <AppActivityIndicator size="large" />
-                <Text style={{ fontSize: 13, color: muted, textAlign: "center" }}>
+                <Text
+                  style={{
+                    fontSize: MOBILE_TYPOGRAPHY.label.fontSize,
+                    color: muted,
+                    textAlign: "center",
+                  }}
+                >
                   {gt`Scanning threads for “${{ topic }}” and surfacing diamonds…`}
                 </Text>
               </View>
@@ -592,26 +638,32 @@ function Z0TopicInsightsSheetInner(
                         paddingHorizontal: 9,
                         paddingVertical: 3,
                         backgroundColor: themeColorWithAlpha(
-                          HEALTH_META[result.healthSignal].color,
+                          toneColor(HEALTH_META[result.healthSignal].token),
                           0.18,
                         ),
                       }}
                     >
                       <Text
                         style={{
-                          fontSize: 11,
+                          fontSize: MOBILE_TYPOGRAPHY.micro.fontSize,
                           fontWeight: "700",
-                          color: HEALTH_META[result.healthSignal].color,
+                          color: toneColor(HEALTH_META[result.healthSignal].token),
                         }}
                       >
                         {messages(HEALTH_META[result.healthSignal].label)}
                       </Text>
                     </View>
-                    <Text style={{ fontSize: 11, color: muted }}>
+                    <Text style={{ fontSize: MOBILE_TYPOGRAPHY.micro.fontSize, color: muted }}>
                       {gt`${{ selected: selectedCount }}/${{ total: result.threads.length }} in context · ${{ scanned: result.totalThreadsScanned }} scanned`}
                     </Text>
                   </View>
-                  <Text style={{ fontSize: 13, lineHeight: 19, color: fg }}>
+                  <Text
+                    style={{
+                      fontSize: MOBILE_TYPOGRAPHY.label.fontSize,
+                      lineHeight: 19,
+                      color: fg,
+                    }}
+                  >
                     {result.executiveSummary}
                   </Text>
                 </View>
@@ -656,7 +708,7 @@ function Z0TopicInsightsSheetInner(
                         <Text
                           numberOfLines={1}
                           style={{
-                            fontSize: 11,
+                            fontSize: MOBILE_TYPOGRAPHY.micro.fontSize,
                             fontWeight: "700",
                             color: selected ? primaryFg : muted,
                           }}
@@ -689,26 +741,37 @@ function Z0TopicInsightsSheetInner(
                               paddingHorizontal: 6,
                               paddingVertical: 2,
                               backgroundColor: themeColorWithAlpha(
-                                item.tier === "P0"
-                                  ? "#f43f5e"
-                                  : item.tier === "P1"
-                                    ? "#f59e0b"
-                                    : "#38bdf8",
+                                toneColor(TIER_TOKEN[item.tier] ?? TIER_TOKEN_DEFAULT),
                                 0.2,
                               ),
                             }}
                           >
-                            <Text style={{ fontSize: 11, fontWeight: "700", color: fg }}>
+                            <Text
+                              style={{
+                                fontSize: MOBILE_TYPOGRAPHY.micro.fontSize,
+                                fontWeight: "700",
+                                color: fg,
+                              }}
+                            >
                               {item.tier}
                             </Text>
                           </View>
-                          <Text style={{ flex: 1, fontSize: 14, fontWeight: "700", color: fg }}>
+                          <Text
+                            style={{
+                              flex: 1,
+                              fontSize: MOBILE_TYPOGRAPHY.footnote.fontSize,
+                              fontWeight: "700",
+                              color: fg,
+                            }}
+                          >
                             {item.title}
                           </Text>
                         </View>
-                        <Text style={{ fontSize: 13, color: fg }}>{item.nextStep}</Text>
+                        <Text style={{ fontSize: MOBILE_TYPOGRAPHY.label.fontSize, color: fg }}>
+                          {item.nextStep}
+                        </Text>
                         <Text
-                          style={{ fontSize: 12, color: muted }}
+                          style={{ fontSize: MOBILE_TYPOGRAPHY.caption.fontSize, color: muted }}
                         >{gt`Why now: ${{ reason: item.whyNow }}`}</Text>
                         <View style={{ flexDirection: "row", gap: 8, paddingTop: 4 }}>
                           {item.threadIds.length > 0 ? (
@@ -727,7 +790,13 @@ function Z0TopicInsightsSheetInner(
                               }}
                             >
                               <SymbolView name="pin" size={13} tintColor={fg} type="monochrome" />
-                              <Text style={{ fontSize: 12, fontWeight: "600", color: fg }}>
+                              <Text
+                                style={{
+                                  fontSize: MOBILE_TYPOGRAPHY.caption.fontSize,
+                                  fontWeight: "600",
+                                  color: fg,
+                                }}
+                              >
                                 {gt({ context: "button, pin threads" })`Pin`}
                               </Text>
                             </Pressable>
@@ -754,7 +823,13 @@ function Z0TopicInsightsSheetInner(
                               tintColor={primaryFg}
                               type="monochrome"
                             />
-                            <Text style={{ fontSize: 12, fontWeight: "700", color: primaryFg }}>
+                            <Text
+                              style={{
+                                fontSize: MOBILE_TYPOGRAPHY.caption.fontSize,
+                                fontWeight: "700",
+                                color: primaryFg,
+                              }}
+                            >
                               {gt`Launch next step`}
                             </Text>
                           </Pressable>
@@ -786,17 +861,38 @@ function Z0TopicInsightsSheetInner(
                               backgroundColor: themeColorWithAlpha(gold, 0.2),
                             }}
                           >
-                            <Text style={{ fontSize: 11, fontWeight: "700", color: gold }}>
+                            <Text
+                              style={{
+                                fontSize: MOBILE_TYPOGRAPHY.micro.fontSize,
+                                fontWeight: "700",
+                                color: gold,
+                              }}
+                            >
                               {`${diamond.leverageScore.toFixed(1)}/10`}
                             </Text>
                           </View>
-                          <Text style={{ flex: 1, fontSize: 14, fontWeight: "700", color: fg }}>
+                          <Text
+                            style={{
+                              flex: 1,
+                              fontSize: MOBILE_TYPOGRAPHY.footnote.fontSize,
+                              fontWeight: "700",
+                              color: fg,
+                            }}
+                          >
                             {diamond.title}
                           </Text>
                         </View>
-                        <Text style={{ fontSize: 13, color: fg }}>{diamond.summary}</Text>
+                        <Text style={{ fontSize: MOBILE_TYPOGRAPHY.label.fontSize, color: fg }}>
+                          {diamond.summary}
+                        </Text>
                         {diamond.evidenceQuote ? (
-                          <Text style={{ fontSize: 12, fontStyle: "italic", color: muted }}>
+                          <Text
+                            style={{
+                              fontSize: MOBILE_TYPOGRAPHY.caption.fontSize,
+                              fontStyle: "italic",
+                              color: muted,
+                            }}
+                          >
                             {`“${diamond.evidenceQuote}”`}
                           </Text>
                         ) : null}
@@ -818,7 +914,13 @@ function Z0TopicInsightsSheetInner(
                             marginTop: 4,
                           }}
                         >
-                          <Text style={{ fontSize: 13, fontWeight: "700", color: primaryFg }}>
+                          <Text
+                            style={{
+                              fontSize: MOBILE_TYPOGRAPHY.label.fontSize,
+                              fontWeight: "700",
+                              color: primaryFg,
+                            }}
+                          >
                             {gt`Build this diamond`}
                           </Text>
                         </Pressable>
@@ -840,10 +942,20 @@ function Z0TopicInsightsSheetInner(
                           gap: 8,
                         }}
                       >
-                        <Text style={{ fontSize: 14, fontWeight: "700", color: fg }}>
+                        <Text
+                          style={{
+                            fontSize: MOBILE_TYPOGRAPHY.footnote.fontSize,
+                            fontWeight: "700",
+                            color: fg,
+                          }}
+                        >
                           {cluster.title}
                         </Text>
-                        <Text style={{ fontSize: 12, color: muted }}>{cluster.rationale}</Text>
+                        <Text
+                          style={{ fontSize: MOBILE_TYPOGRAPHY.caption.fontSize, color: muted }}
+                        >
+                          {cluster.rationale}
+                        </Text>
                         <View style={{ flexDirection: "row", gap: 8 }}>
                           {cluster.settleThreadIds.length > 0 ? (
                             <Pressable
@@ -859,7 +971,13 @@ function Z0TopicInsightsSheetInner(
                                 justifyContent: "center",
                               }}
                             >
-                              <Text style={{ fontSize: 12, fontWeight: "600", color: fg }}>
+                              <Text
+                                style={{
+                                  fontSize: MOBILE_TYPOGRAPHY.caption.fontSize,
+                                  fontWeight: "600",
+                                  color: fg,
+                                }}
+                              >
                                 {gt`Settle dupes (${{ count: cluster.settleThreadIds.length }})`}
                               </Text>
                             </Pressable>
@@ -882,7 +1000,13 @@ function Z0TopicInsightsSheetInner(
                               justifyContent: "center",
                             }}
                           >
-                            <Text style={{ fontSize: 12, fontWeight: "700", color: primaryFg }}>
+                            <Text
+                              style={{
+                                fontSize: MOBILE_TYPOGRAPHY.caption.fontSize,
+                                fontWeight: "700",
+                                color: primaryFg,
+                              }}
+                            >
                               {gt`Consolidate into new thread`}
                             </Text>
                           </Pressable>
@@ -914,8 +1038,8 @@ function Z0TopicInsightsSheetInner(
                               accessibilityState={{ checked: included }}
                               onPress={() => toggleThread(thread.threadId)}
                               style={{
-                                width: 36,
-                                height: 36,
+                                minWidth: 44,
+                                minHeight: 44,
                                 alignItems: "center",
                                 justifyContent: "center",
                               }}
@@ -933,11 +1057,17 @@ function Z0TopicInsightsSheetInner(
                             >
                               <Text
                                 numberOfLines={1}
-                                style={{ fontSize: 14, fontWeight: "600", color: fg }}
+                                style={{
+                                  fontSize: MOBILE_TYPOGRAPHY.footnote.fontSize,
+                                  fontWeight: "600",
+                                  color: fg,
+                                }}
                               >
                                 {thread.title}
                               </Text>
-                              <Text style={{ fontSize: 11, color: muted }}>
+                              <Text
+                                style={{ fontSize: MOBILE_TYPOGRAPHY.micro.fontSize, color: muted }}
+                              >
                                 {[
                                   thread.relevance,
                                   thread.workState.replace(/_/g, " "),
@@ -950,7 +1080,9 @@ function Z0TopicInsightsSheetInner(
                               </Text>
                             </Pressable>
                           </View>
-                          <Text style={{ fontSize: 12, color: fg }}>{thread.oneLineTakeaway}</Text>
+                          <Text style={{ fontSize: MOBILE_TYPOGRAPHY.caption.fontSize, color: fg }}>
+                            {thread.oneLineTakeaway}
+                          </Text>
                           <View style={{ flexDirection: "row", gap: 8 }}>
                             <Pressable
                               onPress={() => openThread(thread.threadId)}
@@ -964,7 +1096,9 @@ function Z0TopicInsightsSheetInner(
                                 justifyContent: "center",
                               }}
                             >
-                              <Text style={{ fontSize: 12, color: fg }}>
+                              <Text
+                                style={{ fontSize: MOBILE_TYPOGRAPHY.caption.fontSize, color: fg }}
+                              >
                                 {gt({ context: "button, open thread" })`Open`}
                               </Text>
                             </Pressable>
@@ -981,7 +1115,12 @@ function Z0TopicInsightsSheetInner(
                                   justifyContent: "center",
                                 }}
                               >
-                                <Text style={{ fontSize: 12, color: fg }}>
+                                <Text
+                                  style={{
+                                    fontSize: MOBILE_TYPOGRAPHY.caption.fontSize,
+                                    color: fg,
+                                  }}
+                                >
                                   {gt({ context: "button, pin threads" })`Pin`}
                                 </Text>
                               </Pressable>
@@ -999,7 +1138,12 @@ function Z0TopicInsightsSheetInner(
                                   justifyContent: "center",
                                 }}
                               >
-                                <Text style={{ fontSize: 12, color: fg }}>
+                                <Text
+                                  style={{
+                                    fontSize: MOBILE_TYPOGRAPHY.caption.fontSize,
+                                    color: fg,
+                                  }}
+                                >
                                   {gt({ context: "button, settle thread" })`Settle`}
                                 </Text>
                               </Pressable>
@@ -1048,7 +1192,13 @@ function Z0TopicInsightsSheetInner(
                 })}
               >
                 <SymbolView name="star.fill" size={15} tintColor={primaryFg} type="monochrome" />
-                <Text style={{ fontSize: 14, fontWeight: "700", color: primaryFg }}>
+                <Text
+                  style={{
+                    fontSize: MOBILE_TYPOGRAPHY.footnote.fontSize,
+                    fontWeight: "700",
+                    color: primaryFg,
+                  }}
+                >
                   {gt`Launch Master Thread (${{ count: selectedCount }})`}
                 </Text>
               </Pressable>
