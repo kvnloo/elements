@@ -1,4 +1,5 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
+import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
 import { Keyboard, Pressable, View, type ViewInstance } from "react-native";
@@ -32,6 +33,7 @@ import {
 import { buildModelOptions, resolveSelectableModelSelection } from "../../lib/modelOptions";
 import { scopedProjectKey, scopedThreadKey } from "../../lib/scopedEntities";
 import { useEnvironmentServerConfig, useVisibleThreadShells } from "../../state/entities";
+import { serverEnvironment } from "../../state/server";
 import {
   getComposerDraftSnapshot,
   setComposerDraftText,
@@ -97,6 +99,12 @@ export function AttachedComposer(props: AttachedComposerProps) {
   const { usesLargeControls, paddingVertical } = useComposerChrome();
   const threadShells = useVisibleThreadShells();
   const config = useEnvironmentServerConfig(props.environmentId);
+  const canAskAi = useAtomValue(
+    serverEnvironment.threadIntelAskSearch.permissionAtom(props.environmentId),
+  );
+  const canOpenTopicPm = useAtomValue(
+    serverEnvironment.threadIntelTopicInsights.permissionAtom(props.environmentId),
+  );
   const draft = useComposerDraft(HOME_COMPOSER_DRAFT_KEY);
   const [usagePanel, setUsagePanel] = useState<UsageLimitsReport | null>(null);
   const [editorTouched, setEditorTouched] = useState(false);
@@ -371,87 +379,91 @@ export function AttachedComposer(props: AttachedComposerProps) {
               gap: 6,
             }}
           >
-            {trimmedText.length >= 2 && props.environmentId ? (
+            {trimmedText.length >= 2 && props.environmentId && (canAskAi || canOpenTopicPm) ? (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                <Pressable
-                  testID="home-composer-ask-ai"
-                  accessibilityRole="button"
-                  accessibilityLabel={`Ask AI to find thread: ${trimmedText}`}
-                  onPress={() => {
-                    z0Haptics.tick();
-                    Keyboard.dismiss();
-                    triggerMobileAskAiSearch(trimmedText);
-                  }}
-                  style={({ pressed }) => ({
-                    flex: 1,
-                    minHeight: 40,
-                    borderRadius: 12,
-                    borderWidth: 1,
-                    borderColor: themeColorWithAlpha(primary, 0.55),
-                    backgroundColor: barBg,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 6,
-                    paddingHorizontal: 10,
-                    opacity: pressed ? 0.75 : 1,
-                  })}
-                >
-                  <SymbolView name="star.fill" size={13} tintColor={primary} type="monochrome" />
-                  <Text
-                    numberOfLines={1}
-                    style={{
-                      fontSize: MOBILE_TYPOGRAPHY.caption.fontSize,
-                      fontWeight: "700",
-                      color: foregroundColor,
+                {canAskAi ? (
+                  <Pressable
+                    testID="home-composer-ask-ai"
+                    accessibilityRole="button"
+                    accessibilityLabel={gt`Ask AI to find threads matching ${{ query: trimmedText }}`}
+                    onPress={() => {
+                      z0Haptics.tick();
+                      Keyboard.dismiss();
+                      triggerMobileAskAiSearch(trimmedText);
                     }}
+                    style={({ pressed }) => ({
+                      flex: 1,
+                      minHeight: 40,
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: themeColorWithAlpha(primary, 0.55),
+                      backgroundColor: barBg,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: 6,
+                      paddingHorizontal: 10,
+                      opacity: pressed ? 0.75 : 1,
+                    })}
                   >
-                    Ask AI to find
-                  </Text>
-                </Pressable>
-                <Pressable
-                  testID="home-composer-topic-pm"
-                  accessibilityRole="button"
-                  accessibilityLabel={`Open Topic PM insights for ${trimmedText}`}
-                  onPress={() => {
-                    z0Haptics.tick();
-                    Keyboard.dismiss();
-                    openMobileTopicInsights({
-                      topic: trimmedText,
-                      environmentId: props.environmentId,
-                    });
-                  }}
-                  style={({ pressed }) => ({
-                    minHeight: 40,
-                    borderRadius: 12,
-                    borderWidth: 1,
-                    borderColor: barBorder,
-                    backgroundColor: barBg,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 6,
-                    paddingHorizontal: 12,
-                    opacity: pressed ? 0.75 : 1,
-                  })}
-                >
-                  <SymbolView
-                    name="target"
-                    size={13}
-                    tintColor={foregroundColor}
-                    type="monochrome"
-                  />
-                  <Text
-                    numberOfLines={1}
-                    style={{
-                      fontSize: MOBILE_TYPOGRAPHY.caption.fontSize,
-                      fontWeight: "700",
-                      color: foregroundColor,
+                    <SymbolView name="star.fill" size={13} tintColor={primary} type="monochrome" />
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontSize: MOBILE_TYPOGRAPHY.caption.fontSize,
+                        fontWeight: "700",
+                        color: foregroundColor,
+                      }}
+                    >
+                      {gt`Ask AI to find`}
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {canOpenTopicPm ? (
+                  <Pressable
+                    testID="home-composer-topic-pm"
+                    accessibilityRole="button"
+                    accessibilityLabel={gt`Open Topic PM insights for ${{ topic: trimmedText }}`}
+                    onPress={() => {
+                      z0Haptics.tick();
+                      Keyboard.dismiss();
+                      openMobileTopicInsights({
+                        topic: trimmedText,
+                        environmentId: props.environmentId,
+                      });
                     }}
+                    style={({ pressed }) => ({
+                      minHeight: 40,
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: barBorder,
+                      backgroundColor: barBg,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      gap: 6,
+                      paddingHorizontal: 12,
+                      opacity: pressed ? 0.75 : 1,
+                    })}
                   >
-                    Topic PM
-                  </Text>
-                </Pressable>
+                    <SymbolView
+                      name="target"
+                      size={13}
+                      tintColor={foregroundColor}
+                      type="monochrome"
+                    />
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        fontSize: MOBILE_TYPOGRAPHY.caption.fontSize,
+                        fontWeight: "700",
+                        color: foregroundColor,
+                      }}
+                    >
+                      {gt`Topic PM`}
+                    </Text>
+                  </Pressable>
+                ) : null}
               </View>
             ) : null}
             <View
