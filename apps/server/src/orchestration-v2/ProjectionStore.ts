@@ -946,6 +946,13 @@ export interface ProjectionStoreV2Shape {
     threadId: ThreadId,
     runIds?: ReadonlyArray<RunId>,
   ) => Effect.Effect<ReadonlyArray<ProviderSwitchHistoryItem>, ProjectionStoreV2Error>;
+  /**
+   * Every message a person sent on the thread, oldest first, whether or not it became a turn
+   * item (a steer into a running turn may not) and whatever run it belongs to.
+   */
+  readonly getThreadUserAsks: (
+    threadId: ThreadId,
+  ) => Effect.Effect<ReadonlyArray<OrchestrationV2ConversationMessage>, ProjectionStoreV2Error>;
   readonly getInheritedBackgroundTurnItems: (input: {
     readonly threadId: ThreadId;
     readonly currentProviderThreadId: ProviderThreadId;
@@ -7332,6 +7339,22 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
         ),
     );
 
+    const getThreadUserAsks: ProjectionStoreV2Shape["getThreadUserAsks"] = Effect.fn(
+      "ProjectionStore.getThreadUserAsks",
+    )(
+      function* (threadId) {
+        const rows = yield* sql<PayloadRow>`
+          SELECT payload_json FROM orchestration_v2_projection_messages
+          WHERE thread_id = ${threadId} AND role = 'user' AND streaming = 0
+            AND COALESCE(json_extract(payload_json, '$.createdBy'), 'user') = 'user'
+          ORDER BY created_at ASC, message_id ASC
+        `;
+        return yield* decodeRows(decodeMessagePayload, threadId)(rows);
+      },
+      (effect, threadId) =>
+        effect.pipe(Effect.mapError((cause) => new ProjectionStoreReadError({ threadId, cause }))),
+    );
+
     const getInheritedBackgroundTurnItems: ProjectionStoreV2Shape["getInheritedBackgroundTurnItems"] =
       Effect.fn("ProjectionStore.getInheritedBackgroundTurnItems")(
         function* (input) {
@@ -13064,6 +13087,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getTurnStartContext: readOnReader(getTurnStartContext),
       getTurnStartHistory: readOnReader(getTurnStartHistory),
       getProviderSwitchHistory: readOnReader(getProviderSwitchHistory),
+      getThreadUserAsks: readOnReader(getThreadUserAsks),
       getInheritedBackgroundTurnItems: readOnReader(getInheritedBackgroundTurnItems),
       getRuntimeRecoveryProjection: readOnReader(getRuntimeRecoveryProjection),
       getRunningTurnContext: readOnReader(getRunningTurnContext),

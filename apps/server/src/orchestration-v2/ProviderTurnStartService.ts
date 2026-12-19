@@ -2154,6 +2154,12 @@ export const layer: Layer.Layer<
                 item.runId === null ? boundary === 0 : includedRunIds.has(item.runId),
               ),
             ],
+            asks: yield* ContextHandoffService.readUserAsks(projectionStore, {
+              threadId: projection.thread.id,
+              runs: projection.runs,
+              fromOrdinal: from,
+              throughOrdinal: run.ordinal,
+            }),
             createdAt,
           });
           return { handoff, transferId, createdAt };

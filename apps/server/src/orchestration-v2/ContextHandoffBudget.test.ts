@@ -244,15 +244,15 @@ describe("handoff budget", () => {
         ...assistant(2, `File change: ${paths.join(", ")}`),
         kind: "file_change",
       };
-      const check = command(204, 1, "Tests passed");
+      const check = command(1_204, 1, "Tests passed");
       const candidates = [
         user(1, "Fix the export"),
         edit,
-        ...Array.from({ length: 200 }, (_, i) => assistant(i + 3, "x".repeat(200))),
+        ...Array.from({ length: 1_200 }, (_, i) => assistant(i + 3, "x".repeat(200))),
         check,
-        assistant(204, "Done"),
+        assistant(1_204, "Done"),
       ];
-      const selected = selectHistory({ messages: candidates, coverage: "runs 1-204", budget });
+      const selected = selectHistory({ messages: candidates, coverage: "runs 1-1204", budget });
       assert.isAbove(selected.omittedItems, 0);
       assert.include(selected.messages, edit);
       assert.include(selected.messages, check);
@@ -271,6 +271,104 @@ describe("handoff budget", () => {
       assert.deepEqual(conversationIds(selected.messages), conversationIds(candidates));
       assert.include(ids, TurnItemId.make("c6-1"));
     });
+  });
+
+  it("carries every user message oldest first, however many assistant items follow", () => {
+    const candidates = Array.from({ length: 1_200 }, (_, i) =>
+      i % 5 === 0
+        ? message(`user:${i}`, "user", `Ask ${i}: ${"u".repeat(200)}`)
+        : message(`assistant:${i}`, "assistant", "a".repeat(2_000)),
+    );
+    const userIds = candidates.filter((m) => m.role === "user").map((m) => m.itemId);
+    const selected = selectHistory({
+      messages: candidates,
+      coverage: "thread:handoff runs 1-1200",
+      budget: 192_000,
+    });
+    const keptUsers = selected.messages.filter((m) => m.role === "user");
+    assert.deepEqual(
+      keptUsers.map((m) => m.itemId),
+      userIds,
+    );
+    assert.isTrue(keptUsers.every((m, i) => m.text === candidates[i * 5]!.text));
+    assert.isAbove(selected.omittedItems, 0);
+    assert.include(selected.context, "First turn after a model switch");
+    assert.isAtMost(historyCost(selected.messages, selected.context), 192_000);
+  });
+
+  it("keeps all 232 asks of a ple-shaped thread verbatim and in order, buried in 5,000+ other items", () => {
+    // ple: 232 person asks, 5,384 omitted assistant/tool items before this fix kept only 8 asks.
+    const candidates = Array.from({ length: 232 * 24 }, (_, i) =>
+      i % 24 === 0
+        ? message(`user:${i}`, "user", `Ask #${i / 24 + 1}: ${"é\n\"q\" ".repeat(20)}end-${i}`)
+        : message(`assistant:${i}`, "assistant", "a".repeat(1_500)),
+    );
+    const asks = candidates.filter((m) => m.role === "user");
+    assert.equal(asks.length, 232);
+    const selected = selectHistory({
+      messages: candidates,
+      coverage: "thread",
+      budget: handoffByteCap(DEFAULT_HANDOFF_TOKEN_CAP),
+    });
+    const kept = selected.messages.filter((m) => m.role === "user");
+    assert.equal(kept.length, 232);
+    assert.deepEqual(
+      kept.map((m) => [m.itemId, m.text]),
+      asks.map((m) => [m.itemId, m.text]),
+    );
+  });
+
+  it("keeps every ask of a TPU-shaped thread (288 asks, 1.8 KB average) at the default budget", () => {
+    // Measured on the real TPU thread: 288 asks, 524 KB of ask text, run beside tool-heavy history.
+    const candidates = Array.from({ length: 288 * 4 }, (_, i) =>
+      i % 4 === 0
+        ? message(`user:${i}`, "user", `Ask ${i}: ${"u".repeat(i % 40 === 0 ? 10_000 : 1_300)}`)
+        : message(`assistant:${i}`, "assistant", "a".repeat(2_500)),
+    );
+    const userIds = candidates.filter((m) => m.role === "user").map((m) => m.itemId);
+    const budget = handoffByteCap(DEFAULT_HANDOFF_TOKEN_CAP);
+    const selected = selectHistory({ messages: candidates, coverage: "thread", budget });
+    assert.deepEqual(
+      selected.messages.filter((m) => m.role === "user").map((m) => m.itemId),
+      userIds,
+    );
+    assert.isAtMost(historyCost(selected.messages, selected.context), budget);
+  });
+
+  it("keeps agent- and system-authored user messages off the ledger", () => {
+    const person = message("user:person", "user", "Ship the fix");
+    const scheduled = {
+      ...message("user:cron", "user", "x".repeat(50_000)),
+      createdBy: "agent",
+    } as const;
+    const budget = 20_000;
+    const selected = selectHistory({
+      messages: [person, scheduled, message("assistant:1", "assistant", "Done")],
+      coverage: "thread",
+      budget,
+    });
+    assert.include(
+      selected.messages.map((m) => m.itemId),
+      person.itemId,
+    );
+    assert.notInclude(
+      selected.messages.map((m) => m.itemId),
+      scheduled.itemId,
+    );
+  });
+
+  it("shortens only long user messages when the ledger exceeds its share", () => {
+    const candidates = [
+      message("user:first", "user", "first ask"),
+      message("user:long", "user", "L".repeat(150_000)),
+      ...Array.from({ length: 300 }, (_, i) => message(`user:${i}`, "user", `short ask ${i}`)),
+    ];
+    const selected = selectHistory({ messages: candidates, coverage: "c", budget: 192_000 });
+    assert.equal(selected.messages.length, 302);
+    assert.include(selected.messages[1]!.text, "t3_thread_read");
+    assert.equal(selected.messages[8]!.text, "short ask 6");
+    assert.equal(selected.messages[0]!.text, "first ask");
+    assert.isAtMost(historyCost(selected.messages, selected.context), 192_000);
   });
 
   it("points history recovery at the omitted items instead of a read from the thread's start", () => {
@@ -342,7 +440,7 @@ describe("handoff budget", () => {
       assert.equal(
         handoffBudget({
           ...base,
-          tokenCap: 64_000,
+          tokenCap: 16_000,
           modelContextWindow: 1_000_000,
           userText: "x".repeat(70_000),
           attachments,
@@ -471,7 +569,7 @@ describe("handoff delivery", () => {
     ({ native }) =>
       Effect.gen(function* () {
         const omittedBeforeDelivery = TurnItemId.make("item:omitted-during-preparation");
-        const oversized = message("item:oversized", "user", "x".repeat(20_000));
+        const oversized = message("item:oversized", "assistant", "x".repeat(20_000));
         let durable: OrchestrationV2ContextHandoff = {
           ...handoff,
           history: {

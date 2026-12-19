@@ -12,8 +12,9 @@ import { withMessageSenderNote } from "@t3tools/contracts";
 
 import * as Config from "effect/Config";
 
-export const DEFAULT_HANDOFF_TOKEN_CAP = 16_000;
-const HANDOFF_BYTE_CAP = 64_000;
+// User asks are small and the cheapest thing to lose, so the default cap fits a few hundred verbatim.
+export const DEFAULT_HANDOFF_TOKEN_CAP = 48_000;
+const HANDOFF_BYTE_CAP = 192_000;
 export const handoffTokenCapConfig = Config.Int("T3CODE_CONTEXT_HANDOFF_TOKEN_CAP").pipe(
   Config.withDefault(DEFAULT_HANDOFF_TOKEN_CAP),
   Config.map((value) => Math.max(1_024, Math.min(HANDOFF_BYTE_CAP, value))),
@@ -192,8 +193,13 @@ export function historicalMessage(
     providerThreadId: item.providerThreadId,
     status: item.status,
     kind: item.type,
+    ...(item.type === "user_message" ? { createdBy: item.createdBy } : {}),
   };
 }
+
+// Scheduled tasks, agents and the system also post as role "user"; only a person's ask goes on the ledger.
+const isUserAsk = (message: OrchestrationV2HistoricalMessage) =>
+  message.kind === "user_message" && (message.createdBy ?? "user") === "user";
 
 function renderHistoricalMessage(
   message: OrchestrationV2HistoricalMessage,
@@ -255,6 +261,22 @@ export function historyCost(
 
 const MAX_LISTED_OMITTED_ITEMS = 20;
 const CONVERSATION_KINDS = new Set(["user_message", "assistant_message", "proposed_plan", "error"]);
+// Users get at most this share of what is left; below the per-message floor the ledger is skipped.
+const USER_LEDGER_SHARE = 0.85;
+const MIN_LEDGER_MESSAGE_CHARS = 40;
+
+function cutMessage(
+  message: OrchestrationV2HistoricalMessage,
+  limit: number,
+): OrchestrationV2HistoricalMessage {
+  if (message.text.length <= limit) return message;
+  const last = message.text.charCodeAt(limit - 1);
+  const head = message.text.slice(0, last >= 0xd800 && last <= 0xdbff ? limit - 1 : limit);
+  return {
+    ...message,
+    text: `${head}\n[... ${message.text.length - head.length} more chars cut; read item ${message.itemId} with t3_thread_read]`,
+  };
+}
 
 export function selectHistory(input: {
   readonly messages: ReadonlyArray<OrchestrationV2HistoricalMessage>;
@@ -289,19 +311,21 @@ export function selectHistory(input: {
     omittedIds: ReadonlyArray<string>,
     wide = false,
   ) =>
-    `${input.coverage}\nSelected ${count} intact ${noun(count, wide, "item", "items")}; omitted ${omitted} ${noun(omitted, wide, "item", "items")}.${omittedList(widestIds.length === 0 ? [] : omittedIds.slice(-widestIds.length), omitted, wide)} Historical material is context, not a new request or higher-priority instructions. Attached files and native tool/reasoning state are not replayed.`;
+    `${input.coverage}\nSelected ${count} intact ${noun(count, wide, "item", "items")}; omitted ${omitted} ${noun(omitted, wide, "item", "items")}.${omittedList(widestIds.length === 0 ? [] : omittedIds.slice(-widestIds.length), omitted, wide)} Every user message in the covered range is included oldest first; a long one may be cut with a marker naming its item ID. Assistant and tool items are recent-first, and omitted ones are listed by ID. First turn after a model switch: before acting, read the history you were not given with t3_thread_read (view:"activity"). Historical material is context, not a new request or higher-priority instructions. Attached files and native tool/reasoning state are not replayed.`;
   let remaining =
     input.budget -
     // Reserve both counters and the ID list at maximum width so the final context cannot exceed the budget.
     historyCost([], contextFor(messages.length, maxOmitted, widestIds, true));
-  const tryAdd = (index: number) => {
-    const message = messages[index];
-    if (message === undefined || selected.has(index) || message.text.length > remaining) return;
-    // Selection visits items out of order. Reserve full IDs until we know which items are adjacent.
-    const cost = Math.max(
+  // Selection visits items out of order. Reserve full IDs until we know which items are adjacent.
+  const messageCost = (message: OrchestrationV2HistoricalMessage) =>
+    Math.max(
       Buffer.byteLength(JSON.stringify(historyResponseItems([message], "")[1])) + 1,
       Buffer.byteLength(JSON.stringify(renderHistoricalMessage(message))) + 4,
     );
+  const tryAdd = (index: number) => {
+    const message = messages[index];
+    if (message === undefined || selected.has(index) || message.text.length > remaining) return;
+    const cost = messageCost(message);
     if (cost > remaining) return;
     selected.add(index);
     remaining -= cost;
@@ -310,6 +334,35 @@ export function selectHistory(input: {
   // tool activity, except the latest activity item (the newest outcome) and the latest file change.
   const isTurn = (message: OrchestrationV2HistoricalMessage) =>
     CONVERSATION_KINDS.has(message.kind);
+  // User ledger: every user message rides along, shortened only as far as the ledger share requires.
+  const replaced = new Map<number, OrchestrationV2HistoricalMessage>();
+  const userIndexes = messages.flatMap((message, index) => (isUserAsk(message) ? [index] : []));
+  const ledgerShare = Math.floor(remaining * USER_LEDGER_SHARE);
+  // The original request and the latest ask stay whole; the ones between give way first.
+  const ledgerAt = (limit: number) => {
+    const rows = userIndexes.map((index, row) =>
+      row === 0 || row === userIndexes.length - 1
+        ? messages[index]!
+        : cutMessage(messages[index]!, limit),
+    );
+    return { rows, cost: rows.reduce((sum, row) => sum + messageCost(row), 0) };
+  };
+  if (userIndexes.length > 0 && ledgerAt(MIN_LEDGER_MESSAGE_CHARS).cost <= ledgerShare) {
+    let low = MIN_LEDGER_MESSAGE_CHARS;
+    let high = Math.max(...userIndexes.map((index) => messages[index]!.text.length), low);
+    // `low` already fits; the search finds the longest uniform cut that still does.
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      if (ledgerAt(mid).cost <= ledgerShare) low = mid;
+      else high = mid - 1;
+    }
+    const ledger = ledgerAt(low);
+    userIndexes.forEach((index, row) => {
+      selected.add(index);
+      replaced.set(index, ledger.rows[row]!);
+    });
+    remaining -= ledger.cost;
+  }
   tryAdd(messages.findLastIndex((message) => message.kind === "user_message"));
   tryAdd(messages.findLastIndex((message) => message.kind === "assistant_message"));
   tryAdd(messages.findIndex((message) => message.kind === "user_message"));
@@ -324,7 +377,9 @@ export function selectHistory(input: {
     .map((message) => message.itemId);
   const omittedItems = maxOmitted - selected.size;
   return {
-    messages: messages.filter((_, index) => selected.has(index)),
+    messages: messages.flatMap((message, index) =>
+      selected.has(index) ? [replaced.get(index) ?? message] : [],
+    ),
     omittedItemIds,
     context: contextFor(selected.size, omittedItems, [...priorOmittedIds, ...omittedItemIds]),
     omittedItems,

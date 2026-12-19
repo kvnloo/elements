@@ -164,6 +164,7 @@ import {
   ContextHandoffServiceV2,
   readForkHistoryItems,
   readInheritedHandoffItems,
+  readUserAsks,
   visibleConversationItems,
   visibleDeltaRunOrdinals,
 } from "./ContextHandoffService.ts";
@@ -2196,6 +2197,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
   const readInheritedItems = (thread: OrchestrationV2AppThread) =>
     readInheritedHandoffItems(projectionStore, thread).pipe(
       Effect.mapError((cause) => new OrchestratorProjectionError({ threadId: thread.id, cause })),
+    );
+
+  const readHandoffAsks = (
+    threadId: ThreadId,
+    input: Omit<Parameters<typeof readUserAsks>[1], "threadId">,
+  ) =>
+    readUserAsks(projectionStore, { threadId, ...input }).pipe(
+      Effect.mapError((cause) => new OrchestratorProjectionError({ threadId, cause })),
     );
 
   /** Includes tombstones, which still reserve their id. */
@@ -10346,6 +10355,22 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 ? "full_thread_summary"
                 : "delta_since_target_last_seen",
               items: providerSwitchItems,
+              ...(providerSwitchNeedsFullContext
+                ? {
+                    asks: yield* readHandoffAsks(command.threadId, {
+                      runs: projection.runs,
+                      fromOrdinal: contextBoundary,
+                      throughOrdinal: ordinal,
+                      current: {
+                        id: command.messageId,
+                        threadId: command.threadId,
+                        runId,
+                        text: command.text,
+                        createdBy: command.createdBy,
+                      },
+                    }),
+                  }
+                : {}),
               runs: projection.runs,
               createdAt: now,
             })
