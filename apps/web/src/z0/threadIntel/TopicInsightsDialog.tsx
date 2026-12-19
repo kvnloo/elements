@@ -869,7 +869,7 @@ function TopicInsightsDialogContent(props: {
                         <p className="mt-1.5 text-xs text-foreground/90">{diamond.summary}</p>
                         {diamond.evidenceQuote ? (
                           <blockquote className="mt-2 border-l-2 border-warning/50 pl-2.5 text-2xs italic text-muted-foreground">
-                            “{diamond.evidenceQuote}”
+                            {diamond.evidenceQuote}
                           </blockquote>
                         ) : null}
                         {renderThreadPills(diamond.sourceThreadIds)}

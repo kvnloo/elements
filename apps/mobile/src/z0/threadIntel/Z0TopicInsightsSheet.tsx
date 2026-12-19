@@ -893,7 +893,7 @@ function Z0TopicInsightsSheetInner(
                               color: muted,
                             }}
                           >
-                            {`“${diamond.evidenceQuote}”`}
+                            {diamond.evidenceQuote}
                           </Text>
                         ) : null}
                         <Pressable
