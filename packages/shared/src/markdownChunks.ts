@@ -187,18 +187,29 @@ function openedWrappers(line: string): number {
 
 /** Whether `text` opens a block that ends a paragraph and is not one itself. */
 function opensNonParagraph(text: string, math: boolean): boolean {
+  let i = 0;
+  while (i < 3 && text.charCodeAt(i) === 32) i++;
+  const ch = text.charCodeAt(i);
+  if (ch === 62) return true;
+  if (ch === 35) return ATX_HEADING.test(text);
+  if (ch === 45 || ch === 42 || ch === 95) return THEMATIC_BREAK.test(text);
+  if (ch === 96 || ch === 126) return FENCE_OPEN.test(text);
+  if (ch === 60) {
+    return HTML_BLOCK_TAG.test(text) || TEXT_SPANNING_BLOCKS.some(([open]) => open.test(text));
+  }
   return (
-    ATX_HEADING.test(text) ||
-    THEMATIC_BREAK.test(text) ||
-    BLOCK_QUOTE.test(text) ||
-    FENCE_OPEN.test(text) ||
-    HTML_BLOCK_TAG.test(text) ||
-    spanningBlocks(math).some(([open]) => open.test(text))
+    math && (ch === 36 ? DISPLAY_MATH_OPEN.test(text) : ch === 92 && BRACKET_MATH_OPEN.test(text))
   );
 }
 
 /** Null means the block ends on this line. Undefined means no block opens. */
 function blockCloser(line: string, math: boolean): ((line: string) => boolean) | null | undefined {
+  let i = 0;
+  while (i < 3 && line.charCodeAt(i) === 32) i++;
+  const ch = line.charCodeAt(i);
+  if (ch !== 96 && ch !== 126 && ch !== 60 && (!math || (ch !== 36 && ch !== 92))) {
+    return undefined;
+  }
   const fence = FENCE_OPEN.exec(line)?.[1];
   if (fence) {
     return (next) => {
