@@ -240,6 +240,7 @@ import * as SparksService from "./sparks/SparksService.ts";
 import * as HermesCronService from "./hermes/HermesCronService.ts";
 import * as HermesSkillsService from "./hermes/HermesSkillsService.ts";
 import * as HermesMemoryService from "./hermes/HermesMemoryService.ts";
+import * as SocialService from "./social/SocialService.ts";
 import * as HermesRunService from "./hermes/HermesRunService.ts";
 import * as RuntimeLayer from "./orchestration-v2/runtimeLayer.ts";
 import * as TurnItemPositionStore from "./orchestration-v2/TurnItemPositionStore.ts";
@@ -547,7 +548,9 @@ const layerVcs = Layer.empty.pipe(
   Layer.provideMerge(layerReview),
   Layer.provideMerge(layerSourceControlRepositoryService),
   Layer.provideMerge(
-    SourceControlSignIn.layer.pipe(Layer.provide(layerSourceControlProviderRegistry)),
+    Layer.merge(SourceControlSignIn.layer, SocialService.layer).pipe(
+      Layer.provide(layerSourceControlProviderRegistry),
+    ),
   ),
   Layer.provideMerge(layerProjectCloneTracker),
   Layer.provideMerge(
