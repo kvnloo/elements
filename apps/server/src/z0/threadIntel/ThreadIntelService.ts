@@ -205,7 +205,7 @@ export class ThreadIntelService extends Context.Service<
   }
 >()("t3/z0/threadIntel/ThreadIntelService") {}
 
-export const make = Effect.gen(function* () {
+const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const settingsService = yield* ServerSettings.ServerSettingsService;
   const providerRegistry = yield* ProviderRegistry.ProviderRegistry;

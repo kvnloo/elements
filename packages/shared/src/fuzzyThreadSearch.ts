@@ -109,7 +109,7 @@ const CONVERSATIONAL_STOPWORDS = new Set([
 const NL_LEADING_CUES =
   /^(?:where|what|which|when|how|why|find|show|pull|look|remember|that|the\s+(?:chat|thread|one|convo|session)|we\s+|i\s+)/i;
 
-export function normalizeFuzzyText(text: string): string {
+function normalizeFuzzyText(text: string): string {
   return text
     .normalize("NFKD")
     .replace(COMBINING_MARKS, "")

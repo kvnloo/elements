@@ -18,9 +18,9 @@ import {
 } from "./baseSchemas.ts";
 import { ModelSelection } from "./modelSelection.ts";
 
-export const THREAD_INTEL_QUERY_MAX_LENGTH = 500;
-export const THREAD_INTEL_TOPIC_MAX_LENGTH = 300;
-export const THREAD_INTEL_ASK_MAX_LIMIT = 20;
+const THREAD_INTEL_QUERY_MAX_LENGTH = 500;
+const THREAD_INTEL_TOPIC_MAX_LENGTH = 300;
+const THREAD_INTEL_ASK_MAX_LIMIT = 20;
 
 export const ThreadIntelThreadStatus = Schema.Literals([
   "active",

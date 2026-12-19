@@ -470,7 +470,7 @@ function pickEnum<T extends string>(
   return fallback;
 }
 
-export function buildMasterBriefPrompt(input: {
+function buildMasterBriefPrompt(input: {
   readonly topic: string;
   readonly executiveSummary: string;
   readonly threads: ReadonlyArray<ThreadIntelTopicThread>;
