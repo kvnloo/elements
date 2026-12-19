@@ -174,8 +174,13 @@ export function historicalMessage(
     providerThreadId: item.providerThreadId,
     status: item.status,
     kind: item.type,
+    ...(item.type === "user_message" ? { createdBy: item.createdBy } : {}),
   };
 }
+
+// Scheduled tasks, agents and the system also post as role "user"; only a person's ask goes on the ledger.
+const isUserAsk = (message: OrchestrationV2HistoricalMessage) =>
+  message.kind === "user_message" && (message.createdBy ?? "user") === "user";
 
 function renderHistoricalMessage(message: OrchestrationV2HistoricalMessage): string {
   return `[Historical ${message.role}; ${message.kind}; thread=${message.threadId}; run=${message.runId ?? "imported"}; item=${message.itemId}; provider-thread=${message.providerThreadId ?? "none"}; status=${message.status}${message.runStatus === undefined ? "" : `; run-status=${message.runStatus}`}]\n${message.text}`;
@@ -223,8 +228,8 @@ export function historyCost(
 
 const MAX_LISTED_OMITTED_ITEMS = 20;
 // Users get at most this share of what is left; below the per-message floor the ledger is skipped.
-const USER_LEDGER_SHARE = 0.7;
-const MIN_LEDGER_MESSAGE_CHARS = 120;
+const USER_LEDGER_SHARE = 0.85;
+const MIN_LEDGER_MESSAGE_CHARS = 40;
 
 function cutMessage(
   message: OrchestrationV2HistoricalMessage,
@@ -292,9 +297,7 @@ export function selectHistory(input: {
   };
   // User ledger: every user message rides along, shortened only as far as the ledger share requires.
   const replaced = new Map<number, OrchestrationV2HistoricalMessage>();
-  const userIndexes = messages.flatMap((message, index) =>
-    message.role === "user" ? [index] : [],
-  );
+  const userIndexes = messages.flatMap((message, index) => (isUserAsk(message) ? [index] : []));
   const ledgerShare = Math.floor(remaining * USER_LEDGER_SHARE);
   // The original request and the latest ask stay whole; the ones between give way first.
   const ledgerAt = (limit: number) => {
