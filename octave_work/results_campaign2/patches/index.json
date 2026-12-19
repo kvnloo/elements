@@ -1,0 +1,29 @@
+[
+  {
+    "target": "markdownChunks",
+    "sha": "c10de458f8bd0499ff9f3d6ce1ea481f19cbd267224131c3468d15741a12c4c9",
+    "label": "pareto25",
+    "patch": "markdownChunks_c10de458f8bd_pareto25.patch",
+    "add": 17,
+    "rem": 8,
+    "loc": 25
+  },
+  {
+    "target": "markdownChunks",
+    "sha": "659759e9de04d7e3e7cd835d9fb9cfbeba82c3eac401794801837082b6b19d4d",
+    "label": "full114",
+    "patch": "markdownChunks_659759e9de04_full114.patch",
+    "add": 76,
+    "rem": 38,
+    "loc": 114
+  },
+  {
+    "target": "threadFindText",
+    "sha": "af9aba985b01f204d88afe8431d05485ee97ed21d293a3b1238a42f67b26d10e",
+    "label": "full55",
+    "patch": "threadFindText_af9aba985b01_full55.patch",
+    "add": 37,
+    "rem": 18,
+    "loc": 55
+  }
+]

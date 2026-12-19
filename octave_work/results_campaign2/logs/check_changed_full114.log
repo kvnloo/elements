@@ -1,0 +1,73 @@
+$ node scripts/check-changed.ts ⊘ cache disabled
+check:changed: 1 files since f85d80f8aef5 (origin/main)
+
+> vp format  FAIL  0.2s
+Checking formatting...
+
+packages/shared/src/markdownChunks.ts (4ms)
+
+Format issues found in above 1 files. Run without `--check` to fix.
+Finished in 136ms on 1 files using 8 threads.
+
+> vp check  pass  26.5s
+pass: Found no warnings, lint errors, or type errors in 8607 files (25.8s, 8 threads)
+
+> vp i18n  pass  12.1s
+$ node scripts/i18n-check.ts ⊘ cache disabled
+i18n catalogs match the source in apps/web, apps/mobile, apps/desktop.
+
+> vp astro check  pass  0.2s
+~/apps/marketing$ astro check ◉ cache hit, replaying
+▶ Astro collects anonymous usage data.
+  This information helps us improve Astro.
+  Run "astro telemetry disable" to opt-out.
+  https://astro.build/telemetry
+
+07:41:21 [types] Generated 138ms
+07:41:21 [check] Getting diagnostics for Astro files in /home/user/work/t3code/apps/marketing...
+Result (44 files): 
+- 0 errors
+- 0 warnings
+- 0 hints
+
+
+---
+vp run: cache hit, 6.19s saved.
+
+> vp test (2 files)  pass  4.8s
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.2 [39m[90m/home/user/work/t3code[39m
+
+ [32m✓[39m [30m[42m root [49m[39m packages/shared/src/markdownChunks.test.ts [2m([22m[2m61 tests[22m[2m)[22m[32m 192[2mms[22m[39m
+ [32m✓[39m [30m[43m t3 [49m[39m src/provider/AgentContextBudget.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 567[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m2 passed[39m[22m[90m (2)[39m
+[2m      Tests [22m [1m[32m63 passed[39m[22m[90m (63)[39m
+[2m   Start at [22m 07:42:30
+[2m   Duration [22m 4.29s[2m (import 46%, transform 26%, tests 19%, setup 9%)[22m
+
+> vp knip  pass  17.9s
+$ node scripts/knip-check.ts ⊘ cache disabled
+[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.
+[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.
+[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.
+[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.
+[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.
+[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.
+[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.
+[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.
+[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.
+[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.
+[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.
+[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.
+
+check:changed summary
+  FAIL  format  0.2s
+  pass  check  26.5s
+  pass  knip  17.9s
+  pass  i18n  12.1s
+  pass  astro check  0.2s
+  pass  test (2 files)  4.8s
+  CI also runs: full test suites, build, release smoke
+  unused patch check skipped: no dependency files changed
+

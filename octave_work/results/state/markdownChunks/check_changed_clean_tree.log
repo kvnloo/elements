@@ -1,0 +1,84 @@
+$ node scripts/check-changed.ts HEAD ⊘ cache disabled
+check:changed: 1 files since f85d80f8aef5 (HEAD)
+
+> vp format  FAIL  0.5s
+Checking formatting...
+
+packages/shared/src/markdownChunks.ts (39ms)
+
+Format issues found in above 1 files. Run without `--check` to fix.
+Finished in 290ms on 1 files using 4 threads.
+
+> vp check  FAIL  102.2s
+error: Linting could not start
+could not flush output: Broken pipe (os error 32)
+
+Linting failed before analysis started
+
+> vp knip  FAIL  66.2s
+$ node scripts/knip-check.ts ⊘ cache disabled
+[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.
+[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.
+[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.
+[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.
+[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.
+[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.
+[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.
+[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.
+[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.
+[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.
+[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.
+[@generaltranslation/compiler] No gtConfig found. Auto JSX injection and parsingFlags features require a gt.config.json. See https://generaltranslation.com/en/docs/react/concepts/compiler.
+node:internal/worker:398
+      this.emit('error', new errorCodes[customErr](customErrReason));
+                         ^
+
+Error [ERR_WORKER_OUT_OF_MEMORY]: Worker terminated due to reaching memory limit: JS heap out of memory
+    at [kOnExit] (node:internal/worker:398:26)
+    at Worker.<computed>.onexit (node:internal/worker:295:20) {
+  code: 'ERR_WORKER_OUT_OF_MEMORY'
+}
+
+Node.js v24.22.1
+
+> vp i18n  pass  15.8s
+$ node scripts/i18n-check.ts ⊘ cache disabled
+i18n catalogs match the source in apps/web, apps/mobile, apps/desktop.
+
+> vp astro check  pass  8.5s
+~/apps/marketing$ astro check
+▶ Astro collects anonymous usage data.
+  This information helps us improve Astro.
+  Run "astro telemetry disable" to opt-out.
+  https://astro.build/telemetry
+
+06:26:02 [types] Generated 177ms
+06:26:02 [check] Getting diagnostics for Astro files in /home/user/t3code/apps/marketing...
+Result (44 files): 
+- 0 errors
+- 0 warnings
+- 0 hints
+
+> vp test (2 files)  pass  12.8s
+
+[1m[30m[46m RUN [49m[39m[22m [36mv5.1.2 [39m[90m/home/user/t3code[39m
+
+ [32m✓[39m [30m[42m root [49m[39m packages/shared/src/markdownChunks.test.ts [2m([22m[2m61 tests[22m[2m)[22m[32m 255[2mms[22m[39m
+ [32m✓[39m [30m[43m t3 [49m[39m src/provider/AgentContextBudget.test.ts [2m([22m[2m2 tests[22m[2m)[22m[33m 640[2mms[22m[39m
+
+[2m Test Files [22m [1m[32m2 passed[39m[22m[90m (2)[39m
+[2m      Tests [22m [1m[32m63 passed[39m[22m[90m (63)[39m
+[2m   Start at [22m 06:26:08
+[2m   Duration [22m 12.22s[2m (transform 67%, import 22%, tests 7%, setup 4%)[22m
+
+check:changed summary
+  FAIL  format  0.5s
+  FAIL  check  102.2s
+  FAIL  knip  66.2s
+  pass  i18n  15.8s
+  pass  astro check  8.5s
+  pass  test (2 files)  12.8s
+  CI also runs: full test suites, build, release smoke
+  unused patch check skipped: no dependency files changed
+
+check_changed_exit=1 seconds=207

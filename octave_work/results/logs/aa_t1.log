@@ -1,0 +1,53 @@
+{
+ "blocks": 12,
+ "splits": [
+  "train"
+ ],
+ "decision": {
+  "verdict": "INCONCLUSIVE",
+  "n": 12,
+  "mean": -0.004764688940196201,
+  "ci_low": -0.07763236546056361,
+  "ci_high": 0.06291795018272957,
+  "p_value": 0.61279296875,
+  "wins": 6,
+  "losses": 6,
+  "ties": 0,
+  "reasons": [
+   "CI [-0.0776324, 0.062918] / p=0.6128 does not clear effect 0 at alpha 0.05"
+  ]
+ },
+ "a_mean_ms": 134.5012125,
+ "b_mean_ms": 135.2379,
+ "pct_faster": -0.47646889401962006,
+ "ci_pct": [
+  -7.763236546056361,
+  6.291795018272957
+ ],
+ "sign_p": 0.61279296875,
+ "cv_a_pct": 16.652337761568756,
+ "cv_b_pct": 23.072740667547485,
+ "cv_diff_pct": 12.596557311195939,
+ "exact_all": true,
+ "aa_calibrate": {
+  "ok": false,
+  "n_clusters": 12,
+  "mean_diff": -0.004764688940196201,
+  "ci_low": -0.07817851414229551,
+  "ci_high": 0.0625941035975471,
+  "noise_half_width": 0.07038630886992131,
+  "noise_limit": 0.03,
+  "identity_ok": true,
+  "noise_ok": false,
+  "null_verdict": "INCONCLUSIVE",
+  "null_not_keep": true,
+  "mde_half_width": null,
+  "mde_ok": null,
+  "reasons": [
+   "A/A CI half-width 0.0703863 > noise limit 0.03"
+  ]
+ },
+ "noise_floor_half_width": 0.07027515782164659,
+ "mde": 0.03,
+ "aa_pass": false
+}

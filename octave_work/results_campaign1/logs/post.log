@@ -1,0 +1,35 @@
+campaigns done 06:17:51
+== markdownChunks vp
+{"target": "markdownChunks", "sha": "ee7a9f51384c4cf970c8b9b54249270636e6c0a67dfea99b797b2a17e1315ee2", "path": "packages/shared/src/markdownChunks.ts", "at": "2026-12-16T06:17:51Z", "vitest": 0, "check_changed": 1}
+== markdownChunks certify
+{
+ "target": "markdownChunks",
+ "candidate_sha256": "ee7a9f51384c4cf970c8b9b54249270636e6c0a67dfea99b797b2a17e1315ee2",
+ "loc": 13,
+ "upstream_ready": true,
+ "engine_certify_cert_split": {
+  "verdict": "PASS",
+  "attempts_remaining": 1
+ },
+ "certified": false,
+ "abba": {
+  "a_mean_ms": 12.974096249999999,
+  "b_mean_ms": 12.89709,
+  "pct_faster": 0.09045374555911592,
+  "ci_pct": [
+   -3.2768780306869694,
+   3.3960346045029337
+  ],
+  "sign_p": 0.5626853438097896,
+  "cv_a_pct": 14.767157043933814,
+  "cv_b_pct": 15.14352937126463,
+  "exact_all": true
+ },
+ "abba_verdict": "INCONCLUSIVE"
+}
+== markdownChunks removal
+with_patch {"a_mean_ms": 14.51303, "b_mean_ms": 13.72042, "pct_faster": 4.695117381468603, "ci_pct": [-1.87773229065114, 12.809497252151811], "sign_p": 0.0107421875, "cv_a_pct": 11.0987972456626, "cv_b_pct": 11.390403249523873, "exact_all": true, "verdict": "INCONCLUSIVE"}
+patch_removed {"a_mean_ms": 17.525885000000002, "b_mean_ms": 18.368045000000002, "pct_faster": -6.469196502677102, "ci_pct": [-16.710660639293952, 2.452712889923593], "sign_p": 0.623046875, "cv_a_pct": 18.09972466427329, "cv_b_pct": 15.18692002292863, "exact_all": true, "verdict": "INCONCLUSIVE"}
+removal_control_pass False
+== threadFindText: no champion (no promotion); nothing to certify
+ALL_POST_DONE 06:21:23

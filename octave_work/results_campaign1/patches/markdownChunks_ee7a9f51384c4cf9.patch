@@ -1,0 +1,29 @@
+--- a/packages/shared/src/markdownChunks.ts
++++ b/packages/shared/src/markdownChunks.ts
+@@ -1150,8 +1150,11 @@
+     const from = lineStarts[chunkStartLine]!;
+     const to = endLine < sourceLines.length ? lineStarts[endLine]! - 1 : text.length;
+     const separator = text[to];
+-    const chunk = { text: text.slice(from, to), lines: endLine - chunkStartLine };
+-    chunks.push(separator === "\n" || separator === "\r" ? { ...chunk, separator } : chunk);
++    const chunkText = text.slice(from, to);
++    const lines = endLine - chunkStartLine;
++    chunks.push(
++      separator === "\n" || separator === "\r" ? { text: chunkText, lines, separator } : { text: chunkText, lines },
++    );
+     if (mayHaveFootnotes) chunkLineRanges.push([chunkStartLine, endLine]);
+     chunkStartLine = endLine;
+     heldCut = 0;
+@@ -1243,8 +1246,10 @@
+     const link = containedLinks.get(lineIndex);
+     if (link) shareDefinition(link);
+   };
+-  for (const [lineIndex, sourceLine] of sourceLines.entries()) {
+-    const line = knownLines && first ? sourceLine.replace(/^\uFEFF/, "") : sourceLine;
++  for (let lineIndex = 0; lineIndex < sourceLines.length; lineIndex++) {
++    const sourceLine = sourceLines[lineIndex]!;
++    const line =
++      knownLines && first && sourceLine.charCodeAt(0) === 0xfeff ? sourceLine.slice(1) : sourceLine;
+     const chars = lineStarts[lineIndex]! - lineStarts[chunkStartLine]!;
+     const blank = BLANK_LINE.test(line);
+     const whitespace = /^[ \t]*/.exec(line)![0];

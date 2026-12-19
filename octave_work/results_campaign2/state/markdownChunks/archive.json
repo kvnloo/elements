@@ -1,0 +1,47 @@
+{
+  "cells": {
+    "loc_class=base|hunks=0": {
+      "elite": {
+        "fitness": -14.433000000000002,
+        "meta": {
+          "genesis": true
+        },
+        "parent_sha256": null,
+        "sha256": "047fafdbc34a43ed024a6c00675a942f67d170717af4ce60c172c5a7a82a6fd2"
+      },
+      "rivals": []
+    },
+    "loc_class=structural_le120|hunks=2-3": {
+      "elite": {
+        "fitness": -12.757585,
+        "meta": {
+          "tier_s": 12.540199999999999
+        },
+        "parent_sha256": "047fafdbc34a43ed024a6c00675a942f67d170717af4ce60c172c5a7a82a6fd2",
+        "sha256": "5cce6510ec9490f6cefcc092da30d7c8e223b6d268c967d5c475bee0c63d7ea7"
+      },
+      "rivals": []
+    },
+    "loc_class=structural_le120|hunks=4+": {
+      "elite": {
+        "fitness": -10.81893,
+        "meta": {
+          "tier_s": 10.686700000000002
+        },
+        "parent_sha256": "7cc819064af84feef06e97cff19e0b53e8e3a9b58d2808b259493a244cb2bf81",
+        "sha256": "659759e9de04d7e3e7cd835d9fb9cfbeba82c3eac401794801837082b6b19d4d"
+      },
+      "rivals": [
+        {
+          "fitness": -11.327855,
+          "meta": {
+            "tier_s": 11.4755
+          },
+          "parent_sha256": "5cce6510ec9490f6cefcc092da30d7c8e223b6d268c967d5c475bee0c63d7ea7",
+          "sha256": "7cc819064af84feef06e97cff19e0b53e8e3a9b58d2808b259493a244cb2bf81"
+        }
+      ]
+    }
+  },
+  "schema": 1
+}

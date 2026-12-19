@@ -1,0 +1,16 @@
+{
+ "target": "markdownChunks",
+ "sha": "ee7a9f51384c4cf970c8b9b54249270636e6c0a67dfea99b797b2a17e1315ee2",
+ "path": "packages/shared/src/markdownChunks.ts",
+ "at": "2026-12-16T06:17:51Z",
+ "vitest": {
+  "exit": 0,
+  "seconds": 27.4,
+  "tail": "\n\u001b[1m\u001b[30m\u001b[46m RUN \u001b[49m\u001b[39m\u001b[22m \u001b[36mv5.1.2 \u001b[39m\u001b[90m/home/user/t3code\u001b[39m\n\n \u001b[32m\u2713\u001b[39m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m packages/shared/src/markdownChunks.test.ts \u001b[2m(\u001b[22m\u001b[2m61 tests\u001b[22m\u001b[2m)\u001b[22m\u001b[33m 887\u001b[2mms\u001b[22m\u001b[39m\n \u001b[32m\u2713\u001b[39m \u001b[30m\u001b[42m root \u001b[49m\u001b[39m packages/shared/src/threadFindText.test.ts \u001b[2m(\u001b[22m\u001b[2m25 tests\u001b[22m\u001b[2m)\u001b[22m\u001b[32m 134\u001b[2mms\u001b[22m\u001b[39m\n\n\u001b[2m Test Files \u001b[22m \u001b[1m\u001b[32m2 passed\u001b[39m\u001b[22m\u001b[90m (2)\u001b[39m\n\u001b[2m      Tests \u001b[22m \u001b[1m\u001b[32m86 passed\u001b[39m\u001b[22m\u001b[90m (86)\u001b[39m\n\u001b[2m   Start at \u001b[22m 06:18:15\n\u001b[2m   Duration \u001b[22m 3.17s\u001b[2m (import 35%, setup 22%, transform 21%, tests 21%)\u001b[22m\n\nnote: You are running `vp test` as a Vite+ built-in command. If you meant to run the test npm script, use `vpr test` instead.\n"
+ },
+ "check_changed": {
+  "exit": 1,
+  "seconds": 1.2,
+  "tail": "$ node scripts/check-changed.ts \u2298 cache disabled\n\ncheck:changed: no merge base with origin/main. Run git fetch or pass a ref.\n"
+ }
+}

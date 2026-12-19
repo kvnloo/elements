@@ -1,0 +1,221 @@
+{"cycle": 1, "ids": ["A01_lazy_parent_suffixes"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 75.65170000000002, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 2, "ids": ["A02_hoist_line_break_regex"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 48.024, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 3, "ids": ["A03_skip_replace_without_breaks"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 85.19229999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 4, "ids": ["A04_indexed_children_loop"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 78.34720000000002, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 5, "ids": ["A05_no_destructure_neighbors"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 92.815, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 6, "ids": ["A07_hoist_isInline"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 100.46100000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 7, "ids": ["A08_hoist_labelText"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 90.4208, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 8, "ids": ["A10_className_direct"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 79.94729999999998, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 9, "ids": ["A14_resolved_paths_loop"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 66.0524, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 10, "ids": ["A15_template_needs_properties"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 83.07490000000003, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 11, "ids": ["A16_text_node_fast_path"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 89.7393, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 12, "ids": ["A17_leaf_early_return"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 80.74489999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 13, "ids": ["A18_hoist_paragraph_split_regex"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 66.934, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 14, "ids": ["A19_children_isLi_guard"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 64.989, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 15, "ids": ["A20_user_href_first"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 83.16600000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 16, "ids": ["A21_skip_citation_unless_anchor"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 88.72619999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 17, "ids": ["A22_text_skip_children_compute"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 80.8557, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 18, "ids": ["A01_lazy_parent_suffixes", "A02_hoist_line_break_regex"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 69.7332, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 19, "ids": ["A01_lazy_parent_suffixes", "A03_skip_replace_without_breaks"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 58.114200000000004, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 20, "ids": ["A01_lazy_parent_suffixes", "A04_indexed_children_loop"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 42.634499999999996, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 21, "ids": ["A01_lazy_parent_suffixes", "A05_no_destructure_neighbors"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 36.2027, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 22, "ids": ["A01_lazy_parent_suffixes", "A07_hoist_isInline"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 45.118599999999994, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 23, "ids": ["A01_lazy_parent_suffixes", "A08_hoist_labelText"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 38.3043, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 24, "ids": ["A01_lazy_parent_suffixes", "A10_className_direct"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 96.06919999999998, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 25, "ids": ["A02_hoist_line_break_regex", "A05_no_destructure_neighbors"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 105.9801, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 26, "ids": ["A02_hoist_line_break_regex", "A08_hoist_labelText"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 95.56139999999998, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 27, "ids": ["A02_hoist_line_break_regex", "A04_indexed_children_loop"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 79.55670000000002, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 28, "ids": ["A02_hoist_line_break_regex", "A07_hoist_isInline"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 104.94709999999998, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 29, "ids": ["A02_hoist_line_break_regex", "A19_children_isLi_guard"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 91.37999999999998, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 30, "ids": ["A02_hoist_line_break_regex", "A14_resolved_paths_loop"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 139.64069999999995, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 31, "ids": ["A02_hoist_line_break_regex", "A18_hoist_paragraph_split_regex"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 110.3927, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 32, "ids": ["A02_hoist_line_break_regex", "A10_className_direct"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 111.95349999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 33, "ids": ["A02_hoist_line_break_regex", "A17_leaf_early_return"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 107.56840000000003, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 34, "ids": ["A02_hoist_line_break_regex", "A22_text_skip_children_compute"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 108.26989999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 35, "ids": ["A02_hoist_line_break_regex", "A15_template_needs_properties"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 97.821, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 36, "ids": ["A02_hoist_line_break_regex", "A20_user_href_first"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 104.84180000000003, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 37, "ids": ["A02_hoist_line_break_regex", "A21_skip_citation_unless_anchor"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 124.73909999999998, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 38, "ids": ["A02_hoist_line_break_regex", "A16_text_node_fast_path"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 129.4723, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 39, "ids": ["A01_lazy_parent_suffixes", "A19_children_isLi_guard"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 135.2279, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 40, "ids": ["A01_lazy_parent_suffixes", "A14_resolved_paths_loop"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 98.99589999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 41, "ids": ["A01_lazy_parent_suffixes", "A18_hoist_paragraph_split_regex"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 121.0929, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 42, "ids": ["A01_lazy_parent_suffixes", "A17_leaf_early_return"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 95.354, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 43, "ids": ["A01_lazy_parent_suffixes", "A22_text_skip_children_compute"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 106.562, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 44, "ids": ["A01_lazy_parent_suffixes", "A15_template_needs_properties"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 90.45960000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 45, "ids": ["A01_lazy_parent_suffixes", "A20_user_href_first"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 77.52919999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 46, "ids": ["A01_lazy_parent_suffixes", "A21_skip_citation_unless_anchor"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 97.3828, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 47, "ids": ["A01_lazy_parent_suffixes", "A16_text_node_fast_path"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 95.5967, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 48, "ids": ["A05_no_destructure_neighbors", "A08_hoist_labelText"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 119.5903, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 49, "ids": ["A04_indexed_children_loop", "A05_no_destructure_neighbors"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 100.9543, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 50, "ids": ["A05_no_destructure_neighbors", "A07_hoist_isInline"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 106.9131, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 51, "ids": ["A03_skip_replace_without_breaks", "A05_no_destructure_neighbors"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 97.2492, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 52, "ids": ["A05_no_destructure_neighbors", "A19_children_isLi_guard"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 111.31330000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 53, "ids": ["A05_no_destructure_neighbors", "A14_resolved_paths_loop"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 95.97500000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 54, "ids": ["A05_no_destructure_neighbors", "A18_hoist_paragraph_split_regex"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 121.93560000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 55, "ids": ["A05_no_destructure_neighbors", "A20_user_href_first"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 139.9161, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 56, "ids": ["A05_no_destructure_neighbors", "A15_template_needs_properties"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 125.27980000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 57, "ids": ["A05_no_destructure_neighbors", "A10_className_direct"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 89.11649999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 58, "ids": ["A05_no_destructure_neighbors", "A17_leaf_early_return"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 101.26690000000002, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 59, "ids": ["A05_no_destructure_neighbors", "A22_text_skip_children_compute"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 114.92359999999996, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 60, "ids": ["A05_no_destructure_neighbors", "A16_text_node_fast_path"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 111.33189999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 61, "ids": ["A05_no_destructure_neighbors", "A21_skip_citation_unless_anchor"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 95.2354, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 62, "ids": ["A04_indexed_children_loop", "A08_hoist_labelText"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 104.78349999999998, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 63, "ids": ["A07_hoist_isInline", "A08_hoist_labelText"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 114.24210000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 64, "ids": ["A03_skip_replace_without_breaks", "A08_hoist_labelText"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 121.02809999999998, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 65, "ids": ["A08_hoist_labelText", "A19_children_isLi_guard"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 117.35640000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 66, "ids": ["A08_hoist_labelText", "A14_resolved_paths_loop"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 110.59590000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 67, "ids": ["A08_hoist_labelText", "A18_hoist_paragraph_split_regex"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 124.968, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 68, "ids": ["A08_hoist_labelText", "A20_user_href_first"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 121.97150000000002, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 69, "ids": ["A08_hoist_labelText", "A15_template_needs_properties"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 129.50209999999998, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 70, "ids": ["A08_hoist_labelText", "A10_className_direct"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 119.41319999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 71, "ids": ["A08_hoist_labelText", "A17_leaf_early_return"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 120.2407, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 72, "ids": ["A08_hoist_labelText", "A22_text_skip_children_compute"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 118.42989999999998, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 73, "ids": ["A08_hoist_labelText", "A21_skip_citation_unless_anchor"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 122.7481, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 74, "ids": ["A08_hoist_labelText", "A16_text_node_fast_path"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 116.93419999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 75, "ids": ["A04_indexed_children_loop", "A07_hoist_isInline"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 102.0816, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 76, "ids": ["A03_skip_replace_without_breaks", "A04_indexed_children_loop"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 93.7731, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 77, "ids": ["A04_indexed_children_loop", "A19_children_isLi_guard"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 93.9196, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 78, "ids": ["A04_indexed_children_loop", "A14_resolved_paths_loop"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 109.43119999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 79, "ids": ["A04_indexed_children_loop", "A18_hoist_paragraph_split_regex"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 110.0648, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 80, "ids": ["A04_indexed_children_loop", "A20_user_href_first"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 105.03700000000002, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 81, "ids": ["A04_indexed_children_loop", "A10_className_direct"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 93.0186, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 82, "ids": ["A04_indexed_children_loop", "A15_template_needs_properties"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 110.7747, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 83, "ids": ["A04_indexed_children_loop", "A17_leaf_early_return"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 107.5198, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 84, "ids": ["A04_indexed_children_loop", "A22_text_skip_children_compute"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 86.76919999999998, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 85, "ids": ["A04_indexed_children_loop", "A21_skip_citation_unless_anchor"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 96.1396, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 86, "ids": ["A04_indexed_children_loop", "A16_text_node_fast_path"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 78.5419, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 87, "ids": ["A03_skip_replace_without_breaks", "A07_hoist_isInline"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 99.25820000000002, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 88, "ids": ["A07_hoist_isInline", "A19_children_isLi_guard"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 95.80889999999998, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 89, "ids": ["A07_hoist_isInline", "A14_resolved_paths_loop"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 91.90820000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 90, "ids": ["A07_hoist_isInline", "A18_hoist_paragraph_split_regex"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 78.84540000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 91, "ids": ["A07_hoist_isInline", "A20_user_href_first"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 106.45560000000003, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 92, "ids": ["A07_hoist_isInline", "A10_className_direct"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 84.23299999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 93, "ids": ["A07_hoist_isInline", "A15_template_needs_properties"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 77.46770000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 94, "ids": ["A07_hoist_isInline", "A17_leaf_early_return"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 71.5655, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 95, "ids": ["A07_hoist_isInline", "A22_text_skip_children_compute"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 77.24950000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 96, "ids": ["A07_hoist_isInline", "A21_skip_citation_unless_anchor"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 72.59049999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 97, "ids": ["A07_hoist_isInline", "A16_text_node_fast_path"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 68.35850000000002, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 98, "ids": ["A03_skip_replace_without_breaks", "A19_children_isLi_guard"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 78.3867, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 99, "ids": ["A03_skip_replace_without_breaks", "A14_resolved_paths_loop"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 69.1683, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 100, "ids": ["A03_skip_replace_without_breaks", "A18_hoist_paragraph_split_regex"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 62.184000000000005, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 101, "ids": ["A03_skip_replace_without_breaks", "A17_leaf_early_return"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 99.33409999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 102, "ids": ["A03_skip_replace_without_breaks", "A21_skip_citation_unless_anchor"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 86.97459999999998, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 103, "ids": ["A03_skip_replace_without_breaks", "A22_text_skip_children_compute"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 86.95349999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 104, "ids": ["A03_skip_replace_without_breaks", "A15_template_needs_properties"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 102.06689999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 105, "ids": ["A03_skip_replace_without_breaks", "A20_user_href_first"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 79.4832, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 106, "ids": ["A03_skip_replace_without_breaks", "A16_text_node_fast_path"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 92.6064, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 107, "ids": ["A03_skip_replace_without_breaks", "A10_className_direct"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 83.1764, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 108, "ids": ["A14_resolved_paths_loop", "A19_children_isLi_guard"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 71.34370000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 109, "ids": ["A18_hoist_paragraph_split_regex", "A19_children_isLi_guard"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 78.2809, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 110, "ids": ["A17_leaf_early_return", "A19_children_isLi_guard"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 86.7788, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 111, "ids": ["A19_children_isLi_guard", "A21_skip_citation_unless_anchor"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 88.2565, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 112, "ids": ["A19_children_isLi_guard", "A22_text_skip_children_compute"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 67.4749, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 113, "ids": ["A15_template_needs_properties", "A19_children_isLi_guard"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 63.6619, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 114, "ids": ["A19_children_isLi_guard", "A20_user_href_first"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 83.58270000000002, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 115, "ids": ["A16_text_node_fast_path", "A19_children_isLi_guard"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 83.3533, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 116, "ids": ["A10_className_direct", "A19_children_isLi_guard"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 58.17550000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 117, "ids": ["A14_resolved_paths_loop", "A18_hoist_paragraph_split_regex"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 66.0276, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 118, "ids": ["A14_resolved_paths_loop", "A17_leaf_early_return"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 83.17420000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 119, "ids": ["A14_resolved_paths_loop", "A21_skip_citation_unless_anchor"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 66.7579, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 120, "ids": ["A14_resolved_paths_loop", "A22_text_skip_children_compute"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 73.32300000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 121, "ids": ["A10_className_direct", "A18_hoist_paragraph_split_regex"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 73.20770000000002, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 122, "ids": ["A10_className_direct", "A14_resolved_paths_loop"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 80.7236, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 123, "ids": ["A10_className_direct", "A15_template_needs_properties"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 74.4599, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 124, "ids": ["A10_className_direct", "A21_skip_citation_unless_anchor"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 68.93510000000002, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 125, "ids": ["A10_className_direct", "A22_text_skip_children_compute"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 62.83559999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 126, "ids": ["A10_className_direct", "A16_text_node_fast_path"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 55.20139999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 127, "ids": ["A10_className_direct", "A17_leaf_early_return"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 85.2095, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 128, "ids": ["A10_className_direct", "A20_user_href_first"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 86.8216, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 129, "ids": ["A15_template_needs_properties", "A18_hoist_paragraph_split_regex"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 71.541, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 130, "ids": ["A18_hoist_paragraph_split_regex", "A21_skip_citation_unless_anchor"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 65.82490000000003, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 131, "ids": ["A18_hoist_paragraph_split_regex", "A22_text_skip_children_compute"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 74.05200000000002, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 132, "ids": ["A16_text_node_fast_path", "A18_hoist_paragraph_split_regex"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 71.43589999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 133, "ids": ["A17_leaf_early_return", "A18_hoist_paragraph_split_regex"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 73.36859999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 134, "ids": ["A18_hoist_paragraph_split_regex", "A20_user_href_first"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 75.38709999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 135, "ids": ["A14_resolved_paths_loop", "A15_template_needs_properties"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 84.06520000000002, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 136, "ids": ["A14_resolved_paths_loop", "A16_text_node_fast_path"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 82.2081, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 137, "ids": ["A14_resolved_paths_loop", "A20_user_href_first"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 93.03329999999998, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 138, "ids": ["A15_template_needs_properties", "A21_skip_citation_unless_anchor"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 82.2156, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 139, "ids": ["A15_template_needs_properties", "A22_text_skip_children_compute"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 85.51119999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 140, "ids": ["A15_template_needs_properties", "A16_text_node_fast_path"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 103.04889999999997, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 141, "ids": ["A15_template_needs_properties", "A17_leaf_early_return"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 97.97970000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 142, "ids": ["A15_template_needs_properties", "A20_user_href_first"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 88.91960000000002, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 143, "ids": ["A21_skip_citation_unless_anchor", "A22_text_skip_children_compute"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 98.76010000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 144, "ids": ["A16_text_node_fast_path", "A21_skip_citation_unless_anchor"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 91.66829999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 145, "ids": ["A16_text_node_fast_path", "A22_text_skip_children_compute"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 96.1286, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 146, "ids": ["A16_text_node_fast_path", "A17_leaf_early_return"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 81.947, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 147, "ids": ["A16_text_node_fast_path", "A20_user_href_first"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 68.09940000000002, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 148, "ids": ["A17_leaf_early_return", "A22_text_skip_children_compute"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 91.05630000000004, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 149, "ids": ["A20_user_href_first", "A22_text_skip_children_compute"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 68.5073, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 150, "ids": ["A17_leaf_early_return", "A21_skip_citation_unless_anchor"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 83.22230000000002, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 151, "ids": ["A20_user_href_first", "A21_skip_citation_unless_anchor"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 79.84129999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 152, "ids": ["A17_leaf_early_return", "A20_user_href_first"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 77.12160000000002, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 153, "ids": ["A01_lazy_parent_suffixes", "A02_hoist_line_break_regex", "A05_no_destructure_neighbors"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 75.40620000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 154, "ids": ["A01_lazy_parent_suffixes", "A02_hoist_line_break_regex", "A08_hoist_labelText"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 70.30270000000002, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 155, "ids": ["A01_lazy_parent_suffixes", "A02_hoist_line_break_regex", "A04_indexed_children_loop"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 97.59760000000003, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 156, "ids": ["A01_lazy_parent_suffixes", "A02_hoist_line_break_regex", "A07_hoist_isInline"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 63.695800000000006, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 157, "ids": ["A01_lazy_parent_suffixes", "A02_hoist_line_break_regex", "A10_className_direct"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 81.19130000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 158, "ids": ["A02_hoist_line_break_regex", "A05_no_destructure_neighbors", "A08_hoist_labelText"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 78.8684, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 159, "ids": ["A02_hoist_line_break_regex", "A04_indexed_children_loop", "A05_no_destructure_neighbors"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 75.35839999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 160, "ids": ["A02_hoist_line_break_regex", "A05_no_destructure_neighbors", "A07_hoist_isInline"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 75.33770000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 161, "ids": ["A02_hoist_line_break_regex", "A05_no_destructure_neighbors", "A10_className_direct"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 74.85319999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 162, "ids": ["A02_hoist_line_break_regex", "A04_indexed_children_loop", "A08_hoist_labelText"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 58.6632, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 163, "ids": ["A02_hoist_line_break_regex", "A07_hoist_isInline", "A08_hoist_labelText"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 57.228500000000004, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 164, "ids": ["A02_hoist_line_break_regex", "A08_hoist_labelText", "A10_className_direct"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 76.44640000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 165, "ids": ["A02_hoist_line_break_regex", "A04_indexed_children_loop", "A07_hoist_isInline"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 78.7204, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 166, "ids": ["A02_hoist_line_break_regex", "A04_indexed_children_loop", "A10_className_direct"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 65.9359, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 167, "ids": ["A02_hoist_line_break_regex", "A07_hoist_isInline", "A10_className_direct"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 71.087, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 168, "ids": ["A01_lazy_parent_suffixes", "A05_no_destructure_neighbors", "A08_hoist_labelText"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 86.55689999999998, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 169, "ids": ["A01_lazy_parent_suffixes", "A04_indexed_children_loop", "A05_no_destructure_neighbors"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 75.2363, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 170, "ids": ["A01_lazy_parent_suffixes", "A05_no_destructure_neighbors", "A07_hoist_isInline"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 93.9884, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 171, "ids": ["A01_lazy_parent_suffixes", "A05_no_destructure_neighbors", "A10_className_direct"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 100.80220000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 172, "ids": ["A01_lazy_parent_suffixes", "A04_indexed_children_loop", "A08_hoist_labelText"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 99.46459999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 173, "ids": ["A01_lazy_parent_suffixes", "A07_hoist_isInline", "A08_hoist_labelText"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 93.58150000000002, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 174, "ids": ["A01_lazy_parent_suffixes", "A08_hoist_labelText", "A10_className_direct"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 104.73360000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 175, "ids": ["A01_lazy_parent_suffixes", "A04_indexed_children_loop", "A07_hoist_isInline"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 88.12309999999998, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 176, "ids": ["A01_lazy_parent_suffixes", "A04_indexed_children_loop", "A10_className_direct"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 87.20629999999998, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 177, "ids": ["A01_lazy_parent_suffixes", "A07_hoist_isInline", "A10_className_direct"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 100.0495, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 178, "ids": ["A04_indexed_children_loop", "A05_no_destructure_neighbors", "A08_hoist_labelText"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 109.34890000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 179, "ids": ["A05_no_destructure_neighbors", "A07_hoist_isInline", "A08_hoist_labelText"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 85.5341, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 180, "ids": ["A05_no_destructure_neighbors", "A08_hoist_labelText", "A10_className_direct"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 81.65690000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 181, "ids": ["A04_indexed_children_loop", "A05_no_destructure_neighbors", "A07_hoist_isInline"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 96.63119999999998, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 182, "ids": ["A04_indexed_children_loop", "A05_no_destructure_neighbors", "A10_className_direct"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 84.8458, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 183, "ids": ["A05_no_destructure_neighbors", "A07_hoist_isInline", "A10_className_direct"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 92.4331, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 184, "ids": ["A04_indexed_children_loop", "A07_hoist_isInline", "A08_hoist_labelText"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 108.7353, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 185, "ids": ["A04_indexed_children_loop", "A08_hoist_labelText", "A10_className_direct"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 65.40820000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 186, "ids": ["A07_hoist_isInline", "A08_hoist_labelText", "A10_className_direct"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 95.33070000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 187, "ids": ["A04_indexed_children_loop", "A07_hoist_isInline", "A10_className_direct"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 92.23850000000002, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 188, "ids": ["A01_lazy_parent_suffixes", "A02_hoist_line_break_regex", "A05_no_destructure_neighbors", "A08_hoist_labelText"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 91.55, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 189, "ids": ["A01_lazy_parent_suffixes", "A02_hoist_line_break_regex", "A04_indexed_children_loop", "A05_no_destructure_neighbors"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 81.6008, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 190, "ids": ["A01_lazy_parent_suffixes", "A02_hoist_line_break_regex", "A05_no_destructure_neighbors", "A07_hoist_isInline"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 106.3506, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 191, "ids": ["A01_lazy_parent_suffixes", "A02_hoist_line_break_regex", "A04_indexed_children_loop", "A08_hoist_labelText"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 82.2541, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 192, "ids": ["A01_lazy_parent_suffixes", "A02_hoist_line_break_regex", "A07_hoist_isInline", "A08_hoist_labelText"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 88.11239999999998, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 193, "ids": ["A01_lazy_parent_suffixes", "A02_hoist_line_break_regex", "A04_indexed_children_loop", "A07_hoist_isInline"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 73.59870000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 194, "ids": ["A02_hoist_line_break_regex", "A04_indexed_children_loop", "A05_no_destructure_neighbors", "A08_hoist_labelText"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 88.18960000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 195, "ids": ["A02_hoist_line_break_regex", "A05_no_destructure_neighbors", "A07_hoist_isInline", "A08_hoist_labelText"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 95.36560000000004, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 196, "ids": ["A02_hoist_line_break_regex", "A04_indexed_children_loop", "A05_no_destructure_neighbors", "A07_hoist_isInline"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 95.60419999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 197, "ids": ["A02_hoist_line_break_regex", "A04_indexed_children_loop", "A07_hoist_isInline", "A08_hoist_labelText"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 89.51409999999998, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 198, "ids": ["A01_lazy_parent_suffixes", "A04_indexed_children_loop", "A05_no_destructure_neighbors", "A08_hoist_labelText"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 102.83759999999998, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 199, "ids": ["A01_lazy_parent_suffixes", "A05_no_destructure_neighbors", "A07_hoist_isInline", "A08_hoist_labelText"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 64.3647, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 200, "ids": ["A01_lazy_parent_suffixes", "A04_indexed_children_loop", "A05_no_destructure_neighbors", "A07_hoist_isInline"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 54.19219999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 201, "ids": ["A01_lazy_parent_suffixes", "A04_indexed_children_loop", "A07_hoist_isInline", "A08_hoist_labelText"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 56.26569999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 202, "ids": ["A04_indexed_children_loop", "A05_no_destructure_neighbors", "A07_hoist_isInline", "A08_hoist_labelText"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 104.1311, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 203, "ids": ["A01_lazy_parent_suffixes", "A03_skip_replace_without_breaks", "A04_indexed_children_loop"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 94.9633, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 204, "ids": ["A01_lazy_parent_suffixes", "A03_skip_replace_without_breaks", "A05_no_destructure_neighbors"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 57.2916, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 205, "ids": ["A01_lazy_parent_suffixes", "A03_skip_replace_without_breaks", "A07_hoist_isInline"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 47.896699999999996, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 206, "ids": ["A01_lazy_parent_suffixes", "A03_skip_replace_without_breaks", "A08_hoist_labelText"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 71.2304, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 207, "ids": ["A01_lazy_parent_suffixes", "A03_skip_replace_without_breaks", "A10_className_direct"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 69.9561, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 208, "ids": ["A01_lazy_parent_suffixes", "A03_skip_replace_without_breaks", "A14_resolved_paths_loop"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 55.03580000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 209, "ids": ["A01_lazy_parent_suffixes", "A03_skip_replace_without_breaks", "A15_template_needs_properties"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 45.09680000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 210, "ids": ["A01_lazy_parent_suffixes", "A03_skip_replace_without_breaks", "A16_text_node_fast_path"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 63.008799999999994, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 211, "ids": ["A01_lazy_parent_suffixes", "A03_skip_replace_without_breaks", "A17_leaf_early_return"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 59.306900000000006, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 212, "ids": ["A01_lazy_parent_suffixes", "A03_skip_replace_without_breaks", "A18_hoist_paragraph_split_regex"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 59.3723, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 213, "ids": ["A01_lazy_parent_suffixes", "A03_skip_replace_without_breaks", "A19_children_isLi_guard"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 53.71069999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 214, "ids": ["A01_lazy_parent_suffixes", "A03_skip_replace_without_breaks", "A20_user_href_first"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 53.62199999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 215, "ids": ["A01_lazy_parent_suffixes", "A03_skip_replace_without_breaks", "A21_skip_citation_unless_anchor"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 44.69819999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 216, "ids": ["A01_lazy_parent_suffixes", "A03_skip_replace_without_breaks", "A22_text_skip_children_compute"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 49.485899999999994, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 217, "ids": ["A03_skip_replace_without_breaks", "A05_no_destructure_neighbors", "A08_hoist_labelText"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 47.71789999999999, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 218, "ids": ["A03_skip_replace_without_breaks", "A04_indexed_children_loop", "A05_no_destructure_neighbors"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 58.24260000000001, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 219, "ids": ["A03_skip_replace_without_breaks", "A05_no_destructure_neighbors", "A07_hoist_isInline"], "stage": "tier_b", "verdict": "INCONCLUSIVE", "tier_s_ms": 55.224300000000014, "champion_tier_s_ms": 68.85470000000001}
+{"cycle": 220, "ids": ["A03_skip_replace_without_breaks", "A04_indexed_children_loop", "A08_hoist_labelText"], "stage": "tier_s", "verdict": "REJECT", "tier_s_ms": 82.07530000000001, "champion_tier_s_ms": 68.85470000000001}
+{"target": "threadFindText", "cycles_this_run": 220, "cycles": 220, "spec_rejects": 6, "champ_ids": [], "champ_loc": 0}

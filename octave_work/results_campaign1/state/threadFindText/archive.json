@@ -1,0 +1,16 @@
+{
+  "cells": {
+    "loc_class=base|hunks=0": {
+      "elite": {
+        "fitness": -105.59899999999998,
+        "meta": {
+          "genesis": true
+        },
+        "parent_sha256": null,
+        "sha256": "cd3d740a0380334f590d21f8d1c4dc8c00ef27a7d693506026fb1de2a6c0802e"
+      },
+      "rivals": []
+    }
+  },
+  "schema": 1
+}

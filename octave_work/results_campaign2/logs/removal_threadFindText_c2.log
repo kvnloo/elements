@@ -1,0 +1,3 @@
+with_patch {"a_mean_ms": 60.12156, "b_mean_ms": 58.08987, "pct_faster": 3.3141499019002914, "ci_pct": [0.5769245106207607, 6.159907676968281], "sign_p": 0.171875, "cv_a_pct": 4.277835690333278, "cv_b_pct": 5.264816744958696, "exact_all": true, "verdict": "INCONCLUSIVE"}
+patch_removed {"a_mean_ms": 57.097335, "b_mean_ms": 57.171015, "pct_faster": -0.12150104514546615, "ci_pct": [-1.0988595831376191, 0.8206970581145685], "sign_p": 0.623046875, "cv_a_pct": 1.283123689722645, "cv_b_pct": 2.3661108491270095, "exact_all": true, "verdict": "INCONCLUSIVE"}
+removal_control_pass False

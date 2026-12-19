@@ -1,0 +1,72 @@
+threadFindText {
+ "engine": {
+  "champion": "cd3d740a0380334f590d21f8d1c4dc8c00ef27a7d693506026fb1de2a6c0802e",
+  "promotions": [
+   "cd3d740a0380334f590d21f8d1c4dc8c00ef27a7d693506026fb1de2a6c0802e"
+  ],
+  "ledger_rows": 220,
+  "verdicts": {
+   "INCONCLUSIVE": 26,
+   "REJECT": 194
+  },
+  "archive_cells": 1,
+  "archive_best": {
+   "fitness": -105.59899999999998,
+   "meta": {
+    "genesis": true
+   },
+   "parent_sha256": null,
+   "sha256": "cd3d740a0380334f590d21f8d1c4dc8c00ef27a7d693506026fb1de2a6c0802e"
+  },
+  "level": "O1_MICRO",
+  "champion_tier_s": 86.28049999999999
+ },
+ "step_evals": 220,
+ "speculative_rejects": 6,
+ "verdicts": {
+  "REJECT": 194,
+  "INCONCLUSIVE": 26
+ },
+ "stages": {
+  "tier_s": 194,
+  "tier_b": 26
+ }
+}
+markdownChunks {
+ "engine": {
+  "champion": "ee7a9f51384c4cf970c8b9b54249270636e6c0a67dfea99b797b2a17e1315ee2",
+  "promotions": [
+   "047fafdbc34a43ed024a6c00675a942f67d170717af4ce60c172c5a7a82a6fd2",
+   "ee7a9f51384c4cf970c8b9b54249270636e6c0a67dfea99b797b2a17e1315ee2"
+  ],
+  "ledger_rows": 281,
+  "verdicts": {
+   "INCONCLUSIVE": 35,
+   "KEEP": 2,
+   "REJECT": 244
+  },
+  "archive_cells": 2,
+  "archive_best": {
+   "fitness": -15.918975,
+   "meta": {
+    "tier_s": 11.9017
+   },
+   "parent_sha256": "047fafdbc34a43ed024a6c00675a942f67d170717af4ce60c172c5a7a82a6fd2",
+   "sha256": "ee7a9f51384c4cf970c8b9b54249270636e6c0a67dfea99b797b2a17e1315ee2"
+  },
+  "level": "O1_MICRO",
+  "champion_tier_s": 14.676000000000002
+ },
+ "step_evals": 280,
+ "speculative_rejects": 20,
+ "verdicts": {
+  "REJECT": 244,
+  "INCONCLUSIVE": 35,
+  "KEEP": 1
+ },
+ "stages": {
+  "tier_s": 244,
+  "tier_b": 35,
+  "admission": 1
+ }
+}

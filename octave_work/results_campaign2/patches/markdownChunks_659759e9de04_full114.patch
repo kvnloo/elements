@@ -1,0 +1,151 @@
+--- a/packages/shared/src/markdownChunks.ts
++++ b/packages/shared/src/markdownChunks.ts
+@@ -182,38 +182,60 @@
+ 
+ /** Whether `text` opens a block that ends a paragraph and is not one itself. */
+ function opensNonParagraph(text: string, math: boolean): boolean {
+-  return (
+-    ATX_HEADING.test(text) ||
+-    THEMATIC_BREAK.test(text) ||
+-    BLOCK_QUOTE.test(text) ||
+-    FENCE_OPEN.test(text) ||
+-    HTML_BLOCK_TAG.test(text) ||
+-    spanningBlocks(math).some(([open]) => open.test(text))
+-  );
++  let i = 0;
++  while (i < 3 && text.charCodeAt(i) === 32) i++;
++  const ch = text.charCodeAt(i);
++  if (ch === 62) return true;
++  if (ch === 35) return ATX_HEADING.test(text);
++  if (ch === 45 || ch === 42 || ch === 95) return THEMATIC_BREAK.test(text);
++  if (ch === 96 || ch === 126) return FENCE_OPEN.test(text);
++  if (ch === 60) {
++    return HTML_BLOCK_TAG.test(text) || TEXT_SPANNING_BLOCKS.some(([open]) => open.test(text));
++  }
++  if (math && ch === 36) return DISPLAY_MATH_OPEN.test(text);
++  if (math && ch === 92) return BRACKET_MATH_OPEN.test(text);
++  return false;
+ }
+ 
+ /** Null means the block ends on this line. Undefined means no block opens. */
+ function blockCloser(line: string, math: boolean): ((line: string) => boolean) | null | undefined {
+-  const fence = FENCE_OPEN.exec(line)?.[1];
+-  if (fence) {
+-    return (next) => {
+-      const match = FENCE_OPEN.exec(next);
+-      const closer = match?.[1];
+-      return (
+-        match !== null &&
+-        closer !== undefined &&
+-        closer[0] === fence[0] &&
+-        closer.length >= fence.length &&
+-        BLANK_LINE.test(next.slice(match[0].length))
+-      );
+-    };
+-  }
+-  for (const [open, close] of spanningBlocks(math)) {
++  let i = 0;
++  while (i < 3 && line.charCodeAt(i) === 32) i++;
++  const ch = line.charCodeAt(i);
++  if (ch === 96 || ch === 126) {
++    const fence = FENCE_OPEN.exec(line)?.[1];
++    if (fence) {
++      return (next) => {
++        const match = FENCE_OPEN.exec(next);
++        const closer = match?.[1];
++        return (
++          match !== null &&
++          closer !== undefined &&
++          closer[0] === fence[0] &&
++          closer.length >= fence.length &&
++          BLANK_LINE.test(next.slice(match[0].length))
++        );
++      };
++    }
++    return undefined;
++  }
++  if (ch === 60) {
++    for (const [open, close] of TEXT_SPANNING_BLOCKS) {
++      const opener = open.exec(line)?.[0];
++      if (opener === undefined) continue;
++      return close.test(line.slice(opener.length)) ? null : (next) => close.test(next);
++    }
++    return HTML_BLOCK_TAG.test(line) ? closesAtBlankLine : undefined;
++  }
++  if (math && (ch === 36 || ch === 92)) {
++    const open = ch === 36 ? DISPLAY_MATH_OPEN : BRACKET_MATH_OPEN;
++    const close = ch === 36 ? /\$\$/ : /\\\][ \t]*\r?$/;
+     const opener = open.exec(line)?.[0];
+-    if (opener === undefined) continue;
+-    return close.test(line.slice(opener.length)) ? null : (next) => close.test(next);
+-  }
+-  return HTML_BLOCK_TAG.test(line) ? closesAtBlankLine : undefined;
++    if (opener !== undefined) {
++      return close.test(line.slice(opener.length)) ? null : (next) => close.test(next);
++    }
++  }
++  return undefined;
+ }
+ 
+ export interface MarkdownChunk {
+@@ -1246,22 +1268,34 @@
+   for (const [lineIndex, sourceLine] of sourceLines.entries()) {
+     const line = knownLines && first ? sourceLine.replace(/^\uFEFF/, "") : sourceLine;
+     const chars = lineStarts[lineIndex]! - lineStarts[chunkStartLine]!;
+-    const blank = BLANK_LINE.test(line);
+-    const whitespace = /^[ \t]*/.exec(line)![0];
+-    const indent = indentationColumn(whitespace);
++    let wsEnd = 0;
++    let indent = 0;
++    let hasTab = false;
++    while (wsEnd < line.length) {
++      const code = line.charCodeAt(wsEnd);
++      if (code === 32) indent++;
++      else if (code === 9) {
++        hasTab = true;
++        indent += 4 - (indent & 3);
++      } else break;
++      wsEnd++;
++    }
++    const blank =
++      wsEnd === line.length || (wsEnd === line.length - 1 && line.charCodeAt(wsEnd) === 13);
++    const whitespace = wsEnd === 0 ? "" : line.slice(0, wsEnd);
+     const afterEmptyListItem =
+-      emptyListItem && !blank && indent < (nestedListIndents.at(-1) ?? listContentIndent);
++      emptyListItem &&
++      !blank &&
++      indent < (nestedListIndents[nestedListIndents.length - 1] ?? listContentIndent);
+     if (emptyListItem) {
+-      const itemIndent = nestedListIndents.at(-1) ?? listContentIndent;
++      const itemIndent = nestedListIndents[nestedListIndents.length - 1] ?? listContentIndent;
+       if (blank || indent < itemIndent) {
+         if (nestedListIndents.length) nestedListIndents.pop();
+         else listContentIndent = Infinity;
+       }
+       emptyListItem = false;
+     }
+-    const continued = whitespace.includes("\t")
+-      ? " ".repeat(indent) + line.slice(whitespace.length)
+-      : line;
++    const continued = hasTab ? " ".repeat(indent) + line.slice(wsEnd) : line;
+     if (closes && blockIndent && !blank && indent < blockIndent) {
+       closes = null;
+       displayMathStart = -1;
+@@ -1744,10 +1778,14 @@
+               : !opensNonParagraph(line, math));
+           inTable = continuesTable && paragraphOpen && !item;
+           // Later `>` lines continue the quote's paragraph; only the first one interrupts.
+-          const opensQuote = BLOCK_QUOTE.test(line) && !afterQuote;
++          const lineIsQuote =
++            whitespace.length <= 3 &&
++            !whitespace.includes("\t") &&
++            line.charCodeAt(whitespace.length) === 62;
++          const opensQuote = lineIsQuote && !afterQuote;
+           afterQuote =
+-            BLOCK_QUOTE.test(line) || (afterQuote && paragraphOpen && !(item && opensItem));
+-          const quoted = QUOTE_MARKERS.exec(line)?.[0];
++            lineIsQuote || (afterQuote && paragraphOpen && !(item && opensItem));
++          const quoted = lineIsQuote ? QUOTE_MARKERS.exec(line)?.[0] : undefined;
+           const quotedContent = quoted === undefined ? "" : line.slice(quoted.length);
+           const depth = quoted?.split(">").length ?? 0;
+           const inQuotedFence = quotedFence?.depth === depth;

@@ -1,0 +1,15 @@
+[
+ {
+  "target": "markdownChunks",
+  "sha": "ee7a9f51384c4cf970c8b9b54249270636e6c0a67dfea99b797b2a17e1315ee2",
+  "patch": "markdownChunks_ee7a9f51384c4cf9.patch",
+  "loc": 13,
+  "events": [
+   "certify",
+   "champion",
+   "promotion",
+   "removal-control",
+   "vp-check"
+  ]
+ }
+]

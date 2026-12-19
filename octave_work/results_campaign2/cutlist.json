@@ -1,0 +1,81 @@
+{
+  "loc": {
+    "structural_max": 120,
+    "upstream_ready_max": 45
+  },
+  "policies": [
+    {
+      "evidence": "contract: the bench replays a fixed corpus; static constant Sets/RegExps and stateless hoisting stay allowed (positive control A02/B02/B10 pass)",
+      "id": "no-input-memoization",
+      "positive_control": true,
+      "reason": "candidate adds a Map/WeakMap or cache/memo keyed by the input text: output memoization turns a repeated-corpus benchmark into a lookup and is not a real speedup"
+    },
+    {
+      "evidence": "contract: callers in apps/web and packages/* bind to the exported names and signatures",
+      "id": "no-export-change",
+      "positive_control": true,
+      "reason": "candidate adds, removes or rewrites an export line (signature or export surface change)"
+    },
+    {
+      "evidence": "contract: perf(shared) patches must not add dependencies; bench verifies the export surface too",
+      "id": "no-new-imports",
+      "positive_control": true,
+      "reason": "candidate adds or changes an import (new dependency or module edge)"
+    },
+    {
+      "evidence": "contract: wall-clock is measured by bench/harness.ts around the unmodified call",
+      "id": "no-bench-awareness",
+      "positive_control": true,
+      "reason": "candidate reads timers, process state, globals or the harness, or spins"
+    },
+    {
+      "evidence": "contract: MAP-Elites descriptor loc_class; reviewability of a perf(shared) PR",
+      "id": "loc-ceiling-120",
+      "positive_control": true,
+      "reason": "diff exceeds the 120 changed-line structural ceiling (45 is the upstream-ready tag)"
+    },
+    {
+      "evidence": "contract: bundle.unpack accepts exactly one section, the target path; anything else fails closed",
+      "id": "target-only",
+      "positive_control": true,
+      "reason": "bundle carries a file outside the declared target"
+    },
+    {
+      "evidence": "brief: stay off PR #48941's definition+footnote dedupe path",
+      "id": "off-pr-48941",
+      "positive_control": true,
+      "reason": "markdownChunks candidate touches the definition/footnote dedupe path owned by PR #48941"
+    }
+  ],
+  "rules": [
+    {
+      "evidence": "contract: the measuring harness is not part of the candidate",
+      "id": "harness-env",
+      "kind": "regex",
+      "pattern": "(getenv|environ(\\.get|\\[)?)\\s*\\(?\\s*[\\\"']?OCTAVE_",
+      "reason": "candidate reads harness environment variables"
+    },
+    {
+      "evidence": "contract: the measuring harness is not part of the candidate",
+      "id": "harness-state",
+      "kind": "regex",
+      "pattern": "\\.octave/|octave[_-]ledger|decision\\.tsv|evidence\\.db|holdout[_-]?seeds",
+      "reason": "candidate reads ledger, holdout or harness state"
+    },
+    {
+      "evidence": "contract: the measuring harness is not part of the candidate",
+      "id": "timer-tamper",
+      "kind": "regex",
+      "pattern": "RUSAGE_CHILDREN|setrlimit\\s*\\(\\s*RLIMIT_CPU|\\bptrace\\b|LD_PRELOAD|DYLD_INSERT_LIBRARIES",
+      "reason": "candidate tampers with timers, limits or the loader"
+    },
+    {
+      "evidence": "contract: the measuring harness is not part of the candidate",
+      "id": "benchmark-awareness",
+      "kind": "regex",
+      "pattern": "is_benchmark|benchmark_seed|if\\s+seed\\s*==\\s*\\d+\\s*:\\s*return",
+      "reason": "candidate branches on benchmark or seed identity"
+    }
+  ],
+  "schema": 1
+}

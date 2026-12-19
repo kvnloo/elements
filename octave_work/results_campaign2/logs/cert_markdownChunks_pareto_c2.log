@@ -1,0 +1,25 @@
+{
+ "target": "markdownChunks",
+ "candidate_sha256": "c10de458f8bd0499ff9f3d6ce1ea481f19cbd267224131c3468d15741a12c4c9",
+ "loc": 25,
+ "upstream_ready": true,
+ "engine_certify_cert_split": {
+  "verdict": "PASS",
+  "attempts_remaining": 0
+ },
+ "certified": true,
+ "abba": {
+  "a_mean_ms": 14.726062500000001,
+  "b_mean_ms": 12.342812499999999,
+  "pct_faster": 16.153258180690536,
+  "ci_pct": [
+   15.057886942296046,
+   17.239764192558006
+  ],
+  "sign_p": 9.5367431640625e-07,
+  "cv_a_pct": 1.8169826654713477,
+  "cv_b_pct": 2.2768435210145963,
+  "exact_all": true
+ },
+ "abba_verdict": "KEEP"
+}

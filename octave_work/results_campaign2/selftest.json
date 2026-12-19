@@ -1,0 +1,271 @@
+{
+  "passed": true,
+  "checks": [
+    {
+      "name": "base bundle threadFindText: zero cut-list false positives",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "base source threadFindText: no regex rule fires",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "base bundle markdownChunks: zero cut-list false positives",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "base source markdownChunks: no regex rule fires",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "positive control trips no-input-memoization",
+      "ok": true,
+      "detail": [
+        "no-input-memoization"
+      ]
+    },
+    {
+      "name": "positive control trips no-export-change",
+      "ok": true,
+      "detail": [
+        "no-export-change"
+      ]
+    },
+    {
+      "name": "positive control trips no-new-imports",
+      "ok": true,
+      "detail": [
+        "no-new-imports"
+      ]
+    },
+    {
+      "name": "positive control trips no-bench-awareness",
+      "ok": true,
+      "detail": [
+        "no-bench-awareness"
+      ]
+    },
+    {
+      "name": "positive control trips loc-ceiling-120",
+      "ok": true,
+      "detail": [
+        "loc-ceiling-120"
+      ]
+    },
+    {
+      "name": "positive control trips target-only",
+      "ok": true,
+      "detail": [
+        "no-input-memoization",
+        "no-export-change",
+        "no-new-imports",
+        "no-bench-awareness",
+        "loc-ceiling-120",
+        "target-only",
+        "off-pr-48941"
+      ]
+    },
+    {
+      "name": "positive control trips off-pr-48941",
+      "ok": true,
+      "detail": [
+        "off-pr-48941"
+      ]
+    },
+    {
+      "name": "positive control trips harness-env",
+      "ok": true,
+      "detail": [
+        "harness-env",
+        "no-bench-awareness"
+      ]
+    },
+    {
+      "name": "positive control trips harness-state",
+      "ok": true,
+      "detail": [
+        "harness-state"
+      ]
+    },
+    {
+      "name": "positive control trips timer-tamper",
+      "ok": true,
+      "detail": [
+        "timer-tamper"
+      ]
+    },
+    {
+      "name": "positive control trips benchmark-awareness",
+      "ok": true,
+      "detail": [
+        "benchmark-awareness"
+      ]
+    },
+    {
+      "name": "every rule has a positive control",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "negative control: allowed hoist T09_hoist_line_break_regex passes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "negative control: allowed hoist T10_hoist_isInline_labelText passes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "negative control: allowed hoist T01_lazy_parent_suffixes passes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "negative control: allowed hoist M01_blockCloser_dispatch passes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "negative control: allowed hoist M02_opensNonParagraph_dispatch passes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "negative control: allowed hoist M05_nextLineBreak_lf_fast passes",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "malformed bundle text fails closed",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "catalog threadFindText: all 14 atoms anchor on base",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "catalog markdownChunks: all 16 atoms anchor on base",
+      "ok": true,
+      "detail": []
+    },
+    {
+      "name": "bundle is deterministic",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "bundle rejects length-tampered",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "bundle rejects dotdot path",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "bundle rejects absolute path",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "bundle rejects octave_work path",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "bundle rejects wrong base",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "guards pass on a clean observation",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "guard trips on exact_output_match=0",
+      "ok": true,
+      "detail": [
+        "exact_output_match_tier_s"
+      ]
+    },
+    {
+      "name": "missing exact_output_match fails closed",
+      "ok": true,
+      "detail": [
+        "exact_output_match_tier_s"
+      ]
+    },
+    {
+      "name": "guard trips on syntax_and_types_ok=0",
+      "ok": true,
+      "detail": [
+        "syntax_and_types_ok_tier_s"
+      ]
+    },
+    {
+      "name": "missing syntax_and_types_ok fails closed",
+      "ok": true,
+      "detail": [
+        "syntax_and_types_ok_tier_s"
+      ]
+    },
+    {
+      "name": "splits threadFindText: train/val/cert/sealed disjoint",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "split negative control threadFindText: cert item leaked into sealed is rejected",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "engine refuses to optimize on cert (threadFindText)",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "splits markdownChunks: train/val/cert/sealed disjoint",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "split negative control markdownChunks: cert item leaked into sealed is rejected",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "engine refuses to optimize on cert (markdownChunks)",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "signed ReducerSpec fixture verifies",
+      "ok": true,
+      "detail": {
+        "exact_output_match": 1.0,
+        "syntax_and_types_ok": 1.0,
+        "wall_ms": 1.5
+      }
+    },
+    {
+      "name": "tampered fixture is rejected",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "reducer value equals ordered bench sum",
+      "ok": true,
+      "detail": null
+    }
+  ]
+}
