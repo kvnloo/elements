@@ -14852,7 +14852,9 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         for (let index = 0; index < 20; index++) yield* heartbeat(toolUseId, (index + 1) * 30);
       }
       // A machine sleep shows up as one heartbeat with a large elapsed time.
-      for (let index = 0; index < 3; index++) yield* heartbeat("toolu_bash_slept", (index + 1) * 30);
+      for (let index = 0; index < 3; index++) {
+        yield* heartbeat("toolu_bash_slept", (index + 1) * 30);
+      }
       yield* heartbeat("toolu_bash_slept", 1_800);
       for (let index = 0; index < 80; index++) {
         yield* heartbeat("toolu_agent", (index + 1) * 30, "Agent");
