@@ -316,7 +316,7 @@ describe("handoff budget", () => {
     const selected = selectHistory({
       messages: candidates,
       coverage: "thread",
-      budget: handoffByteCap(DEFAULT_HANDOFF_TOKEN_CAP),
+      budget: 192_000,
     });
     const kept = selected.messages.filter((m) => m.role === "user");
     assert.equal(kept.length, 232);
