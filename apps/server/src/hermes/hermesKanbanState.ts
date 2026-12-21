@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 /**
- * Ask-contract builders, B3 shallow-exit detector, and read-only Hermes Kanban / receipt readers.
- * Cards use `ask:t3:<threadId>` and `--assignee t3` (outside Hermes `dispatch_profiles`).
+ * Ask-contract builders, trackability + B3 shallow-exit detectors, and read-only Hermes Kanban /
+ * receipt readers. Cards use `ask:t3:<threadId>` and `--assignee t3` (outside Hermes dispatch).
  */
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -23,17 +23,11 @@ export const ASK_CONTRACT_FENCE = "ask-contract";
 const ASK_CONTRACT_VERSION = 1;
 export const ASK_REPEAT_AFTER_MS = 120_000;
 export const MAX_REVIEW_BOUNCES_PER_CARD = 2;
+const DUP_WINDOW_S = 7 * 86_400;
 
-type HermesAskMessageKind =
-  | "ask"
-  | "followup"
-  | "question"
-  | "chat"
-  | "relay"
-  | "drop"
-  | "context";
+type HermesAskMessageKind = "ask" | "followup" | "question" | "chat" | "relay" | "drop" | "context";
 
-interface HermesAskClause {
+export interface HermesAskClause {
   readonly n: number;
   readonly start: number;
   readonly end: number;
@@ -49,7 +43,7 @@ interface HermesAskContract {
   readonly items: ReadonlyArray<HermesAskClause>;
 }
 
-interface HermesKanbanCardRow {
+export interface HermesKanbanCardRow {
   readonly id: string;
   readonly board: string;
   readonly status: string;
@@ -58,8 +52,16 @@ interface HermesKanbanCardRow {
   readonly workspacePath: string | null;
   readonly branchName: string | null;
   readonly title: string;
+  readonly body: string;
   readonly createdAt: number | null;
   readonly completedAt: number | null;
+}
+
+interface HermesKanbanCommentRow {
+  readonly id: number;
+  readonly author: string;
+  readonly body: string;
+  readonly createdAt: number | null;
 }
 
 export interface HermesAskReviewReceipt {
@@ -73,6 +75,16 @@ export interface HermesAskReviewReceipt {
   readonly problems: ReadonlyArray<string>;
 }
 
+export interface HermesChangesRequestedEvent {
+  readonly eventId: number;
+  readonly card: string;
+  readonly board: string;
+  readonly reviewer: string;
+  readonly implementer: string | null;
+  readonly reason: string;
+  readonly createdAt: number;
+}
+
 type ShallowExitDecision =
   | { readonly triggered: false; readonly reason: string }
   | {
@@ -83,8 +95,10 @@ type ShallowExitDecision =
       readonly permissionDeflection: boolean;
     };
 
+const T3_CITATION_RE = /\[Assistant quote\]\(t3-citation:\/\/[^)]*\)\s*/gi;
+
 const RELAY_RE =
-  /^\s*(?:[\u2714\u2705\u23f8\u2716\u274c\u26a0\u{1F534}\u{1F7E2}]\ufe0f?\s*\[|\[(?:SYSTEM|system|cron|kanban|Hermes Kanban|ASYNC DELEGATION|IMPORTANT:|Background process|Note:|Delegat)|<(?:system|task-notification)|Kanban t_[0-9a-f]{8} (?:done|blocked)|Message from \u{1F916}|(?:You are the )?[\w-]+ meta-orchestrator,? tick\b)/u;
+  /^\s*(?:[\u2714\u2705\u23f8\u2716\u274c\u26a0\u{1F534}\u{1F7E2}]\ufe0f?\s*\[|\[(?:SYSTEM|system|cron|kanban|Hermes Kanban|ASYNC DELEGATION|IMPORTANT:|Background process|Note:|Delegat|z0live-lane)|<(?:system|SYSTEM_MESSAGE|task-notification|t3_code_instructions)|Kanban t_[0-9a-f]{8} (?:done|blocked)|Message from \u{1F916}|(?:You are the )?[\w-]+ meta-orchestrator,? tick\b)/u;
 
 const CHAT_RE =
   /^(?:ok(?:ay)?|k|kk|ya|yah|yea|yeah|yes|yep|yup|no|nope|nah|thanks|thank you|thx|ty|lol|lmao|nice|cool|great|perfect|sure|hm+|hmm+|wow|gm|gn|done|go|good|bet|word|fine|ack|right|ready|ok ready)[\s!.?]*$/i;
@@ -106,7 +120,7 @@ const IMPERATIVE_RE = new RegExp(
 const CLAUSE_VERB_RE = new RegExp(`(?:^|[.!?;\n]\\s*)(?:${VERBS})\\b`, "i");
 
 const QUESTION_RE =
-  /^(?:(?:ok(?:ay)?|cool|yo|hey|so|and|but|ya|yeah)[\s,&!.]+)*(?:what|why|how|when|where|who|which|is|are|was|were|did|does|do|has|have|had|whats|what's|hows|wheres|isnt|isn't|any)\b/i;
+  /^(?:(?:ok(?:ay)?|cool|yo|hey|so|and|but|ya|yeah)[\s,&!.]+)*(?:what|why|how|when|where|who|which|is|are|was|were|did|does|do|has|have|had|whats|what's|hows|wheres|isnt|isn't|any|will|would|could|should)\b/i;
 
 const QUICK_Q_RE = /^\s*(?:(?:ok(?:ay)?|so|yo|hey)[\s,]+)?(?:quick|one|small|a)?\s*question\b/i;
 
@@ -123,6 +137,18 @@ const PREAMBLE_RE = /^\s*(?:STANDING RULE FROM KEVIN|Kevin's standing rule)/i;
 const CLAUSE_SPLIT_RE =
   /(?<=[.!?])\s+|\n+|;\s*|\s+&\s*|(?<=\w)&(?=\w)|,?\s+and then\s+|,?\s+also\s+|,\s+and\s+|\s+(?:but|plus)\s+(?=\w)|\s+then\s+(?=[a-z]+\b)/gi;
 
+const HERMES_OR_T3_THING_RE =
+  /\b(?:hermes|gateway|plugins?|hooks?|kanban|dispatcher|cards?|profiles?|config(?:uration)?|cron|skills?|launchd|ask-intake|ask-gate|north-star|steward|sysgraph|t3code|t3)\b/i;
+
+const CHANGE_SIGNAL_RE =
+  /\b(?:change[sd]?|changing|fix(?:es)?|add|update|make|implement|remove|disable|enable|edit|patch|rewrite|switch|set|stop|build|wire|hook|configure|install|create|delete|rename|merge|migrate|refactor|bump|deploy|turn off|should(?:n'?t)?|must|needs? to|have to|let'?s|want|wanna)\b/i;
+
+const OUTLIVES_TURN_RE =
+  /\b(?:overnight|tomorrow|nightly|daily|weekly|every (?:day|hour|night|morning|week|\d+)|monitor|until|whenever|in the background|keep (?:an eye|watching|track)|track|other bots?|another (?:bot|machine|host|box)|other machines?|on (?:the )?(?:pc|studio|boat)|@pc|all (?:the )?(?:repos|projects|tasks|sessions|prs)|research|audit|migrate|set ?up|build|deploy|roll ?out|autonomously|continuously)\b/i;
+
+const MACHINE_WORK_RE =
+  /\b(?:make|fix|set ?up|get|configure|install|connect|wire up|hook (?:up|into)|enable|merge|delete|refactor|implement|build|add|remove|verify|test)\s+(?!sure\b)(?!(?:it|this|that|them|these|those)\b(?!\s+so\b))\w+(?:\s+so\b)?/i;
+
 const EXPLICIT_CHANGE_ACTION_RE =
   /\b(?:fix|build|implement|add|change|edit|patch|update|remove|delete|wire|create|merge|push|commit|deploy|refactor|migrate|install|enable|disable|set ?up|hook|make|write|port|replace|upgrade|clean ?up|strip|cut|ship|revert|restore|configure|switch)\b/i;
 
@@ -130,15 +156,30 @@ const PERMISSION_DEFLECTION_RE =
   /\b(?:want me to|should i|would you like me to|let me know if you want|say go\b|ready for me to|shall i|if you'd like,? i can|would you prefer i)\b/i;
 
 const NON_EDIT_MUTATION_CMD_RE =
-  /\b(?:git\s+(?:commit|push|merge|rebase|cherry-pick|checkout|branch|worktree|tag|reset)|gh\s+(?:pr|issue|release)\s+(?:create|merge|close|edit|comment|review)|hermes\s+kanban|launchctl|pc\s+deploy|pnpm|npm|bun|cargo|pytest|vitest|vp\s+test|ask_review\.py)\b/i;
+  /\b(?:git\s+(?:commit|push|merge|rebase|cherry-pick|checkout|branch|worktree|tag|reset)|gh\s+(?:pr|issue|release)\s+(?:create|merge|close|edit|comment|review)|hermes\s+kanban|launchctl|pc\s+deploy|pnpm|npm|bun|cargo|pytest|vitest|vp\s+test|ask_review\.py|apply_patch)\b/i;
+
+const MUTATING_DYNAMIC_TOOL_RE =
+  /(?:pull_request_merge|pull_request_create|pull_request_review|schedule_task|delegate_task|t3_thread_launch|t3_mcp_server_update|write_file|edit_file)$/i;
+
+const ASK_CONTRACT_FENCE_RE = new RegExp(`\`\`\`${ASK_CONTRACT_FENCE}\\n([\\s\\S]*?)\\n\`\`\``);
+const ASK_QUOTE_RE = /<!-- ask-quote -->\n([\s\S]*?)\n<!-- \/ask-quote -->/;
+const DEFAULT_CHECK_PREFIX_RE = /^kanban-ro\s+t_[0-9a-f]{8}\s+--comments\s+\|\s+grep\s+-Eq\b/;
 
 const PASTED_DOC_CHARS = 1500;
 const FOLLOWUP_NEW_ASK_WORDS = 6;
+const LONG_REQUEST_WORDS = 40;
 const DUP_MIN_CHARS = 30;
+const SHALLOW_MAX_TOOLS = 5;
+const SHALLOW_DEFLECTION_MAX_TOOLS = 8;
 const TERMINAL_CARD_STATUSES = new Set(["done", "archived"]);
 
 export function sha256Hex(text: string): string {
   return NodeCrypto.createHash("sha256").update(text, "utf8").digest("hex");
+}
+
+/** Strips T3 inline `[Assistant quote](t3-citation://...)` reply markup so only the user's words remain. */
+export function stripT3InlineCitations(text: string): string {
+  return text.replace(T3_CITATION_RE, "").trim();
 }
 
 function sanitizeKanbanKeyPart(raw: string): string {
@@ -175,7 +216,7 @@ export function classifyHumanMessage(text: string): {
   readonly kind: HermesAskMessageKind;
   readonly why: string;
 } {
-  const t = text.trim();
+  const t = stripT3InlineCitations(text);
   if (!t) return { kind: "chat", why: "empty" };
   if (t.startsWith("/")) return { kind: "chat", why: "slash command" };
   if (RELAY_RE.test(t)) return { kind: "relay", why: "system or bot relay" };
@@ -193,6 +234,9 @@ export function classifyHumanMessage(text: string): {
   const asks = ASK_PHRASE_RE.test(t) || IMPERATIVE_RE.test(t) || CLAUSE_VERB_RE.test(t);
   if (QUICK_Q_RE.test(t) && !ASK_PHRASE_RE.test(t)) {
     return { kind: "question", why: 'leading "quick question", no request phrase' };
+  }
+  if (QUESTION_RE.test(t) && t.includes("?") && !ASK_PHRASE_RE.test(t) && !IMPERATIVE_RE.test(t)) {
+    return { kind: "question", why: "leading question without directive" };
   }
   if (lead && (!asks || words.length <= FOLLOWUP_NEW_ASK_WORDS)) {
     return { kind: "followup", why: `follow-up lead "${lead[0].trim()}"` };
@@ -246,6 +290,46 @@ export function extractAskClauses(
     out.push({ start, end: start + trimmed.length, quote: trimmed });
   }
   return out;
+}
+
+/**
+ * Mirrors `ask_core.trackable(text)`: only complex/multi-step work, work that outlives the turn,
+ * concrete build/fix/hook/merge jobs, or Hermes/T3 changes earn a Kanban card. Pure rants, vents,
+ * questions, and one-line acknowledgements stay off the board to prevent rot.
+ */
+export function isTrackableAsk(text: string): {
+  readonly trackable: boolean;
+  readonly why: string;
+} {
+  const t = stripT3InlineCitations(text);
+  if (!t) return { trackable: false, why: "empty" };
+  const words = t.match(/[\w'#]+/g) ?? [];
+  const asked = ASK_PHRASE_RE.test(t);
+  const imperative = IMPERATIVE_RE.test(t);
+  if ((t.endsWith("?") || (QUESTION_RE.test(t) && t.includes("?"))) && !asked && !imperative) {
+    return { trackable: false, why: "question without directive" };
+  }
+  const requests = extractAskClauses(t).filter(
+    (clause) => IMPERATIVE_RE.test(clause.quote) || ASK_PHRASE_RE.test(clause.quote),
+  );
+  if (HERMES_OR_T3_THING_RE.test(t) && CHANGE_SIGNAL_RE.test(t) && (requests.length > 0 || asked)) {
+    return { trackable: true, why: "change to Hermes or T3" };
+  }
+  if (requests.length >= 2) {
+    return { trackable: true, why: `multi-step work (${requests.length} requests)` };
+  }
+  const outlives = OUTLIVES_TURN_RE.exec(t);
+  if (requests.length > 0 && outlives) {
+    return { trackable: true, why: `work outliving the turn ("${outlives[0]}")` };
+  }
+  const job = MACHINE_WORK_RE.exec(t);
+  if (requests.length > 0 && (asked || imperative) && job) {
+    return { trackable: true, why: `concrete task ("${job[0].trim()}")` };
+  }
+  if (requests.length > 0 && words.length >= LONG_REQUEST_WORDS) {
+    return { trackable: true, why: `long directive (${words.length} words)` };
+  }
+  return { trackable: false, why: "not complex tracked work or Hermes/T3 change" };
 }
 
 export function defaultDoneCheckForItem(cardId: string, n: number): string {
@@ -303,7 +387,7 @@ export function renderAskCardBody(
     "",
     "## Rules (enforced by plugins/ask-intake, not by goodwill)",
     "- Work cards are PARENTS of this card: `hermes kanban --board <b> link <work-card> <this-card>`.",
-    "- Every item starts with a default done-check (a comment `ITEM <n> DONE: <evidence>` citing a card, sha, URL or path). Replace it with a sharper one: `python3 tools/ask_review.py set-check <this-card> <n> \"<shell command>\"`.",
+    '- Every item starts with a default done-check (a comment `ITEM <n> DONE: <evidence>` citing a card, sha, URL or path). Replace it with a sharper one: `python3 tools/ask_review.py set-check <this-card> <n> "<shell command>"`.',
     "- Close only with `python3 tools/ask_review.py submit <this-card>`; an independent reviewer re-runs every check. A missing or failing item sends it back automatically.",
     "- Kevin's follow-ups land here as comments. Only review or Kevin's \"drop it\" closes this card.",
     "",
@@ -315,7 +399,8 @@ export function renderAskCardBody(
 }
 
 export function formatAskCardTitle(quote: string): string {
-  const lines = quote
+  const clean = stripT3InlineCitations(quote);
+  const lines = clean
     .split("\n")
     .map((line) => line.trim())
     .filter(Boolean);
@@ -326,20 +411,83 @@ export function formatAskCardTitle(quote: string): string {
 }
 
 export function priorityForAsk(quote: string): number {
-  return URGENT_RE.test(quote) ? 9 : 5;
+  return URGENT_RE.test(stripT3InlineCitations(quote)) ? 9 : 5;
 }
 
 export function askFingerprint(text: string): string {
-  const lines = text.split("\n").filter((line) => !PREAMBLE_RE.test(line));
-  const fp = lines
-    .join(" ")
-    .toLowerCase()
-    .replace(/\W+/g, " ")
-    .trim();
+  const clean = stripT3InlineCitations(text);
+  const lines = clean.split("\n").filter((line) => !PREAMBLE_RE.test(line));
+  const fp = lines.join(" ").toLowerCase().replace(/\W+/g, " ").trim();
   return fp.length >= DUP_MIN_CHARS ? fp : "";
 }
 
-/** True strictly for messages typed by a person on web/mobile, never agent/system/relay turns. */
+function parseAskContractFromBody(body: string): HermesAskContract | null {
+  const match = ASK_CONTRACT_FENCE_RE.exec(body);
+  if (!match?.[1]) return null;
+  try {
+    const parsed: unknown = JSON.parse(match[1]);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+    const rec = parsed as Record<string, unknown>;
+    if (!Array.isArray(rec["items"])) return null;
+    const items: HermesAskClause[] = [];
+    for (const raw of rec["items"]) {
+      if (typeof raw !== "object" || raw === null || Array.isArray(raw)) continue;
+      const item = raw as Record<string, unknown>;
+      const n = typeof item["n"] === "number" ? item["n"] : 0;
+      const quote = typeof item["quote"] === "string" ? item["quote"] : "";
+      if (n <= 0 || !quote) continue;
+      items.push({
+        n,
+        start: typeof item["start"] === "number" ? item["start"] : 0,
+        end: typeof item["end"] === "number" ? item["end"] : quote.length,
+        quote,
+        done_check: typeof item["done_check"] === "string" ? item["done_check"] : null,
+        status: "open",
+      });
+    }
+    return {
+      version: ASK_CONTRACT_VERSION,
+      quote_sha: typeof rec["quote_sha"] === "string" ? rec["quote_sha"] : "",
+      accepted: null,
+      items,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function findUnverifiedContractItems(
+  body: string,
+  comments: ReadonlyArray<HermesKanbanCommentRow>,
+): {
+  readonly total: number;
+  readonly unverifiedItems: ReadonlyArray<HermesAskClause>;
+} {
+  const contract = parseAskContractFromBody(body);
+  if (contract === null || contract.items.length === 0) {
+    return { total: 0, unverifiedItems: [] };
+  }
+  const commentText = comments.map((comment) => comment.body).join("\n");
+  const unverified: HermesAskClause[] = [];
+  for (const item of contract.items) {
+    const dc = (item.done_check ?? "").trim();
+    if (!dc) {
+      unverified.push(item);
+      continue;
+    }
+    if (DEFAULT_CHECK_PREFIX_RE.test(dc)) {
+      const doneRe = new RegExp(
+        `ITEM ${item.n} DONE: .*(?:t_[0-9a-f]{8}|[0-9a-f]{7,40}|https?://|/)`,
+      );
+      if (!doneRe.test(commentText)) {
+        unverified.push(item);
+      }
+    }
+  }
+  return { total: contract.items.length, unverifiedItems: unverified };
+}
+
+/** True strictly for messages typed by a person on web/mobile, never agent/system/relay/guest turns. */
 export function isHumanSurfaceUserMessage(
   message: Pick<
     OrchestrationV2ConversationMessage,
@@ -352,6 +500,8 @@ export function isHumanSurfaceUserMessage(
     | "delegatedCompletion"
     | "idleCompaction"
     | "notification"
+    | "workflowScript"
+    | "context"
   >,
 ): boolean {
   return (
@@ -363,15 +513,16 @@ export function isHumanSurfaceUserMessage(
     message.linkedSender === undefined &&
     message.delegatedCompletion === undefined &&
     message.idleCompaction === undefined &&
-    message.notification === undefined
+    message.notification === undefined &&
+    message.workflowScript === undefined &&
+    message.context?.guest === undefined
   );
 }
 
 /**
- * 0ms deterministic B3 shallow-exit detector (benchmarked at 76.2% precision / 6.2% false-block
- * rate on 159 real T3 turns): fires when an explicit change/fix/build request completes with 0
- * edits and <=5 tool calls (without a successful non-edit mutation command, unless the assistant
- * paused to ask permission).
+ * 0ms deterministic B3 shallow-exit detector: fires when an explicit change/fix/build directive
+ * completes with 0 file edits and shallow tool activity (<=5 tools without a mutation command, or
+ * <=8 tools when the assistant paused to ask permission). Deep runs (>8 tools) never bounce here.
  */
 export function detectShallowExit(input: {
   readonly userText: string;
@@ -386,7 +537,7 @@ export function detectShallowExit(input: {
   if (input.hasQueuedRuns) {
     return { triggered: false, reason: "queued run already waiting" };
   }
-  const trimmed = input.userText.trim();
+  const trimmed = stripT3InlineCitations(input.userText);
   const classification = classifyHumanMessage(trimmed);
   if (classification.kind !== "ask") {
     return { triggered: false, reason: `not an ask (${classification.kind})` };
@@ -394,7 +545,11 @@ export function detectShallowExit(input: {
   if (!EXPLICIT_CHANGE_ACTION_RE.test(trimmed)) {
     return { triggered: false, reason: "no explicit change verb" };
   }
-  if (trimmed.endsWith("?") && !ASK_PHRASE_RE.test(trimmed) && !IMPERATIVE_RE.test(trimmed)) {
+  if (
+    (trimmed.endsWith("?") || (QUESTION_RE.test(trimmed) && trimmed.includes("?"))) &&
+    !ASK_PHRASE_RE.test(trimmed) &&
+    !IMPERATIVE_RE.test(trimmed)
+  ) {
     return { triggered: false, reason: "question without directive" };
   }
 
@@ -406,8 +561,9 @@ export function detectShallowExit(input: {
     if (item.type === "file_change") {
       editCount += 1;
       toolCount += 1;
-    } else if (item.type === "checkpoint" && item.files.length > 0) {
-      editCount += item.files.length;
+    } else if (item.type === "checkpoint") {
+      const cpFiles = item.files.length > 0 ? item.files.length : (item.filesTotal?.count ?? 0);
+      if (cpFiles > 0) editCount += cpFiles;
     } else if (item.type === "command_execution") {
       toolCount += 1;
       const ok =
@@ -424,6 +580,14 @@ export function detectShallowExit(input: {
       item.type === "dynamic_tool"
     ) {
       toolCount += 1;
+      if (
+        item.type === "dynamic_tool" &&
+        item.status === "completed" &&
+        item.toolName !== null &&
+        MUTATING_DYNAMIC_TOOL_RE.test(item.toolName)
+      ) {
+        hasSuccessfulMutationCmd = true;
+      }
     }
   }
 
@@ -431,7 +595,10 @@ export function detectShallowExit(input: {
   if (editCount > 0) {
     return { triggered: false, reason: `edited ${editCount} file(s)` };
   }
-  if (toolCount > 5 && !permissionDeflection) {
+  if (toolCount > SHALLOW_DEFLECTION_MAX_TOOLS) {
+    return { triggered: false, reason: `deep run (${toolCount} tool calls)` };
+  }
+  if (toolCount > SHALLOW_MAX_TOOLS && !permissionDeflection) {
     return { triggered: false, reason: `deep run (${toolCount} tool calls)` };
   }
   if (hasSuccessfulMutationCmd && !permissionDeflection) {
@@ -475,6 +642,28 @@ export function resolveAsksIntakeStateDir(
   return NodePath.join(homedir, ".local", "state", "asks", "intake");
 }
 
+export function resolveAskReviewScriptPath(
+  environment: NodeJS.ProcessEnv = process.env,
+  homedir: string = NodeOS.homedir(),
+): string | null {
+  const explicit = environment["T3_ASK_REVIEW_SCRIPT"]?.trim();
+  if (explicit) {
+    const resolved = explicit.startsWith("~/")
+      ? NodePath.join(homedir, explicit.slice(2))
+      : explicit;
+    return NodeFS.existsSync(resolved) ? resolved : null;
+  }
+  const defaultPath = NodePath.join(
+    homedir,
+    "workspace",
+    "repos",
+    "home",
+    "tools",
+    "ask_review.py",
+  );
+  return NodeFS.existsSync(defaultPath) ? defaultPath : null;
+}
+
 export function resolveHermesKanbanBinary(
   settingsBinaryPath: string | null | undefined,
   environment: NodeJS.ProcessEnv = process.env,
@@ -497,6 +686,7 @@ export function hasLocalHermesKanbanStore(kanbanHome: string): boolean {
 export function sanitizeHermesKanbanEnv(
   baseEnv: NodeJS.ProcessEnv,
   kanbanHome: string,
+  intakeStateDir: string,
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(baseEnv)) {
@@ -507,16 +697,27 @@ export function sanitizeHermesKanbanEnv(
       k !== "HERMES_KANBAN_BOARD" &&
       k !== "HERMES_KANBAN_WORKSPACE" &&
       k !== "HERMES_KANBAN_BRANCH" &&
-      k !== "HERMES_KANBAN_RUN_ID"
+      k !== "HERMES_KANBAN_RUN_ID" &&
+      k !== "HERMES_PROFILE" &&
+      k !== "HERMES_DELEGATED_CHILD_CONTEXT"
     ) {
       env[k] = v;
     }
   }
   env["HERMES_KANBAN_HOME"] = kanbanHome;
+  env["ASK_KANBAN_HOME"] = kanbanHome;
+  env["ASK_INTAKE_STATE"] = intakeStateDir;
   return env;
 }
 
-function listBoardDbs(kanbanHome: string): ReadonlyArray<{ readonly board: string; readonly dbPath: string }> {
+function boardDbPath(kanbanHome: string, board: string): string {
+  if (!board || board === "default") return NodePath.join(kanbanHome, "kanban.db");
+  return NodePath.join(kanbanHome, "kanban", "boards", board, "kanban.db");
+}
+
+function listBoardDbs(
+  kanbanHome: string,
+): ReadonlyArray<{ readonly board: string; readonly dbPath: string }> {
   const dbs: Array<{ board: string; dbPath: string }> = [];
   const defaultDb = NodePath.join(kanbanHome, "kanban.db");
   if (NodeFS.existsSync(defaultDb)) {
@@ -551,6 +752,7 @@ function rowToCard(board: string, raw: Record<string, unknown>): HermesKanbanCar
     workspacePath: typeof raw["workspace_path"] === "string" ? raw["workspace_path"] : null,
     branchName: typeof raw["branch_name"] === "string" ? raw["branch_name"] : null,
     title: typeof raw["title"] === "string" ? raw["title"] : "",
+    body: typeof raw["body"] === "string" ? raw["body"] : "",
     createdAt: typeof raw["created_at"] === "number" ? raw["created_at"] : null,
     completedAt: typeof raw["completed_at"] === "number" ? raw["completed_at"] : null,
   };
@@ -566,7 +768,7 @@ export function readHermesKanbanCardById(
       db = new NodeSqlite.DatabaseSync(dbPath, { readOnly: true });
       const row = db
         .prepare(
-          "SELECT id, status, assignee, idempotency_key, workspace_path, branch_name, title, created_at, completed_at FROM tasks WHERE id = ? LIMIT 1",
+          "SELECT id, status, assignee, idempotency_key, workspace_path, branch_name, title, body, created_at, completed_at FROM tasks WHERE id = ? LIMIT 1",
         )
         .get(cardId) as Record<string, unknown> | undefined;
       if (row) return rowToCard(board, row);
@@ -590,7 +792,7 @@ export function readHermesKanbanCardsByPrefix(
       db = new NodeSqlite.DatabaseSync(dbPath, { readOnly: true });
       const rows = db
         .prepare(
-          "SELECT id, status, assignee, idempotency_key, workspace_path, branch_name, title, created_at, completed_at FROM tasks WHERE idempotency_key LIKE ? ORDER BY created_at DESC",
+          "SELECT id, status, assignee, idempotency_key, workspace_path, branch_name, title, body, created_at, completed_at FROM tasks WHERE idempotency_key LIKE ? ORDER BY created_at DESC",
         )
         .all(`${keyPrefix}%`) as Array<Record<string, unknown>>;
       for (const raw of rows) {
@@ -604,6 +806,110 @@ export function readHermesKanbanCardsByPrefix(
     }
   }
   return out;
+}
+
+export function readHermesKanbanComments(
+  kanbanHome: string,
+  board: string,
+  cardId: string,
+): ReadonlyArray<HermesKanbanCommentRow> {
+  const dbPath = boardDbPath(kanbanHome, board);
+  if (!NodeFS.existsSync(dbPath)) return [];
+  let db: NodeSqlite.DatabaseSync | null = null;
+  try {
+    db = new NodeSqlite.DatabaseSync(dbPath, { readOnly: true });
+    const rows = db
+      .prepare(
+        "SELECT id, author, body, created_at FROM task_comments WHERE task_id = ? ORDER BY id ASC",
+      )
+      .all(cardId) as Array<Record<string, unknown>>;
+    return rows.map((row) => ({
+      id: typeof row["id"] === "number" ? row["id"] : 0,
+      author: typeof row["author"] === "string" ? row["author"] : "",
+      body: typeof row["body"] === "string" ? row["body"] : "",
+      createdAt: typeof row["created_at"] === "number" ? row["created_at"] : null,
+    }));
+  } catch {
+    return [];
+  } finally {
+    db?.close();
+  }
+}
+
+/** Matches `ask_core.open_duplicate`: finds an open ask card from the last 7 days with the same fingerprint. */
+export function findOpenDuplicateAskCard(
+  kanbanHome: string,
+  text: string,
+  nowSec: number,
+): HermesKanbanCardRow | null {
+  const fp = askFingerprint(text);
+  if (!fp) return null;
+  const since = nowSec - DUP_WINDOW_S;
+  for (const { board, dbPath } of listBoardDbs(kanbanHome)) {
+    let db: NodeSqlite.DatabaseSync | null = null;
+    try {
+      db = new NodeSqlite.DatabaseSync(dbPath, { readOnly: true });
+      const rows = db
+        .prepare(
+          "SELECT id, status, assignee, idempotency_key, workspace_path, branch_name, title, body, created_at, completed_at FROM tasks WHERE idempotency_key LIKE ? AND created_at >= ? AND status NOT IN ('done', 'archived') ORDER BY created_at DESC",
+        )
+        .all(`${ASK_KEY_PREFIX}%`, since) as Array<Record<string, unknown>>;
+      for (const raw of rows) {
+        const card = rowToCard(board, raw);
+        if (!card) continue;
+        const quoteMatch = ASK_QUOTE_RE.exec(card.body);
+        if (quoteMatch?.[1] && askFingerprint(quoteMatch[1]) === fp) {
+          return card;
+        }
+      }
+    } catch {
+      continue;
+    } finally {
+      db?.close();
+    }
+  }
+  return null;
+}
+
+/** Reads the newest native Hermes `changes_requested` event (`sdlc-review` / `kanban_request_changes`). */
+export function readLatestChangesRequestedEvent(
+  kanbanHome: string,
+  board: string,
+  cardId: string,
+): HermesChangesRequestedEvent | null {
+  const dbPath = boardDbPath(kanbanHome, board);
+  if (!NodeFS.existsSync(dbPath)) return null;
+  let db: NodeSqlite.DatabaseSync | null = null;
+  try {
+    db = new NodeSqlite.DatabaseSync(dbPath, { readOnly: true });
+    const row = db
+      .prepare(
+        "SELECT id, payload, created_at FROM task_events WHERE task_id = ? AND kind = 'changes_requested' ORDER BY id DESC LIMIT 1",
+      )
+      .get(cardId) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const eventId = typeof row["id"] === "number" ? row["id"] : 0;
+    const createdAt = typeof row["created_at"] === "number" ? row["created_at"] : 0;
+    const rawPayload = typeof row["payload"] === "string" ? row["payload"] : "{}";
+    const parsed: unknown = JSON.parse(rawPayload);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+    const rec = parsed as Record<string, unknown>;
+    const reason = typeof rec["reason"] === "string" ? rec["reason"].trim() : "";
+    if (!reason || eventId <= 0) return null;
+    return {
+      eventId,
+      card: cardId,
+      board,
+      reviewer: typeof rec["reviewer"] === "string" && rec["reviewer"] ? rec["reviewer"] : "matt",
+      implementer: typeof rec["implementer"] === "string" ? rec["implementer"] : null,
+      reason,
+      createdAt,
+    };
+  } catch {
+    return null;
+  } finally {
+    db?.close();
+  }
 }
 
 export function readAskReviewReceipt(
@@ -624,7 +930,9 @@ export function readAskReviewReceipt(
     const at = typeof rec["at"] === "number" ? rec["at"] : 0;
     const bodySha = typeof rec["body_sha"] === "string" ? rec["body_sha"] : "";
     const problems = Array.isArray(rec["problems"])
-      ? rec["problems"].filter((item): item is string => typeof item === "string" && item.trim() !== "")
+      ? rec["problems"].filter(
+          (item): item is string => typeof item === "string" && item.trim() !== "",
+        )
       : [];
     if (!card) return null;
     return { card, board, verdict, reviewer, owner, at, body_sha: bodySha, problems };
@@ -643,7 +951,7 @@ export function appendAskIntakeJournalRow(
       NodeFS.mkdirSync(intakeStateDir, { recursive: true });
     }
     const journalPath = NodePath.join(intakeStateDir, "journal.jsonl");
-    const line = `${JSON.stringify({ ...row, at: nowSec })}\n`;
+    const line = `${JSON.stringify({ ...row, ts: row["ts"] ?? nowSec, at: nowSec })}\n`;
     NodeFS.appendFileSync(journalPath, line, "utf8");
   } catch {
     // Journal append is observational; never break a T3 turn over it.

@@ -1,7 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 /**
  * Bridges human T3 threads into Hermes Kanban (`ask:t3:<threadId>`, `--assignee t3`), runs the
- * 0ms B3 shallow-exit check, and bounces independent reviewer FAIL receipts back into the thread.
+ * 0ms B3 shallow-exit + contract-closeout checks, and bounces reviewer FAILs back into the thread.
  * Inert when no local Hermes Kanban store or enabled Hermes instance exists, or bridge is off.
  */
 import * as NodeFS from "node:fs";
@@ -16,6 +16,7 @@ import {
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
+  type OrchestrationV2TurnItem,
 } from "@t3tools/contracts";
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment";
 import { spawnAndCollect } from "@t3tools/provider-core/server/snapshotProbe";
@@ -51,11 +52,14 @@ import {
   buildAskContract,
   classifyHumanMessage,
   detectShallowExit,
+  findOpenDuplicateAskCard,
+  findUnverifiedContractItems,
   formatAskCardTitle,
   hasLocalHermesKanbanStore,
   HERMES_KANBAN_T3_ASSIGNEE,
   isHumanSurfaceUserMessage,
   isTerminalKanbanStatus,
+  isTrackableAsk,
   kanbanIdempotencyKeyForThread,
   MAX_REVIEW_BOUNCES_PER_CARD,
   priorityForAsk,
@@ -63,13 +67,19 @@ import {
   readAskReviewReceipt,
   readHermesKanbanCardById,
   readHermesKanbanCardsByPrefix,
+  readHermesKanbanComments,
+  readLatestChangesRequestedEvent,
   renderAskCardBody,
+  resolveAskReviewScriptPath,
   resolveAsksIntakeStateDir,
   resolveHermesKanbanBinary,
   resolveHermesKanbanHome,
   sanitizeHermesKanbanEnv,
+  sha256Hex,
+  stripT3InlineCitations,
   threadIdFromAskKey,
-  type HermesAskReviewReceipt,
+  type HermesAskClause,
+  type HermesKanbanCardRow,
 } from "./hermesKanbanState.ts";
 
 const STATE_FILENAME = "hermes-kanban-bridge.json";
@@ -77,6 +87,9 @@ const CLI_TIMEOUT = Duration.seconds(30);
 const REVIEW_SWEEP_INTERVAL = Duration.seconds(15);
 const MAX_HISTORY_IDS = 50;
 const MAX_RECEIPT_IDS = 20;
+const SHALLOW_BOUNCE_PREFIX = "hermes-kanban:shallow-bounce:";
+const CLOSEOUT_BOUNCE_PREFIX = "hermes-kanban:closeout:";
+const REVIEW_FAIL_BOUNCE_PREFIX = "hermes-kanban:review-fail:";
 
 const ThreadBridgeRecord = Schema.Struct({
   cardId: Schema.String,
@@ -85,7 +98,10 @@ const ThreadBridgeRecord = Schema.Struct({
   lastAskText: Schema.String,
   lastAskAtMs: Schema.Finite,
   ingestedMessageIds: Schema.Array(Schema.String),
+  processedRunIds: Schema.optional(Schema.Array(Schema.String)),
   shallowBouncedMessageIds: Schema.Array(Schema.String),
+  closeoutBouncedCardIds: Schema.optional(Schema.Array(Schema.String)),
+  droppedCardIds: Schema.optional(Schema.Array(Schema.String)),
   deliveredReviewReceipts: Schema.Array(Schema.String),
   reviewBounceCount: Schema.Finite,
 });
@@ -109,24 +125,35 @@ class HermesKanbanCliError extends Schema.TaggedError<
 
 const EMPTY_STATE: PersistedBridgeState = { version: 1, threads: {} };
 
-function appendBounded(list: ReadonlyArray<string>, value: string, max: number): ReadonlyArray<string> {
+function appendBounded(
+  list: ReadonlyArray<string>,
+  value: string,
+  max: number,
+): ReadonlyArray<string> {
   if (list.includes(value)) return list;
   const next = [...list, value];
   return next.length <= max ? next : next.slice(next.length - max);
 }
 
-function extractCardId(parsed: unknown): string | null {
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
-  const id = (parsed as Record<string, unknown>)["id"];
-  return typeof id === "string" && id.trim() !== "" ? id.trim() : null;
+interface CreatedCardResult {
+  readonly id: string;
+  readonly reused: boolean;
 }
 
-function parseCreatedCardId(stdout: string): string | null {
+function extractCreatedCardResult(parsed: unknown): CreatedCardResult | null {
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+  const rec = parsed as Record<string, unknown>;
+  const id = rec["id"];
+  if (typeof id !== "string" || id.trim() === "") return null;
+  return { id: id.trim(), reused: rec["reused"] === true };
+}
+
+function parseCreatedCardResult(stdout: string): CreatedCardResult | null {
   const trimmed = stdout.trim();
   if (!trimmed) return null;
   try {
-    const id = extractCardId(JSON.parse(trimmed));
-    if (id) return id;
+    const res = extractCreatedCardResult(JSON.parse(trimmed));
+    if (res) return res;
   } catch {
     // Fall through if leading log/banner lines preceded the JSON object.
   }
@@ -134,8 +161,8 @@ function parseCreatedCardId(stdout: string): string | null {
   const lastBrace = trimmed.lastIndexOf("}");
   if (firstBrace !== -1 && lastBrace > firstBrace) {
     try {
-      const id = extractCardId(JSON.parse(trimmed.slice(firstBrace, lastBrace + 1)));
-      if (id) return id;
+      const res = extractCreatedCardResult(JSON.parse(trimmed.slice(firstBrace, lastBrace + 1)));
+      if (res) return res;
     } catch {
       // Fall through to line scan.
     }
@@ -146,13 +173,62 @@ function parseCreatedCardId(stdout: string): string | null {
     .filter(Boolean);
   for (let i = lines.length - 1; i >= 0; i -= 1) {
     try {
-      const id = extractCardId(JSON.parse(lines[i]!));
-      if (id) return id;
+      const res = extractCreatedCardResult(JSON.parse(lines[i]!));
+      if (res) return res;
     } catch {
       continue;
     }
   }
   return null;
+}
+
+function summarizeRunWorkForComment(
+  run: OrchestrationV2Run,
+  runItems: ReadonlyArray<OrchestrationV2TurnItem>,
+): string {
+  const editedFiles = new Set<string>();
+  let commandCount = 0;
+  let failedCommands = 0;
+  for (const item of runItems) {
+    if (item.type === "file_change") {
+      editedFiles.add(item.fileName);
+    } else if (item.type === "checkpoint") {
+      for (const file of item.files) {
+        editedFiles.add(file.path);
+      }
+    } else if (item.type === "command_execution") {
+      commandCount += 1;
+      if (
+        (item.exitCode !== undefined && item.exitCode !== 0) ||
+        item.outputIndicatesFailure === true
+      ) {
+        failedCommands += 1;
+      }
+    }
+  }
+  const fileList = [...editedFiles].slice(0, 12);
+  const filesSummary =
+    fileList.length > 0
+      ? `edited ${editedFiles.size} file(s): ${fileList.join(", ")}`
+      : "0 file_change items recorded";
+  return `T3 run ${run.id} completed (${filesSummary}; ${commandCount} shell command(s), ${failedCommands} non-zero). Awaiting clause-by-clause ITEM <n> DONE verification and ask_review.py submit.`;
+}
+
+function recordFromBoardCard(card: HermesKanbanCardRow, threadId: string): ThreadBridgeRecord {
+  return {
+    cardId: card.id,
+    board: card.board,
+    idempotencyKey: card.idempotencyKey ?? kanbanIdempotencyKeyForThread(threadId),
+    lastAskText: card.title,
+    lastAskAtMs: (card.createdAt ?? 0) * 1000,
+    ingestedMessageIds: [],
+    processedRunIds: [],
+    shallowBouncedMessageIds: [],
+    closeoutBouncedCardIds: [],
+    droppedCardIds: [],
+    deliveredReviewReceipts: [],
+    reviewBounceCount: 0,
+  };
 }
 
 interface HermesKanbanServiceShape {
@@ -170,7 +246,9 @@ interface BridgeRuntime {
   readonly binary: string;
   readonly kanbanHome: string;
   readonly intakeStateDir: string;
+  readonly askReviewScript: string | null;
   readonly shallowBounceEnabled: boolean;
+  readonly closeoutBounceEnabled: boolean;
   readonly env: NodeJS.ProcessEnv;
 }
 
@@ -227,28 +305,32 @@ const make = Effect.gen(function* () {
     }
     const binary = resolveHermesKanbanBinary(instance?.settings.binaryPath, mergedEnv);
     const intakeStateDir = resolveAsksIntakeStateDir(mergedEnv);
+    const askReviewScript = resolveAskReviewScriptPath(mergedEnv);
     const shallowBounceEnabled =
       (mergedEnv["T3_HERMES_KANBAN_SHALLOW_BOUNCE"] ?? "").trim().toLowerCase() !== "off";
+    const closeoutBounceEnabled =
+      (mergedEnv["T3_HERMES_KANBAN_CLOSEOUT_BOUNCE"] ?? "").trim().toLowerCase() !== "off";
     return {
       binary,
       kanbanHome,
       intakeStateDir,
+      askReviewScript,
       shallowBounceEnabled,
-      env: sanitizeHermesKanbanEnv(mergedEnv, kanbanHome),
+      closeoutBounceEnabled,
+      env: sanitizeHermesKanbanEnv(mergedEnv, kanbanHome, intakeStateDir),
     };
   });
 
-  const runKanbanCli = Effect.fn("HermesKanbanService.runKanbanCli")(function* (
-    runtime: BridgeRuntime,
+  const runCommand = Effect.fn("HermesKanbanService.runCommand")(function* (
+    binary: string,
     args: ReadonlyArray<string>,
+    env: NodeJS.ProcessEnv,
   ) {
-    const spawnCommand = yield* resolveSpawnCommand(runtime.binary, ["kanban", ...args], {
-      env: runtime.env,
-    });
+    const spawnCommand = yield* resolveSpawnCommand(binary, [...args], { env });
     const result = yield* spawnAndCollect(
-      runtime.binary,
+      binary,
       ChildProcess.make(spawnCommand.command, spawnCommand.args, {
-        env: runtime.env,
+        env,
         shell: spawnCommand.shell,
       }),
     ).pipe(
@@ -257,11 +339,14 @@ const make = Effect.gen(function* () {
     );
     if (result.code !== 0) {
       return yield* new HermesKanbanCliError({
-        detail: `hermes kanban ${args[0] ?? ""} exited ${result.code}: ${(result.stderr || result.stdout).trim().slice(-300)}`,
+        detail: `${binary} ${args[0] ?? ""} exited ${result.code}: ${(result.stderr || result.stdout).trim().slice(-300)}`,
       });
     }
     return result.stdout;
   });
+
+  const runKanbanCli = (runtime: BridgeRuntime, args: ReadonlyArray<string>) =>
+    runCommand(runtime.binary, ["kanban", ...args], runtime.env);
 
   const withTempBodyFile = <A, E>(body: string, use: (filePath: string) => Effect.Effect<A, E>) =>
     Effect.acquireUseRelease(
@@ -286,11 +371,44 @@ const make = Effect.gen(function* () {
         }),
     );
 
+  const findLiveOpenCardForThread = (
+    kanbanHome: string,
+    threadId: string,
+    existing: ThreadBridgeRecord | undefined,
+  ): { readonly record: ThreadBridgeRecord; readonly card: HermesKanbanCardRow } | null => {
+    if (existing?.cardId) {
+      const live = readHermesKanbanCardById(kanbanHome, existing.cardId);
+      if (live !== null && !isTerminalKanbanStatus(live.status)) {
+        return { record: existing, card: live };
+      }
+    }
+    // Recover open ask:t3:<threadId> cards directly from SQLite after server restart before sweep runs.
+    const prefix = kanbanIdempotencyKeyForThread(threadId);
+    const boardMatches = readHermesKanbanCardsByPrefix(kanbanHome, prefix).filter(
+      (candidate) =>
+        !isTerminalKanbanStatus(candidate.status) &&
+        threadIdFromAskKey(candidate.idempotencyKey) === threadId,
+    );
+    const recovered = boardMatches[0];
+    if (!recovered) return null;
+    return {
+      record: existing
+        ? {
+            ...existing,
+            cardId: recovered.id,
+            board: recovered.board,
+            idempotencyKey: recovered.idempotencyKey ?? prefix,
+          }
+        : recordFromBoardCard(recovered, threadId),
+      card: recovered,
+    };
+  };
+
   const handleUserMessage = (message: OrchestrationV2ConversationMessage) =>
     mutex.withPermits(1)(
       Effect.gen(function* () {
         if (!isHumanSurfaceUserMessage(message)) return;
-        const text = message.text.trim();
+        const text = stripT3InlineCitations(message.text);
         if (!text) return;
 
         const runtime = yield* resolveRuntime;
@@ -316,32 +434,28 @@ const make = Effect.gen(function* () {
         const { kind, why } = classifyHumanMessage(text);
         if (kind === "relay" || kind === "chat") return;
 
-        const liveCard =
-          existing === undefined
-            ? null
-            : readHermesKanbanCardById(runtime.kanbanHome, existing.cardId);
-        const hasOpenCard =
-          existing !== undefined && liveCard !== null && !isTerminalKanbanStatus(liveCard.status);
-
-        if (hasOpenCard) {
+        const openMatch = findLiveOpenCardForThread(runtime.kanbanHome, message.threadId, existing);
+        if (openMatch !== null) {
           if (kind === "question") return;
+          const active = openMatch.record;
           const nowMs = yield* Clock.currentTimeMillis;
           const nowSec = Math.floor(nowMs / 1000);
+          const textSha = sha256Hex(text);
           const fp = askFingerprint(text);
           const isRepeat =
             fp !== "" &&
-            fp === askFingerprint(existing.lastAskText) &&
-            nowMs - existing.lastAskAtMs > ASK_REPEAT_AFTER_MS;
+            fp === askFingerprint(active.lastAskText) &&
+            nowMs - active.lastAskAtMs > ASK_REPEAT_AFTER_MS;
 
           if (kind === "drop") {
             yield* runKanbanCli(runtime, [
               "--board",
-              existing.board,
+              active.board,
               "comment",
               "--author",
               "kevin",
               "--",
-              existing.cardId,
+              active.cardId,
               `Kevin: drop it (${message.creationSource} to ${HERMES_KANBAN_T3_ASSIGNEE}, verbatim):\n\n${quoteBlock(text)}`,
             ]);
             appendAskIntakeJournalRow(
@@ -351,33 +465,45 @@ const make = Effect.gen(function* () {
                 session_id: message.threadId,
                 platform: message.creationSource,
                 message_id: message.id,
-                key: existing.idempotencyKey,
+                chars: text.length,
+                text_sha: textSha,
+                key: active.idempotencyKey,
                 kind,
                 why,
                 outcome: "drop",
-                card: existing.cardId,
-                board: existing.board,
+                card: active.cardId,
+                board: active.board,
               },
               nowSec,
+            );
+            // Journal row with outcome="drop" unlocks ask_core.may_close; archive the card so a fresh ask starts cleanly.
+            yield* runKanbanCli(runtime, ["--board", active.board, "archive", active.cardId]).pipe(
+              Effect.catchCause((cause) =>
+                Effect.logWarning("Failed to archive dropped T3 ask card", {
+                  cardId: active.cardId,
+                  threadId: message.threadId,
+                  cause,
+                }),
+              ),
             );
           } else if (isRepeat) {
             yield* runKanbanCli(runtime, [
               "--board",
-              existing.board,
+              active.board,
               "comment",
               "--author",
               "ask-intake",
               "--",
-              existing.cardId,
+              active.cardId,
               `Kevin repeated this verbatim (${message.creationSource} to ${HERMES_KANBAN_T3_ASSIGNEE}). Priority raised to 9.\n\n${quoteBlock(text)}`,
             ]);
             yield* runKanbanCli(runtime, [
               "--board",
-              existing.board,
+              active.board,
               "edit",
               "--priority",
               "9",
-              existing.cardId,
+              active.cardId,
             ]);
             appendAskIntakeJournalRow(
               runtime.intakeStateDir,
@@ -386,12 +512,14 @@ const make = Effect.gen(function* () {
                 session_id: message.threadId,
                 platform: message.creationSource,
                 message_id: message.id,
-                key: existing.idempotencyKey,
+                chars: text.length,
+                text_sha: textSha,
+                key: active.idempotencyKey,
                 kind: "ask",
                 why: "verbatim repeat in T3 thread",
                 outcome: "repeat",
-                card: existing.cardId,
-                board: existing.board,
+                card: active.cardId,
+                board: active.board,
                 priority: 9,
               },
               nowSec,
@@ -400,12 +528,12 @@ const make = Effect.gen(function* () {
             const label = kind === "context" ? "Kevin pasted (context)" : "Kevin follow-up";
             yield* runKanbanCli(runtime, [
               "--board",
-              existing.board,
+              active.board,
               "comment",
               "--author",
               "kevin",
               "--",
-              existing.cardId,
+              active.cardId,
               `${label} (${message.creationSource} to ${HERMES_KANBAN_T3_ASSIGNEE}, verbatim):\n\n${quoteBlock(text)}`,
             ]);
             appendAskIntakeJournalRow(
@@ -415,12 +543,14 @@ const make = Effect.gen(function* () {
                 session_id: message.threadId,
                 platform: message.creationSource,
                 message_id: message.id,
-                key: existing.idempotencyKey,
+                chars: text.length,
+                text_sha: textSha,
+                key: active.idempotencyKey,
                 kind,
                 why,
                 outcome: "comment",
-                card: existing.cardId,
-                board: existing.board,
+                card: active.cardId,
+                board: active.board,
               },
               nowSec,
             );
@@ -431,11 +561,15 @@ const make = Effect.gen(function* () {
             threads: {
               ...state.threads,
               [message.threadId]: {
-                ...existing,
-                lastAskText: kind === "ask" ? text : existing.lastAskText,
-                lastAskAtMs: kind === "ask" ? nowMs : existing.lastAskAtMs,
+                ...active,
+                lastAskText: kind === "ask" ? text : active.lastAskText,
+                lastAskAtMs: kind === "ask" ? nowMs : active.lastAskAtMs,
+                droppedCardIds:
+                  kind === "drop"
+                    ? appendBounded(active.droppedCardIds ?? [], active.cardId, MAX_HISTORY_IDS)
+                    : (active.droppedCardIds ?? []),
                 ingestedMessageIds: appendBounded(
-                  existing.ingestedMessageIds,
+                  active.ingestedMessageIds,
                   message.id,
                   MAX_HISTORY_IDS,
                 ),
@@ -446,9 +580,72 @@ const make = Effect.gen(function* () {
         }
 
         if (kind !== "ask") return;
+        const trackableDecision = isTrackableAsk(text);
+        if (!trackableDecision.trackable) return;
 
         const nowMs = yield* Clock.currentTimeMillis;
         const nowSec = Math.floor(nowMs / 1000);
+        const textSha = sha256Hex(text);
+
+        // Cross-thread 7-day dedup matching ask_core.open_duplicate.
+        const dupCard = findOpenDuplicateAskCard(runtime.kanbanHome, text, nowSec);
+        if (dupCard !== null) {
+          yield* runKanbanCli(runtime, [
+            "--board",
+            dupCard.board,
+            "comment",
+            "--author",
+            "ask-intake",
+            "--",
+            dupCard.id,
+            `Kevin sent these same words again (${message.creationSource} to ${HERMES_KANBAN_T3_ASSIGNEE}); no new card.\n\n${quoteBlock(text)}`,
+          ]);
+          appendAskIntakeJournalRow(
+            runtime.intakeStateDir,
+            {
+              profile: HERMES_KANBAN_T3_ASSIGNEE,
+              session_id: message.threadId,
+              platform: message.creationSource,
+              message_id: message.id,
+              chars: text.length,
+              text_sha: textSha,
+              key: dupCard.idempotencyKey ?? kanbanIdempotencyKeyForThread(message.threadId),
+              kind,
+              why: `${why}; same words as open ask card ${dupCard.id}`,
+              outcome: "comment",
+              card: dupCard.id,
+              board: dupCard.board,
+            },
+            nowSec,
+          );
+          yield* persistState({
+            ...state,
+            threads: {
+              ...state.threads,
+              [message.threadId]: {
+                cardId: dupCard.id,
+                board: dupCard.board,
+                idempotencyKey:
+                  dupCard.idempotencyKey ?? kanbanIdempotencyKeyForThread(message.threadId),
+                lastAskText: text,
+                lastAskAtMs: nowMs,
+                ingestedMessageIds: appendBounded(
+                  existing?.ingestedMessageIds ?? [],
+                  message.id,
+                  MAX_HISTORY_IDS,
+                ),
+                processedRunIds: existing?.processedRunIds ?? [],
+                shallowBouncedMessageIds: existing?.shallowBouncedMessageIds ?? [],
+                closeoutBouncedCardIds: existing?.closeoutBouncedCardIds ?? [],
+                droppedCardIds: existing?.droppedCardIds ?? [],
+                deliveredReviewReceipts: existing?.deliveredReviewReceipts ?? [],
+                reviewBounceCount: existing?.reviewBounceCount ?? 0,
+              },
+            },
+          });
+          return;
+        }
+
         const cycleId = existing !== undefined ? message.id : undefined;
         const idempotencyKey = kanbanIdempotencyKeyForThread(message.threadId, cycleId);
         const meta = {
@@ -479,7 +676,7 @@ const make = Effect.gen(function* () {
           }
         }
 
-        const cardId = yield* withTempBodyFile(initialBody, (tmpPath) =>
+        const created = yield* withTempBodyFile(initialBody, (tmpPath) =>
           runKanbanCli(runtime, [
             ...createArgs,
             "--body-file",
@@ -487,28 +684,43 @@ const make = Effect.gen(function* () {
             "--json",
             "--",
             formatAskCardTitle(text),
-          ]).pipe(Effect.map(parseCreatedCardId)),
+          ]).pipe(Effect.map(parseCreatedCardResult)),
         );
-        if (cardId === null) return;
+        if (created === null) return;
 
-        // Populate default done-checks referencing the new card id so `ask_review.py submit` works immediately.
-        const bodyWithChecks = renderAskCardBody(text, meta, buildAskContract(text, cardId));
-        yield* runKanbanCli(runtime, [
-          "--board",
-          "default",
-          "edit",
-          "--body",
-          bodyWithChecks,
-          cardId,
-        ]).pipe(
-          Effect.catchCause((cause) =>
-            Effect.logWarning("Failed to write default ask done-checks on T3 Kanban card", {
-              cardId,
-              threadId: message.threadId,
-              cause,
-            }),
-          ),
-        );
+        const cardId = created.id;
+        if (created.reused) {
+          // Never overwrite an existing card's verbatim quote block on idempotency-key reuse.
+          yield* runKanbanCli(runtime, [
+            "--board",
+            "default",
+            "comment",
+            "--author",
+            "kevin",
+            "--",
+            cardId,
+            `Kevin follow-up (${message.creationSource} to ${HERMES_KANBAN_T3_ASSIGNEE}, verbatim):\n\n${quoteBlock(text)}`,
+          ]);
+        } else {
+          // Populate default done-checks referencing the new card id so `ask_review.py submit` works immediately.
+          const bodyWithChecks = renderAskCardBody(text, meta, buildAskContract(text, cardId));
+          yield* runKanbanCli(runtime, [
+            "--board",
+            "default",
+            "edit",
+            "--body",
+            bodyWithChecks,
+            cardId,
+          ]).pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("Failed to write default ask done-checks on T3 Kanban card", {
+                cardId,
+                threadId: message.threadId,
+                cause,
+              }),
+            ),
+          );
+        }
 
         appendAskIntakeJournalRow(
           runtime.intakeStateDir,
@@ -517,10 +729,12 @@ const make = Effect.gen(function* () {
             session_id: message.threadId,
             platform: message.creationSource,
             message_id: message.id,
+            chars: text.length,
+            text_sha: textSha,
             key: idempotencyKey,
             kind,
-            why,
-            outcome: "card",
+            why: `${why}; ${trackableDecision.why}`,
+            outcome: created.reused ? "comment" : "card",
             card: cardId,
             board: "default",
             owner: HERMES_KANBAN_T3_ASSIGNEE,
@@ -545,6 +759,8 @@ const make = Effect.gen(function* () {
                 MAX_HISTORY_IDS,
               ),
               shallowBouncedMessageIds: existing?.shallowBouncedMessageIds ?? [],
+              closeoutBouncedCardIds: existing?.closeoutBouncedCardIds ?? [],
+              droppedCardIds: existing?.droppedCardIds ?? [],
               deliveredReviewReceipts: [],
               reviewBounceCount: 0,
             },
@@ -561,16 +777,45 @@ const make = Effect.gen(function* () {
       ),
     );
 
+  const submitCardForIndependentReview = Effect.fn(
+    "HermesKanbanService.submitCardForIndependentReview",
+  )(function* (runtime: BridgeRuntime, card: HermesKanbanCardRow, summary: string) {
+    return yield* Effect.gen(function* () {
+      if (runtime.askReviewScript) {
+        yield* runCommand(
+          "python3",
+          [runtime.askReviewScript, "submit", card.id, "--summary", summary],
+          runtime.env,
+        );
+        return true;
+      }
+      yield* runKanbanCli(runtime, [
+        "--board",
+        card.board,
+        "request-review",
+        "--reviewer",
+        "matt",
+        "--summary",
+        summary,
+        card.id,
+      ]);
+      return true;
+    }).pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("Failed to auto-submit T3 Kanban ask card for review", {
+          cardId: card.id,
+          cause,
+        }).pipe(Effect.as(false)),
+      ),
+    );
+  });
+
   const handleRunCompleted = (run: OrchestrationV2Run) =>
     mutex.withPermits(1)(
       Effect.gen(function* () {
         if (run.status !== "completed") return;
         const runtime = yield* resolveRuntime;
-        if (runtime === null || !runtime.shallowBounceEnabled) return;
-
-        const state = yield* Ref.get(stateRef);
-        const record = state.threads[run.threadId];
-        if (record?.shallowBouncedMessageIds.includes(run.userMessageId)) return;
+        if (runtime === null) return;
 
         const loaded = yield* projections
           .getThreadRecords(run.threadId, ["messages", "runs", "turnItems", "runtimeRequests"])
@@ -589,7 +834,11 @@ const make = Effect.gen(function* () {
         }
 
         const userMessage = messages.find((m) => m.id === run.userMessageId);
-        if (userMessage === undefined || !isHumanSurfaceUserMessage(userMessage)) return;
+        const isHuman = userMessage !== undefined && isHumanSurfaceUserMessage(userMessage);
+        const isShallowBounce = run.userMessageId.startsWith(SHALLOW_BOUNCE_PREFIX);
+        const isCloseoutBounce = run.userMessageId.startsWith(CLOSEOUT_BOUNCE_PREFIX);
+        const isReviewFailBounce = run.userMessageId.startsWith(REVIEW_FAIL_BOUNCE_PREFIX);
+        if (!isHuman && !isShallowBounce && !isCloseoutBounce && !isReviewFailBounce) return;
 
         const hasQueuedRuns = runs.some(
           (candidate) =>
@@ -597,64 +846,237 @@ const make = Effect.gen(function* () {
             (candidate.status === "queued" || candidate.status === "running"),
         );
         const hasPendingRuntimeRequest = runtimeRequests.some((req) => req.status === "pending");
+        if (hasQueuedRuns || hasPendingRuntimeRequest) return;
+
         const runItems = turnItems.filter((item) => item.runId === run.id);
-        const assistantText = runItems
+        const itemAssistantText = runItems
           .filter((item) => item.type === "assistant_message")
           .map((item) => item.text)
-          .join("\n");
+          .join("\n")
+          .trim();
+        const assistantText =
+          itemAssistantText ||
+          messages
+            .filter((m) => m.role === "assistant" && m.runId === run.id)
+            .map((m) => m.text)
+            .join("\n")
+            .trim();
 
-        const decision = detectShallowExit({
-          userText: userMessage.text,
-          assistantText,
-          turnItems: runItems,
-          hasPendingRuntimeRequest,
-          hasQueuedRuns,
-        });
-        if (!decision.triggered) return;
+        const state = yield* Ref.get(stateRef);
+        const record = state.threads[run.threadId];
+        if ((record?.processedRunIds ?? []).includes(run.id)) return;
 
-        const cardNote = record?.cardId ? ` (Hermes Kanban card ${record.cardId})` : "";
-        const bounceText = [
-          `[Hermes Kanban shallow-exit check${cardNote}]`,
-          `The previous run ended with 0 file edits (${decision.reason}) on an explicit change request.`,
-          "Execute the requested change directly and verify against the real artifact instead of pausing or summarizing. Stop only for a genuine owner gate (destructive delete, public post, spend, or live shared-service restart).",
-        ].join("\n");
+        // 1. Shallow-exit auto-bounce (human messages only, max 1 per userMessageId).
+        if (
+          isHuman &&
+          runtime.shallowBounceEnabled &&
+          !(record?.shallowBouncedMessageIds.includes(run.userMessageId) ?? false)
+        ) {
+          const decision = detectShallowExit({
+            userText: userMessage.text,
+            assistantText,
+            turnItems: runItems,
+            hasPendingRuntimeRequest,
+            hasQueuedRuns,
+          });
+          if (decision.triggered) {
+            const openCard = findLiveOpenCardForThread(runtime.kanbanHome, run.threadId, record);
+            const activeCardId = openCard?.card.id ?? record?.cardId ?? "";
+            const cardNote = activeCardId ? ` (Hermes Kanban card ${activeCardId})` : "";
+            const submitHint = activeCardId
+              ? ` Record \`ITEM <n> DONE: <evidence>\` comments on ${activeCardId} and submit with \`python3 ${runtime.askReviewScript ?? "/Users/kvn/workspace/repos/home/tools/ask_review.py"} submit ${activeCardId}\`.`
+              : "";
+            const bounceText = [
+              `[Hermes Kanban shallow-exit check${cardNote}]`,
+              `The previous run ended with 0 file edits (${decision.reason}) on an explicit change request.`,
+              `Execute the requested change directly and verify against the real artifact instead of pausing or summarizing.${submitHint} Stop only for a genuine owner gate (destructive delete, public post, spend, or live shared-service restart).`,
+            ].join("\n");
 
-        const nowMs = yield* Clock.currentTimeMillis;
-        const nextRecord: ThreadBridgeRecord = record
-          ? {
-              ...record,
-              shallowBouncedMessageIds: appendBounded(
-                record.shallowBouncedMessageIds,
-                run.userMessageId,
-                MAX_HISTORY_IDS,
-              ),
-            }
-          : {
-              cardId: "",
-              board: "default",
-              idempotencyKey: kanbanIdempotencyKeyForThread(run.threadId),
-              lastAskText: userMessage.text,
-              lastAskAtMs: nowMs,
-              ingestedMessageIds: [run.userMessageId],
-              shallowBouncedMessageIds: [run.userMessageId],
-              deliveredReviewReceipts: [],
-              reviewBounceCount: 0,
-            };
+            const nowMs = yield* Clock.currentTimeMillis;
+            const nextRecord: ThreadBridgeRecord = record
+              ? {
+                  ...record,
+                  processedRunIds: appendBounded(
+                    record.processedRunIds ?? [],
+                    run.id,
+                    MAX_HISTORY_IDS,
+                  ),
+                  shallowBouncedMessageIds: appendBounded(
+                    record.shallowBouncedMessageIds,
+                    run.userMessageId,
+                    MAX_HISTORY_IDS,
+                  ),
+                }
+              : {
+                  cardId: activeCardId,
+                  board: openCard?.card.board ?? "default",
+                  idempotencyKey:
+                    openCard?.card.idempotencyKey ?? kanbanIdempotencyKeyForThread(run.threadId),
+                  lastAskText: stripT3InlineCitations(userMessage.text),
+                  lastAskAtMs: nowMs,
+                  ingestedMessageIds: [run.userMessageId],
+                  processedRunIds: [run.id],
+                  shallowBouncedMessageIds: [run.userMessageId],
+                  closeoutBouncedCardIds: [],
+                  droppedCardIds: [],
+                  deliveredReviewReceipts: [],
+                  reviewBounceCount: 0,
+                };
+
+            yield* persistState({
+              ...state,
+              threads: {
+                ...state.threads,
+                [run.threadId]: nextRecord,
+              },
+            });
+
+            yield* orchestrator.dispatch({
+              type: "message.dispatch",
+              commandId: CommandId.make(`${SHALLOW_BOUNCE_PREFIX}${run.threadId}:${run.id}`),
+              messageId: MessageId.make(`${SHALLOW_BOUNCE_PREFIX}${run.threadId}:${run.id}`),
+              threadId: run.threadId,
+              text: bounceText,
+              attachments: [],
+              dispatchMode: { type: "start_immediately" },
+              createdBy: "agent",
+              creationSource: "server",
+            });
+            return;
+          }
+        }
+
+        // 2. Contract closeout / auto-submit loop for open `ready` ask:t3 cards.
+        // Only runs after an `ask` message (not already shallow-bounced) or bridge-bounce turn.
+        if (isHuman && (record?.shallowBouncedMessageIds.includes(run.userMessageId) ?? false)) {
+          return;
+        }
+        if (isHuman && classifyHumanMessage(userMessage.text).kind !== "ask") {
+          return;
+        }
+        const openMatch = findLiveOpenCardForThread(runtime.kanbanHome, run.threadId, record);
+        if (openMatch === null) return;
+        const { record: activeRecord, card: liveCard } = openMatch;
+        if (liveCard.status !== "ready") return;
+        if ((activeRecord.droppedCardIds ?? []).includes(liveCard.id)) return;
+
+        const comments = readHermesKanbanComments(runtime.kanbanHome, liveCard.board, liveCard.id);
+        const { total, unverifiedItems } = findUnverifiedContractItems(liveCard.body, comments);
+        if (total === 0) return;
+
+        if (unverifiedItems.length === 0) {
+          // After a reviewer FAIL bounce, only auto-resubmit when the run actually made edits or ran commands.
+          const hasReworkActivity = runItems.some(
+            (item) =>
+              item.type === "file_change" ||
+              (item.type === "checkpoint" &&
+                (item.files.length > 0 || (item.filesTotal?.count ?? 0) > 0)) ||
+              item.type === "command_execution",
+          );
+          if (isReviewFailBounce && !hasReworkActivity) return;
+          // All contract clauses already carry concrete ITEM <n> DONE evidence or custom checks -> hand to matt.
+          const submitted = yield* submitCardForIndependentReview(
+            runtime,
+            liveCard,
+            `all ${total} contract items verified in T3 run ${run.id}`,
+          );
+          if (submitted) {
+            const nowSec = Math.floor((yield* Clock.currentTimeMillis) / 1000);
+            appendAskIntakeJournalRow(
+              runtime.intakeStateDir,
+              {
+                profile: HERMES_KANBAN_T3_ASSIGNEE,
+                session_id: run.threadId,
+                key: activeRecord.idempotencyKey,
+                outcome: "auto-submit",
+                card: liveCard.id,
+                board: liveCard.board,
+                run_id: run.id,
+              },
+              nowSec,
+            );
+            yield* persistState({
+              ...state,
+              threads: {
+                ...state.threads,
+                [run.threadId]: {
+                  ...activeRecord,
+                  processedRunIds: appendBounded(
+                    activeRecord.processedRunIds ?? [],
+                    run.id,
+                    MAX_HISTORY_IDS,
+                  ),
+                },
+              },
+            });
+          }
+          return;
+        }
+
+        if (!runtime.closeoutBounceEnabled) return;
+        if ((activeRecord.closeoutBouncedCardIds ?? []).includes(liveCard.id)) return;
+
+        // Post a factual run-work comment (never forging ITEM <n> DONE lines!) and bounce once with verbatim clauses.
+        yield* runKanbanCli(runtime, [
+          "--board",
+          liveCard.board,
+          "comment",
+          "--author",
+          "t3-bridge",
+          "--",
+          liveCard.id,
+          summarizeRunWorkForComment(run, runItems),
+        ]).pipe(
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Failed to post T3 run summary comment on ask card", {
+              cardId: liveCard.id,
+              cause,
+            }),
+          ),
+        );
 
         yield* persistState({
           ...state,
           threads: {
             ...state.threads,
-            [run.threadId]: nextRecord,
+            [run.threadId]: {
+              ...activeRecord,
+              processedRunIds: appendBounded(
+                activeRecord.processedRunIds ?? [],
+                run.id,
+                MAX_HISTORY_IDS,
+              ),
+              closeoutBouncedCardIds: appendBounded(
+                activeRecord.closeoutBouncedCardIds ?? [],
+                liveCard.id,
+                MAX_HISTORY_IDS,
+              ),
+            },
           },
         });
 
+        const clauseLines = unverifiedItems
+          .map((item: HermesAskClause) => `${item.n}. "${item.quote}"`)
+          .join("\n");
+        const reviewScript =
+          runtime.askReviewScript ?? "/Users/kvn/workspace/repos/home/tools/ask_review.py";
+        const closeoutText = [
+          `[Hermes Kanban contract closeout: ${liveCard.id}]`,
+          `Active ask card ${liveCard.id} is still open (ready) with ${unverifiedItems.length}/${total} unverified verbatim clause(s):`,
+          clauseLines,
+          "",
+          "Verify every clause against the real artifact/live target (do not rubber-stamp). For each completed clause, record concrete evidence (`hermes kanban comment --author t3 " +
+            `${liveCard.id} "ITEM <n> DONE: <sha/path/url>"\`) or set an executable shell check (\`python3 ${reviewScript} set-check ${liveCard.id} <n> "<cmd>"\`), then submit for independent review:`,
+          `\`python3 ${reviewScript} submit ${liveCard.id}\``,
+          "If any clause is genuinely blocked on Kevin, stop and state the exact blocker.",
+        ].join("\n");
+
         yield* orchestrator.dispatch({
           type: "message.dispatch",
-          commandId: CommandId.make(`hermes-kanban:shallow-bounce:${run.threadId}:${run.id}`),
-          messageId: MessageId.make(`hermes-kanban:shallow-bounce:${run.threadId}:${run.id}`),
+          commandId: CommandId.make(`${CLOSEOUT_BOUNCE_PREFIX}${run.threadId}:${liveCard.id}`),
+          messageId: MessageId.make(`${CLOSEOUT_BOUNCE_PREFIX}${run.threadId}:${liveCard.id}`),
           threadId: run.threadId,
-          text: bounceText,
+          text: closeoutText,
           attachments: [],
           dispatchMode: { type: "start_immediately" },
           createdBy: "agent",
@@ -662,7 +1084,7 @@ const make = Effect.gen(function* () {
         });
       }).pipe(
         Effect.catchCause((cause) =>
-          Effect.logWarning("Hermes Kanban shallow-exit check failed", {
+          Effect.logWarning("Hermes Kanban run-completion check failed", {
             threadId: run.threadId,
             runId: run.id,
             cause,
@@ -673,7 +1095,13 @@ const make = Effect.gen(function* () {
 
   const deliverReviewFailure = Effect.fn("HermesKanbanService.deliverReviewFailure")(function* (
     threadId: ThreadId,
-    receipt: HermesAskReviewReceipt,
+    input: {
+      readonly card: string;
+      readonly reviewer: string;
+      readonly problems: ReadonlyArray<string>;
+      readonly uniqueTag: string;
+      readonly reviewScript: string | null;
+    },
   ) {
     const loaded = yield* projections
       .getThreadRecords(threadId, ["runs", "runtimeRequests"])
@@ -694,22 +1122,24 @@ const make = Effect.gen(function* () {
     if (runtimeRequests.some((req) => req.status === "pending")) return false;
 
     const bulletLines =
-      receipt.problems.length > 0
-        ? receipt.problems.map((problem) => `- ${problem}`).join("\n")
-        : "- Reviewer recorded verdict=fail without itemized problem strings; inspect the card comments.";
+      input.problems.length > 0
+        ? input.problems.map((problem) => `- ${problem}`).join("\n")
+        : "- Reviewer recorded failure without itemized problem strings; inspect the card comments.";
 
+    const reviewScript =
+      input.reviewScript ?? "/Users/kvn/workspace/repos/home/tools/ask_review.py";
     const bounceText = [
-      `[Hermes Kanban review FAIL: ${receipt.card} by ${receipt.reviewer}]`,
+      `[Hermes Kanban review FAIL: ${input.card} by ${input.reviewer}]`,
       "Independent verification failed on these contract items:",
       bulletLines,
       "",
-      `Fix the failing items, verify them against real output, record \`ITEM <n> DONE: <evidence>\`, and re-submit with \`python3 tools/ask_review.py submit ${receipt.card}\`.`,
+      `Fix the failing items, verify them against real output, record \`ITEM <n> DONE: <evidence>\`, and re-submit with \`python3 ${reviewScript} submit ${input.card}\`.`,
     ].join("\n");
 
     yield* orchestrator.dispatch({
       type: "message.dispatch",
-      commandId: CommandId.make(`hermes-kanban:review-fail:${receipt.card}:${receipt.at}`),
-      messageId: MessageId.make(`hermes-kanban:review-fail:${receipt.card}:${receipt.at}`),
+      commandId: CommandId.make(`${REVIEW_FAIL_BOUNCE_PREFIX}${input.card}:${input.uniqueTag}`),
+      messageId: MessageId.make(`${REVIEW_FAIL_BOUNCE_PREFIX}${input.card}:${input.uniqueTag}`),
       threadId,
       text: bounceText,
       attachments: [],
@@ -739,55 +1169,97 @@ const make = Effect.gen(function* () {
         const resolvedTid = threadIdFromAskKey(card.idempotencyKey);
         if (!resolvedTid) continue;
         if (!threads[resolvedTid]) {
-          threads[resolvedTid] = {
-            cardId: card.id,
-            board: card.board,
-            idempotencyKey: card.idempotencyKey ?? kanbanIdempotencyKeyForThread(resolvedTid),
-            lastAskText: card.title,
-            lastAskAtMs: (card.createdAt ?? 0) * 1000,
-            ingestedMessageIds: [],
-            shallowBouncedMessageIds: [],
-            deliveredReviewReceipts: [],
-            reviewBounceCount: 0,
-          };
+          threads[resolvedTid] = recordFromBoardCard(card, resolvedTid);
           dirty = true;
         }
       }
 
       for (const [threadIdRaw, record] of Object.entries(threads)) {
         if (!record.cardId || record.reviewBounceCount >= MAX_REVIEW_BOUNCES_PER_CARD) continue;
+        if ((record.droppedCardIds ?? []).includes(record.cardId)) continue;
         const card = readHermesKanbanCardById(runtime.kanbanHome, record.cardId);
         if (card === null || isTerminalKanbanStatus(card.status)) continue;
+        // Only bounce back to T3 once the reviewer actually reopened the card back onto `t3`.
+        if (
+          (card.status !== "ready" && card.status !== "todo") ||
+          card.assignee !== HERMES_KANBAN_T3_ASSIGNEE
+        ) {
+          continue;
+        }
 
+        // Path 1: ask_review.py check FAIL receipt on disk.
         const receipt = readAskReviewReceipt(runtime.intakeStateDir, record.cardId);
-        if (receipt === null || receipt.verdict !== "fail") continue;
+        if (receipt !== null && receipt.verdict === "fail") {
+          const receiptKey = `receipt:${receipt.card}:${receipt.at}:${receipt.body_sha}`;
+          if (!record.deliveredReviewReceipts.includes(receiptKey)) {
+            const dispatched = yield* deliverReviewFailure(ThreadId.make(threadIdRaw), {
+              card: receipt.card,
+              reviewer: receipt.reviewer,
+              problems: receipt.problems,
+              uniqueTag: `r-${receipt.at}`,
+              reviewScript: runtime.askReviewScript,
+            }).pipe(
+              Effect.catchCause((cause) =>
+                Effect.logWarning("Failed to dispatch Hermes Kanban review-fail bounce", {
+                  threadId: threadIdRaw,
+                  cardId: record.cardId,
+                  cause,
+                }).pipe(Effect.as(false)),
+              ),
+            );
+            if (dispatched) {
+              threads[threadIdRaw] = {
+                ...record,
+                deliveredReviewReceipts: appendBounded(
+                  record.deliveredReviewReceipts,
+                  receiptKey,
+                  MAX_RECEIPT_IDS,
+                ),
+                reviewBounceCount: record.reviewBounceCount + 1,
+              };
+              dirty = true;
+              continue;
+            }
+          }
+        }
 
-        const receiptKey = `${receipt.card}:${receipt.at}:${receipt.body_sha}`;
-        if (record.deliveredReviewReceipts.includes(receiptKey)) continue;
-
-        const dispatched = yield* deliverReviewFailure(
-          ThreadId.make(threadIdRaw),
-          receipt,
-        ).pipe(
-          Effect.catchCause((cause) =>
-            Effect.logWarning("Failed to dispatch Hermes Kanban review-fail bounce", {
-              threadId: threadIdRaw,
-              cardId: record.cardId,
-              cause,
-            }).pipe(Effect.as(false)),
-          ),
+        // Path 2: native Hermes `kanban_request_changes` (`sdlc-review`) when reopened to `t3`.
+        const changeEvent = readLatestChangesRequestedEvent(
+          runtime.kanbanHome,
+          card.board,
+          record.cardId,
         );
-        if (dispatched) {
-          threads[threadIdRaw] = {
-            ...record,
-            deliveredReviewReceipts: appendBounded(
-              record.deliveredReviewReceipts,
-              receiptKey,
-              MAX_RECEIPT_IDS,
-            ),
-            reviewBounceCount: record.reviewBounceCount + 1,
-          };
-          dirty = true;
+        if (changeEvent !== null) {
+          const eventKey = `event:${changeEvent.card}:${changeEvent.eventId}`;
+          if (!record.deliveredReviewReceipts.includes(eventKey)) {
+            const dispatched = yield* deliverReviewFailure(ThreadId.make(threadIdRaw), {
+              card: changeEvent.card,
+              reviewer: changeEvent.reviewer,
+              problems: [changeEvent.reason],
+              uniqueTag: `e-${changeEvent.eventId}`,
+              reviewScript: runtime.askReviewScript,
+            }).pipe(
+              Effect.catchCause((cause) =>
+                Effect.logWarning("Failed to dispatch Hermes Kanban changes-requested bounce", {
+                  threadId: threadIdRaw,
+                  cardId: record.cardId,
+                  cause,
+                }).pipe(Effect.as(false)),
+              ),
+            );
+            if (dispatched) {
+              threads[threadIdRaw] = {
+                ...record,
+                deliveredReviewReceipts: appendBounded(
+                  record.deliveredReviewReceipts,
+                  eventKey,
+                  MAX_RECEIPT_IDS,
+                ),
+                reviewBounceCount: record.reviewBounceCount + 1,
+              };
+              dirty = true;
+            }
+          }
         }
       }
 
@@ -822,10 +1294,7 @@ const make = Effect.gen(function* () {
         ),
       );
       yield* forkParked(
-        syncReviews.pipe(
-          Effect.repeat(Schedule.spaced(REVIEW_SWEEP_INTERVAL)),
-          Effect.asVoid,
-        ),
+        syncReviews.pipe(Effect.repeat(Schedule.spaced(REVIEW_SWEEP_INTERVAL)), Effect.asVoid),
       );
     },
   );

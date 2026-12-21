@@ -841,10 +841,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
       const service = yield* HermesKanbanService.HermesKanbanService;
       yield* service.start();
     }),
-  ).pipe(
-    Layer.provide(HermesKanbanService.layer),
-    Layer.provide(ProjectionStoreV2.layer),
-  ),
+  ).pipe(Layer.provide(HermesKanbanService.layer), Layer.provide(ProjectionStoreV2.layer)),
   Layer.effectDiscard(ProjectSettingsOverrideSweep.sweep),
 ).pipe(
   Layer.provideMerge(layerOrchestrationApplication),
