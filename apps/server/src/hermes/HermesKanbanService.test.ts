@@ -116,7 +116,8 @@ if (verb === "create") {
     ? db.prepare("SELECT id FROM tasks WHERE idempotency_key = ? AND status != 'archived' ORDER BY created_at DESC LIMIT 1").get(key)
     : undefined;
   if (existing) {
-    console.log(JSON.stringify({ id: existing.id, reused: true }, null, 2));
+    // Match real Hermes CLI (_task_to_dict): NEVER emits a 'reused' field!
+    console.log(JSON.stringify({ id: existing.id }, null, 2));
     process.exit(0);
   }
   const id = "t_" + crypto.randomBytes(4).toString("hex");
@@ -124,6 +125,20 @@ if (verb === "create") {
   db.prepare("INSERT INTO tasks (id, status, assignee, idempotency_key, workspace_path, branch_name, title, body, priority, created_at, started_at, completed_at) VALUES (?, 'ready', ?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL)")
     .run(id, assignee, key, wp, branch, title, body, priority, now);
   console.log(JSON.stringify({ id }, null, 2));
+  process.exit(0);
+}
+
+if (verb === "block") {
+  let taskId = null;
+  const reasonParts = [];
+  for (let i = idx; i < args.length; i++) {
+    const a = args[i];
+    if (a === "--kind") i++;
+    else if (!taskId) taskId = a;
+    else reasonParts.push(a);
+  }
+  db.prepare("UPDATE tasks SET status = 'blocked' WHERE id = ?").run(taskId);
+  db.prepare("INSERT INTO task_comments (task_id, author, body, created_at) VALUES (?, 't3-bridge', ?, ?)").run(taskId, reasonParts.join(" "), now);
   process.exit(0);
 }
 
@@ -172,7 +187,34 @@ if (verb === "request-review") {
 process.exit(2);
 `;
   NodeFS.writeFileSync(stubPath, script, { mode: 0o755 });
-  return { root, kanbanHome, intakeState, dbPath, stubPath };
+
+  // Compatible fake ask_review.py (carries _submit_actor + EXTERNAL_HARNESS_OWNERS like kvnloo/home#1112).
+  const askReviewPath = NodePath.join(root, "fake-ask-review.py");
+  const askReviewScript = `#!/usr/bin/env python3
+import os, sqlite3, sys
+EXTERNAL_HARNESS_OWNERS = frozenset({'t3', 'agy'})
+def _submit_actor(row):
+    return 't3'
+verb = sys.argv[1]
+card = sys.argv[2]
+home = os.environ.get('ASK_KANBAN_HOME') or os.environ.get('HERMES_KANBAN_HOME')
+conn = sqlite3.connect(os.path.join(home, 'kanban.db'))
+if verb == 'submit':
+    conn.execute("UPDATE tasks SET status = 'review', assignee = 'matt' WHERE id = ?", (card,))
+    conn.commit()
+    print(f'{card} -> review by matt (implementer t3)')
+    sys.exit(0)
+sys.exit(2)
+`;
+  NodeFS.writeFileSync(askReviewPath, askReviewScript, { mode: 0o755 });
+
+  // Legacy incompatible ask_review.py (predates kvnloo/home#1112).
+  const oldAskReviewPath = NodePath.join(root, "old-ask-review.py");
+  NodeFS.writeFileSync(oldAskReviewPath, "#!/usr/bin/env python3\ndef cmd_submit(a): pass\n", {
+    mode: 0o755,
+  });
+
+  return { root, kanbanHome, intakeState, dbPath, stubPath, askReviewPath, oldAskReviewPath };
 }
 
 function makeThread(
@@ -200,6 +242,7 @@ function overrideKanbanEnv(env: {
   readonly kanbanHome: string;
   readonly intakeState: string;
   readonly stubPath: string;
+  readonly askReviewPath: string;
 }): () => void {
   const saved = {
     HERMES_KANBAN_HOME: process.env["HERMES_KANBAN_HOME"],
@@ -211,8 +254,7 @@ function overrideKanbanEnv(env: {
   process.env["HERMES_KANBAN_HOME"] = env.kanbanHome;
   process.env["ASK_INTAKE_STATE"] = env.intakeState;
   process.env["HERMES_BIN"] = env.stubPath;
-  // Point away from any host ask_review.py so the unit test exercises the fake CLI cleanly.
-  process.env["T3_ASK_REVIEW_SCRIPT"] = NodePath.join(env.kanbanHome, "nonexistent_ask_review.py");
+  process.env["T3_ASK_REVIEW_SCRIPT"] = env.askReviewPath;
   delete process.env["T3_HERMES_KANBAN_BRIDGE"];
   return () => {
     for (const [k, v] of Object.entries(saved)) {
@@ -220,6 +262,13 @@ function overrideKanbanEnv(env: {
       else process.env[k] = v;
     }
   };
+}
+
+function setAskReviewScriptEnv(scriptPath: string | undefined): string | undefined {
+  const prev = process.env["T3_ASK_REVIEW_SCRIPT"];
+  if (scriptPath === undefined) delete process.env["T3_ASK_REVIEW_SCRIPT"];
+  else process.env["T3_ASK_REVIEW_SCRIPT"] = scriptPath;
+  return prev;
 }
 
 describe("HermesKanbanService", () => {
@@ -398,9 +447,10 @@ describe("HermesKanbanService", () => {
             const cardId = rows1[0]!["id"]!;
             expect(rows1[0]!["assignee"]).toBe("t3");
             expect(rows1[0]!["idempotency_key"]).toBe(`ask:t3:${threadId}`);
-            expect(rows1[0]!["workspace_path"]).toBe("/Volumes/Ephemeral/wt/t3-test-wt");
-            expect(rows1[0]!["branch_name"]).toBe("feat/t3-test");
-            expect(rows1[0]!["body"]).toContain(`kanban-ro ${cardId} --comments`);
+            // Never bind the thread's live worktree to the card (Hermes _cleanup_workspace would remove it).
+            expect(rows1[0]!["workspace_path"]).toBeNull();
+            expect(rows1[0]!["branch_name"]).toBeNull();
+            expect(rows1[0]!["body"]).toContain(`kanban-ro ${cardId} --check-item 1`);
             expect(rows1[0]!["body"]).toContain("<!-- ask-quote -->");
 
             const journal1 = NodeFS.readFileSync(
@@ -590,11 +640,25 @@ describe("HermesKanbanService", () => {
             yield* service.syncReviews;
             expect(dispatched.length).toBe(2);
 
-            // Once matt reopens card back to ready/t3 -> syncReviews dispatches exact failed items ONCE
+            // Once matt reopens card back to ready/t3 with BOTH a FAIL receipt AND a same-round
+            // native `changes_requested` event -> syncReviews deduplicates and bounces ONCE, not twice.
             const dbReopen = new NodeSqlite.DatabaseSync(env.dbPath);
             dbReopen
               .prepare("UPDATE tasks SET status = 'ready', assignee = 't3' WHERE id = ?")
               .run(cardId);
+            dbReopen
+              .prepare(
+                "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'changes_requested', ?, 1797868505)",
+              )
+              .run(
+                cardId,
+                JSON.stringify({
+                  reason: "same-round duplicate event must not consume bounce #2",
+                  implementer: "t3",
+                  reviewer: "matt",
+                  status: "ready",
+                }),
+              );
             dbReopen.close();
 
             yield* service.syncReviews;
@@ -607,11 +671,11 @@ describe("HermesKanbanService", () => {
             expect(reviewBounce1.text).toContain(`review FAIL: ${cardId} by matt`);
             expect(reviewBounce1.text).toContain("item 2: unit test missing for mobile blur");
 
-            // 7b. Native Hermes `kanban_request_changes` (`changes_requested` task_event) also bounces (2nd bounce)
+            // 7b. A later distinct native Hermes `kanban_request_changes` event (>120s later) bounces (2nd bounce)
             const dbNativeChanges = new NodeSqlite.DatabaseSync(env.dbPath);
             dbNativeChanges
               .prepare(
-                "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'changes_requested', ?, 1797868600)",
+                "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'changes_requested', ?, 1797868900)",
               )
               .run(
                 cardId,
@@ -632,16 +696,17 @@ describe("HermesKanbanService", () => {
             >;
             expect(reviewBounce2.text).toContain("snapshot test still failing on dark mode");
 
-            // Bounce cap (MAX_REVIEW_BOUNCES_PER_CARD = 2): a 3rd FAIL event never loops
+            // Bounce cap (MAX_REVIEW_BOUNCES_PER_CARD = 2): a 3rd FAIL event escalates via `block --kind needs_input`
+            // instead of silently leaving the card stuck in ready/t3, and never dispatches a 3rd bounce.
             const dbThirdFail = new NodeSqlite.DatabaseSync(env.dbPath);
             dbThirdFail
               .prepare(
-                "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'changes_requested', ?, 1797868700)",
+                "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'changes_requested', ?, 1797869200)",
               )
               .run(
                 cardId,
                 JSON.stringify({
-                  reason: "third bounce must be capped",
+                  reason: "third bounce must escalate",
                   implementer: "t3",
                   reviewer: "matt",
                   status: "ready",
@@ -650,6 +715,19 @@ describe("HermesKanbanService", () => {
             dbThirdFail.close();
             yield* service.syncReviews;
             expect(dispatched.length).toBe(4);
+
+            const dbCheckEsc = new NodeSqlite.DatabaseSync(env.dbPath, { readOnly: true });
+            const escRow = dbCheckEsc
+              .prepare("SELECT status FROM tasks WHERE id = ?")
+              .get(cardId) as { status: string };
+            const escComments = dbCheckEsc
+              .prepare(
+                "SELECT body FROM task_comments WHERE task_id = ? AND body LIKE '%t3-kanban-escalation%'",
+              )
+              .all(cardId) as Array<{ body: string }>;
+            dbCheckEsc.close();
+            expect(escRow.status).toBe("blocked");
+            expect(escComments.length).toBe(1);
 
             // 8. Once card is done, a new trackable ask in the same thread starts a fresh cycle card
             const dbClose = new NodeSqlite.DatabaseSync(env.dbPath);
@@ -690,7 +768,7 @@ describe("HermesKanbanService", () => {
   );
 
   it.live(
-    "preserves original quote across restart, dedupes cross-thread repeats, and archives card cleanly on 'drop it'",
+    "preserves quote across restart, isolates threads/profiles, spawns linked follow-up cards, guards drops, refuses old ask_review.py, and escalates archived threads",
     () =>
       Effect.gen(function* () {
         const env = makeFakeHermesEnv();
@@ -698,6 +776,7 @@ describe("HermesKanbanService", () => {
 
         const threadA = ThreadId.make("aaaaaaaa-1111-2222-3333-444444444444");
         const threadB = ThreadId.make("bbbbbbbb-1111-2222-3333-444444444444");
+        const threadArchived = ThreadId.make("cccccccc-1111-2222-3333-444444444444");
         const originalQuote =
           "can u just have t3 hook into Hermes kanban and use the same systems?";
         const preCardId = "t_deadbeef";
@@ -714,7 +793,9 @@ describe("HermesKanbanService", () => {
           buildAskContract(originalQuote, preCardId),
         );
 
-        // Pre-seed an open ask card BEFORE the service boots (simulating a T3 server restart).
+        // Pre-seed an open ask card BEFORE the service boots (simulating a T3 server restart),
+        // plus an archived-thread card with a FAIL receipt.
+        const archivedCardId = "t_aabbccdd";
         const dbSeed = new NodeSqlite.DatabaseSync(env.dbPath);
         dbSeed
           .prepare(
@@ -727,15 +808,56 @@ describe("HermesKanbanService", () => {
             preBody,
             Math.floor(nowMs / 1000) - 60,
           );
+        dbSeed
+          .prepare(
+            "INSERT INTO tasks (id, status, assignee, idempotency_key, workspace_path, branch_name, title, body, priority, created_at) VALUES (?, 'ready', 't3', ?, NULL, NULL, ?, ?, 5, ?)",
+          )
+          .run(
+            archivedCardId,
+            `ask:t3:${threadArchived}`,
+            "ask: archived thread card",
+            preBody,
+            Math.floor(nowMs / 1000) - 60,
+          );
         dbSeed.close();
+
+        const reviewsDir = NodePath.join(env.intakeState, "reviews");
+        NodeFS.mkdirSync(reviewsDir, { recursive: true });
+        NodeFS.writeFileSync(
+          NodePath.join(reviewsDir, `${archivedCardId}.json`),
+          JSON.stringify({
+            card: archivedCardId,
+            board: "default",
+            verdict: "fail",
+            reviewer: "matt",
+            owner: "t3",
+            at: Math.floor(nowMs / 1000) - 10,
+            body_sha: sha256Hex(preBody),
+            problems: ["item 1: check failed"],
+          }),
+        );
 
         const threads = new Map<ThreadId, OrchestrationV2AppThread>([
           [threadA, makeThread(threadA, { worktreePath: null, branch: null })],
           [threadB, makeThread(threadB, { worktreePath: null, branch: null })],
+          [
+            threadArchived,
+            makeThread(threadArchived, {
+              worktreePath: null,
+              branch: null,
+              archivedAt: "2026-12-21T00:00:00.000Z" as never,
+            }),
+          ],
         ]);
         const messagesByThread = new Map<ThreadId, OrchestrationV2ConversationMessage[]>([
           [threadA, []],
           [threadB, []],
+          [threadArchived, []],
+        ]);
+        const itemsByThread = new Map<ThreadId, OrchestrationV2TurnItem[]>([
+          [threadA, []],
+          [threadB, []],
+          [threadArchived, []],
         ]);
         const dispatched: OrchestrationV2ServerCommand[] = [];
 
@@ -759,7 +881,7 @@ describe("HermesKanbanService", () => {
                         thread: threads.get(id),
                         messages: messagesByThread.get(id) ?? [],
                         runs: [],
-                        turnItems: [],
+                        turnItems: itemsByThread.get(id) ?? [],
                         runtimeRequests: [],
                       }) as never,
                   ),
@@ -775,14 +897,14 @@ describe("HermesKanbanService", () => {
           yield* Effect.gen(function* () {
             const service = yield* HermesKanbanService.HermesKanbanService;
 
-            // 1. After restart (empty stateRef), follow-up on threadA recovers preCardId and NEVER overwrites its quote
+            // 1. After restart (empty stateRef), short non-trackable follow-up on threadA comments on preCardId without overwriting its quote
             const followMsg = {
               id: MessageId.make("post-restart-1"),
               threadId: threadA,
               role: "user",
               createdBy: "user",
               creationSource: "web",
-              text: "make sure cos_loop skips external harness cards too",
+              text: "also keep dark mode contrast crisp",
               attachments: [],
               streaming: false,
             } as unknown as OrchestrationV2ConversationMessage;
@@ -796,16 +918,47 @@ describe("HermesKanbanService", () => {
             const taskAfterRestart = dbAfterRestart
               .prepare("SELECT body FROM tasks WHERE id = ?")
               .get(preCardId) as { body: string };
-            const totalAfterRestart = (
-              dbAfterRestart.prepare("SELECT COUNT(*) as c FROM tasks").get() as { c: number }
+            const countA1 = (
+              dbAfterRestart
+                .prepare("SELECT COUNT(*) as c FROM tasks WHERE idempotency_key LIKE ?")
+                .get(`ask:t3:${threadA}%`) as { c: number }
             ).c;
             dbAfterRestart.close();
-            expect(totalAfterRestart).toBe(1);
+            expect(countA1).toBe(1);
             expect(taskAfterRestart.body).toContain(originalQuote);
 
-            // 2. Pasting the exact same ask in threadB dedupes against preCardId instead of creating a duplicate
-            const dupMsg = {
-              id: MessageId.make("dup-thread-b"),
+            // 2. Follow-up carrying NEW trackable work on threadA spawns a linked follow-up card (so it cannot close silently under preCardId)
+            const followNewWork = {
+              id: MessageId.make("post-restart-new-work"),
+              threadId: threadA,
+              role: "user",
+              createdBy: "user",
+              creationSource: "web",
+              text: "Also deploy the new gateway and verify the logging service.",
+              attachments: [],
+              streaming: false,
+            } as unknown as OrchestrationV2ConversationMessage;
+            yield* service.handleEvent({
+              type: "message.updated",
+              threadId: threadA,
+              payload: followNewWork,
+            } as unknown as OrchestrationV2DomainEvent);
+
+            const dbAfterFollowAsk = new NodeSqlite.DatabaseSync(env.dbPath, { readOnly: true });
+            const threadACards = dbAfterFollowAsk
+              .prepare(
+                "SELECT id, body FROM tasks WHERE idempotency_key LIKE ? ORDER BY created_at ASC",
+              )
+              .all(`ask:t3:${threadA}%`) as Array<{ id: string; body: string }>;
+            dbAfterFollowAsk.close();
+            expect(threadACards.length).toBe(2);
+            expect(threadACards[0]?.body).toContain(originalQuote);
+            expect(threadACards[1]?.body).toContain(`follow-up to default/${preCardId}`);
+
+            // 3. Cross-thread isolation (Opus P1.3): threadB sending identical text NEVER hijacks threadA's card,
+            // and "drop it" on threadB NEVER archives threadA's card.
+            const threadBAsk = {
+              id: MessageId.make("thread-b-msg-1"),
               threadId: threadB,
               role: "user",
               createdBy: "user",
@@ -817,23 +970,79 @@ describe("HermesKanbanService", () => {
             yield* service.handleEvent({
               type: "message.updated",
               threadId: threadB,
-              payload: dupMsg,
+              payload: threadBAsk,
             } as unknown as OrchestrationV2DomainEvent);
 
-            const dbAfterDup = new NodeSqlite.DatabaseSync(env.dbPath, { readOnly: true });
-            expect(
-              (dbAfterDup.prepare("SELECT COUNT(*) as c FROM tasks").get() as { c: number }).c,
-            ).toBe(1);
-            dbAfterDup.close();
+            yield* service.handleEvent({
+              type: "message.updated",
+              threadId: threadB,
+              payload: {
+                id: MessageId.make("thread-b-drop"),
+                threadId: threadB,
+                role: "user",
+                createdBy: "user",
+                creationSource: "mobile",
+                text: "drop it",
+                attachments: [],
+                streaming: false,
+              } as unknown as OrchestrationV2ConversationMessage,
+            } as unknown as OrchestrationV2DomainEvent);
 
-            // 3. Kevin says "drop it" on threadA -> archives preCardId + writes outcome="drop" with text_sha
+            const dbAfterBDrop = new NodeSqlite.DatabaseSync(env.dbPath, { readOnly: true });
+            const cardAStatus = dbAfterBDrop
+              .prepare("SELECT status FROM tasks WHERE id = ?")
+              .get(preCardId) as { status: string };
+            dbAfterBDrop.close();
+            expect(cardAStatus.status).toBe("ready");
+
+            // 4. Negated drop AND mismatched `drop t_99999999` never archive threadA's cards
+            yield* service.handleEvent({
+              type: "message.updated",
+              threadId: threadA,
+              payload: {
+                id: MessageId.make("neg-drop"),
+                threadId: threadA,
+                role: "user",
+                createdBy: "user",
+                creationSource: "mobile",
+                text: "Please do not drop it. Keep working on it.",
+                attachments: [],
+                streaming: false,
+              } as unknown as OrchestrationV2ConversationMessage,
+            } as unknown as OrchestrationV2DomainEvent);
+            yield* service.handleEvent({
+              type: "message.updated",
+              threadId: threadA,
+              payload: {
+                id: MessageId.make("wrong-id-drop"),
+                threadId: threadA,
+                role: "user",
+                createdBy: "user",
+                creationSource: "mobile",
+                text: "drop t_99999999",
+                attachments: [],
+                streaming: false,
+              } as unknown as OrchestrationV2ConversationMessage,
+            } as unknown as OrchestrationV2DomainEvent);
+
+            const dbAfterFalseDrops = new NodeSqlite.DatabaseSync(env.dbPath, { readOnly: true });
+            expect(
+              (
+                dbAfterFalseDrops
+                  .prepare("SELECT status FROM tasks WHERE id = ?")
+                  .get(preCardId) as { status: string }
+              ).status,
+            ).toBe("ready");
+            dbAfterFalseDrops.close();
+
+            // 5. Explicit `drop <preCardId>` archives preCardId + writes outcome="drop" with text_sha
             const dropMsg = {
               id: MessageId.make("drop-1"),
               threadId: threadA,
               role: "user",
               createdBy: "user",
               creationSource: "mobile",
-              text: "drop it",
+              text: `drop ${preCardId}`,
               attachments: [],
               streaming: false,
             } as unknown as OrchestrationV2ConversationMessage;
@@ -858,22 +1067,102 @@ describe("HermesKanbanService", () => {
               .trim()
               .split("\n")
               .map((line) => JSON.parse(line) as Record<string, unknown>);
-            const dropRow = journalRows.find((r) => r["outcome"] === "drop");
-            expect(dropRow?.["card"]).toBe(preCardId);
-            expect(dropRow?.["text_sha"]).toBe(sha256Hex("drop it"));
+            const dropRow = journalRows.find(
+              (r) => r["outcome"] === "drop" && r["card"] === preCardId,
+            );
+            expect(dropRow?.["text_sha"]).toBe(sha256Hex(`drop ${preCardId}`));
 
-            // Completing the drop run never dispatches a closeout or shallow bounce
+            // 6. Deploy-order guard (Opus P1.4 + P2.9): pointing T3_ASK_REVIEW_SCRIPT at an old ask_review.py
+            // without _submit_actor REFUSES auto-submit and never falls back to raw request-review.
+            const prevScript = setAskReviewScriptEnv(env.oldAskReviewPath);
+            const followCardId = threadACards[1]!.id;
+            const dbEv = new NodeSqlite.DatabaseSync(env.dbPath);
+            dbEv
+              .prepare(
+                "INSERT INTO task_comments (task_id, author, body, created_at) VALUES (?, 't3', ?, 200)",
+              )
+              .run(followCardId, "ITEM 1 DONE: apps/server/src/hermes/HermesKanbanService.ts");
+            dbEv
+              .prepare(
+                "INSERT INTO task_comments (task_id, author, body, created_at) VALUES (?, 't3', ?, 201)",
+              )
+              .run(followCardId, "ITEM 2 DONE: commit 1234abcd");
+            dbEv.close();
+            messagesByThread.get(threadA)!.push(followNewWork);
+            itemsByThread.get(threadA)!.push({
+              id: TurnItemId.make("ti-old-script"),
+              threadId: threadA,
+              runId: RunId.make("run-old-script"),
+              nodeId: NodeId.make("n-old"),
+              ordinal: 1,
+              status: "completed",
+              type: "file_change",
+              fileName: "apps/server/src/hermes/HermesKanbanService.ts",
+            } as unknown as OrchestrationV2TurnItem);
             yield* service.handleEvent({
               type: "run.updated",
               threadId: threadA,
               payload: {
-                id: RunId.make("run-drop"),
+                id: RunId.make("run-old-script"),
                 threadId: threadA,
                 ordinal: 1,
-                userMessageId: dropMsg.id,
+                userMessageId: followNewWork.id,
                 status: "completed",
               },
             } as unknown as OrchestrationV2DomainEvent);
+            setAskReviewScriptEnv(prevScript);
+
+            const dbAfterOldScript = new NodeSqlite.DatabaseSync(env.dbPath, { readOnly: true });
+            expect(
+              (
+                dbAfterOldScript
+                  .prepare("SELECT status FROM tasks WHERE id = ?")
+                  .get(followCardId) as { status: string }
+              ).status,
+            ).toBe("ready");
+            dbAfterOldScript.close();
+
+            // Positive control: once ask_review.py IS compatible, the next completed run submits to review/matt
+            itemsByThread.get(threadA)!.push({
+              id: TurnItemId.make("ti-new-script"),
+              threadId: threadA,
+              runId: RunId.make("run-new-script"),
+              nodeId: NodeId.make("n-new"),
+              ordinal: 2,
+              status: "completed",
+              type: "file_change",
+              fileName: "apps/server/src/hermes/HermesKanbanService.ts",
+            } as unknown as OrchestrationV2TurnItem);
+            yield* service.handleEvent({
+              type: "run.updated",
+              threadId: threadA,
+              payload: {
+                id: RunId.make("run-new-script"),
+                threadId: threadA,
+                ordinal: 2,
+                userMessageId: followNewWork.id,
+                status: "completed",
+              },
+            } as unknown as OrchestrationV2DomainEvent);
+            const dbAfterNewScript = new NodeSqlite.DatabaseSync(env.dbPath, { readOnly: true });
+            expect(
+              dbAfterNewScript
+                .prepare("SELECT status, assignee FROM tasks WHERE id = ?")
+                .get(followCardId) as { status: string; assignee: string },
+            ).toEqual({ status: "review", assignee: "matt" });
+            dbAfterNewScript.close();
+
+            // 7. Unreachable (archived) thread FAIL receipt escalates card to `blocked` instead of spinning forever
+            yield* service.syncReviews;
+            const dbAfterArchEsc = new NodeSqlite.DatabaseSync(env.dbPath, { readOnly: true });
+            expect(
+              (
+                dbAfterArchEsc
+                  .prepare("SELECT status FROM tasks WHERE id = ?")
+                  .get(archivedCardId) as { status: string }
+              ).status,
+            ).toBe("blocked");
+            dbAfterArchEsc.close();
             expect(dispatched.length).toBe(0);
           }).pipe(Effect.provide(testLayer));
         } finally {

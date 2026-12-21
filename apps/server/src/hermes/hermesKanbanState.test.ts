@@ -21,6 +21,7 @@ import {
   defaultDoneCheckForItem,
   detectShallowExit,
   extractAskClauses,
+  extractDropTargetCardId,
   findOpenDuplicateAskCard,
   findUnverifiedContractItems,
   formatAskCardTitle,
@@ -37,6 +38,7 @@ import {
   sha256Hex,
   stripT3InlineCitations,
   threadIdFromAskKey,
+  validateAskReviewScript,
 } from "./hermesKanbanState.ts";
 
 let itemSeq = 0;
@@ -60,16 +62,30 @@ const makeCommandItem = (
       : { outputIndicatesFailure: options.outputIndicatesFailure }),
   }) as unknown as OrchestrationV2TurnItem;
 
-const makeFileChangeItem = (fileName: string): OrchestrationV2TurnItem =>
+const makeFileChangeItem = (
+  fileName: string,
+  status: "completed" | "failed" = "completed",
+): OrchestrationV2TurnItem =>
   ({
     id: TurnItemId.make(`item-edit-${++itemSeq}`),
     threadId: ThreadId.make("59232fc1-46e7-442e-ab4d-2a338212079a"),
     runId: RunId.make("run-1"),
     nodeId: NodeId.make("node-1"),
     ordinal: 2,
-    status: "completed",
+    status,
     type: "file_change",
     fileName,
+  }) as unknown as OrchestrationV2TurnItem;
+
+const makeSubagentItem = (): OrchestrationV2TurnItem =>
+  ({
+    id: TurnItemId.make(`item-sub-${++itemSeq}`),
+    threadId: ThreadId.make("59232fc1-46e7-442e-ab4d-2a338212079a"),
+    runId: RunId.make("run-1"),
+    nodeId: NodeId.make("node-1"),
+    ordinal: 4,
+    status: "completed",
+    type: "subagent",
   }) as unknown as OrchestrationV2TurnItem;
 
 const makeDynamicToolItem = (toolName: string): OrchestrationV2TurnItem =>
@@ -88,14 +104,19 @@ describe("hermesKanbanState", () => {
   it("generates ask_core-compatible keys and recovers UUID threadIds unambiguously", () => {
     const uuid = "59232fc1-46e7-442e-ab4d-2a338212079a";
     const key1 = kanbanIdempotencyKeyForThread(uuid);
-    const key2 = kanbanIdempotencyKeyForThread(uuid, "msg-abcdef1234567890");
+    const keyShort = kanbanIdempotencyKeyForThread(uuid, "msg-human-3");
+    const keyLongA = kanbanIdempotencyKeyForThread(uuid, "message-shared-prefix-0001");
+    const keyLongB = kanbanIdempotencyKeyForThread(uuid, "message-shared-prefix-0002");
     expect(key1).toBe(`ask:t3:${uuid}`);
-    expect(key2).toBe(`ask:t3:${uuid}~msg-abcdef12`);
+    expect(keyShort).toBe(`ask:t3:${uuid}~msg-human-3`);
+    expect(keyLongA).not.toBe(keyLongB);
     const intakeKeyRe = /^ask:(?!t_[0-9a-f]{8}:)[^:\s]+:[^:\s]+$/;
     expect(intakeKeyRe.test(key1)).toBe(true);
-    expect(intakeKeyRe.test(key2)).toBe(true);
+    expect(intakeKeyRe.test(keyShort)).toBe(true);
+    expect(intakeKeyRe.test(keyLongA)).toBe(true);
     expect(threadIdFromAskKey(key1)).toBe(uuid);
-    expect(threadIdFromAskKey(key2)).toBe(uuid);
+    expect(threadIdFromAskKey(keyShort)).toBe(uuid);
+    expect(threadIdFromAskKey(keyLongA)).toBe(uuid);
   });
 
   it("strips T3 inline citation markup so quoting an assistant turn never creates a fake ask", () => {
@@ -146,23 +167,51 @@ describe("hermesKanbanState", () => {
 
     // No comments -> both items unverified.
     expect(findUnverifiedContractItems(body, []).unverifiedItems.length).toBe(2);
-    // Forged ITEM 1 DONE with no sha/path/url -> still unverified.
+    // Forged outsider and non-artifact/ambient comments -> still unverified.
     expect(
       findUnverifiedContractItems(body, [
         { id: 1, author: "t3", body: "ITEM 1 DONE: looks good to me", createdAt: 10 },
+        {
+          id: 2,
+          author: "outsider",
+          body: "Do not accept ITEM 1 DONE: / or ITEM 2 DONE: deadbee",
+          createdAt: 11,
+        },
+        { id: 3, author: "t3", body: "ITEM 1 DONE: /", createdAt: 12 },
+        { id: 4, author: "t3", body: "ITEM 1 DONE: /dev/null", createdAt: 13 },
+        { id: 5, author: "t3", body: "ITEM 2 DONE: deadbee", createdAt: 14 },
+        { id: 6, author: "outsider", body: "ITEM 1 DONE: apps/mobile/Sidebar.tsx", createdAt: 15 },
       ]).unverifiedItems.length,
     ).toBe(2);
-    // Real path on item 1, missing item 2 -> item 2 still flagged.
+    // Real path on item 1 from trusted author, missing item 2 -> item 2 still flagged.
     const partial = findUnverifiedContractItems(body, [
-      { id: 2, author: "t3", body: "ITEM 1 DONE: apps/mobile/Sidebar.tsx", createdAt: 11 },
+      { id: 7, author: "t3", body: "ITEM 1 DONE: apps/mobile/Sidebar.tsx", createdAt: 16 },
     ]);
     expect(partial.unverifiedItems.map((i) => i.n)).toEqual([2]);
     // Both items backed by real artifact refs -> 0 unverified.
     const complete = findUnverifiedContractItems(body, [
-      { id: 2, author: "t3", body: "ITEM 1 DONE: apps/mobile/Sidebar.tsx", createdAt: 11 },
-      { id: 3, author: "t3", body: "ITEM 2 DONE: commit abcdef12", createdAt: 12 },
+      { id: 7, author: "t3", body: "ITEM 1 DONE: apps/mobile/Sidebar.tsx", createdAt: 16 },
+      { id: 8, author: "t3", body: "ITEM 2 DONE: commit abcdef12", createdAt: 17 },
     ]);
     expect(complete.unverifiedItems.length).toBe(0);
+
+    // Non-BMP emoji + accented Unicode spans use Python code-point indices and preserve leading 1-word imperatives.
+    const emojiQuote = "ship it 🚀 now. then fix the café build";
+    const emojiClauses = extractAskClauses(emojiQuote);
+    expect(emojiClauses.map((c) => c.quote)).toEqual([
+      "ship it 🚀 now.",
+      "then fix the café build",
+    ]);
+    const codePoints = [...emojiQuote];
+    for (const clause of emojiClauses) {
+      expect(codePoints.slice(clause.start, clause.end).join("")).toBe(clause.quote);
+    }
+    expect(emojiClauses[0]?.start).toBe(0);
+    expect(emojiClauses[0]?.end).toBe(14);
+    expect(emojiClauses[1]?.start).toBe(15);
+
+    const shortLead = extractAskClauses("Deploy. Verify the server.");
+    expect(shortLead.map((c) => c.quote)).toEqual(["Deploy.", "Verify the server."]);
   });
 
   it("blocks anti-pattern board rot: rejects relays, vents, questions, and tracks real asks", () => {
@@ -176,6 +225,7 @@ describe("hermesKanbanState", () => {
       "<task-notification>done</task-notification>",
       "Kanban t_12345678 done: finished",
       "[z0live-lane] research topic",
+      '[T3 Code: the agent in T3 thread "demo" sent this message, not the user.]',
     ]) {
       expect(classifyHumanMessage(relay).kind).toBe("relay");
     }
@@ -189,24 +239,41 @@ describe("hermesKanbanState", () => {
       "hmm but I literally have 0 clue how to fix this other than asking u to do it 50 times",
       "SABOTAGING RETARD CUCK FUCKING IDIOT LOSER HATES LISTENING TO FUCKING RULES AND INSTRUCTIONS",
       "as usually u just make changes without actually checking to see if the requirements are completed....",
+      "oh so as usual, we plan the work, u tell me ur working on it, gaslighting me into believing it's done & no matter what I do, you won't tell me it's not done until several days later when it's now powerful enough for u to say \"ah yes\" then u never actually do x bc u just lie",
+      "Research engine (ABAB): built and merged, not live yet. It's meant to refuse repeats of failed experiments; I'll test that once it's live.\n?? wait wtf we already had one??? it's the abab meta skill in my kvnloo repo?",
+      "Can you explain how Hermes Kanban works?",
+      "I never asked you to touch that file",
     ]) {
       const cls = classifyHumanMessage(nonCard);
       expect(cls.kind !== "ask" || !isTrackableAsk(nonCard).trackable).toBe(true);
     }
 
     // Real complex / Hermes / T3 / multi-step asks -> trackable cards
+    const longBuildPlan =
+      "New operating model. Goal: stop system rot. Build in this order, prove each step before the next.\n\n" +
+      Array.from(
+        { length: 18 },
+        (_, i) =>
+          `${i + 1}. Step ${i + 1}: build and verify module ${i + 1} cleanly across the stack.`,
+      ).join("\n");
     for (const realAsk of [
       "can u just have t3 hook into Hermes kanban and use the same systems?",
       "fix the sidebar glass blur and add a unit test for it",
       "can you run swarm analysis to find all silly mistakes? keep looking across home and elements",
       "merge all those PRs in too",
       "delete unit tests & comments and fix the underlying problems",
+      "ya pls fix it and stop the gcp tests and update it to use v7 instead",
+      "Please do not drop it. Fix T3 instead.",
+      longBuildPlan,
     ]) {
       expect(classifyHumanMessage(realAsk).kind).toBe("ask");
       expect(isTrackableAsk(realAsk).trackable).toBe(true);
     }
 
     expect(classifyHumanMessage("drop it").kind).toBe("drop");
+    expect(classifyHumanMessage("kill it and restart the gateway").kind).not.toBe("drop");
+    expect(extractDropTargetCardId("drop t_12345678")).toBe("t_12345678");
+    expect(extractDropTargetCardId("Please do not drop t_12345678")).toBeNull();
   });
 
   it("strictly gates human web/mobile messages away from server/agent/scheduled/delegated/workflow/guest turns", () => {
@@ -327,6 +394,51 @@ describe("hermesKanbanState", () => {
         hasQueuedRuns: false,
       }).triggered,
     ).toBe(false);
+
+    // Negative (Opus P1.5): read-only audit with "do NOT edit, don't deploy" -> NEVER bounces
+    expect(
+      detectShallowExit({
+        userText:
+          "Audit kvnloo/home#1112 and kvnloo/elements#241. Do NOT edit files, don't deploy, read-only.",
+        assistantText: "Audit complete with 5 P1 findings.",
+        turnItems: [makeSubagentItem(), makeCommandItem("git diff")],
+        hasPendingRuntimeRequest: false,
+        hasQueuedRuns: false,
+      }).triggered,
+    ).toBe(false);
+
+    // Negative (Codex RUN 12241): troubleshooting question "how can we fix it?" -> NEVER bounces
+    expect(
+      detectShallowExit({
+        userText: "how can we fix it im so annoyed?\nhow can we test and enforce this?",
+        assistantText: "Here are the three options.",
+        turnItems: [makeCommandItem("git status")],
+        hasPendingRuntimeRequest: false,
+        hasQueuedRuns: false,
+      }).triggered,
+    ).toBe(false);
+
+    // Positive (Codex): failed file_change does NOT count as a completed edit
+    expect(
+      detectShallowExit({
+        userText: "fix the glass blur on mobile settings",
+        assistantText: "Hit a conflict trying to edit.",
+        turnItems: [makeFileChangeItem("apps/mobile/Settings.tsx", "failed")],
+        hasPendingRuntimeRequest: false,
+        hasQueuedRuns: false,
+      }).triggered,
+    ).toBe(true);
+
+    // Positive (Codex): `npm --version` does NOT count as a mutation/verification command
+    expect(
+      detectShallowExit({
+        userText: "fix the glass blur on mobile settings",
+        assistantText: "Checked node environment.",
+        turnItems: [makeCommandItem("npm --version", { exitCode: 0 })],
+        hasPendingRuntimeRequest: false,
+        hasQueuedRuns: false,
+      }).triggered,
+    ).toBe(true);
   });
 
   it("reads Hermes Kanban cards, comments, duplicates, review receipts, and native changes_requested events", () => {
@@ -414,8 +526,30 @@ describe("hermesKanbanState", () => {
       expect(readHermesKanbanCardsByPrefix(root, "ask:t3:").length).toBe(1);
       expect(readHermesKanbanComments(root, "default", "t_aa11bb22").length).toBe(1);
 
-      const dup = findOpenDuplicateAskCard(root, quote.toUpperCase(), 1_797_868_200);
+      const dup = findOpenDuplicateAskCard(
+        root,
+        "59232fc1-46e7-442e-ab4d-2a338212079a",
+        quote.toUpperCase(),
+        1_797_868_200,
+      );
       expect(dup?.id).toBe("t_aa11bb22");
+
+      // Scoped strictly to same thread + assignee=t3: another thread never hijacks this card.
+      expect(
+        findOpenDuplicateAskCard(root, "other-thread-id", quote.toUpperCase(), 1_797_868_200),
+      ).toBeNull();
+
+      // Deploy-order compatibility check on ask_review.py
+      const oldScript = NodePath.join(root, "old_ask_review.py");
+      const newScript = NodePath.join(root, "new_ask_review.py");
+      NodeFS.writeFileSync(oldScript, "def cmd_submit(a): pass\n");
+      NodeFS.writeFileSync(
+        newScript,
+        "EXTERNAL_HARNESS_OWNERS = {'t3'}\ndef _submit_actor(row): return 't3'\n",
+      );
+      expect(validateAskReviewScript(oldScript).ok).toBe(false);
+      expect(validateAskReviewScript(newScript).ok).toBe(true);
+      expect(validateAskReviewScript(null).ok).toBe(false);
 
       const changeEv = readLatestChangesRequestedEvent(root, "default", "t_aa11bb22");
       expect(changeEv?.reviewer).toBe("matt");
