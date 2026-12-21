@@ -242,6 +242,7 @@ import * as HermesCronService from "./hermes/HermesCronService.ts";
 import * as HermesSkillsService from "./hermes/HermesSkillsService.ts";
 import * as HermesMemoryService from "./hermes/HermesMemoryService.ts";
 import * as HermesRunService from "./hermes/HermesRunService.ts";
+import * as HermesKanbanService from "./hermes/HermesKanbanService.ts";
 import * as RuntimeLayer from "./orchestration-v2/runtimeLayer.ts";
 import * as TurnItemPositionStore from "./orchestration-v2/TurnItemPositionStore.ts";
 import * as ThreadViewers from "./orchestration-v2/ThreadViewers.ts";
@@ -835,6 +836,12 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
       ),
     ),
   ),
+  Layer.effectDiscard(
+    Effect.gen(function* () {
+      const service = yield* HermesKanbanService.HermesKanbanService;
+      yield* service.start();
+    }),
+  ).pipe(Layer.provide(HermesKanbanService.layer), Layer.provide(ProjectionStoreV2.layer)),
   Layer.effectDiscard(ProjectSettingsOverrideSweep.sweep),
 ).pipe(
   Layer.provideMerge(layerOrchestrationApplication),
