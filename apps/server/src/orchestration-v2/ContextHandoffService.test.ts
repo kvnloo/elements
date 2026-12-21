@@ -149,8 +149,10 @@ it.layer(layerTest)("ContextHandoffService legacy import", (it) => {
         createdAt: DateTime.makeUnsafe("2026-01-02T00:00:00.000Z"),
       });
 
+      // The user ask fits the larger default budget, so it is carried whole, not omitted.
+      assert.deepEqual(handoff.history?.omittedItemIds, []);
       assert.include(
-        handoff.history?.omittedItemIds ?? [],
+        handoff.history?.messages.map((item) => item.itemId),
         TurnItemId.make("turn-item:long-single-token"),
       );
       assert.isAtMost(handoff.summaryText.length, 32_000);
