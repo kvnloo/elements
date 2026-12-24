@@ -909,6 +909,11 @@ export interface AcpAdapterV2Flavor {
   readonly nativePromptUsage?: (
     sessionId: string,
   ) => Effect.Effect<EffectAcpSchema.Usage | undefined>;
+  /**
+   * Context size after the latest `/compact`, from the agent's own files, for agents whose
+   * `/compact` `usage_update` reports the summarizer call instead.
+   */
+  readonly compactedContextTokens?: (sessionId: string) => Effect.Effect<number | undefined>;
   readonly assertComplete?: Effect.Effect<void, EffectAcpErrors.AcpError>;
   /** Interrupt the local prompt fiber before `session/cancel` (Grok wedged prompts). */
   readonly interruptPromptOnCancel?: boolean;
@@ -2168,6 +2173,8 @@ interface ActiveAcpTurn {
       }
     | undefined;
   contextUsage: ThreadTokenUsageSnapshot | null;
+  /** This turn's pre-prompt compaction, whose `afterTokenCount` is known once the prompt runs. */
+  autoCompaction?: Extract<OrchestrationV2TurnItem, { readonly type: "compaction" }>;
   nativeMetadata: OrchestrationV2ProviderThreadNativeMetadata | null;
   readonly tools: Map<string, AcpToolCallState & { readonly backgroundCommandTaskId?: string }>;
   /** Confirmed T3 MCP tool outputs keyed by `${toolCallId}\0${tool}\0${inputHash}`. */
@@ -6968,6 +6975,9 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                 : { beforeTokenCount: context.contextUsage.usedTokens }),
             };
             if (status === "completed") {
+              if (toolCall.toolCallId.startsWith("acp-compaction:auto:")) {
+                context.autoCompaction = turnItem;
+              }
               context.contextUsage = null;
               yield* Ref.update(contextUsageBySessionId, (current) => {
                 const updated = new Map(current);
@@ -11205,7 +11215,9 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
           ) {
             // The agent ends its `/compact` reply with a usage_update: that size is the next input.
             const afterTokenCount =
-              flavor.replyEndsWithUsageUpdate === true && context.replyOpen === false
+              flavor.compactedContextTokens === undefined &&
+              flavor.replyEndsWithUsageUpdate === true &&
+              context.replyOpen === false
                 ? context.contextUsage?.usedTokens
                 : undefined;
             context.contextUsage = null;
@@ -11243,6 +11255,17 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   : { afterTokenCount: compactionReply?.afterTokenCount ?? afterTokenCount }),
               },
             });
+          }
+          const { autoCompaction } = context;
+          if (autoCompaction !== undefined && flavor.compactedContextTokens !== undefined) {
+            const afterTokenCount = yield* flavor.compactedContextTokens(context.nativeThreadId);
+            if (afterTokenCount !== undefined) {
+              yield* emitProviderEvent({
+                type: "turn_item.updated",
+                driver,
+                turnItem: { ...autoCompaction, afterTokenCount, updatedAt: now },
+              });
+            }
           }
           yield* reportAgentModeChanges(context.input.threadId);
           if (
@@ -12651,7 +12674,10 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
                   promptDispatched,
                 ).pipe(Effect.forkIn(sessionScope));
               }
-              const compactSession = isCompactionMessage(turnInput.message, flavor.compactionCommand)
+              const compactSession = isCompactionMessage(
+                turnInput.message,
+                flavor.compactionCommand,
+              )
                 ? flavor.compactSession
                 : undefined;
               const initialAppContext =

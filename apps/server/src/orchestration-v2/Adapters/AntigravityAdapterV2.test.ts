@@ -425,7 +425,11 @@ describe("AntigravityAdapterV2 auto-compaction", () => {
     });
     assert.isTrue(first.compact);
     const attempt = { attemptedAtTokens: 140_000, succeeded: false, turnsSince: 0 };
-    const next = acpAutoCompactDecision({ threshold: 138_800, usedTokens: 141_000, lastAttempt: attempt });
+    const next = acpAutoCompactDecision({
+      threshold: 138_800,
+      usedTokens: 141_000,
+      lastAttempt: attempt,
+    });
     assert.isFalse(next.compact);
     assert.equal(next.lastAttempt?.turnsSince, 1);
     assert.isTrue(
@@ -437,6 +441,128 @@ describe("AntigravityAdapterV2 auto-compaction", () => {
         .lastAttempt,
     );
   });
+
+  it.live("records the context size before and after a pre-turn compaction", () =>
+    Effect.gen(function* () {
+      const childProcessSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const path = yield* Path.Path;
+      const crypto = yield* SecureRandom.SecureRandom;
+      const mockAgentPath = yield* path.fromFileUrl(
+        new URL("../../../scripts/acp-mock-agent.ts", import.meta.url),
+      );
+      const instanceId = ProviderInstanceId.make("antigravity-auto-compaction-test");
+      const fileSystem = yield* FileSystem.FileSystem;
+      const profileDirectory = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "t3-ag-after-compact-",
+      });
+      const logs = path.join(
+        profileDirectory,
+        "antigravity-acp/brain/mock-session-1/.system_generated/logs",
+      );
+      yield* fileSystem.makeDirectory(logs, { recursive: true });
+      const userInput = (text: string) => ({
+        type: "USER_INPUT",
+        content: `<USER_REQUEST>\n${text}\n</USER_REQUEST>`,
+      });
+      const modelCall = (type: string, input: number, cached: number) => ({
+        type,
+        input_tokens: input,
+        cache_read_tokens: cached,
+        output_tokens: 100,
+      });
+      yield* fileSystem.writeFileString(
+        path.join(logs, "transcript.jsonl"),
+        [
+          userInput("/compact"),
+          modelCall("CHECKPOINT", 2_230, 147_000),
+          userInput("continue"),
+          modelCall("PLANNER_RESPONSE", 30_144, 17_200),
+          modelCall("PLANNER_RESPONSE", 2_695, 47_892),
+        ]
+          .map((step, step_index) => `${JSON.stringify({ step_index, ...step })}\n`)
+          .join(""),
+      );
+      const adapter = yield* makeAntigravityAdapterV2({
+        instanceId,
+        selfInvocation: yield* resolveSelfInvocation(),
+        autoCompactOverride: "100000",
+        profileDirectory,
+        makeRuntime: (input) =>
+          makeAntigravityAcpRuntime({
+            ...input,
+            childProcessSpawner,
+            spawn: {
+              command: process.execPath,
+              args: [mockAgentPath],
+              cwd: input.cwd,
+              env: {
+                T3_ACP_ANTIGRAVITY: "1",
+                T3_ACP_AVAILABLE_COMMANDS: "compact",
+                T3_ACP_EMIT_USAGE_UPDATE: "150000/1048576",
+              },
+            },
+          }).pipe(Effect.provideService(SecureRandom.SecureRandom, crypto)),
+        withProcess: (_stop, task) => task,
+        defaultModel: Effect.undefined,
+      });
+      const threadId = ThreadId.make("thread-antigravity-auto-compaction");
+      const modelSelection = { instanceId, model: "gemini-test-low" } as const;
+      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        cwd: process.cwd(),
+      });
+      const session = yield* adapter.openSession({
+        threadId,
+        providerSessionId: ProviderSessionId.make("provider-session-antigravity-auto-compaction"),
+        modelSelection,
+        runtimePolicy,
+      });
+      const providerThread = yield* session.ensureThread({
+        threadId,
+        modelSelection,
+        runtimePolicy,
+      });
+      const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      yield* session.events.pipe(
+        Stream.runForEach((event) => Queue.offer(events, event)),
+        Effect.forkScoped,
+      );
+      const runTurn = Effect.fnUntraced(function* (ordinal: number, messageText?: string) {
+        yield* session.startTurn(
+          makeTurnInput({
+            threadId,
+            providerThread,
+            instanceId,
+            modelSelection,
+            runtimePolicy,
+            now: yield* DateTime.now,
+            ordinal,
+            ...(messageText === undefined ? {} : { messageText }),
+          }),
+        );
+        const seen: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+        while (seen.at(-1)?.type !== "turn.terminal") seen.push(yield* Queue.take(events));
+        return seen.flatMap((event) =>
+          event.type === "turn_item.updated" && event.turnItem.type === "compaction"
+            ? [event.turnItem]
+            : [],
+        );
+      });
+
+      // The first turn fills the context past the threshold; the second compacts first.
+      yield* runTurn(1);
+      const compaction = (yield* runTurn(2)).at(-1);
+
+      assert.equal(compaction?.status, "completed");
+      assert.equal(compaction?.beforeTokenCount, 150_000);
+      assert.equal(compaction?.afterTokenCount, 47_344);
+      // The usage `agy` reports for `/compact` is the summarizer's, not the context it left.
+      const manual = (yield* runTurn(3, "/compact")).at(-1);
+      assert.equal(manual?.status, "completed");
+      assert.isUndefined(manual?.afterTokenCount);
+    }).pipe(Effect.provide(layerSession)),
+  );
 });
 
 describe("AntigravityAdapterV2 session open", () => {

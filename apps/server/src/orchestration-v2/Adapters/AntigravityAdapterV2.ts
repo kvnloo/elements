@@ -36,6 +36,7 @@ import {
   readAntigravityChildrenAtWork,
   readAntigravityExecutedModel,
   readAntigravityPromptUsage,
+  readAntigravityCompactedContextTokens,
   readAntigravityPendingReply,
   readAntigravitySubagentTranscript,
 } from "../../provider/acp/AntigravityChildWork.ts";
@@ -393,6 +394,8 @@ export function makeAntigravityAcpAdapterFlavor(
             }),
           executedModel: (sessionId: string) =>
             readAntigravityExecutedModel({ profileDirectory, sessionId }),
+          compactedContextTokens: (sessionId: string) =>
+            readAntigravityCompactedContextTokens({ profileDirectory, sessionId }),
           nativePromptUsage: (sessionId: string) =>
             readAntigravityPromptUsage({ profileDirectory, sessionId }).pipe(
               Effect.map((usage) =>

@@ -40,6 +40,7 @@ const MAX_SCAN_BYTES = 8 * 1024 * 1024;
 const MAX_CHILDREN = 16;
 const TRANSCRIPT_BYTE_CAP = 256 * 1024;
 const BATCH_TRANSCRIPT_BYTES = 512 * 1024;
+const COMPACTED_TURN_BYTE_CAP = 32 * 1024 * 1024;
 const STEP_TEXT_CAP = 4_000;
 const TOOL_INPUT_CAP = 1_000;
 const MAX_MESSAGE_FILES = 256;
@@ -1590,46 +1591,81 @@ export const sumAntigravityPromptUsage = (lines: ReadonlyArray<string>) => {
   return undefined;
 };
 
+/** The transcript's last `byteCap` bytes as lines, or undefined when it cannot be read safely. */
+const readTranscriptTail = async (
+  input: { readonly profileDirectory: string; readonly sessionId: string },
+  byteCap: number,
+) => {
+  const profileRoot = await antigravityProfileRoot(input.profileDirectory);
+  if (profileRoot === undefined) return undefined;
+  const transcript = await antigravityManagedPath(
+    profileRoot,
+    ["antigravity-acp", "brain", input.sessionId, ".system_generated", "logs", "transcript.jsonl"],
+    "file",
+  );
+  if (transcript === undefined) return undefined;
+  const handle = await NodeFSP.open(
+    transcript.path,
+    NodeFS.constants.O_RDONLY | (NodeFS.constants.O_NOFOLLOW ?? 0),
+  );
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile()) return undefined;
+    const start = Math.max(0, stat.size - byteCap);
+    const buffer = Buffer.alloc(stat.size - start);
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, start);
+    return buffer.toString("utf8", 0, bytesRead).split("\n");
+  } finally {
+    await handle.close();
+  }
+};
+
 export const readAntigravityPromptUsage = Effect.fn("readAntigravityPromptUsage")(
   function* (input: { readonly profileDirectory: string; readonly sessionId: string }) {
     if (!NATIVE_ID.test(input.sessionId)) return undefined;
-    const read = async () => {
-      const profileRoot = await antigravityProfileRoot(input.profileDirectory);
-      if (profileRoot === undefined) return undefined;
-      const transcript = await antigravityManagedPath(
-        profileRoot,
-        [
-          "antigravity-acp",
-          "brain",
-          input.sessionId,
-          ".system_generated",
-          "logs",
-          "transcript.jsonl",
-        ],
-        "file",
-      );
-      if (transcript === undefined) return undefined;
-      const handle = await NodeFSP.open(
-        transcript.path,
-        NodeFS.constants.O_RDONLY | (NodeFS.constants.O_NOFOLLOW ?? 0),
-      );
-      try {
-        const stat = await handle.stat();
-        if (!stat.isFile()) return undefined;
-        const start = Math.max(0, stat.size - TRANSCRIPT_BYTE_CAP);
-        const buffer = Buffer.alloc(stat.size - start);
-        const { bytesRead } = await handle.read(buffer, 0, buffer.length, start);
-        return sumAntigravityPromptUsage(buffer.toString("utf8", 0, bytesRead).split("\n"));
-      } finally {
-        await handle.close();
-      }
-    };
     return yield* Effect.tryPromise({
-      try: read,
+      try: async () => {
+        const lines = await readTranscriptTail(input, TRANSCRIPT_BYTE_CAP);
+        return lines && sumAntigravityPromptUsage(lines);
+      },
       catch: (cause) => new AntigravityChildWorkReadError({ cause }),
     }).pipe(Effect.orElseSucceed(() => undefined));
   },
 );
+
+/**
+ * Context size right after the latest `/compact`: the uncached plus cached input of the first
+ * model call that followed it. `agy` reports the summarizer's own usage for `/compact`, so this
+ * is unknown until that next call.
+ */
+export const antigravityCompactedContextTokens = (lines: ReadonlyArray<string>) => {
+  let tokens: number | undefined;
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const step = Option.getOrUndefined(decodeTranscriptLine(lines[index]!));
+    if (step === undefined) continue;
+    if (step.type === "USER_INPUT" && step.content?.includes("<USER_REQUEST>\n/compact\n")) {
+      return tokens;
+    }
+    if (step.type !== "CHECKPOINT" && step.output_tokens !== undefined) {
+      tokens = (step.input_tokens ?? 0) + (step.cache_read_tokens ?? 0);
+    }
+  }
+  return undefined;
+};
+
+export const readAntigravityCompactedContextTokens = Effect.fn(
+  "readAntigravityCompactedContextTokens",
+)(function* (input: { readonly profileDirectory: string; readonly sessionId: string }) {
+  if (!NATIVE_ID.test(input.sessionId)) return undefined;
+  return yield* Effect.tryPromise({
+    try: async () => {
+      // A long turn pushes `/compact` far past the usual tail.
+      const lines = await readTranscriptTail(input, COMPACTED_TURN_BYTE_CAP);
+      return lines && antigravityCompactedContextTokens(lines);
+    },
+    catch: (cause) => new AntigravityChildWorkReadError({ cause }),
+  }).pipe(Effect.orElseSucceed(() => undefined));
+});
 
 /**
  * True when `agy` has a high-priority wake queued in the session's inbox or already dequeued as
