@@ -2249,6 +2249,8 @@ interface ActiveAcpTurn {
   /** Completed when an update after dispatch matches `cancelAfterPromptStarts.isStart`. */
   readonly promptStarted: Deferred.Deferred<void, never>;
   promptUsage: EffectAcpSchema.Usage | undefined;
+  /** The `promptSequence` of the latest prompt that reported usage. */
+  usageSequence?: number;
   backgroundFinalizeGeneration: number;
   /** `replyEndsWithUsageUpdate`: output arrived and its closing `usage_update` has not. */
   replyOpen: boolean;
@@ -11272,9 +11274,13 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
             flavor.reportsPerTurnPromptUsage === true &&
             flavor.nativePromptUsage !== undefined &&
             settledStatus === "completed" &&
-            context.promptUsage === undefined
+            context.usageSequence !== context.promptSequence
           ) {
-            context.promptUsage = yield* flavor.nativePromptUsage(context.nativeThreadId);
+            // A steered turn already holds the earlier prompts' usage.
+            context.promptUsage = addAcpUsage(
+              context.promptUsage,
+              yield* flavor.nativePromptUsage(context.nativeThreadId),
+            );
           }
           const executedModel =
             flavor.executedModel === undefined
@@ -11910,6 +11916,7 @@ export const makeAcpAdapterV2 = Effect.fn("makeAcpAdapterV2")(function* (
               Effect.suspend(() => {
                 if (flavor.reportsPerTurnPromptUsage === true && !context.finalized) {
                   context.promptUsage = addAcpUsage(context.promptUsage, result.usage);
+                  if (result.usage != null) context.usageSequence = sequence;
                 }
                 if (flavor.rewindSession?.promptAddedUserTurn(result) === false) {
                   context.addedUserTurn = false;

@@ -1925,6 +1925,110 @@ describe("AcpAdapterV2", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
+  it.live("recovers native usage when a steered turn's last prompt reports none", () =>
+    Effect.gen(function* () {
+      const instanceId = ProviderInstanceId.make("acp-test-prompt-usage-steered");
+      const threadId = ThreadId.make("thread-acp-prompt-usage-steered");
+      const steered = yield* Deferred.make<void>();
+      const firstSettled = yield* Deferred.make<void>();
+      let prompts = 0;
+      const adapter = yield* makeAcpAdapterV2({
+        instanceId,
+        selfInvocation: yield* resolveSelfInvocation(),
+        testHooks: {
+          afterPromptWireSettled: () => Deferred.succeed(firstSettled, undefined),
+        },
+        flavor: {
+          driver: ACP_TEST_DRIVER,
+          capabilities: AcpProviderCapabilitiesV2,
+          reportsPerTurnPromptUsage: true,
+          steersWithPrompt: () => true,
+          nativePromptUsage: () =>
+            Effect.succeed({ inputTokens: 7, outputTokens: 3, totalTokens: 10 }),
+          makeRuntime: makeMockRuntime({
+            childProcessSpawner: yield* ChildProcessSpawner.ChildProcessSpawner,
+            mockAgentPath: yield* bundledMockAgentPath,
+            wrapRuntime: (runtime) => ({
+              ...runtime,
+              // The steer answers the running prompt with its usage; its own reply has none.
+              prompt: (_payload, options) => {
+                const first = ++prompts === 1;
+                return Effect.gen(function* () {
+                  if (options?.dispatched !== undefined) {
+                    yield* Deferred.succeed(options.dispatched, undefined);
+                  }
+                  if (!first) {
+                    yield* Deferred.succeed(steered, undefined);
+                    yield* Deferred.await(firstSettled);
+                    return { stopReason: "end_turn" as const };
+                  }
+                  yield* Deferred.await(steered);
+                  return {
+                    stopReason: "end_turn" as const,
+                    usage: { inputTokens: 60, outputTokens: 15, totalTokens: 75 },
+                  };
+                });
+              },
+            }),
+          }),
+        },
+      });
+      const runtimePolicy = ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        cwd: process.cwd(),
+      });
+      const modelSelection = { instanceId, model: "default" } as const;
+      const runtime = yield* adapter.openSession({
+        threadId,
+        providerSessionId: ProviderSessionId.make("provider-session-acp-prompt-usage-steered"),
+        modelSelection,
+        runtimePolicy,
+      });
+      const providerThread = yield* runtime.ensureThread({
+        threadId,
+        modelSelection,
+        runtimePolicy,
+      });
+      const events = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+      yield* runtime.events.pipe(
+        Stream.runForEach((event) => Queue.offer(events, event)),
+        Effect.forkScoped,
+      );
+      yield* runtime.startTurn(
+        makeTurnInput({
+          threadId,
+          providerThread,
+          instanceId,
+          runtimePolicy,
+          now: yield* DateTime.now,
+        }),
+      );
+      let running = yield* Queue.take(events);
+      while (running.type !== "provider_turn.updated") running = yield* Queue.take(events);
+      yield* runtime.steerTurn({
+        threadId,
+        runId: RunId.make(`run:${threadId}:1`),
+        providerThread,
+        providerTurnId: running.providerTurn.id,
+        message: {
+          createdBy: "user",
+          creationSource: "web",
+          messageId: MessageId.make("steer-prompt-usage"),
+          text: "steer message",
+          attachments: [],
+        },
+      });
+      let settled = running.providerTurn;
+      let event = yield* Queue.take(events);
+      while (event.type !== "turn.terminal") {
+        if (event.type === "provider_turn.updated") settled = event.providerTurn;
+        event = yield* Queue.take(events);
+      }
+      assert.include(settled.turnTokenUsage, { inputTokens: 67, outputTokens: 18 });
+    }).pipe(Effect.provide(layerTest), Effect.scoped),
+  );
+
   it.live("drops a late prompt response that lands after the turn finalized", () =>
     Effect.gen(function* () {
       const instanceId = ProviderInstanceId.make("acp-test-prompt-usage-late");
