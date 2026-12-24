@@ -1638,7 +1638,7 @@ export const readAntigravityPromptUsage = Effect.fn("readAntigravityPromptUsage"
  * model call that followed it. `agy` reports the summarizer's own usage for `/compact`, so this
  * is unknown until that next call.
  */
-export const antigravityCompactedContextTokens = (lines: ReadonlyArray<string>) => {
+const antigravityCompactedContextTokens = (lines: ReadonlyArray<string>) => {
   let tokens: number | undefined;
   for (let index = lines.length - 1; index >= 0; index -= 1) {
     const step = Option.getOrUndefined(decodeTranscriptLine(lines[index]!));
