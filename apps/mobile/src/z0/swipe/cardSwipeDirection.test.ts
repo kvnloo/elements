@@ -77,7 +77,7 @@ describe("card swipe is rightward in either hand", () => {
   it("a settle commit plays the full-card success wash before handing off", () => {
     const source = NodeFS.readFileSync(new URL("./ThreadCardSwipe.tsx", import.meta.url), "utf8");
     expect(source).toContain('testID="thread-card-settle-wash"');
-    expect(source).toMatch(/action === "settle"\) playSettleWash\(\)/);
+    expect(source).toMatch(/action === "settle"\) runOnJS\(showWash\)\(\)/);
     expect(source).toContain("text-adaptive-emerald-600-400");
   });
 

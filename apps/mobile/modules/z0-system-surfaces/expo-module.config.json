@@ -1,4 +1,9 @@
 {
   "platforms": ["android"],
-  "android": { "modules": ["expo.modules.z0systemsurfaces.Z0SystemSurfacesModule"] }
+  "android": {
+    "modules": [
+      "expo.modules.z0systemsurfaces.Z0SystemSurfacesModule",
+      "expo.modules.z0systemsurfaces.Z0TraceModule"
+    ]
+  }
 }
