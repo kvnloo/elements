@@ -385,6 +385,9 @@ const TranscriptLine = Schema.Struct({
   content: Schema.optional(Schema.String),
   error: Schema.optional(Schema.String),
   model: Schema.optional(Schema.String),
+  input_tokens: Schema.optional(Schema.Number),
+  cache_read_tokens: Schema.optional(Schema.Number),
+  output_tokens: Schema.optional(Schema.Number),
   tool_calls: Schema.optional(
     Schema.Array(Schema.Struct({ name: Schema.String, args: Schema.optional(Schema.Unknown) })),
   ),
@@ -1878,6 +1881,74 @@ export const readAntigravityExecutedModel = Effect.fn("readAntigravityExecutedMo
           if (model) return model;
         }
         return undefined;
+      } finally {
+        await handle.close();
+      }
+    };
+    return yield* Effect.tryPromise({
+      try: read,
+      catch: (cause) => new AntigravityChildWorkReadError({ cause }),
+    }).pipe(Effect.orElseSucceed(() => undefined));
+  },
+);
+
+/**
+ * Sums the per-step token counters agy writes to `transcript.jsonl` for the session's latest
+ * prompt: every step after the last `USER_INPUT`. ACP reports none of this when the prompt
+ * response never returns (a silent prompt whose runtime is recycled). `CHECKPOINT` steps are
+ * the compaction's own summary call, not this prompt's work. Undefined when the prompt's
+ * `USER_INPUT` is outside the byte-capped tail or no step carries counters.
+ */
+export const sumAntigravityPromptUsage = (lines: ReadonlyArray<string>) => {
+  let inputTokens = 0;
+  let cachedReadTokens = 0;
+  let outputTokens = 0;
+  let counted = false;
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const step = Option.getOrUndefined(decodeTranscriptLine(lines[index]!));
+    if (step === undefined) continue;
+    if (step.type === "USER_INPUT") {
+      return counted ? { inputTokens, cachedReadTokens, outputTokens } : undefined;
+    }
+    if (step.type === "CHECKPOINT" || step.output_tokens === undefined) continue;
+    counted = true;
+    inputTokens += step.input_tokens ?? 0;
+    cachedReadTokens += step.cache_read_tokens ?? 0;
+    outputTokens += step.output_tokens;
+  }
+  return undefined;
+};
+
+export const readAntigravityPromptUsage = Effect.fn("readAntigravityPromptUsage")(
+  function* (input: { readonly profileDirectory: string; readonly sessionId: string }) {
+    if (!NATIVE_ID.test(input.sessionId)) return undefined;
+    const read = async () => {
+      const profileRoot = await antigravityProfileRoot(input.profileDirectory);
+      if (profileRoot === undefined) return undefined;
+      const transcript = await antigravityManagedPath(
+        profileRoot,
+        [
+          "antigravity-acp",
+          "brain",
+          input.sessionId,
+          ".system_generated",
+          "logs",
+          "transcript.jsonl",
+        ],
+        "file",
+      );
+      if (transcript === undefined) return undefined;
+      const handle = await NodeFSP.open(
+        transcript.path,
+        NodeFS.constants.O_RDONLY | (NodeFS.constants.O_NOFOLLOW ?? 0),
+      );
+      try {
+        const stat = await handle.stat();
+        if (!stat.isFile()) return undefined;
+        const start = Math.max(0, stat.size - TRANSCRIPT_BYTE_CAP);
+        const buffer = Buffer.alloc(stat.size - start);
+        const { bytesRead } = await handle.read(buffer, 0, buffer.length, start);
+        return sumAntigravityPromptUsage(buffer.toString("utf8", 0, bytesRead).split("\n"));
       } finally {
         await handle.close();
       }
