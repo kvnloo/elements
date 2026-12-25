@@ -902,6 +902,9 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
   );
 });
 
+/** Shared empty menu for dormant (mid-scroll) rows: no per-row array build while scrolling. */
+const NO_MENU_ACTIONS: MenuAction[] = [];
+
 export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly thread: EnvironmentThreadShell;
   readonly variant: "card" | "slim";
@@ -1157,15 +1160,18 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           m,
         );
   const snoozePresetActions = useMemo<MenuAction[]>(
-    () => [
-      ...snoozePresets.map((preset) => ({
-        id: `snooze:${preset.id}`,
-        title: preset.label,
-        subtitle: preset.whenLabel,
-      })),
-      { id: "snooze:custom", title: gt({ context: "custom snooze time" })`Custom…` },
-    ],
-    [gt, snoozePresets],
+    () =>
+      dormant
+        ? NO_MENU_ACTIONS
+        : [
+            ...snoozePresets.map((preset) => ({
+              id: `snooze:${preset.id}`,
+              title: preset.label,
+              subtitle: preset.whenLabel,
+            })),
+            { id: "snooze:custom", title: gt({ context: "custom snooze time" })`Custom…` },
+          ],
+    [dormant, gt, snoozePresets],
   );
   const reorderMenuItems = useMemo<MenuAction[]>(
     () =>
@@ -1268,6 +1274,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     ],
   );
   const menuActions = useMemo<MenuAction[]>(() => {
+    if (dormant) return NO_MENU_ACTIONS;
     const nested = Platform.OS === "ios";
     const localized = (action: UnresolvedMenuAction): MenuAction => ({
       ...action,
@@ -1426,6 +1433,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     canMoveWorkspace,
     thread.runtime,
     canUnsettle,
+    dormant,
     pinMenuItems,
     props.settlementSupported,
     reorderMenuItems,
@@ -1906,16 +1914,15 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           )}
         >
           {props.project ? (
-            <View className="opacity-40">
-              <ProjectFavicon
-                environmentId={thread.environmentId}
-                faviconPath={props.project.faviconPath}
-                projectIcon={props.project.projectIcon}
-                size={metrics.projectIconSize}
-                projectTitle={props.project.title}
-                workspaceRoot={props.project.workspaceRoot}
-              />
-            </View>
+            <ProjectFavicon
+              environmentId={thread.environmentId}
+              faviconPath={props.project.faviconPath}
+              projectIcon={props.project.projectIcon}
+              size={metrics.projectIconSize}
+              projectTitle={props.project.title}
+              workspaceRoot={props.project.workspaceRoot}
+              opacity={0.4}
+            />
           ) : null}
           <View className="min-w-0 flex-1">
             <Text
