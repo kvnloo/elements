@@ -1,5 +1,6 @@
 import { msg, useMessages } from "gt-react-native";
 
+import { createScrollGate, type ScrollGate } from "./scroll-gate";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { Menu } from "../../components/ui/Menu";
 import type { MenuAction } from "@react-native-menu/menu";
@@ -13,6 +14,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
   type ReactNode,
   type RefObject,
@@ -140,18 +142,32 @@ function resolveSecondaryAction(input: {
 }
 
 /** Keep the scroll gate in context so scroll start cannot re-render every row and its subscriptions. */
-export const SwipeableScrollGateContext = createContext(true);
+const ALWAYS_ENABLED_GATE = createScrollGate();
+
+export const SwipeableScrollGateContext = createContext<ScrollGate>(ALWAYS_ENABLED_GATE);
+
+const subscribeNeverGate = () => () => {};
+const alwaysEnabled = () => true;
+
+/** Dormant rows ignore the gate, so they skip the subscription and never re-render on a flip. */
+export function useScrollGateEnabled(dormant = false): boolean {
+  const gate = use(SwipeableScrollGateContext);
+  return useSyncExternalStore(
+    dormant ? subscribeNeverGate : gate.subscribe,
+    dormant ? alwaysEnabled : gate.isEnabled,
+  );
+}
 // Swipeable rebuilds its native pan gesture whenever its config changes identity, so the props
 // that feed it stay stable across row re-renders such as selection.
 const FAIL_OFFSET_Y: [number, number] = [-10, 10];
 
 export function SwipeableScrollGateProvider(props: {
-  readonly enabled: boolean;
+  readonly gate: ScrollGate;
   readonly activation?: SwipeRowActivation;
   readonly children: ReactNode;
 }) {
   return (
-    <SwipeableScrollGateContext.Provider value={props.enabled}>
+    <SwipeableScrollGateContext.Provider value={props.gate}>
       <SwipeRowActivationContext value={props.activation ?? null}>
         {props.children}
       </SwipeRowActivationContext>
@@ -164,7 +180,7 @@ export function useSwipeableScrollGate(options?: {
   readonly onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
   readonly onScrollBeginDrag?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
 }) {
-  const [gateActive, setGateActive] = useState(false);
+  const [swipeGate] = useState(createScrollGate);
   const gateActiveRef = useRef(false);
   const draggingRef = useRef(false);
   const momentumRef = useRef(false);
@@ -174,12 +190,15 @@ export function useSwipeableScrollGate(options?: {
   const externalOnScroll = options?.onScroll;
   const externalOnScrollBeginDrag = options?.onScrollBeginDrag;
 
-  const update = useCallback((next: boolean) => {
-    if (gateActiveRef.current !== next) {
-      gateActiveRef.current = next;
-      setGateActive(next);
-    }
-  }, []);
+  const update = useCallback(
+    (next: boolean) => {
+      if (gateActiveRef.current !== next) {
+        gateActiveRef.current = next;
+        swipeGate.setActive(next);
+      }
+    },
+    [swipeGate],
+  );
   const clearSettle = useCallback(() => {
     if (settleTimerRef.current !== null) {
       clearTimeout(settleTimerRef.current);
@@ -250,7 +269,7 @@ export function useSwipeableScrollGate(options?: {
   }, [settleScroll]);
 
   return {
-    swipeEnabled: !gateActive,
+    swipeGate,
     scrollGateHandlers: {
       onScroll,
       onScrollBeginDrag,
@@ -297,7 +316,8 @@ export function ThreadSwipeable(props: ThreadSwipeableProps) {
   const fullSwipeAction =
     props.fullSwipeAction ?? (props.secondaryAction === undefined ? "delete" : "primary");
   const close = useCallback(() => swipeableRef.current?.close(), []);
-  const gateEnabled = !props.dormant && use(SwipeableScrollGateContext);
+  const scrollGateEnabled = useScrollGateEnabled(props.dormant === true);
+  const gateEnabled = !props.dormant && scrollGateEnabled;
   const mountedRef = useRef(true);
   const dismissalRef = useRef<{ finished: Promise<void>; restore: () => void } | null>(null);
   const pendingDismissRef = useRef<{ id: number; resolve: () => void } | null>(null);
