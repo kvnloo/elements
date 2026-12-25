@@ -35,6 +35,30 @@ describe("launch deferral contract", () => {
     );
   });
 
+  it.each([
+    ["ThreadArrangementHost", "features/threads/ThreadArrangementSheet"],
+    ["ProjectChipIconRasterizer", "native/ProjectChipIconImages"],
+    ["ResumeLockHost", "z0/ResumeLockHost"],
+    ["SubscriptionUsageCoordinator", "widgets/SubscriptionUsageCoordinator"],
+    ["ConnectDeviceApprovalCoordinator", "features/connection/ConnectDeviceApprovalCoordinator"],
+  ])("loads %s after the first latch, not at module evaluation", (name, module) => {
+    const app = read("App.tsx");
+    expect(app).not.toMatch(new RegExp(`^import .*${module}`, "mu"));
+    expect(app).toMatch(
+      new RegExp(
+        `const ${name} = afterLaunchSettled\\(\\s*\\(\\) =>\\s*\\(?\\s*\\(?require\\("\\./${module}"\\)`,
+        "u",
+      ),
+    );
+  });
+
+  it("keeps NewTaskRouteScreen out of Stack's static imports", () => {
+    expect(read("Stack.tsx")).not.toMatch(/^import .*NewTaskRouteScreen/mu);
+    expect(read("lazy-route-screens.tsx")).toContain(
+      'require("./features/threads/NewTaskRouteScreen")',
+    );
+  });
+
   it("holds the Calm Sparks fetch until the launch has settled", () => {
     expect(read("z0/sparks/CalmOpeningHost.tsx")).toContain("useZerSparks(useLaunchSettled())");
   });

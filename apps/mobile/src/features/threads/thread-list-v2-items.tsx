@@ -33,7 +33,16 @@ import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import type { MenuAction } from "@react-native-menu/menu";
 import { useNavigation } from "@react-navigation/native";
 import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react-native";
-import { memo, useCallback, useMemo, useState, type ComponentProps, type ReactNode } from "react";
+import {
+  cloneElement,
+  isValidElement as isElement,
+  memo,
+  useCallback,
+  useMemo,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from "react";
 import {
   Platform,
   Pressable,
@@ -72,7 +81,6 @@ import {
   type ThreadPrPresentation,
 } from "../../state/thread-pr-presentation";
 import { useThreadPr } from "../../state/use-thread-pr";
-import { useSwipeRowDormant } from "../home/swipe-row-activation";
 import { ThreadSwipeable } from "../home/thread-swipe-actions";
 import { rememberSnoozePreset, pickSnoozePreset, showReceipt } from "../../z0/swipe/swipeReceipt";
 import { useRowSwipeMode } from "../../z0/swipe/swipeMode";
@@ -111,6 +119,7 @@ import {
   useThreadHostPressureNote,
 } from "./ThreadHostPressureIcon";
 import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
+import { jsProfileRender } from "../../z0/jsProfile";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { pullRequestStatus } from "../pull-requests/pullRequestStatus";
 import {
@@ -643,7 +652,6 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
   );
   const titleLineHeight =
     Platform.OS === "android" ? androidTitleLineHeight : titleTypography.lineHeight * fontScale;
-  const dormant = useSwipeRowDormant(props.activationKey);
   const theme = useUniwindTheme();
   const sidebarPane = props.pane === "sidebar";
   const selected = props.selected ?? false;
@@ -839,7 +847,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
         />
       ) : null}
       <ThreadSwipeable
-        dormant={dormant}
+        activationKey={props.activationKey}
         threadKey={pendingTask.key}
         backgroundColor={rowAppearance.swipeBackgroundColor}
         containerStyle={rowAppearance.swipeContainerStyle}
@@ -887,12 +895,12 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
               {sidebarPane ? (
                 rowContent
               ) : (
-                <View>
-                  <View className={THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME}>{rowContent}</View>
-                  {THREAD_LIST_V2_ROW_DIVIDERS && props.showTrailingDivider !== false ? (
-                    <View className="ml-5 h-px bg-border-subtle" />
-                  ) : null}
-                </View>
+                <ThreadListV2RowBox
+                  className={THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME}
+                  showTrailingDivider={props.showTrailingDivider}
+                >
+                  {rowContent}
+                </ThreadListV2RowBox>
               )}
             </RowPressable>
           </Menu>
@@ -902,7 +910,7 @@ export const ThreadListV2PendingRow = memo(function ThreadListV2PendingRow(props
   );
 });
 
-export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
+function ThreadListV2RowBody(props: {
   readonly thread: EnvironmentThreadShell;
   readonly variant: "card" | "slim";
   readonly hasQueuedMessages?: boolean;
@@ -990,7 +998,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   } = props;
   const snoozedRow = props.snoozed === true;
   const pinnedRow = props.pinned === true;
-  const dormant = useSwipeRowDormant(props.activationKey);
 
   const selectThread = () => onSelectThread(thread);
   const { providerStack, providerIconUrl } = useMemo(() => {
@@ -1104,14 +1111,12 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     [onRegenerateThreadTitle, thread],
   );
   const handleSettle = useCallback(() => onSettleThread(thread), [onSettleThread, thread]);
-  const [customSnoozeOpen, setCustomSnoozeOpen] = useState(false);
-  // Recycling changes identity without remounting; clear local UI directly because equality may skip the render closure.
+  // Keyed by row identity so a recycled row never shows the previous thread's sheet and needs no
+  // setState-during-render (which re-rendered every recycled row twice).
   const rowIdentity = `${thread.environmentId}:${thread.id}`;
-  const [boundIdentity, setBoundIdentity] = useState(rowIdentity);
-  if (boundIdentity !== rowIdentity) {
-    setBoundIdentity(rowIdentity);
-    setCustomSnoozeOpen(false);
-  }
+  const [customSnoozeRowId, setCustomSnoozeRowId] = useState<string | null>(null);
+  const customSnoozeOpen = customSnoozeRowId === rowIdentity;
+  const closeCustomSnooze = useCallback(() => setCustomSnoozeRowId(null), []);
   const handleSnooze = useCallback(
     (snoozedUntil: string) => onSnoozeThread(thread, snoozedUntil),
     [onSnoozeThread, thread],
@@ -1503,7 +1508,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       }
       if (nativeEvent.event === "delete") handleDelete();
       if (nativeEvent.event === "snooze:custom") {
-        setCustomSnoozeOpen(true);
+        setCustomSnoozeRowId(rowIdentity);
         return;
       }
       const snoozeSelection = resolveThreadListV2SnoozeMenuSelection({
@@ -1541,7 +1546,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       handleUnsettle,
       handleUnsnooze,
       markThreadUnread,
-      setCustomSnoozeOpen,
+      rowIdentity,
       snoozePresets,
       props.snoozePresets,
     ],
@@ -1867,12 +1872,12 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         {sidebarPane ? (
           cardContent
         ) : (
-          <View>
-            <View className={THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME}>{cardContent}</View>
-            {THREAD_LIST_V2_ROW_DIVIDERS && props.showTrailingDivider !== false ? (
-              <View className="ml-5 h-px bg-border-subtle" />
-            ) : null}
-          </View>
+          <ThreadListV2RowBox
+            className={THREAD_LIST_V2_ROW_CONTENT_CLASS_NAME}
+            showTrailingDivider={props.showTrailingDivider}
+          >
+            {cardContent}
+          </ThreadListV2RowBox>
         )}
       </RowPressable>
     ) : (
@@ -1997,7 +2002,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     return (
       <View collapsable={false} style={rowAppearance.swipeContainerStyle}>
         {customSnoozeOpen && (
-          <CustomSnoozeSheet onClose={() => setCustomSnoozeOpen(false)} onSnooze={handleSnooze} />
+          <CustomSnoozeSheet onClose={closeCustomSnooze} onSnooze={handleSnooze} />
         )}
         {menuRow(() => {})}
       </View>
@@ -2008,7 +2013,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     return (
       <View collapsable={false} style={rowAppearance.swipeContainerStyle}>
         {customSnoozeOpen && (
-          <CustomSnoozeSheet onClose={() => setCustomSnoozeOpen(false)} onSnooze={handleSnooze} />
+          <CustomSnoozeSheet onClose={closeCustomSnooze} onSnooze={handleSnooze} />
         )}
         <ThreadCardSwipe canSnooze={canSnoozeBySwipe} onCommit={handleCardSwipe}>
           {menuRow(() => {})}
@@ -2022,10 +2027,10 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   return (
     <View collapsable={false}>
       {customSnoozeOpen && (
-        <CustomSnoozeSheet onClose={() => setCustomSnoozeOpen(false)} onSnooze={handleSnooze} />
+        <CustomSnoozeSheet onClose={closeCustomSnooze} onSnooze={handleSnooze} />
       )}
       <ThreadSwipeable
-        dormant={dormant}
+        activationKey={props.activationKey}
         threadKey={`${thread.environmentId}:${thread.id}`}
         backgroundColor={rowAppearance.swipeBackgroundColor}
         compactActions={variant === "slim"}
@@ -2060,7 +2065,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
       </ThreadSwipeable>
     </View>
   );
-});
+}
+
+export const ThreadListV2Row = memo(jsProfileRender("row.render", ThreadListV2RowBody));
 
 export type ThreadRowMetrics = ReturnType<typeof useThreadRowMetrics>;
 
@@ -2133,6 +2140,26 @@ export interface ThreadRowItemContent {
   };
 }
 
+/**
+ * The padded row body. Only a row with a trailing divider needs an outer View to stack it; without
+ * one (Android) the padded View is the single wrapper.
+ */
+function ThreadListV2RowBox(props: {
+  readonly className: string;
+  readonly showTrailingDivider: boolean | undefined;
+  readonly children: ReactNode;
+}) {
+  if (THREAD_LIST_V2_ROW_DIVIDERS && props.showTrailingDivider !== false) {
+    return (
+      <View>
+        <View className={props.className}>{props.children}</View>
+        <View className="ml-5 h-px bg-border-subtle" />
+      </View>
+    );
+  }
+  return <View className={props.className}>{props.children}</View>;
+}
+
 /** Null when the thread has nothing to show for the item. */
 export function threadRowItemNode(
   token: SidebarRowToken,
@@ -2151,7 +2178,7 @@ export function threadRowItemNode(
         </Text>
       );
       return content.description ? (
-        <View className="min-w-0 shrink">
+        <View className="min-w-0">
           {title}
           <Text
             testID="thread-row-description"
@@ -2400,11 +2427,17 @@ export function ThreadRowLines(props: {
       const grows =
         token.id === "spacer" ||
         (token.id === "title" && !tokens.some((other) => other.id === "spacer"));
+      const className = cn("min-w-0", grows ? "flex-1" : isTextItem(token) ? "shrink" : "shrink-0");
+      // A plain View/Text root takes the wrapper's classes itself; anything else (fragments,
+      // Pressables, the status node) keeps the wrapper so its own layout is untouched.
+      if (isElement(node) && (node.type === View || node.type === Text)) {
+        return cloneElement(node, {
+          key: token.key,
+          className: cn((node.props as { className?: string }).className, className),
+        } as Record<string, unknown>);
+      }
       return (
-        <View
-          key={token.key}
-          className={cn("min-w-0", grows ? "flex-1" : isTextItem(token) ? "shrink" : "shrink-0")}
-        >
+        <View key={token.key} className={className}>
           {node}
         </View>
       );
@@ -2417,43 +2450,45 @@ export function ThreadRowLines(props: {
         const isTitleLine = line === titleLine;
         const shown =
           line === "top" && slotTime ? tokens.filter((token) => token !== slotTime) : tokens;
-        return (
-          <View key={line}>
-            <View
-              className={cn("flex-row gap-2", isTitleLine ? "items-start" : "mt-1 items-center")}
-              style={{
-                // A kept line holds one line of metadata even when it has nothing to show.
-                minHeight: isTitleLine ? metrics.titleLineHeight : metrics.metadataLineHeight,
-                paddingLeft: isTitleLine ? 0 : titleTextInset,
-              }}
-            >
-              {line === errorLine && props.error ? (
-                <>
-                  <Text className={cn("flex-1 text-xs", props.error.className)} numberOfLines={1}>
-                    {props.error.text}
-                  </Text>
-                  {renderItems(
-                    shown.filter((token) => !isTextItem(token) && token.id !== "spacer"),
-                  )}
-                </>
-              ) : (
-                renderItems(shown)
-              )}
-              {line === "top" ? (
-                <View
-                  className="ml-auto flex-row items-center gap-1.5"
-                  style={{ minHeight: metrics.titleLineHeight }}
-                >
-                  {props.topTrailing}
-                  {trailing}
-                </View>
-              ) : null}
-            </View>
-            {isTitleLine && props.belowTitle ? (
-              <View className="mt-1" style={{ paddingLeft: titleTextInset }}>
-                {props.belowTitle}
+        const lineRow = (
+          <View
+            key={line}
+            className={cn("flex-row gap-2", isTitleLine ? "items-start" : "mt-1 items-center")}
+            style={{
+              // A kept line holds one line of metadata even when it has nothing to show.
+              minHeight: isTitleLine ? metrics.titleLineHeight : metrics.metadataLineHeight,
+              paddingLeft: isTitleLine ? 0 : titleTextInset,
+            }}
+          >
+            {line === errorLine && props.error ? (
+              <>
+                <Text className={cn("flex-1 text-xs", props.error.className)} numberOfLines={1}>
+                  {props.error.text}
+                </Text>
+                {renderItems(shown.filter((token) => !isTextItem(token) && token.id !== "spacer"))}
+              </>
+            ) : (
+              renderItems(shown)
+            )}
+            {line === "top" ? (
+              <View
+                className="ml-auto flex-row items-center gap-1.5"
+                style={{ minHeight: metrics.titleLineHeight }}
+              >
+                {props.topTrailing}
+                {trailing}
               </View>
             ) : null}
+          </View>
+        );
+        // Only the title line with a below-title block needs a column wrapper around its row.
+        if (!(isTitleLine && props.belowTitle)) return lineRow;
+        return (
+          <View key={line}>
+            {lineRow}
+            <View className="mt-1" style={{ paddingLeft: titleTextInset }}>
+              {props.belowTitle}
+            </View>
           </View>
         );
       })}

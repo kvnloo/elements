@@ -7,7 +7,7 @@ import { useActiveNewTask } from "../../state/active-new-task";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { useAndroidControlSizing } from "../../components/ui/useAndroidControlSizing";
 import type { ThreadMoveDestination } from "../threads/threadOrder";
-import type { LegendListRef } from "@legendapp/list/react-native";
+import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import { THREAD_LIST_ROW_LAYOUT } from "../threads/threadListAnimations";
 import {
@@ -46,6 +46,7 @@ import {
 } from "react-native";
 import { NativeScrollViewMarker as ScrollViewMarker } from "../../native/NativeScrollViewMarker";
 import { GestureDetector, useNativeGesture } from "react-native-gesture-handler";
+import { jsProfileRender } from "../../z0/jsProfile";
 import type { SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -196,6 +197,22 @@ interface HomeScreenProps {
 }
 
 const ESTIMATED_THREAD_LIST_V2_ROW_HEIGHT = 72;
+
+/**
+ * Android uses the plain list: row layout animation and the header zIndex are iOS-only affordances
+ * that cost Android a reorder-barrier drawable on the list container and per-row layout hooks.
+ */
+const ANDROID_HOME_LIST = Platform.OS === "android";
+const HomeLegendList = (ANDROID_HOME_LIST
+  ? LegendList
+  : AnimatedLegendList) as unknown as typeof AnimatedLegendList;
+const homeListPlatformProps = ANDROID_HOME_LIST
+  ? {}
+  : {
+      itemLayoutAnimation: THREAD_LIST_ROW_LAYOUT,
+      // Lifted above the rows so an iOS filter menu's dismissal morph is not covered.
+      ListHeaderComponentStyle: { zIndex: 1 },
+    };
 // Pre-render distance is platform-specific (see thread-list-draw-distance).
 
 function HomeTopContentSpacer() {
@@ -230,7 +247,7 @@ function renderHomeScrollView(props: ScrollViewProps) {
   return <HomeScrollView {...props} />;
 }
 
-export function HomeScreen(props: HomeScreenProps) {
+function HomeScreenBody(props: HomeScreenProps) {
   const gt = useGT();
   const rowLayout = useThreadRowLayout();
   const m = useMessages();
@@ -375,7 +392,7 @@ export function HomeScreen(props: HomeScreenProps) {
       touches.map((touch) => String(touch.identifier)),
     );
   };
-  const { swipeEnabled, scrollGateHandlers } = useSwipeableScrollGate({
+  const { gate, scrollGateHandlers } = useSwipeableScrollGate({
     onScroll: handleListScroll,
     onScrollBeginDrag: handleScrollBeginDrag,
   });
@@ -551,8 +568,13 @@ export function HomeScreen(props: HomeScreenProps) {
   useThreadJumpShortcuts(threadListV2Items, selectThread, props.onSelectPendingTask);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the list's visible range after commit to enable swipe gestures on those rows
   useEffect(() => {
-    if (swipeEnabled) activateVisibleRows(threadListV2Items);
-  }, [activateVisibleRows, swipeEnabled, threadListV2Items]);
+    const activate = () => {
+      if (!gate.isBlocked()) activateVisibleRows(threadListV2Items);
+    };
+    activate();
+    // Scroll start/end flips the gate without re-rendering Home; activate when it reopens.
+    return gate.subscribe(activate);
+  }, [activateVisibleRows, gate, threadListV2Items]);
 
   const renderV2Item = ({ item }: { readonly item: ThreadListV2ListItem }) => {
     if (item.type === "v2-pending") {
@@ -1030,10 +1052,10 @@ export function HomeScreen(props: HomeScreenProps) {
     <View className={containerClassName}>
       <ScreenContent surface="screen">
         <View className={cn("flex-1", Platform.OS !== "android" && contentBackground)}>
-          <SwipeableScrollGateProvider enabled={swipeEnabled} activation={swipeRowActivation}>
+          <SwipeableScrollGateProvider gate={gate} activation={swipeRowActivation}>
             <GestureDetector gesture={homeListGesture}>
-              <AnimatedLegendList
-                itemLayoutAnimation={THREAD_LIST_ROW_LAYOUT}
+              <HomeLegendList
+                {...homeListPlatformProps}
                 ref={listRef}
                 onLoad={() => {
                   settleLaunchSplashHomeRows();
@@ -1053,8 +1075,6 @@ export function HomeScreen(props: HomeScreenProps) {
                 recycleItems
                 extraData={v2ExtraData}
                 ListHeaderComponent={v2ListHeader}
-                // Lifted above the rows so an iOS filter menu's dismissal morph is not covered.
-                ListHeaderComponentStyle={{ zIndex: 1 }}
                 ListFooterComponent={
                   settledShelfExpanded && threadListV2Layout.hiddenSettledCount > 0 ? (
                     <ThreadListV2ShowMoreRow
@@ -1112,3 +1132,5 @@ export function HomeScreen(props: HomeScreenProps) {
     </View>
   );
 }
+
+export const HomeScreen = jsProfileRender("home.render", HomeScreenBody);

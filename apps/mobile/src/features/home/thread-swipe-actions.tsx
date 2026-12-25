@@ -5,7 +5,6 @@ import { Menu } from "../../components/ui/Menu";
 import type { MenuAction } from "@react-native-menu/menu";
 import * as Haptics from "expo-haptics";
 import {
-  createContext,
   use,
   useCallback,
   useEffect,
@@ -13,6 +12,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
   type ReactNode,
   type RefObject,
@@ -48,7 +48,17 @@ import { AppText as Text } from "../../components/ui/AppText";
 import type { MessageResolver } from "../../i18n/messages";
 import { setListScrolling } from "../../lib/list-scroll-activity";
 import { useScaledTextRole } from "../settings/appearance/useScaledTextRole";
-import { SwipeRowActivationContext, type SwipeRowActivation } from "./swipe-row-activation";
+import {
+  SwipeRowActivationContext,
+  useSwipeRowDormant,
+  type SwipeRowActivation,
+} from "./swipe-row-activation";
+import {
+  SwipeableScrollGateContext,
+  createScrollGate,
+  subscribeNever,
+  type ScrollGate,
+} from "./scroll-gate";
 import { registerThreadDismissal } from "./thread-dismissal";
 
 const ACTION_ITEM_WIDTH = 58;
@@ -139,19 +149,17 @@ function resolveSecondaryAction(input: {
   };
 }
 
-/** Keep the scroll gate in context so scroll start cannot re-render every row and its subscriptions. */
-export const SwipeableScrollGateContext = createContext(true);
 // Swipeable rebuilds its native pan gesture whenever its config changes identity, so the props
 // that feed it stay stable across row re-renders such as selection.
 const FAIL_OFFSET_Y: [number, number] = [-10, 10];
 
 export function SwipeableScrollGateProvider(props: {
-  readonly enabled: boolean;
+  readonly gate: ScrollGate;
   readonly activation?: SwipeRowActivation;
   readonly children: ReactNode;
 }) {
   return (
-    <SwipeableScrollGateContext.Provider value={props.enabled}>
+    <SwipeableScrollGateContext.Provider value={props.gate}>
       <SwipeRowActivationContext value={props.activation ?? null}>
         {props.children}
       </SwipeRowActivationContext>
@@ -164,7 +172,8 @@ export function useSwipeableScrollGate(options?: {
   readonly onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
   readonly onScrollBeginDrag?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
 }) {
-  const [gateActive, setGateActive] = useState(false);
+  const blocked = useSharedValue(false);
+  const gate = useMemo(() => createScrollGate(blocked), [blocked]);
   const gateActiveRef = useRef(false);
   const draggingRef = useRef(false);
   const momentumRef = useRef(false);
@@ -174,12 +183,15 @@ export function useSwipeableScrollGate(options?: {
   const externalOnScroll = options?.onScroll;
   const externalOnScrollBeginDrag = options?.onScrollBeginDrag;
 
-  const update = useCallback((next: boolean) => {
-    if (gateActiveRef.current !== next) {
-      gateActiveRef.current = next;
-      setGateActive(next);
-    }
-  }, []);
+  const update = useCallback(
+    (next: boolean) => {
+      if (gateActiveRef.current !== next) {
+        gateActiveRef.current = next;
+        gate.set(next);
+      }
+    },
+    [gate],
+  );
   const clearSettle = useCallback(() => {
     if (settleTimerRef.current !== null) {
       clearTimeout(settleTimerRef.current);
@@ -250,7 +262,7 @@ export function useSwipeableScrollGate(options?: {
   }, [settleScroll]);
 
   return {
-    swipeEnabled: !gateActive,
+    gate,
     scrollGateHandlers: {
       onScroll,
       onScrollBeginDrag,
@@ -281,7 +293,8 @@ interface ThreadSwipeableProps {
   /** Omitted defaults to Delete; null removes it so gated Snooze cannot fall back to Delete. */
   readonly secondaryAction?: ThreadSwipeAction | null;
   readonly resetKey?: string;
-  readonly dormant?: boolean;
+  /** Rows outside the viewport window stay dormant; the subscription lives here, not in the row. */
+  readonly activationKey?: string;
   readonly simultaneousWith?: ComponentProps<typeof ReanimatedSwipeable>["simultaneousWith"];
   readonly threadTitle: string;
 }
@@ -297,7 +310,13 @@ export function ThreadSwipeable(props: ThreadSwipeableProps) {
   const fullSwipeAction =
     props.fullSwipeAction ?? (props.secondaryAction === undefined ? "delete" : "primary");
   const close = useCallback(() => swipeableRef.current?.close(), []);
-  const gateEnabled = !props.dormant && use(SwipeableScrollGateContext);
+  const scrollGate = use(SwipeableScrollGateContext);
+  const scrollOpen = useSyncExternalStore(
+    scrollGate?.subscribe ?? subscribeNever,
+    () => !(scrollGate?.isBlocked() ?? false),
+  );
+  const dormant = useSwipeRowDormant(props.activationKey);
+  const gateEnabled = !dormant && scrollOpen;
   const mountedRef = useRef(true);
   const dismissalRef = useRef<{ finished: Promise<void>; restore: () => void } | null>(null);
   const pendingDismissRef = useRef<{ id: number; resolve: () => void } | null>(null);
@@ -380,10 +399,10 @@ export function ThreadSwipeable(props: ThreadSwipeableProps) {
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- closes the open swipeable and resets its shared values when the row goes dormant
   useLayoutEffect(() => {
-    if (props.dormant && actionsFor !== null && dismissalRef.current === null) {
+    if (dormant && actionsFor !== null && dismissalRef.current === null) {
       restoreRow();
     }
-  }, [actionsFor, props.dormant, restoreRow]);
+  }, [actionsFor, dormant, restoreRow]);
 
   const dismiss = useCallback(
     (translation: SharedValue<number>, id: number) => {
@@ -426,7 +445,7 @@ export function ThreadSwipeable(props: ThreadSwipeableProps) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers this row's animated dismissal in the module-level thread dismissal registry
   useLayoutEffect(
     () =>
-      props.dormant
+      dormant
         ? undefined
         : registerThreadDismissal(props.threadKey, () => {
             if (dismissalRef.current) return dismissalRef.current;
@@ -446,7 +465,7 @@ export function ThreadSwipeable(props: ThreadSwipeableProps) {
             dismissalRef.current = dismissal;
             return dismissal;
           }),
-    [dismiss, fallbackTranslation, onSwipeableClose, props.dormant, props.threadKey, restoreRow],
+    [dismiss, fallbackTranslation, onSwipeableClose, dormant, props.threadKey, restoreRow],
   );
   const dismissStyle = useAnimatedStyle(() => ({
     // Native prop updates omit undefined, leaving a collapsed height in place.
@@ -489,7 +508,7 @@ export function ThreadSwipeable(props: ThreadSwipeableProps) {
     },
     [content],
   );
-  const { dormant, onSwipeableWillOpen, backgroundColor, containerStyle } = props;
+  const { onSwipeableWillOpen, backgroundColor, containerStyle } = props;
   const handleWillOpen = useCallback(() => {
     if (!dormant && !dismissalRef.current && swipeableRef.current) {
       setActionsFor(content);

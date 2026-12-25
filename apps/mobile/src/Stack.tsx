@@ -36,7 +36,6 @@ import {
 } from "./features/keyboard/HardwareKeyboardCommandProvider";
 import { NewTaskFlowProvider } from "./features/threads/new-task-flow-provider";
 import { newTaskFlowKey } from "./features/threads/new-task-flow-state";
-import { NewTaskRouteScreen } from "./features/threads/NewTaskRouteScreen";
 import { SettingsRouteScreen } from "./features/settings/SettingsRouteScreen";
 import { useAppearancePreferences } from "./features/settings/appearance/AppearancePreferencesProvider";
 import { SettingsEnvironmentFilterProvider } from "./features/settings/settings-environment-filter";
@@ -110,6 +109,7 @@ import {
   NewTaskEnvironmentPickerRouteScreen,
   NewTaskRepositoriesPickerRouteScreen,
   ExistingThreadSettingsRouteScreen,
+  NewTaskRouteScreen,
   NewTaskThreadSettingsRouteScreen,
   SettingsNavigationRouteScreen,
   SettingsThreadRowsRouteScreen,
