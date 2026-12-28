@@ -1,4 +1,7 @@
-import { createChildThreadApprovalsAtom } from "@t3tools/client-runtime/state/thread-requests";
+import {
+  createChildThreadApprovalsAtom,
+  createPendingBlockersAtom,
+} from "@t3tools/client-runtime/state/thread-requests";
 import { useAtomMount } from "@effect/atom-react";
 import {
   createEnvironmentThreadDetailAtoms,
@@ -150,6 +153,10 @@ export const steadyNavigationThreadShellsAtom = steadyNavigationShells.navigatio
 export const searchThreadShellsAtom = environmentThreadShells.liveNavigationThreadShellsAtom;
 export const childThreadApprovalsAtom = createChildThreadApprovalsAtom({
   childThreadInputsAtom: environmentThreadShells.childThreadInputsAtom,
+  pendingRequestsAtom: environmentThreadDetails.pendingRequestsAtom,
+});
+export const pendingBlockersAtom = createPendingBlockersAtom({
+  threadShellsAtom: environmentThreadShells.visibleThreadShellsAtom,
   pendingRequestsAtom: environmentThreadDetails.pendingRequestsAtom,
 });
 

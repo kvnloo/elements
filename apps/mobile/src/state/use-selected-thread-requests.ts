@@ -61,7 +61,7 @@ import { readEnvironmentScope } from "./session";
 
 const EMPTY_PENDING_REQUESTS: PendingThreadRequests = { approvals: [], userInputs: [] };
 
-const userInputDraftsByRequestKeyAtom = Atom.make<
+export const userInputDraftsByRequestKeyAtom = Atom.make<
   Record<string, Record<string, PendingUserInputDraftAnswer>>
 >({}).pipe(Atom.keepAlive, Atom.withLabel("mobile:user-input-drafts"));
 
@@ -74,7 +74,7 @@ function seededDraft(
 }
 
 /** Returns the typed answer text the option replaced, "" when none. */
-function setUserInputDraftOption(
+export function setUserInputDraftOption(
   requestKey: string,
   question: ThreadUserInputQuestion,
   value: string,
@@ -89,7 +89,7 @@ function setUserInputDraftOption(
   return displacedCustomAnswer(draft, next);
 }
 
-function setUserInputDraftCustomAnswer(
+export function setUserInputDraftCustomAnswer(
   requestKey: string,
   question: ThreadUserInputQuestion,
   customAnswer: string,
@@ -193,7 +193,7 @@ onThreadRequestsResolved(({ environmentId, threadId, pendingRequestIds, unanswer
  * Drops `answeredRequestId`'s drafts as soon as the server accepts the
  * response, before the projection push that resolves it lands.
  */
-function collectAnsweredRequestDrafts(
+export function collectAnsweredRequestDrafts(
   environmentId: EnvironmentId,
   threadId: ThreadId,
   answeredRequestId: RuntimeRequestId,

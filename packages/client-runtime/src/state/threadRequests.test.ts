@@ -1,4 +1,4 @@
-import { presentThreadShell } from "./models.ts";
+import { presentThreadShell, type EnvironmentThreadShell } from "./models.ts";
 import { threadKey } from "./entities.ts";
 import {
   EnvironmentId,
@@ -26,6 +26,7 @@ import { v2Now, v2Projection, v2ThreadShell } from "./orchestrationV2TestFixture
 import {
   createQuestionHistoryProjector,
   createChildThreadApprovalsAtom,
+  createPendingBlockersAtom,
   type PendingThreadRequests,
   derivePendingThreadRequests,
   approvalTextParts,
@@ -42,6 +43,7 @@ import {
   type ApprovalResponder,
   type ThreadRequestsResolved,
   type ThreadPendingApproval,
+  type ThreadPendingUserInput,
 } from "./threadRequests.ts";
 
 const requestId = RuntimeRequestId.make("async-question");
@@ -612,4 +614,94 @@ it("shows the beginning and the end of approval text that passes its limit", () 
     expect(hiddenLength > 0).toBe(text.length > limit.length);
     expect(`${read(parts)}|${read(tail)}`).not.toMatch(/\p{Cs}/u);
   }
+});
+
+it("lists every wait once, longest first, and drops it when it is answered", () => {
+  const environmentId = EnvironmentId.make("local");
+  const thread = (id: string, waits: Partial<EnvironmentThreadShell>) => ({
+    ...presentThreadShell(environmentId, v2ThreadShell),
+    id: ThreadId.make(id),
+    title: id,
+    hasPendingApprovals: false,
+    hasPendingUserInput: false,
+    archivedAt: null,
+    ...waits,
+  });
+  const shells = Atom.make<ReadonlyArray<EnvironmentThreadShell>>([
+    thread("asks", { hasPendingUserInput: true, hasPendingApprovals: true }),
+    // Rolls up its child's wait; the child has the card.
+    thread("parent", { pendingSubagentRequest: "user_input" }),
+    thread("child", { hasPendingUserInput: true }),
+    thread("background", { hasPendingUserInput: true, pendingUserInputAt: "2026-10-01T00:00:00Z" }),
+    thread("archived", { hasPendingUserInput: true, archivedAt: "2026-10-01T00:00:00Z" }),
+    thread("quiet", {}),
+  ]);
+  const question = (id: string, createdAt: string): ThreadPendingUserInput => ({
+    requestId: RuntimeRequestId.make(id),
+    createdAt,
+    questions: [],
+    responseCapability: "live",
+    dismissible: false,
+  });
+  const requests: Record<string, PendingThreadRequests> = {
+    asks: {
+      approvals: [
+        {
+          requestId: RuntimeRequestId.make("run"),
+          requestKind: "command",
+          createdAt: "2026-10-04T00:00:00Z",
+          responseCapability: "live",
+        },
+      ],
+      userInputs: [question("late", "2026-10-03T00:00:00Z")],
+    },
+    background: { approvals: [], userInputs: [] },
+  };
+  const details = Atom.family((id: string) =>
+    Atom.make<PendingThreadRequests | null>(requests[id] ?? null),
+  );
+  const readDetails = vi.fn((ref: ScopedThreadRef) => details(ref.threadId));
+  const blockers = createPendingBlockersAtom({
+    threadShellsAtom: shells,
+    pendingRequestsAtom: readDetails,
+  });
+  const registry = AtomRegistry.make();
+  const unmount = registry.mount(blockers);
+  const listed = () =>
+    registry
+      .get(blockers)
+      .map((blocker) => [
+        blocker.title,
+        blocker.kind === "thread" && blocker.loading ? "loading" : blocker.kind,
+      ]);
+
+  expect(new Set(readDetails.mock.calls.map(([ref]) => ref.threadId))).toEqual(
+    new Set(["asks", "child", "background"]),
+  );
+  registry.set(details("child"), {
+    approvals: [],
+    userInputs: [question("early", "2026-10-02T00:00:00Z")],
+  });
+  expect(listed()).toEqual([
+    ["background", "thread"],
+    ["child", "question"],
+    ["asks", "question"],
+    ["asks", "approval"],
+  ]);
+
+  // A thread that renders again with the same waits keeps the same list, so cards stay put.
+  const before = registry.get(blockers);
+  registry.set(shells, [...registry.get(shells)]);
+  expect(registry.get(blockers)).toBe(before);
+
+  registry.set(details("asks"), { approvals: [], userInputs: requests.asks!.userInputs });
+  registry.set(details("child"), null);
+  expect(listed().filter(([title]) => title !== "background")).toEqual(
+    expect.arrayContaining([
+      ["asks", "question"],
+      ["child", "loading"],
+    ]),
+  );
+  unmount();
+  registry.dispose();
 });

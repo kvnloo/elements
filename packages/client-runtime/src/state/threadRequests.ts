@@ -728,3 +728,96 @@ export function createChildThreadApprovalsAtom(input: {
   const empty = Atom.make<ReadonlyArray<ChildThreadApproval>>([]);
   return (ref: ScopedThreadRef | null) => (ref === null ? empty : family(threadKey(ref)));
 }
+
+interface PendingBlockerBase {
+  readonly key: string;
+  readonly thread: ScopedThreadRef;
+  readonly projectId: EnvironmentThreadShell["projectId"];
+  readonly title: string;
+  readonly createdAt: string;
+}
+
+/** One thing that waits on the user, in whichever thread it is. */
+export type PendingBlocker = PendingBlockerBase &
+  (
+    | { readonly kind: "approval"; readonly approval: ThreadPendingApproval }
+    | { readonly kind: "question"; readonly question: ThreadPendingUserInput }
+    // Only the thread can show it: its request is still loading, or the wait has no request.
+    | { readonly kind: "thread"; readonly loading: boolean }
+  );
+
+function samePendingBlocker(left: PendingBlocker, right: PendingBlocker): boolean {
+  if (
+    left.key !== right.key ||
+    left.title !== right.title ||
+    left.projectId !== right.projectId ||
+    left.createdAt !== right.createdAt
+  )
+    return false;
+  if (left.kind === "approval")
+    return right.kind === "approval" && left.approval === right.approval;
+  if (left.kind === "question")
+    return right.kind === "question" && left.question === right.question;
+  return right.kind === "thread" && left.loading === right.loading;
+}
+
+/**
+ * Everything waiting on the user across all threads, longest wait first. Children a thread started
+ * are listed themselves, so the parent that only rolls up their wait is not.
+ */
+export function createPendingBlockersAtom(input: {
+  readonly threadShellsAtom: Atom.Atom<ReadonlyArray<EnvironmentThreadShell>>;
+  readonly pendingRequestsAtom: (ref: ScopedThreadRef) => Atom.Atom<PendingThreadRequests | null>;
+}) {
+  let previous: ReadonlyArray<PendingBlocker> = [];
+  return Atom.make((get) => {
+    const next = get(input.threadShellsAtom)
+      .flatMap((shell): PendingBlocker[] => {
+        if (shell.archivedAt !== null) return [];
+        if (!shell.hasPendingApprovals && !shell.hasPendingUserInput) return [];
+        const thread = { environmentId: shell.environmentId, threadId: shell.id };
+        const base = { thread, projectId: shell.projectId, title: shell.title };
+        const blockerKey = (id: string) => userInputDraftKey(shell.environmentId, shell.id, id);
+        // Only threads that wait on the user need a detail subscription.
+        const requests = get(input.pendingRequestsAtom(thread));
+        const cards: PendingBlocker[] = [
+          ...(requests?.approvals ?? []).map((approval) => ({
+            ...base,
+            kind: "approval" as const,
+            key: blockerKey(approval.requestId),
+            createdAt: approval.createdAt,
+            approval,
+          })),
+          ...(requests?.userInputs ?? []).map((question) => ({
+            ...base,
+            kind: "question" as const,
+            key: blockerKey(question.requestId),
+            createdAt: question.createdAt,
+            question,
+          })),
+        ];
+        if (cards.length > 0) return cards;
+        return [
+          {
+            ...base,
+            kind: "thread",
+            // The next wait in this thread is another blocker, so skipping this one leaves it be.
+            key: blockerKey(`wait:${shell.pendingUserInputAt ?? ""}`),
+            createdAt: shell.pendingUserInputAt ?? shell.createdAt,
+            loading: requests === null,
+          },
+        ];
+      })
+      .sort(
+        (left, right) =>
+          left.createdAt.localeCompare(right.createdAt) || left.key.localeCompare(right.key),
+      );
+    if (
+      next.length === previous.length &&
+      next.every((blocker, index) => samePendingBlocker(previous[index]!, blocker))
+    )
+      return previous;
+    previous = next;
+    return next;
+  });
+}
