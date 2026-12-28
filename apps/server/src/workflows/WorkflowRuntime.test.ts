@@ -815,3 +815,262 @@ it.effect("an answer reaches its run after the client that sent it disconnects",
     }).pipe(Effect.scoped, Effect.raceFirst(Effect.forever(TestClock.adjust("1 second"))));
   }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
 );
+
+const waitForRevision = (workflows: Workflows.Workflows["Service"], after: number) =>
+  Workflows.wholeLists(workflows.watch).pipe(
+    Stream.filter((snapshot) => (snapshot.definition?.revision ?? 0) > after),
+    Stream.runHead,
+    Effect.timeoutOption("2 seconds"),
+    TestClock.withLive,
+    Effect.tap((seen) =>
+      Option.isSome(seen)
+        ? Effect.void
+        : Effect.sync(() =>
+            assert.fail(`Timed out waiting for workflow definitions revision > ${after}`),
+          ),
+    ),
+  );
+
+it.effect("periodic rescan picks up workflow edits when the file watcher stays silent", () =>
+  Effect.gen(function* () {
+    const changed = yield* Queue.unbounded<FileSystem.WatchEvent>();
+    const { fileSystem, at, runtime } = yield* setup({
+      wrap: (fileSystem) => ({
+        ...fileSystem,
+        watch: () => Stream.fromQueue(changed),
+      }),
+    });
+    yield* fileSystem.writeFileString(at("greet.ts"), greet("v1"));
+
+    yield* Effect.gen(function* () {
+      const workflows = yield* Workflows.Workflows;
+      const definitions = yield* WorkflowRuntime.WorkflowDefinitions;
+
+      const first = yield* workflows.start("greet", {}, { idempotencyKey: "g1" });
+      assert.equal(
+        (yield* workflows.waitFor(first.runId, (run) => run.status === "completed")).result,
+        "v1",
+      );
+      const initialRevision = (yield* definitions.read).revision;
+
+      // Edit the workflow file in place without emitting any watch event.
+      yield* fileSystem.writeFileString(
+        at("greet.ts"),
+        greet("v2").replace("version: 1", "version: 2"),
+      );
+      yield* TestClock.adjust("14 seconds");
+      assert.deepStrictEqual(
+        (yield* definitions.read).files.find((file) => file.name === "greet.ts")?.workflows,
+        ["greet@1"],
+      );
+
+      yield* TestClock.adjust("1 second");
+      yield* waitForRevision(workflows, initialRevision);
+      assert.deepStrictEqual(
+        (yield* definitions.read).files.find((file) => file.name === "greet.ts")?.workflows,
+        ["greet@2"],
+      );
+
+      const second = yield* workflows.start("greet", {}, { idempotencyKey: "g2" });
+      assert.equal(
+        (yield* workflows.waitFor(second.runId, (run) => run.status === "completed")).result,
+        "v2",
+      );
+    }).pipe(Effect.provide(runtime), Effect.scoped);
+  }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+);
+
+it.live("periodic rescan picks up imported helper edits when the file watcher stays silent", () =>
+  Effect.gen(function* () {
+    const { at, directory, fileSystem } = yield* makeFolder();
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    yield* fileSystem.makeDirectory(at("helpers"));
+    yield* fileSystem.writeFileString(at("helpers/message.ts"), 'export const message = "v1";\n');
+    yield* fileSystem.writeFileString(
+      at("greet.ts"),
+      `import { message } from "./helpers/message.ts";
+T3.workflow("greet", { version: 1, payload: Schema.Struct({}), returns: Schema.String }, () =>
+  Effect.succeed(message),
+);
+`,
+    );
+    const script = `
+        import * as NodeFS from "node:fs";
+        import * as NodePath from "node:path";
+        import * as NodeServices from "@effect/platform-node/NodeServices";
+        import * as Context from "effect/Context";
+        import * as Deferred from "effect/Deferred";
+        import * as Effect from "effect/Effect";
+        import * as FileSystem from "effect/FileSystem";
+        import * as Layer from "effect/Layer";
+        import * as Option from "effect/Option";
+        import * as Queue from "effect/Queue";
+        import * as Stream from "effect/Stream";
+        import * as TestClock from "effect/testing/TestClock";
+        import * as WorkflowRuntime from ${JSON.stringify(new URL("./WorkflowRuntime.ts", import.meta.url).href)};
+        import * as Workflows from ${JSON.stringify(new URL("./Workflows.ts", import.meta.url).href)};
+
+        const dir = process.argv.at(-1);
+        const helper = NodePath.join(dir, "helpers", "message.ts");
+        const program = Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const changed = yield* Queue.unbounded();
+          const values = [];
+          const reloaded = yield* Deferred.make();
+          let loads = 0;
+          const stubEngine = (definitions) =>
+            Layer.effect(
+              Workflows.Workflows,
+              Effect.gen(function* () {
+                const def = definitions.find((d) => d.name === "greet");
+                if (def !== undefined) {
+                  const value = yield* def.body({});
+                  values.push(value);
+                  loads += 1;
+                  if (loads === 2) yield* Deferred.succeed(reloaded, undefined);
+                }
+                return Workflows.disabled;
+              }),
+            );
+          const ctx = yield* WorkflowRuntime.make(Effect.succeed(stubEngine), dir, Effect.succeed(true)).pipe(
+            Effect.provideService(FileSystem.FileSystem, {
+              ...fs,
+              watch: () => Stream.fromQueue(changed),
+            }),
+          );
+          const definitions = Context.get(ctx, WorkflowRuntime.WorkflowDefinitions);
+          const before = (yield* definitions.read).revision;
+          NodeFS.writeFileSync(helper, 'export const message = "v2";\\n');
+          yield* TestClock.adjust("14 seconds");
+          const at14s = values.slice();
+          yield* TestClock.adjust("1 second");
+          const sawReload = yield* Deferred.await(reloaded).pipe(
+            Effect.timeoutOption("2 seconds"),
+            TestClock.withLive,
+          );
+          const after = (yield* definitions.read).revision;
+          return { before, after, at14s, values, sawReload: Option.isSome(sawReload) };
+        }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, TestClock.layer())));
+        console.log(JSON.stringify(await Effect.runPromise(program)));
+      `;
+    const child = yield* spawner.spawn(
+      ChildProcess.make(process.execPath, ["--input-type=module", "--eval", script, directory], {
+        cwd: import.meta.dirname,
+      }),
+    );
+    const [stdout, stderr] = yield* Effect.all(
+      [
+        child.stdout.pipe(Stream.decodeText(), Stream.mkString),
+        child.stderr.pipe(Stream.decodeText(), Stream.mkString),
+      ],
+      { concurrency: "unbounded" },
+    );
+    const line = stdout.trim().split("\n").at(-1) ?? "";
+    assert.notEqual(line, "", stderr);
+    const result = JSON.parse(line) as {
+      before: number;
+      after: number;
+      at14s: ReadonlyArray<string>;
+      values: ReadonlyArray<string>;
+      sawReload: boolean;
+    };
+    assert.deepStrictEqual(result.at14s, ["v1"], stderr);
+    assert.isTrue(result.sawReload, stderr);
+    assert.deepStrictEqual(result.values, ["v1", "v2"], stderr);
+    assert.isAbove(result.after, result.before, stderr);
+  }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+);
+
+it.effect("periodic rescan does not reload unchanged workflow files", () =>
+  Effect.gen(function* () {
+    const changed = yield* Queue.unbounded<FileSystem.WatchEvent>();
+    delete (globalThis as { t3PeriodicRescanLoads?: number }).t3PeriodicRescanLoads;
+    const { fileSystem, at, runtime } = yield* setup({
+      wrap: (fileSystem) => ({
+        ...fileSystem,
+        watch: () => Stream.fromQueue(changed),
+      }),
+    });
+    yield* fileSystem.writeFileString(
+      at("counted.ts"),
+      "globalThis.t3PeriodicRescanLoads = (globalThis.t3PeriodicRescanLoads ?? 0) + 1;\nexport default [];\n",
+    );
+    const loads = () =>
+      (globalThis as { t3PeriodicRescanLoads?: number }).t3PeriodicRescanLoads ?? 0;
+
+    yield* Effect.gen(function* () {
+      const definitions = yield* WorkflowRuntime.WorkflowDefinitions;
+      assert.equal(loads(), 1);
+      const initialRevision = (yield* definitions.read).revision;
+
+      for (let i = 0; i < 3; i++) {
+        yield* TestClock.adjust("15 seconds");
+        yield* Effect.yieldNow;
+      }
+
+      assert.equal(loads(), 1);
+      assert.equal((yield* definitions.read).revision, initialRevision);
+    }).pipe(Effect.provide(runtime), Effect.scoped);
+  }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+);
+
+it.effect(
+  "an unreadable workflows folder backs off to the list retry interval and resumes periodic rescans once readable",
+  () =>
+    Effect.gen(function* () {
+      const changed = yield* Queue.unbounded<FileSystem.WatchEvent>();
+      let failListing = true;
+      let reads = 0;
+      const secondRead = yield* Deferred.make<void>();
+      let watchedDirectory = "";
+      const { fileSystem, at, directory, runtime } = yield* setup({
+        wrap: (fileSystem) => ({
+          ...fileSystem,
+          watch: () => Stream.fromQueue(changed),
+          readDirectory: (target, options) =>
+            Effect.suspend(() => {
+              if (target === watchedDirectory) {
+                reads += 1;
+                if (reads === 2) Deferred.doneUnsafe(secondRead, Exit.void);
+                if (failListing) {
+                  return fileSystem.readDirectory(`${target}/missing-for-test`, options);
+                }
+              }
+              return fileSystem.readDirectory(target, options);
+            }),
+        }),
+      });
+
+      watchedDirectory = directory;
+      yield* Effect.gen(function* () {
+        const workflows = yield* Workflows.Workflows;
+        const definitions = yield* WorkflowRuntime.WorkflowDefinitions;
+
+        // Startup reload failed; periodic rescan must wait the full 30-second list retry interval.
+        assert.equal(reads, 1);
+        yield* TestClock.adjust("29 seconds");
+        yield* Effect.yieldNow;
+        assert.equal(reads, 1);
+
+        failListing = false;
+        const initialRevision = (yield* definitions.read).revision;
+        yield* TestClock.adjust("1 second");
+        yield* Deferred.await(secondRead);
+        yield* waitForRevision(workflows, initialRevision);
+        assert.deepStrictEqual(
+          (yield* definitions.read).files.map((file) => file.workflows),
+          [["hold@1"]],
+        );
+
+        // Once readable again, silent edits are picked up on the 15-second interval.
+        const loadedRevision = (yield* definitions.read).revision;
+        yield* fileSystem.writeFileString(at("greet.ts"), greet("recovered"));
+        yield* TestClock.adjust("15 seconds");
+        yield* waitForRevision(workflows, loadedRevision);
+        assert.deepStrictEqual(
+          (yield* definitions.read).files.map((file) => file.workflows),
+          [["greet@1"], ["hold@1"]],
+        );
+      }).pipe(Effect.provide(runtime), Effect.scoped);
+    }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+);

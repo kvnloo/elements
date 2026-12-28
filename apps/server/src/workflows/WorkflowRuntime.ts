@@ -46,9 +46,9 @@ const definitionsOverride = Config.String("T3CODE_WORKFLOWS").pipe(Config.option
 
 // An editor saves in several writes, and a save from here is followed by its own file event.
 const RELOAD_SETTLE = "300 millis";
-// How often a change held back by unfinished runs, or an engine that did not start, is tried
-// again, so it goes in once the runs end or the failure clears.
-const HELD_RETRY = "15 seconds";
+// How often the folder is scanned again so edits missed by the file watcher, changes held back by
+// unfinished runs, or an engine that did not start are tried again.
+const RESCAN_INTERVAL = "15 seconds";
 // A folder that could not be listed is looked at again, since no file event may follow.
 const LIST_RETRY = "30 seconds";
 // A leading dot is how a file is kept out: a draft being checked, an editor's swap file.
@@ -378,7 +378,7 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
   let between: ReadonlyArray<WorkflowDefinitionProblem> = [];
   /** Code files in the folder that are not loaded because of their name. */
   let misnamed: ReadonlyArray<WorkflowDefinitionProblem> = [];
-  let retrying = false;
+  let unreadable = false;
   let unstarted = false;
   const state = yield* SubscriptionRef.make<{ revision: number; problem: string | null }>({
     revision: 0,
@@ -503,18 +503,17 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
       .toSorted(([left], [right]) => left.localeCompare(right))
       .map(([name, definitions]) => ({ name, definitions }));
 
-  // Set once `reload` exists, which it schedules again; the indirection keeps its type inferred.
-  let retryLater: Effect.Effect<void> = Effect.void;
   /** Take in what changed in the folder, and run the result unless something is wrong with it. */
   const reload = Effect.fn("WorkflowRuntime.reload")(function* () {
     const listed = yield* Effect.option(entries);
     if (Option.isNone(listed)) {
+      unreadable = true;
       yield* Effect.logWarning(
         "The workflows folder could not be read; its workflows stay as they are",
       );
-      yield* retryLater;
       return false;
     }
+    unreadable = false;
     const present = definitionNames(listed.value);
     // A leading dot keeps a file out on purpose; any other code file left out is a surprise.
     const wasMisnamed = misnamed;
@@ -621,22 +620,6 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
     return true;
   });
 
-  retryLater = Effect.suspend(() => {
-    if (retrying) return Effect.void;
-    retrying = true;
-    return Effect.suspend(() => {
-      retrying = false;
-      return lock.withPermits(1)(reload());
-    }).pipe(
-      Effect.delay(LIST_RETRY),
-      Effect.catchCause((cause) =>
-        Effect.logWarning("Reloading workflow definitions failed", Cause.pretty(cause)),
-      ),
-      Effect.forkIn(outer),
-      Effect.asVoid,
-    );
-  });
-
   yield* lock.withPermits(1)(reload());
   // No file defines anything yet, though runs kept from before may still be read.
   if (!(yield* Deferred.isDone(ready))) yield* boot([]);
@@ -681,12 +664,8 @@ export const make = Effect.fn("WorkflowRuntime.make")(function* <E, R>(
     Effect.forkIn(outer),
   );
 
-  yield* Effect.sleep(HELD_RETRY).pipe(
-    Effect.andThen(
-      Effect.suspend(() =>
-        held.size > 0 || unstarted ? lock.withPermits(1)(reload()) : Effect.void,
-      ),
-    ),
+  yield* Effect.suspend(() => Effect.sleep(unreadable ? LIST_RETRY : RESCAN_INTERVAL)).pipe(
+    Effect.andThen(lock.withPermits(1)(reload())),
     Effect.catchCause((cause) =>
       Effect.logWarning("Reloading workflow definitions failed", Cause.pretty(cause)),
     ),
