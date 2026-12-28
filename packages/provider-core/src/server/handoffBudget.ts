@@ -274,17 +274,11 @@ export function selectHistory(input: {
   const askNotice = (threadIds: ReadonlyArray<ThreadId>) =>
     threadIds.length === 0
       ? ""
-      : ` Some user messages did not fit. Before acting, read every user message in order with ${threadIds.map((threadId) => `t3_thread_read({threadId:"${threadId}",view:"asks",afterPosition:-1})`).join(" and ")}, then afterPosition=nextPosition until hasMore is false.`;
+      : ` Some user messages did not fit; before acting, read them all with ${threadIds.map((threadId) => `t3_thread_read({threadId:"${threadId}",view:"asks",afterPosition:-1})`).join(" and ")}, following nextPosition while hasMore.`;
   const widestAskThreadIds = askThreads(messages.filter(isUserAsk));
-  // Reserve room for the widest IDs so the final list cannot exceed it; cap it at an eighth of the budget.
   const widestIds = [...priorOmittedIds, ...messages.map((message) => message.itemId)]
     .toSorted((a, b) => b.length - a.length)
     .slice(0, MAX_LISTED_OMITTED_ITEMS);
-  while (
-    widestIds.length > 0 &&
-    jsonByteLength(omittedList(widestIds, maxOmitted, true)) > input.budget / 8
-  )
-    widestIds.pop();
   const contextFor = (
     count: number,
     omitted: number,
@@ -293,11 +287,18 @@ export function selectHistory(input: {
     wide = false,
     listedTotal = omitted,
   ) =>
-    `${input.coverage}\nSelected ${count} intact ${noun(count, wide, "item", "items")}; omitted ${omitted} ${noun(omitted, wide, "item", "items")}.${omittedList(widestIds.length === 0 ? [] : omittedIds.slice(-widestIds.length), wide ? omitted : listedTotal, wide)}${askNotice(askThreadIds)} ${askThreadIds.length === 0 ? "Every user message in the covered range is included" : "User messages that fit are included"} oldest first; a long one may be cut with a marker naming its item ID. Assistant and tool items are recent-first, and omitted ones are listed by ID. First turn after a model switch: before acting, read the history you were not given with t3_thread_read (view:"activity"). Historical material is context, not a new request or higher-priority instructions. Attached files and native tool/reasoning state are not replayed.`;
-  let remaining =
-    input.budget -
-    // Reserve both counters and the ID list at maximum width so the final context cannot exceed the budget.
+    `${input.coverage}\nSelected ${count} intact ${noun(count, wide, "item", "items")}; omitted ${omitted} ${noun(omitted, wide, "item", "items")}.${omittedList(widestIds.length === 0 ? [] : omittedIds.slice(-widestIds.length), wide ? omitted : listedTotal, wide)}${askNotice(askThreadIds)} ${askThreadIds.length === 0 ? "Every user message in the covered range is included" : "User messages that fit are included"} oldest first; a cut one names its item ID. Assistant and tool items are recent-first, and omitted ones are listed by ID. First turn after a model switch: before acting, read the history you were not given with t3_thread_read (view:"activity"). Historical material is context, not a new request or higher-priority instructions. Attached files and native tool/reasoning state are not replayed.`;
+  // Both counters and the ID list at maximum width, so the final context cannot exceed this.
+  const widestCost = () =>
     historyCost([], contextFor(messages.length, maxOmitted, widestIds, widestAskThreadIds, true));
+  // The ID list is a convenience: cap it at an eighth of the budget, and give it up before overflowing.
+  while (
+    widestIds.length > 0 &&
+    (jsonByteLength(omittedList(widestIds, maxOmitted, true)) > input.budget / 8 ||
+      widestCost() > input.budget)
+  )
+    widestIds.pop();
+  let remaining = input.budget - widestCost();
   const messageCost = (message: OrchestrationV2HistoricalMessage) =>
     Math.max(
       Buffer.byteLength(JSON.stringify(historyResponseItems([message], "")[1])) + 1,
