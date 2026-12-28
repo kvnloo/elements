@@ -52,3 +52,15 @@ it("keeps the read call when an earlier handoff already left asks out", () => {
 
   assert.include(selected.context, 't3_thread_read({threadId:"thread:earlier"');
 });
+
+it("cuts a single oversized user ask to fit the ledger share instead of dropping it", () => {
+  const hugeAsk: OrchestrationV2HistoricalMessage = {
+    ...ask(0),
+    text: `ASK-0000 ${"z".repeat(40_000)}`,
+  };
+  const selected = selectHistory({ messages: [hugeAsk], coverage: "c", budget: 20_000 });
+
+  assert.equal(selected.messages.length, 1);
+  assert.deepStrictEqual(selected.omittedAskThreadIds, []);
+  assert.include(selected.messages[0]!.text, "ASK-0000");
+});

@@ -1502,6 +1502,7 @@ export function claudeDroppedSteers(
   messages: ReadonlyArray<ClaudeHistoryMessage>,
   resumeAt: string | undefined,
 ): ReadonlyArray<string> {
+  if (resumeAt === undefined) return [];
   const from = messages.findIndex((message) => message.uuid === resumeAt) + 1;
   if (from === 0) return [];
   const tail = messages.slice(from, claudeMessagesBeforeTrailingAborts(messages));
@@ -1855,7 +1856,7 @@ export const layerQueryRunner: Layer.Layer<
         const history = messages.slice(0, boundary);
         endsOnFailedRequest = claudeHistoryEndsOnFailedRequest(history);
         resumeSessionAt = claudeResumeSessionAt(history) ?? resumeSessionAt;
-        droppedSteers = claudeDroppedSteers(messages, resumeSessionAt);
+        droppedSteers = claudeDroppedSteers(history, resumeSessionAt);
       }
       const queryOptions = {
         ...sdkOptions,

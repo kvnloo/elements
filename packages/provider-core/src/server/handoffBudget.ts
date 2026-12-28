@@ -344,7 +344,7 @@ export function selectHistory(input: {
     return true;
   };
   if (userIndexes.length > 0 && !fitLedger(false)) {
-    if (userIndexes.length > 1 && !fitLedger(true)) {
+    if (!fitLedger(true)) {
       // Even cut to the floor, all asks exceed the ledger share: reserve the share for the first ask
       // and as many newest asks as fit so assistant items cannot evict user asks.
       let used = 0;
