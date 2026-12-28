@@ -50,6 +50,7 @@ import {
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { PendingApprovalCard } from "../threads/PendingApprovalCard";
 import { QuestionText } from "../threads/PendingUserInputCard";
+import { canSwipeAnswers } from "./blocker-deck";
 import { SwipeCard, type SwipeAction } from "./SwipeCard";
 
 type BlockerOf<Kind extends PendingBlocker["kind"]> = Extract<
@@ -258,10 +259,7 @@ function QuestionBlocker(props: CardProps<"question">) {
   const answerable = canOperate && request.responseCapability !== "not_resumable";
   const drafts = seedUserInputDraftAnswers(request.questions, saved ?? {});
   const answers = buildPendingUserInputAnswers(request.questions, drafts);
-  // Picking none of several is a valid answer, but only the button may send it: a swipe could be a slip.
-  const swipeable =
-    answers !== null &&
-    Object.values(answers).every((answer) => !Array.isArray(answer) || answer.length > 0);
+  const swipeable = answers !== null && canSwipeAnswers(answers);
   const threadKey = scopedThreadKey(environmentId, threadId);
 
   // Photos on an answer are added, and must be sent, in the thread itself.
@@ -377,6 +375,11 @@ function QuestionBlocker(props: CardProps<"question">) {
                 setDirection={undefined}
                 preserveSoftBreaks
               />
+              {question.header.trim() && question.header.trim() !== question.question.trim() ? (
+                <Text textRole="footnote" className="font-t3-medium text-foreground-secondary">
+                  {question.header}
+                </Text>
+              ) : null}
               {question.multiSelect ? (
                 <Text className="text-sm text-foreground-muted">Pick all that apply</Text>
               ) : null}

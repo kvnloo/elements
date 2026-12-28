@@ -1,9 +1,18 @@
 import { expect, it } from "vite-plus/test";
 
-import { blockerDeck } from "./blocker-deck";
+import { blockerDeck, canSwipeAnswers } from "./blocker-deck";
 
 const none = new Set<string>();
 const cards = (...keys: string[]) => keys.map((key) => ({ key }));
+
+it("never lets a swipe send an answer with nothing in it", () => {
+  expect(canSwipeAnswers({})).toBe(false);
+  expect(canSwipeAnswers({ days: [] })).toBe(false);
+  expect(canSwipeAnswers({ notes: "" })).toBe(false);
+  expect(canSwipeAnswers({ color: "Teal", notes: "" })).toBe(true);
+  expect(canSwipeAnswers({ color: "Teal", days: [] })).toBe(false);
+  expect(canSwipeAnswers({ color: "Teal", days: ["Monday"] })).toBe(true);
+});
 
 it("keeps the card on screen when an older blocker arrives", () => {
   expect(blockerDeck(cards("older", "shown"), none, none, "shown").current?.key).toBe("shown");

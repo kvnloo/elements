@@ -1,3 +1,15 @@
+/**
+ * Leaving optional questions blank, or picking none of several, is a valid answer, but only the
+ * button may send nothing at all: a swipe could be a slip.
+ */
+export function canSwipeAnswers(answers: Readonly<Record<string, string | ReadonlyArray<string>>>) {
+  const given = Object.values(answers);
+  return (
+    given.some((answer) => answer.length > 0) &&
+    given.every((answer) => typeof answer === "string" || answer.length > 0)
+  );
+}
+
 interface Keyed {
   readonly key: string;
 }
