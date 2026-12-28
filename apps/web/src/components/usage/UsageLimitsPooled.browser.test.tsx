@@ -361,3 +361,83 @@ it("keeps wide split-bar legends visible and skips accounts absent from a timefr
   expect(screen.getByText("Gemini / Antigravity · full").elements()).toHaveLength(2);
   expect(screen.getByText("Gemini / Antigravity · session-only").elements()).toHaveLength(1);
 });
+
+it("unmounts an open grouped popover when its trigger disappears on live transitions", async () => {
+  const first = antigravity({
+    instanceId: "antigravity",
+    displayName: "Antigravity One",
+    email: "one@example.com",
+    geminiSessionUsed: 30,
+    claudeSessionUsed: 10,
+    geminiWeeklyUsed: 40,
+    claudeWeeklyUsed: 20,
+  });
+  const second = antigravity({
+    instanceId: "antigravity_2",
+    displayName: "Antigravity Two",
+    email: "two@example.com",
+    geminiSessionUsed: 50,
+    claudeSessionUsed: 25,
+    geminiWeeklyUsed: 60,
+    claudeWeeklyUsed: 35,
+  });
+  const firstGeminiOnly: ServerProvider = {
+    ...first,
+    usageLimits: {
+      checkedAt: "2026-01-01T00:00:00.000Z",
+      windows: [
+        {
+          id: "gemini-5h",
+          kind: "session",
+          label: "Session",
+          usedPercent: 30,
+          windowDurationMins: 5 * 60,
+        },
+      ],
+    },
+  };
+  const view = (providers: readonly ServerProvider[]) => (
+    <RegistryContext.Provider value={appAtomRegistry}>
+      <div className="w-[360px]">
+        <UsageLimitsPooled
+          now={now}
+          presentations={
+            new Map([
+              [
+                EnvironmentId.make("primary"),
+                { entry: { target: { label: "Local" } }, serverConfig: { providers } },
+              ],
+            ])
+          }
+        />
+      </div>
+    </RegistryContext.Provider>
+  );
+
+  await using screen = await render(view([first, second]));
+  const dialog = () => page.getByRole("dialog").query();
+
+  // Open from a multi-account grouped legend cell, then drop to one account (legend unmounts).
+  await screen
+    .getByRole("button", { name: /Gemini · Antigravity One: 70% left/ })
+    .last()
+    .click();
+  await expect.poll(() => dialog()?.textContent).toContain("70%");
+
+  await screen.rerender(view([first]));
+  await expect.poll(() => dialog()).toBeNull();
+
+  // Open from the single-account grouped bar, then transition grouped -> ungrouped.
+  await screen.getByRole("button", { name: /Gemini · Antigravity One: 70% left/ }).hover();
+  await expect.poll(() => dialog()?.textContent).toContain("Gemini");
+
+  await screen.rerender(view([firstGeminiOnly]));
+  await expect.poll(() => dialog()).toBeNull();
+
+  // The ungrouped trigger can still open the shared popover cleanly afterward.
+  await screen
+    .getByRole("button", { name: /Antigravity One: 70% left/ })
+    .first()
+    .hover();
+  await expect.poll(() => dialog()?.textContent).toContain("70%");
+});

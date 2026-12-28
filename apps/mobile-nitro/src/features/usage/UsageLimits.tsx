@@ -197,6 +197,75 @@ function CreditCount(props: { readonly account: LimitAccount }) {
   );
 }
 
+function SplitRow<T extends { readonly id: string }>(props: {
+  readonly items: readonly T[];
+  readonly dividerColor?: string;
+  readonly dividerInset?: number;
+  readonly renderItem: (item: T) => ReactNode;
+}) {
+  return (
+    <View layout={{ flexDirection: "row", alignItems: "stretch", gap: 8 }}>
+      {props.items.map((item, index) => (
+        <Fragment key={item.id}>
+          {index > 0 ? (
+            <View
+              layout={{
+                width: 1,
+                ...(props.dividerInset
+                  ? { marginTop: props.dividerInset, marginBottom: props.dividerInset }
+                  : {}),
+              }}
+              style={props.dividerColor ? { background: props.dividerColor } : undefined}
+            />
+          ) : null}
+          {props.renderItem(item)}
+        </Fragment>
+      ))}
+    </View>
+  );
+}
+
+function SegmentIndexBadge(props: { readonly index: number; readonly color: string }) {
+  const theme = useTheme();
+  return (
+    <View
+      layout={{
+        width: 20,
+        height: 20,
+        justifyContent: "center",
+        alignItems: "center",
+        overflow: "hidden",
+      }}
+      style={{ background: theme.subtle, cornerRadius: 6 }}
+    >
+      <View layout={FILL} style={{ background: props.color, opacity: 0.35 }} />
+      <Text fontSize={12} fontWeight="medium" color={theme.foreground}>
+        {String(props.index)}
+      </Text>
+    </View>
+  );
+}
+
+function ResetAndCredits(props: {
+  readonly reset: ReturnType<typeof resetLabels>;
+  readonly account: LimitAccount;
+}) {
+  const theme = useTheme();
+  return (
+    <>
+      {props.reset ? (
+        <View layout={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+          <Icon name="arrow.clockwise" size={12} color={theme.secondary} />
+          <Text fontSize={12} color={theme.secondary}>
+            {props.reset.compact}
+          </Text>
+        </View>
+      ) : null}
+      <CreditCount account={props.account} />
+    </>
+  );
+}
+
 function PoolWindowRow(props: {
   readonly pool: LimitPoolWindow;
   readonly color: string;
@@ -223,7 +292,7 @@ function PoolWindowRow(props: {
       environmentIds: props.environmentIds,
     });
 
-  const groups = pool.groups;
+  const groups = pool.groups?.length ? pool.groups : undefined;
   const single = !groups && pool.columns.length === 1 ? pool.members[0] : undefined;
   const singleAccount = groups ? groups.every((group) => group.columns.length <= 1) : false;
   const resetDetail = refill ?? (single && resetLabels(single.window, now, m)?.full);
@@ -352,55 +421,50 @@ function PoolWindowRow(props: {
       ) : null}
       {groups ? (
         <View layout={{ gap: 6 }}>
-          <View layout={{ flexDirection: "row", alignItems: "stretch", gap: 8 }}>
-            {groups.map((group, groupIndex) => (
-              <Fragment key={group.id}>
-                {groupIndex > 0 ? <View layout={{ width: 1 }} /> : null}
-                <View
-                  layout={{
-                    flex: 1,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 8,
-                    paddingLeft: 2,
-                    paddingRight: 2,
-                  }}
+          <SplitRow
+            items={groups}
+            renderItem={(group) => (
+              <View
+                layout={{
+                  flex: 1,
+                  flexDirection: "row",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  paddingLeft: 2,
+                  paddingRight: 2,
+                }}
+              >
+                <Text
+                  fontSize={12}
+                  fontWeight="medium"
+                  color={theme.secondary}
+                  numberOfLines={1}
+                  layout={{ flexShrink: 1 }}
                 >
-                  <Text
-                    fontSize={12}
-                    fontWeight="medium"
-                    color={theme.secondary}
-                    numberOfLines={1}
-                    layout={{ flexShrink: 1 }}
-                  >
-                    {group.label}
-                  </Text>
-                  <Text fontSize={12} fontWeight="medium" color={theme.foreground}>
-                    {`${usageLimitDisplayPercent(group.remainingPercent, showUsed)}%`}
-                  </Text>
-                </View>
-              </Fragment>
-            ))}
-          </View>
-          <View layout={{ flexDirection: "row", alignItems: "stretch", gap: 8 }}>
-            {groups.map((group, groupIndex) => (
-              <Fragment key={group.id}>
-                {groupIndex > 0 ? (
-                  <View layout={{ width: 1 }} style={{ background: theme.border }} />
-                ) : null}
-                <View layout={{ flex: 1, flexDirection: "row", gap: 4 }}>
-                  {group.columns.map((member, index) =>
-                    renderBarSegment(member, index, {
-                      groupId: group.id,
-                      hideIndex: singleAccount,
-                      missingSurface: true,
-                    }),
-                  )}
-                </View>
-              </Fragment>
-            ))}
-          </View>
+                  {group.label}
+                </Text>
+                <Text fontSize={12} fontWeight="medium" color={theme.foreground}>
+                  {`${usageLimitDisplayPercent(group.remainingPercent, showUsed)}%`}
+                </Text>
+              </View>
+            )}
+          />
+          <SplitRow
+            items={groups}
+            dividerColor={theme.border}
+            renderItem={(group) => (
+              <View layout={{ flex: 1, flexDirection: "row", gap: 4 }}>
+                {group.columns.map((member, index) =>
+                  renderBarSegment(member, index, {
+                    groupId: group.id,
+                    hideIndex: singleAccount,
+                    missingSurface: true,
+                  }),
+                )}
+              </View>
+            )}
+          />
         </View>
       ) : (
         <View layout={{ flexDirection: "row", gap: 4 }}>
@@ -438,10 +502,10 @@ function PoolWindowRow(props: {
       singleAccount &&
       groups.some((group) => {
         const column = group.columns[0];
-        if (!column?.window) return false;
         return Boolean(
-          resetLabels(column.window, now, m) ||
-          (column.account.limits.resetCredits?.availableCount ?? 0) > 0,
+          column?.window &&
+          (resetLabels(column.window, now, m) ||
+            (column.account.limits.resetCredits?.availableCount ?? 0) > 0),
         );
       });
     return (
@@ -449,47 +513,35 @@ function PoolWindowRow(props: {
         {summary}
         {singleAccount ? (
           hasSingleCaption ? (
-            <View layout={{ flexDirection: "row", alignItems: "stretch", gap: 8 }}>
-              {groups.map((group, groupIndex) => {
+            <SplitRow
+              items={groups}
+              renderItem={(group) => {
                 const column = group.columns[0];
                 const window = column?.window ?? null;
                 const account = column?.account;
                 const reset = window ? resetLabels(window, now, m) : null;
                 const credits = account?.limits.resetCredits?.availableCount ?? 0;
-                return (
-                  <Fragment key={group.id}>
-                    {groupIndex > 0 ? <View layout={{ width: 1 }} /> : null}
-                    {window && account && (reset || credits) ? (
-                      <Pressable
-                        onPress={() => openAccount(account, window.id)}
-                        layout={{
-                          flex: 1,
-                          minHeight: 32,
-                          flexDirection: "row",
-                          alignItems: "center",
-                          justifyContent: "flex-end",
-                          gap: 6,
-                          paddingLeft: 2,
-                          paddingRight: 2,
-                        }}
-                      >
-                        {reset ? (
-                          <View layout={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                            <Icon name="arrow.clockwise" size={12} color={theme.secondary} />
-                            <Text fontSize={12} color={theme.secondary}>
-                              {reset.compact}
-                            </Text>
-                          </View>
-                        ) : null}
-                        <CreditCount account={account} />
-                      </Pressable>
-                    ) : (
-                      <View layout={{ flex: 1 }} />
-                    )}
-                  </Fragment>
+                return window && account && (reset || credits) ? (
+                  <Pressable
+                    onPress={() => openAccount(account, window.id)}
+                    layout={{
+                      flex: 1,
+                      minHeight: 32,
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "flex-end",
+                      gap: 6,
+                      paddingLeft: 2,
+                      paddingRight: 2,
+                    }}
+                  >
+                    <ResetAndCredits reset={reset} account={account} />
+                  </Pressable>
+                ) : (
+                  <View layout={{ flex: 1 }} />
                 );
-              })}
-            </View>
+              }}
+            />
           ) : null
         ) : (
           <View layout={{ gap: 6 }}>
@@ -499,21 +551,7 @@ function PoolWindowRow(props: {
               return (
                 <View key={account.key} layout={{ gap: 2, paddingTop: 2 }}>
                   <View layout={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                    <View
-                      layout={{
-                        width: 20,
-                        height: 20,
-                        justifyContent: "center",
-                        alignItems: "center",
-                        overflow: "hidden",
-                      }}
-                      style={{ background: theme.subtle, cornerRadius: 6 }}
-                    >
-                      <View layout={FILL} style={{ background: color, opacity: 0.35 }} />
-                      <Text fontSize={12} fontWeight="medium" color={theme.foreground}>
-                        {String(index + 1)}
-                      </Text>
-                    </View>
+                    <SegmentIndexBadge index={index + 1} color={color} />
                     {account.email ? <AccountChip email={account.email} /> : null}
                     <Text
                       fontSize={14}
@@ -526,77 +564,56 @@ function PoolWindowRow(props: {
                       {accountName(account, m)}
                     </Text>
                   </View>
-                  <View layout={{ flexDirection: "row", alignItems: "stretch", gap: 8 }}>
-                    {groups.map((group, groupIndex) => {
+                  <SplitRow
+                    items={groups}
+                    dividerColor={theme.border}
+                    dividerInset={6}
+                    renderItem={(group) => {
                       const window = group.columns[index]?.window ?? null;
                       if (!window) {
                         return (
-                          <Fragment key={group.id}>
-                            {groupIndex > 0 ? (
-                              <View
-                                layout={{ width: 1, marginTop: 6, marginBottom: 6 }}
-                                style={{ background: theme.border }}
-                              />
-                            ) : null}
-                            <View
-                              layout={{
-                                flex: 1,
-                                minHeight: 40,
-                                justifyContent: "center",
-                                paddingLeft: 6,
-                                paddingRight: 6,
-                              }}
-                            >
-                              <Text fontSize={12} color={theme.tertiary}>
-                                -
-                              </Text>
-                            </View>
-                          </Fragment>
-                        );
-                      }
-                      const reset = resetLabels(window, now, m);
-                      return (
-                        <Fragment key={group.id}>
-                          {groupIndex > 0 ? (
-                            <View
-                              layout={{ width: 1, marginTop: 6, marginBottom: 6 }}
-                              style={{ background: theme.border }}
-                            />
-                          ) : null}
-                          <Pressable
-                            onPress={() => openAccount(account, window.id)}
+                          <View
                             layout={{
                               flex: 1,
                               minHeight: 40,
-                              flexDirection: "row",
-                              alignItems: "center",
-                              justifyContent: "space-between",
-                              gap: 6,
+                              justifyContent: "center",
                               paddingLeft: 6,
                               paddingRight: 6,
                             }}
                           >
-                            <Text fontSize={14} fontWeight="medium" color={theme.foreground}>
-                              {`${usageLimitDisplayPercent(remainingPercent(window), showUsed)}%`}
+                            <Text fontSize={12} color={theme.tertiary}>
+                              -
                             </Text>
-                            <View layout={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                              {reset ? (
-                                <View
-                                  layout={{ flexDirection: "row", alignItems: "center", gap: 4 }}
-                                >
-                                  <Icon name="arrow.clockwise" size={12} color={theme.secondary} />
-                                  <Text fontSize={12} color={theme.secondary}>
-                                    {reset.compact}
-                                  </Text>
-                                </View>
-                              ) : null}
-                              <CreditCount account={account} />
-                            </View>
-                          </Pressable>
-                        </Fragment>
+                          </View>
+                        );
+                      }
+                      return (
+                        <Pressable
+                          onPress={() => openAccount(account, window.id)}
+                          layout={{
+                            flex: 1,
+                            minHeight: 40,
+                            flexDirection: "row",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 6,
+                            paddingLeft: 6,
+                            paddingRight: 6,
+                          }}
+                        >
+                          <Text fontSize={14} fontWeight="medium" color={theme.foreground}>
+                            {`${usageLimitDisplayPercent(remainingPercent(window), showUsed)}%`}
+                          </Text>
+                          <View layout={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                            <ResetAndCredits
+                              reset={resetLabels(window, now, m)}
+                              account={account}
+                            />
+                          </View>
+                        </Pressable>
                       );
-                    })}
-                  </View>
+                    }}
+                  />
                 </View>
               );
             })}
@@ -613,28 +630,13 @@ function PoolWindowRow(props: {
         {pool.columns.map(({ account, window }, index) => {
           if (!window) return null;
           const color = normalizeProviderAccentColor(account.accentColor) ?? props.color;
-          const reset = resetLabels(window, now, m);
           return (
             <Pressable
               key={account.key}
               onPress={() => openAccount(account)}
               layout={{ minHeight: 44, flexDirection: "row", alignItems: "center", gap: 8 }}
             >
-              <View
-                layout={{
-                  width: 20,
-                  height: 20,
-                  justifyContent: "center",
-                  alignItems: "center",
-                  overflow: "hidden",
-                }}
-                style={{ background: theme.subtle, cornerRadius: 6 }}
-              >
-                <View layout={FILL} style={{ background: color, opacity: 0.35 }} />
-                <Text fontSize={12} fontWeight="medium" color={theme.foreground}>
-                  {String(index + 1)}
-                </Text>
-              </View>
+              <SegmentIndexBadge index={index + 1} color={color} />
               {account.email ? <AccountChip email={account.email} /> : null}
               <Text
                 fontSize={14}
@@ -649,15 +651,7 @@ function PoolWindowRow(props: {
               <Text fontSize={14} fontWeight="medium" color={theme.foreground}>
                 {`${usageLimitDisplayPercent(remainingPercent(window), showUsed)}%`}
               </Text>
-              {reset ? (
-                <View layout={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                  <Icon name="arrow.clockwise" size={12} color={theme.secondary} />
-                  <Text fontSize={12} color={theme.secondary}>
-                    {reset.compact}
-                  </Text>
-                </View>
-              ) : null}
-              <CreditCount account={account} />
+              <ResetAndCredits reset={resetLabels(window, now, m)} account={account} />
             </Pressable>
           );
         })}

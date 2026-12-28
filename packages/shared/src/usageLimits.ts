@@ -611,7 +611,6 @@ export interface LimitPoolGroup {
     LimitPoolMember | { readonly account: LimitAccount; readonly window: null }
   >;
   readonly remainingPercent: number;
-  readonly usedPercent: number;
 }
 
 export interface LimitPoolWindow {
@@ -677,16 +676,7 @@ const WINDOW_KIND_ORDER: Record<ServerProviderUsageWindow["kind"], number> = {
   other: 3,
 };
 
-const ANTIGRAVITY_GROUPED_KINDS = new Set<ServerProviderUsageWindow["kind"]>([
-  "session",
-  "weekly",
-  "monthly",
-]);
-
-const ANTIGRAVITY_KIND_LABELS: Record<
-  Exclude<ServerProviderUsageWindow["kind"], "other">,
-  string
-> = {
+const ANTIGRAVITY_KIND_LABELS: Partial<Record<ServerProviderUsageWindow["kind"], string>> = {
   session: "Session",
   weekly: "Weekly",
   monthly: "Monthly",
@@ -949,6 +939,42 @@ function buildLimitPoolWindow(input: {
   };
 }
 
+/** Locate an account's window and display title inside a driver's limit pools, including grouped windows. */
+export function findLimitPoolMember(
+  pools: readonly LimitPool[],
+  account: LimitAccount | undefined,
+  windowId: string,
+  windowKind: ServerProviderUsageWindow["kind"],
+) {
+  const pool = pools
+    .find((candidate) => candidate.driver === account?.driver)
+    ?.windows.find(
+      (candidate) =>
+        candidate.kind === windowKind &&
+        ((!candidate.groups?.length && candidate.id === windowId) ||
+          candidate.members.some(
+            (member) => member.account.key === account?.key && member.window.id === windowId,
+          )),
+    );
+  const member =
+    pool?.members.find(
+      (candidate) => candidate.account.key === account?.key && candidate.window.id === windowId,
+    ) ??
+    (pool && !pool.groups?.length && pool.id === windowId
+      ? pool.members.find((candidate) => candidate.account.key === account?.key)
+      : undefined);
+  const group = member
+    ? pool?.groups?.find((candidate) => candidate.members.includes(member))
+    : undefined;
+  return {
+    pool,
+    member,
+    window: member?.window,
+    title: group && pool ? `${group.label} · ${pool.label}` : member?.window.label,
+    reset: member ? pool?.resets.find((candidate) => candidate.member === member) : undefined,
+  };
+}
+
 function poolWindows(accounts: readonly LimitAccount[], now: number): readonly LimitPoolWindow[] {
   const byKey = new Map<string, LimitPoolMember[]>();
   for (const account of accounts) {
@@ -956,7 +982,7 @@ function poolWindows(accounts: readonly LimitAccount[], now: number): readonly L
       const member = poolMember(account, reported, now);
       const { window } = member;
       const pooled = poolKey(account.driver, window);
-      const key = byKey.get(pooled)?.some((member) => member.account === account)
+      const key = byKey.get(pooled)?.some((existing) => existing.account === account)
         ? `${window.kind}:${window.id}`
         : pooled;
       const list = byKey.get(key);
@@ -964,8 +990,11 @@ function poolWindows(accounts: readonly LimitAccount[], now: number): readonly L
       else byKey.set(key, [member]);
     }
   }
+  const poolColumns = (members: readonly LimitPoolMember[]) => {
+    const byAccount = new Map(members.map((member) => [member.account.key, member]));
+    return accounts.map((account) => byAccount.get(account.key) ?? { account, window: null });
+  };
   const buildUnmergedPool = (key: string, members: readonly LimitPoolMember[]): LimitPoolWindow => {
-    const memberByAccount = new Map(members.map((member) => [member.account.key, member]));
     const first = members[0]!.window;
     const id = members[0]!.account.driver === "codex" ? key : first.id;
     // One unknown plan makes the pool incomparable by plan, so every member then counts once.
@@ -978,107 +1007,78 @@ function poolWindows(accounts: readonly LimitAccount[], now: number): readonly L
       kind: first.kind,
       label: first.label,
       members,
-      columns: accounts.map(
-        (account) => memberByAccount.get(account.key) ?? { account, window: null },
-      ),
+      columns: poolColumns(members),
       weights,
       now,
     });
   };
   const driver = accounts[0]?.driver;
+  const unmerged = [...byKey].map(([key, members]) => buildUnmergedPool(key, members));
   if (driver !== "antigravity") {
-    return [...byKey]
-      .map(([key, members]) => buildUnmergedPool(key, members))
-      .sort((left, right) => compareUsageWindows(driver, left, right));
+    return unmerged.sort((left, right) => compareUsageWindows(driver, left, right));
   }
 
   const pools: LimitPoolWindow[] = [];
-  const byKind = new Map<
-    Exclude<ServerProviderUsageWindow["kind"], "other">,
-    Array<readonly [string, readonly LimitPoolMember[]]>
-  >();
-  for (const entry of byKey) {
-    const kind = entry[1][0]!.window.kind;
-    if (!ANTIGRAVITY_GROUPED_KINDS.has(kind) || kind === "other") {
-      pools.push(buildUnmergedPool(entry[0], entry[1]));
+  const byKind = new Map<ServerProviderUsageWindow["kind"], LimitPoolWindow[]>();
+  for (const pool of unmerged) {
+    if (!ANTIGRAVITY_KIND_LABELS[pool.kind]) {
+      pools.push(pool);
       continue;
     }
-    const list = byKind.get(kind);
-    if (list) list.push(entry);
-    else byKind.set(kind, [entry]);
+    const list = byKind.get(pool.kind);
+    if (list) list.push(pool);
+    else byKind.set(pool.kind, [pool]);
   }
 
-  for (const [kind, entries] of byKind) {
-    const byGroupKey = new Map<
+  for (const [kind, kindPools] of byKind) {
+    const byGroup = new Map<
       string,
-      {
-        readonly rank: number;
-        readonly key: string;
-        readonly label: string;
-        readonly members: LimitPoolMember[];
-        readonly accountKeys: Set<string>;
-      }
+      ReturnType<typeof antigravityWindowGroup> & { readonly members: LimitPoolMember[] }
     >();
-    let hasDuplicateAccountInGroup = false;
-    for (const [, members] of entries) {
-      const info = antigravityWindowGroup(members[0]!.window);
-      const existing = byGroupKey.get(info.key);
+    let hasDuplicateAccount = false;
+    for (const pool of kindPools) {
+      const info = antigravityWindowGroup(pool);
+      const existing = byGroup.get(info.key);
       if (!existing) {
-        byGroupKey.set(info.key, {
-          ...info,
-          members: [...members],
-          accountKeys: new Set(members.map((member) => member.account.key)),
-        });
+        byGroup.set(info.key, { ...info, members: [...pool.members] });
         continue;
       }
-      if (members.some((member) => existing.accountKeys.has(member.account.key))) {
-        hasDuplicateAccountInGroup = true;
+      if (pool.members.some((m) => existing.members.some((e) => e.account.key === m.account.key))) {
+        hasDuplicateAccount = true;
         break;
       }
-      for (const member of members) {
-        existing.members.push(member);
-        existing.accountKeys.add(member.account.key);
-      }
+      existing.members.push(...pool.members);
     }
 
-    if (hasDuplicateAccountInGroup || byGroupKey.size < 2) {
-      for (const [key, members] of entries) {
-        pools.push(buildUnmergedPool(key, members));
-      }
+    if (hasDuplicateAccount || byGroup.size < 2) {
+      pools.push(...kindPools);
       continue;
     }
 
-    const groups = [...byGroupKey.values()]
+    const groups = [...byGroup.values()]
       .sort((left, right) => left.rank - right.rank || left.key.localeCompare(right.key))
       .map((group): LimitPoolGroup => {
-        const memberByAccount = new Map(
-          group.members.map((member) => [member.account.key, member]),
-        );
-        const columns = accounts.map(
-          (account) => memberByAccount.get(account.key) ?? { account, window: null },
-        );
-        const orderedMembers = columns.filter(
+        const columns = poolColumns(group.members);
+        const members = columns.filter(
           (column): column is LimitPoolMember => column.window !== null,
         );
-        const groupUsed =
-          compensatedSum(orderedMembers.map((m) => m.window.usedPercent).sort((a, b) => a - b)) /
-          orderedMembers.length;
-        const clampedGroupUsed = Math.max(0, Math.min(100, groupUsed));
-        return {
+        const { id, label, remainingPercent } = buildLimitPoolWindow({
           id: group.key,
+          kind,
           label: group.label,
-          members: orderedMembers,
+          members,
           columns,
-          usedPercent: Math.round(clampedGroupUsed),
-          remainingPercent: Math.round(100 - clampedGroupUsed),
-        };
+          weights: members.map(() => 1),
+          now,
+        });
+        return { id, label, members, columns, remainingPercent };
       });
 
     pools.push(
       buildLimitPoolWindow({
         id: kind,
         kind,
-        label: ANTIGRAVITY_KIND_LABELS[kind],
+        label: ANTIGRAVITY_KIND_LABELS[kind]!,
         groups,
         members: groups.flatMap((group) => group.members),
         columns: groups.flatMap((group) => group.columns),

@@ -17,6 +17,7 @@ import {
   collectLimitPools,
   elapsedShare,
   exhaustedUsageWindow,
+  findLimitPoolMember,
   paceOf,
   paceRemainingPercent,
   usageLimitDisplayPercent,
@@ -1372,6 +1373,56 @@ describe("pooled account columns", () => {
         ],
       ],
     ]);
+
+    // `findLimitPoolMember` resolves both grouped Antigravity windows and ungrouped pooled windows.
+    const groupedPools = collectLimitPools(
+      [
+        agyAccount("agy:one", "One", [
+          {
+            id: "gemini-5h",
+            kind: "session",
+            label: "Session",
+            usedPercent: 31,
+            resetsAt: "2026-09-03T12:25:00.000Z",
+          },
+          { id: "3p-5h", kind: "session", label: "Claude and GPT session", usedPercent: 10 },
+        ]),
+      ],
+      now,
+    );
+    const agyOne = groupedPools[0]!.accounts[0]!;
+    expect(findLimitPoolMember(groupedPools, agyOne, "3p-5h", "session")).toMatchObject({
+      window: { id: "3p-5h" },
+      title: "Claude & GPT · Session",
+    });
+    expect(findLimitPoolMember(groupedPools, agyOne, "gemini-5h", "session")).toMatchObject({
+      window: { id: "gemini-5h" },
+      title: "Gemini · Session",
+      reset: { restoresPercent: 16 },
+    });
+    expect(findLimitPoolMember(groupedPools, agyOne, "session", "session").window).toBeUndefined();
+    expect(findLimitPoolMember(groupedPools, agyOne, "missing", "session").window).toBeUndefined();
+
+    const codexAccount: LimitAccount = {
+      key: "codex:one",
+      driver: ProviderDriverKind.make("codex"),
+      displayName: "Codex",
+      email: undefined,
+      plan: undefined,
+      accentColor: undefined,
+      environments: [],
+      sourceLabel: null,
+      redeem: null,
+      limits: {
+        checkedAt: "2026-09-03T11:59:00.000Z",
+        windows: [{ id: "primary", kind: "session", label: "Session", usedPercent: 25 }],
+      },
+    };
+    const codexPools = collectLimitPools([codexAccount], now);
+    expect(findLimitPoolMember(codexPools, codexAccount, "session", "session")).toMatchObject({
+      window: { id: "primary" },
+      title: "Session",
+    });
   });
 });
 
