@@ -1,6 +1,6 @@
 import { expect, it } from "vite-plus/test";
 
-import { blockerDeck, canSwipeAnswers } from "./blocker-deck";
+import { blockerDeck, canSwipeAnswers, pruneBlockerKeys } from "./blocker-deck";
 
 const none = new Set<string>();
 const cards = (...keys: string[]) => keys.map((key) => ({ key }));
@@ -32,5 +32,33 @@ it("hides an answered card but still counts a skipped one", () => {
     current: null,
     waiting: 1,
     skippedCount: 1,
+  });
+});
+
+it("treats whitespace-only answers as empty for swipe-to-send", () => {
+  expect(canSwipeAnswers({ notes: "   " })).toBe(false);
+  expect(canSwipeAnswers({ days: ["   "] })).toBe(false);
+  expect(canSwipeAnswers({ color: "Teal", days: ["   "] })).toBe(false);
+});
+
+it("prunes stale handled and skipped keys so a re-emitted wait blocker is shown again", () => {
+  const waitKey = "local:thread-1:wait:";
+  const initialHandled = new Set([waitKey, "local:thread-2:approval:req-1"]);
+
+  // Preserves reference identity while all tracked keys are still live.
+  expect(pruneBlockerKeys(initialHandled, cards(waitKey, "local:thread-2:approval:req-1"))).toBe(
+    initialHandled,
+  );
+  expect(pruneBlockerKeys(none, cards(waitKey))).toBe(none);
+
+  // Drops keys absent from the server snapshot while preserving still-live keys.
+  const pruned = pruneBlockerKeys(initialHandled, cards("local:thread-2:approval:req-1"));
+  expect([...pruned]).toEqual(["local:thread-2:approval:req-1"]);
+
+  // When the same wait key is emitted again later, the deck surfaces it instead of hiding it.
+  expect(blockerDeck(cards(waitKey), pruned, none, null)).toEqual({
+    current: { key: waitKey },
+    waiting: 1,
+    skippedCount: 0,
   });
 });

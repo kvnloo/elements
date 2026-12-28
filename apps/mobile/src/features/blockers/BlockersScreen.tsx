@@ -11,7 +11,7 @@ import { useWorkspaceConnectionState } from "../../state/workspace";
 import { useWorkspaceTabControls } from "../layout/workspace/WorkspaceTabsContext";
 import { useAndroidFloatingTabs } from "../settings/appearance/AppearancePreferencesProvider";
 import { BlockerCard } from "./BlockerCard";
-import { blockerDeck } from "./blocker-deck";
+import { blockerDeck, pruneBlockerKeys } from "./blocker-deck";
 
 const adding = (keys: ReadonlySet<string>, key: string) => new Set([...keys, key]);
 const NONE: ReadonlySet<string> = new Set();
@@ -26,7 +26,16 @@ export function BlockersScreen() {
   const [handled, setHandled] = useState(NONE);
   const [skipped, setSkipped] = useState(NONE);
   const [shownKey, setShownKey] = useState<string | null>(null);
-  const { current, waiting, skippedCount } = blockerDeck(blockers, handled, skipped, shownKey);
+  const activeHandled = pruneBlockerKeys(handled, blockers);
+  if (activeHandled !== handled) setHandled(activeHandled);
+  const activeSkipped = pruneBlockerKeys(skipped, blockers);
+  if (activeSkipped !== skipped) setSkipped(activeSkipped);
+  const { current, waiting, skippedCount } = blockerDeck(
+    blockers,
+    activeHandled,
+    activeSkipped,
+    shownKey,
+  );
   if ((current?.key ?? null) !== shownKey) setShownKey(current?.key ?? null);
 
   return (
