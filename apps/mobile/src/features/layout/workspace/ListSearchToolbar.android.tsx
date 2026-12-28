@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { BackHandler, Keyboard } from "react-native";
 import { AppBar } from "../../../components/ui/AppBar";
 import { appBarMenuItemsFromActions } from "../../../components/ui/menuActionItems";
+import { APP_NAME } from "../../../lib/appIdentity";
 import { useHardwareKeyboardCommand } from "../../keyboard/hardwareKeyboardCommands";
 import { WorkspaceConnectionTitle } from "../../home/WorkspaceConnectionTitle";
 import type { SharedSlotTab } from "./navigation-tab-order";
@@ -61,7 +62,7 @@ export function ListSearchToolbar(props: {
   }, [searching, closeSearch, navigation, isTabActive, section]);
   return (
     <AppBar
-      title="T3 Code"
+      title={APP_NAME}
       titleContent={
         <WorkspaceConnectionTitle
           grow

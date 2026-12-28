@@ -43,3 +43,11 @@ it.each([
   ]);
   expect(assetLinks.map((link) => link.target.package_name)).toContain(identifier);
 });
+
+it("installs Elements beside T3 Code without claiming its links", async () => {
+  const config = await loadConfig("elements");
+  expect(config.name).toBe("Elements");
+  expect(config.android?.package).toBe("com.z0.elements");
+  expect(config.scheme).toBe("elements-app");
+  expect(config.android?.intentFilters ?? []).toEqual([]);
+});

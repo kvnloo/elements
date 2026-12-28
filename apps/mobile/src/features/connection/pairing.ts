@@ -11,6 +11,7 @@ const MOBILE_PAIRING_DEEP_LINK_PROTOCOLS = new Set([
   "t3code-preview:",
   "t3nitro:",
   "t3nitro-dev:",
+  "elements-app:",
 ]);
 
 function isIpLiteral(host: string): boolean {

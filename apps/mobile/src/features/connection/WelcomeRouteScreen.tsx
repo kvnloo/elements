@@ -3,7 +3,8 @@ import { useAtomValue } from "@effect/atom-react";
 import { useIsFocused, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useGT } from "gt-react-native";
-import { useEffect, useRef, useState } from "react";
+import { Image } from "expo-image";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, StatusBar, StyleSheet, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -12,8 +13,10 @@ import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
+import { T3_CODE_BRAND_MARK_SOURCE } from "../../components/brandAssets";
 import { preloadWelcomeArt, WelcomeIntro } from "../../components/ui/WelcomeIntro";
 import { useControlTheme } from "../../components/ui/useControlTheme";
+import { APP_NAME, IS_ELEMENTS_APP } from "../../lib/appIdentity";
 import { releaseLaunchSplashForWelcome } from "../../lib/launch-splash";
 import { resetRootStack } from "../../lib/root-stack-reset";
 import { rootNavigationRef, whenRootNavigationReady } from "../../lib/rootNavigation";
@@ -37,6 +40,22 @@ const palettes = {
     statusBar: "dark-content",
   },
 } as const;
+
+/** The welcome artwork is the T3 logo, which a fork may not show. */
+function ElementsIntro({ children }: { readonly children: ReactNode }) {
+  return (
+    <View className="w-full max-w-[432px] items-center px-6">
+      <Image
+        accessible={false}
+        source={T3_CODE_BRAND_MARK_SOURCE}
+        style={{ width: 96, height: 96, marginBottom: 24 }}
+      />
+      {children}
+    </View>
+  );
+}
+
+const Intro = IS_ELEMENTS_APP ? ElementsIntro : WelcomeIntro;
 
 export function WelcomeRouteScreen() {
   const gt = useGT();
@@ -111,13 +130,13 @@ export function WelcomeRouteScreen() {
           paddingBottom: Math.max(insets.bottom, 20) + 24,
         }}
       >
-        <WelcomeIntro>
+        <Intro>
           <Text
             accessibilityRole="header"
             className="text-center font-t3-bold"
             style={{ fontSize: 32, lineHeight: 39, letterSpacing: -1.25, color: colors.foreground }}
           >
-            {gt`Welcome to ${{ product: "T3 Code" }}`}
+            {gt`Welcome to ${{ product: APP_NAME }}`}
           </Text>
           <Text
             className="mt-3 max-w-[246px] text-center"
@@ -159,7 +178,7 @@ export function WelcomeRouteScreen() {
               {pair}
             </Text>
           </Pressable>
-        </WelcomeIntro>
+        </Intro>
       </ScreenScrollView>
     </View>
   );

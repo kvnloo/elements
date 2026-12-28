@@ -3,7 +3,7 @@ import type { ExpoConfig } from "expo/config";
 import { BRAND_ASSET_PATHS } from "../../scripts/lib/brand-assets.ts";
 import { loadRepoEnv } from "../../scripts/lib/public-config.ts";
 
-type AppVariant = "development" | "preview" | "production";
+type AppVariant = "development" | "preview" | "production" | "elements";
 
 const repoEnv = loadRepoEnv();
 Object.assign(process.env, repoEnv);
@@ -21,9 +21,11 @@ const IOS_BUNDLE_IDENTIFIER_PATTERN = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
 
 // Compiled into the native project. Without a relay, Observe's native side could dispatch to
 // Expo's own ingest before observe.ts turns it off; `.invalid` never resolves (RFC 6761).
-const observeEndpointUrl = repoEnv.T3CODE_RELAY_URL?.trim()
-  ? new URL("/v1/mobile/observe", repoEnv.T3CODE_RELAY_URL.trim()).toString()
-  : "https://observe.invalid";
+// Elements is a fork: its crashes must not reach the T3 Code team.
+const observeEndpointUrl =
+  APP_VARIANT !== "elements" && repoEnv.T3CODE_RELAY_URL?.trim()
+    ? new URL("/v1/mobile/observe", repoEnv.T3CODE_RELAY_URL.trim()).toString()
+    : "https://observe.invalid";
 
 const fromRepoRoot = (relativePath: string) => `../../${relativePath}`;
 const androidAdaptiveForeground = "./assets/android-icon-foreground.png";
@@ -71,7 +73,27 @@ const RELEASE_ASSETS = {
   androidNotificationColor: "#FFFFFF",
 } as const;
 
+const ELEMENTS_ASSETS = {
+  appIcon: "./assets/elements/icon.png",
+  iosIcon: "./assets/elements/icon.png",
+  androidAdaptiveForeground: "./assets/elements/icon-foreground.png",
+  androidAdaptiveBackgroundColor: "#0B0C0C",
+  androidAdaptiveBackgroundImage: undefined,
+  androidMonochromeIcon: "./assets/elements/icon-mark.png",
+  androidNotificationIcon: "./assets/elements/notification-icon.png",
+  androidNotificationColor: "#D7B986",
+} as const;
+
 const VARIANT_CONFIG = {
+  // Its own ID and scheme, so it installs beside T3 Code.
+  elements: {
+    appName: "Elements",
+    scheme: "elements-app",
+    iosBundleIdentifier: "com.z0.elements",
+    androidPackage: "com.z0.elements",
+    relyingParty: "clerk.t3.codes",
+    assets: ELEMENTS_ASSETS,
+  },
   development: {
     appName: "T3 Code Dev",
     scheme: "t3code-dev",
@@ -103,6 +125,7 @@ function resolveAppVariant(value: string | undefined): AppVariant {
     case "development":
     case "preview":
     case "production":
+    case "elements":
       return value;
     case undefined:
       return "production";
@@ -319,14 +342,19 @@ const config: ExpoConfig = {
     predictiveBackGestureEnabled: true,
     // expo-sensors declares this for its pedometer, which the app does not use.
     blockedPermissions: ["android.permission.ACTIVITY_RECOGNITION"],
-    intentFilters: [
-      {
-        action: "VIEW",
-        autoVerify: true,
-        data: [{ scheme: "https", host: HOSTED_APP_HOST, pathPrefix: "/threads/" }],
-        category: ["BROWSABLE", "DEFAULT"],
-      },
-    ],
+    // app.t3.codes only vouches for T3 Code's own packages, so Elements leaves its links alone.
+    ...(APP_VARIANT === "elements"
+      ? {}
+      : {
+          intentFilters: [
+            {
+              action: "VIEW",
+              autoVerify: true,
+              data: [{ scheme: "https", host: HOSTED_APP_HOST, pathPrefix: "/threads/" }],
+              category: ["BROWSABLE", "DEFAULT"],
+            },
+          ],
+        }),
   },
   web: {
     favicon: variant.assets.appIcon,
