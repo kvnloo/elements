@@ -12,6 +12,7 @@ import type {
 import {
   collectLimitAccounts,
   collectLimitPools,
+  findLimitPoolMember,
   paceRemainingPercent,
   remainingPercent,
   usageLimitDisplayPercent,
@@ -184,30 +185,12 @@ export function UsageAccountScreen() {
   );
   const accounts = collectLimitAccounts(selected);
   const account = accounts.find((candidate) => candidate.key === accountKey);
-  const pool = collectLimitPools(accounts, now)
-    .find((candidate) => candidate.driver === account?.driver)
-    ?.windows.find(
-      (candidate) =>
-        candidate.kind === windowKind &&
-        (candidate.id === windowId ||
-          candidate.members.some(
-            (member) => member.account.key === accountKey && member.window.id === windowId,
-          )),
-    );
-  const member =
-    pool?.members.find(
-      (candidate) => candidate.account.key === accountKey && candidate.window.id === windowId,
-    ) ??
-    (pool?.id === windowId
-      ? pool.members.find((candidate) => candidate.account.key === accountKey)
-      : undefined);
-  const window = member?.window;
-  const group = member
-    ? pool?.groups?.find((candidate) => candidate.members.includes(member))
-    : undefined;
-  const windowTitle = group && pool ? `${group.label} · ${pool.label}` : window?.label;
+  const {
+    window,
+    title: windowTitle,
+    reset,
+  } = findLimitPoolMember(collectLimitPools(accounts, now), account, windowId, windowKind);
   const evenPace = window ? paceRemainingPercent(window, now) : null;
-  const reset = member ? pool?.resets.find((candidate) => candidate.member === member) : undefined;
 
   return (
     <ScrollPage
