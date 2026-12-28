@@ -9,7 +9,9 @@ import {
   ProviderInstanceId,
   TextGenerationError,
   ThreadId,
+  type ModelSelection,
   type OrchestrationV2DomainEvent,
+  type ServerSettings as ServerSettingsValue,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -29,10 +31,14 @@ const at = (minute: number) => DateTime.makeUnsafe(Date.UTC(2026, 11, 7, 12, min
 function makeTestLayer(
   generateReply: (
     prompt: string,
+    modelSelection: ModelSelection,
   ) => Effect.Effect<{ readonly transcription: string }, TextGenerationError>,
+  options?: {
+    readonly getSettings?: () => ServerSettingsValue;
+  },
 ) {
   const mockSettings = Layer.succeed(ServerSettings.ServerSettingsService, {
-    getSettings: Effect.succeed(DEFAULT_SERVER_SETTINGS),
+    getSettings: Effect.sync(() => options?.getSettings?.() ?? DEFAULT_SERVER_SETTINGS),
     updateSettings: () => Effect.die("unused"),
     streamChanges: undefined as never,
     managedPolicy: undefined,
@@ -48,7 +54,8 @@ function makeTestLayer(
     generateBranchName: () => Effect.die("unused"),
     generateThreadTitle: () => Effect.die("unused"),
     generateReviewGuide: () => Effect.die("unused"),
-    generateTranscriptionPostProcessing: (input) => generateReply(input.prompt),
+    generateTranscriptionPostProcessing: (input) =>
+      generateReply(input.prompt, input.modelSelection),
   });
 
   return Layer.mergeAll(
@@ -400,3 +407,233 @@ it.effect("topicInsights ranks title-matched topic threads above casual body-onl
     assert.strictEqual(res.threads[0]!.threadId, "t-voice");
   }).pipe(Effect.provide(layer));
 });
+
+it.effect(
+  "topicInsights retains forced includeThreadIds even when >400 newer threads exist and invalidates cache on newer updates",
+  () => {
+    let llmCalls = 0;
+    const prompts: string[] = [];
+    const layer = makeTestLayer((prompt) => {
+      llmCalls += 1;
+      prompts.push(prompt);
+      return Effect.succeed({
+        transcription: [
+          "HEALTH: on_track",
+          "SUMMARY: Forced ancient thread retained.",
+          "THREAD: t-ancient-forced | core | stalled | pin_now | Ancient forced note | Retained past limit",
+        ].join("\n"),
+      });
+    });
+
+    return Effect.gen(function* () {
+      yield* seedWorkspace;
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const projectId = ProjectId.make("proj-elements");
+      const ancientId = ThreadId.make("t-ancient-forced");
+      const ancientAt = DateTime.makeUnsafe(Date.UTC(2025, 0, 1, 0, 0));
+
+      yield* projections.apply({
+        id: EventId.make("ev-ancient"),
+        type: "thread.created",
+        threadId: ancientId,
+        providerInstanceId,
+        occurredAt: ancientAt,
+        payload: {
+          createdBy: "user",
+          creationSource: "web",
+          id: ancientId,
+          projectId,
+          title: "Ancient Archived Idea",
+          providerInstanceId,
+          modelSelection: { instanceId: providerInstanceId, model: "claude-haiku-5-5" },
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: null,
+          linkedPullRequest: null,
+          branchPullRequest: null,
+          activeProviderThreadId: null,
+          lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: ancientId },
+          forkedFrom: null,
+          createdAt: ancientAt,
+          updatedAt: ancientAt,
+          archivedAt: null,
+          settledOverride: null,
+          settledAt: null,
+          lastVisitedAt: null,
+          deletedAt: null,
+        },
+      });
+
+      for (let i = 0; i < 405; i += 1) {
+        const id = ThreadId.make(`t-bulk-${String(i).padStart(3, "0")}`);
+        const ts = DateTime.makeUnsafe(Date.UTC(2026, 11, 8, 0, 0, i));
+        yield* projections.apply({
+          id: EventId.make(`ev-bulk-${i}`),
+          type: "thread.created",
+          threadId: id,
+          providerInstanceId,
+          occurredAt: ts,
+          payload: {
+            createdBy: "user",
+            creationSource: "web",
+            id,
+            projectId,
+            title: `Bulk thread ${i}`,
+            providerInstanceId,
+            modelSelection: { instanceId: providerInstanceId, model: "claude-haiku-5-5" },
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            branch: null,
+            worktreePath: null,
+            linkedPullRequest: null,
+            branchPullRequest: null,
+            activeProviderThreadId: null,
+            lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: id },
+            forkedFrom: null,
+            createdAt: ts,
+            updatedAt: ts,
+            archivedAt: null,
+            settledOverride: null,
+            settledAt: null,
+            lastVisitedAt: null,
+            deletedAt: null,
+          },
+        });
+      }
+
+      const intel = yield* ThreadIntelService.ThreadIntelService;
+      const first = yield* intel.topicInsights({
+        topic: "ancient idea",
+        includeThreadIds: [ancientId],
+      });
+      assert.strictEqual(llmCalls, 1);
+      assert.include(prompts[0]!, "t-ancient-forced");
+      assert.isTrue(first.threads.some((t) => t.threadId === "t-ancient-forced"));
+
+      // Updating a non-forced thread must bump latestUpdatedAt and invalidate the cached synthesis.
+      const bumpedAt = DateTime.makeUnsafe(Date.UTC(2026, 11, 9, 0, 0));
+      yield* projections.apply({
+        id: EventId.make("ev-bump-msg"),
+        type: "message.updated",
+        threadId: ThreadId.make("t-bulk-404"),
+        providerInstanceId,
+        occurredAt: bumpedAt,
+        payload: {
+          createdBy: "user",
+          creationSource: "web",
+          id: MessageId.make("m-bump"),
+          threadId: ThreadId.make("t-bulk-404"),
+          runId: null,
+          nodeId: null,
+          role: "user",
+          text: "Fresh update after initial topic synthesis",
+          attachments: [],
+          streaming: false,
+          createdAt: bumpedAt,
+          updatedAt: bumpedAt,
+        },
+      });
+
+      yield* intel.topicInsights({
+        topic: "ancient idea",
+        includeThreadIds: [ancientId],
+      });
+      assert.strictEqual(llmCalls, 2);
+    }).pipe(Effect.provide(layer));
+  },
+);
+
+it.effect(
+  "askSearch cache distinguishes instanceId, options, and default settings while normalizing projectIds order",
+  () => {
+    let llmCalls = 0;
+    const seenSelections: ModelSelection[] = [];
+    let currentSettings: ServerSettingsValue = DEFAULT_SERVER_SETTINGS;
+
+    const layer = makeTestLayer(
+      (_prompt, selection) => {
+        llmCalls += 1;
+        seenSelections.push(selection);
+        return Effect.succeed({
+          transcription: [
+            `SUMMARY: Answered by ${selection.instanceId}/${selection.model}`,
+            "MATCH: t-search-ux | 0.9 | Search bar redesign.",
+          ].join("\n"),
+        });
+      },
+      { getSettings: () => currentSettings },
+    );
+
+    return Effect.gen(function* () {
+      yield* seedWorkspace;
+      const intel = yield* ThreadIntelService.ThreadIntelService;
+      const projA = ProjectId.make("proj-elements");
+      const projB = ProjectId.make("proj-other");
+
+      const first = yield* intel.askSearch({
+        query: "search bar",
+        projectIds: [projA, projB],
+        modelSelection: {
+          instanceId: ProviderInstanceId.make("claude-a"),
+          model: "shared-model",
+          options: [{ id: "reasoningEffort", value: "low" }],
+        },
+      });
+      assert.strictEqual(llmCalls, 1);
+      assert.include(first.answerSummary, "claude-a/shared-model");
+
+      // Reordered projectIds with identical selection must hit cache.
+      yield* intel.askSearch({
+        query: "search bar",
+        projectIds: [projB, projA],
+        modelSelection: {
+          instanceId: ProviderInstanceId.make("claude-a"),
+          model: "shared-model",
+          options: [{ id: "reasoningEffort", value: "low" }],
+        },
+      });
+      assert.strictEqual(llmCalls, 1);
+
+      // Different instanceId with same model must NOT collide in cache.
+      const secondInstance = yield* intel.askSearch({
+        query: "search bar",
+        projectIds: [projA, projB],
+        modelSelection: {
+          instanceId: ProviderInstanceId.make("claude-b"),
+          model: "shared-model",
+          options: [{ id: "reasoningEffort", value: "low" }],
+        },
+      });
+      assert.strictEqual(llmCalls, 2);
+      assert.include(secondInstance.answerSummary, "claude-b/shared-model");
+
+      // Different options with same instanceId + model must NOT collide in cache.
+      yield* intel.askSearch({
+        query: "search bar",
+        projectIds: [projA, projB],
+        modelSelection: {
+          instanceId: ProviderInstanceId.make("claude-b"),
+          model: "shared-model",
+          options: [{ id: "reasoningEffort", value: "high" }],
+        },
+      });
+      assert.strictEqual(llmCalls, 3);
+
+      // Changing default speech post-processing model in server settings must invalidate default cache entry.
+      yield* intel.askSearch({ query: "search bar" });
+      assert.strictEqual(llmCalls, 4);
+      currentSettings = {
+        ...DEFAULT_SERVER_SETTINGS,
+        textGenerationModelSelection: {
+          instanceId: ProviderInstanceId.make("codex"),
+          model: "gpt-5-mini",
+        },
+      };
+      const afterSettingChange = yield* intel.askSearch({ query: "search bar" });
+      assert.strictEqual(llmCalls, 5);
+      assert.include(afterSettingChange.answerSummary, "codex/gpt-5-mini");
+      assert.strictEqual(seenSelections.length, 5);
+    }).pipe(Effect.provide(layer));
+  },
+);

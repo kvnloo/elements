@@ -191,4 +191,389 @@ describe("threadIntelCodec", () => {
     expect(topicFallback.priorities.length).toBeGreaterThan(0);
     expect(topicFallback.masterBriefPrompt).toContain("elements");
   });
+
+  it("tolerates markdown fences, bullets, bold prefixes, backticks, and [id=...] tokens", () => {
+    const askParsed = parseAskSearchOutput(
+      [
+        "```text",
+        "- **SUMMARY:** Found token savings and UX threads.",
+        "- TOPIC: token savings",
+        "1. MATCH: [id=t-savings] | 0.93 | Echoed bracketed id tag from prompt.",
+        "* MATCH: `t-ux` | 0.81 | Wrapped thread ID in backticks.",
+        "```",
+      ].join("\n"),
+      candidates,
+      {
+        query: "token savings",
+        limit: 5,
+        modelLabel: "claude-haiku-5-5",
+        totalThreadsScanned: 2,
+        durationMs: 120,
+      },
+    );
+    expect(askParsed).not.toBeNull();
+    expect(askParsed!.matches.map((m) => m.threadId)).toEqual(["t-savings", "t-ux"]);
+
+    const topicParsed = parseTopicInsightsOutput(
+      [
+        "```",
+        "- **HEALTH:** ready_to_consolidate",
+        "- SUMMARY: Both threads overlap.",
+        "- THREAD: [id=t-savings] | core | in_progress | pin_now | Savings thread | Open PR",
+        "- THREAD: `t-ux` | supporting | shipping | settle | UX thread | Landed",
+        "- DIAMOND: Wire local router | 9.0 | low | ready_to_wire | [id=t-savings], `t-ux` | Cut spend | 95% savings | Wire it",
+        "- CONSOLIDATE: Merge tracks | [id=t-savings] | [`t-ux`] | [t-savings, t-ux] | Overlap | Merge both",
+        "- PRIORITY: P0 | Ship router | [id=t-savings] | Immediate savings | Merge PR | Merge PR",
+        "```",
+      ].join("\n"),
+      candidates,
+      {
+        topic: "elements velocity",
+        lens: "pm_overview",
+        modelLabel: "claude-haiku-5-5",
+        generatedAt: "2026-12-07T19:00:00.000Z",
+        durationMs: 310,
+        totalThreadsScanned: 2,
+      },
+    );
+    expect(topicParsed).not.toBeNull();
+    expect(topicParsed!.threads.map((t) => t.threadId)).toEqual(["t-savings", "t-ux"]);
+    expect(topicParsed!.diamonds[0]!.sourceThreadIds).toEqual(["t-savings", "t-ux"]);
+    expect(topicParsed!.consolidations[0]!.keepThreadId).toBe("t-savings");
+    expect(topicParsed!.consolidations[0]!.settleThreadIds).toEqual(["t-ux"]);
+    expect(topicParsed!.priorities[0]!.threadIds).toEqual(["t-savings"]);
+  });
+
+  it("parses multiple bracketed [id=...] tokens in comma- and semicolon-separated thread ID lists", () => {
+    const topicParsed = parseTopicInsightsOutput(
+      [
+        "HEALTH: ready_to_consolidate",
+        "SUMMARY: Multiple bracketed tokens should all parse cleanly.",
+        "THREAD: [id=t-savings] | core | in_progress | pin_now | Savings thread | Open PR",
+        "THREAD: [id=t-ux] | supporting | shipping | settle | UX thread | Shipped",
+        "DIAMOND: Wire router | 9.0 | low | ready_to_wire | [id=t-savings], [id=t-ux] | Cut spend | 95% savings | Wire it",
+        "CONSOLIDATE: Merge tracks | [id=t-savings] | [[id=t-ux]] | [[id=t-savings], [id=t-ux]] | Overlap | Merge both",
+        "PRIORITY: P0 | Ship router | [id=t-savings]; [id=t-ux] | Immediate savings | Merge PR | Merge PR",
+        "DECISION: Default backend | Haiku ; Flash | [id=t-savings], [id=t-ux]",
+      ].join("\n"),
+      candidates,
+      {
+        topic: "elements velocity",
+        lens: "pm_overview",
+        modelLabel: "claude-haiku-5-5",
+        generatedAt: "2026-12-07T19:00:00.000Z",
+        durationMs: 280,
+        totalThreadsScanned: 2,
+      },
+    );
+    expect(topicParsed).not.toBeNull();
+    expect(topicParsed!.diamonds[0]!.sourceThreadIds).toEqual(["t-savings", "t-ux"]);
+    expect(topicParsed!.consolidations[0]!.settleThreadIds).toEqual(["t-ux"]);
+    expect(topicParsed!.consolidations[0]!.threadIds).toEqual(["t-savings", "t-ux"]);
+    expect(topicParsed!.priorities[0]!.threadIds).toEqual(["t-savings", "t-ux"]);
+    expect(topicParsed!.decisionsNeeded[0]!.threadIds).toEqual(["t-savings", "t-ux"]);
+  });
+
+  it("tolerates bold directive prefixes with colons outside markers and blockquote prefixes", () => {
+    const askParsed = parseAskSearchOutput(
+      [
+        "> **SUMMARY**: Found token savings and UX threads.",
+        "> __TOPIC__: token savings",
+        "> **MATCH**: [id=t-savings] | 0.94 | Bold directive with colon outside markers.",
+        "> > - **MATCH**: [id=t-ux] | 0.82 | Nested blockquote with bullet and bold prefix.",
+      ].join("\n"),
+      candidates,
+      {
+        query: "token savings",
+        limit: 5,
+        modelLabel: "claude-haiku-5-5",
+        totalThreadsScanned: 2,
+        durationMs: 140,
+      },
+    );
+    expect(askParsed).not.toBeNull();
+    expect(askParsed!.answerSummary).toBe("Found token savings and UX threads.");
+    expect(askParsed!.suggestedTopic).toBe("token savings");
+    expect(askParsed!.matches.map((m) => m.threadId)).toEqual(["t-savings", "t-ux"]);
+
+    const topicParsed = parseTopicInsightsOutput(
+      [
+        "> **HEALTH**: ready_to_consolidate",
+        "> **SUMMARY**: Ready to merge both tracks.",
+        "> - **THREAD**: [id=t-savings] | core | in_progress | pin_now | Savings thread | Open PR",
+        "> 2. __THREAD__: `t-ux` | supporting | shipping | settle | UX thread | Shipped",
+        "> **DIAMOND**: Wire router | 9.1 | low | ready_to_wire | [id=t-savings], [id=t-ux] | Cut spend | 95% savings | Wire it",
+      ].join("\n"),
+      candidates,
+      {
+        topic: "elements velocity",
+        lens: "pm_overview",
+        modelLabel: "claude-haiku-5-5",
+        generatedAt: "2026-12-07T19:00:00.000Z",
+        durationMs: 290,
+        totalThreadsScanned: 2,
+      },
+    );
+    expect(topicParsed).not.toBeNull();
+    expect(topicParsed!.healthSignal).toBe("ready_to_consolidate");
+    expect(topicParsed!.executiveSummary).toBe("Ready to merge both tracks.");
+    expect(topicParsed!.threads.map((t) => t.threadId)).toEqual(["t-savings", "t-ux"]);
+    expect(topicParsed!.diamonds[0]!.sourceThreadIds).toEqual(["t-savings", "t-ux"]);
+  });
+
+  it("does not misparse colon-less bold prose as directives (Probes 1A & 1B)", () => {
+    const topicParsed = parseTopicInsightsOutput(
+      [
+        "HEALTH: on_track",
+        "SUMMARY: Savings track is moving cleanly.",
+        "**Health** checks are still running on CI.",
+        "__Summary__ above covers the active tracks.",
+        "- **Decision** was already made last week.",
+        "> **Priority** notes below are optional.",
+        "THREAD: t-savings | core | in_progress | pin_now | Savings thread | Open PR",
+      ].join("\n"),
+      candidates,
+      {
+        topic: "elements velocity",
+        lens: "pm_overview",
+        modelLabel: "claude-haiku-5-5",
+        generatedAt: "2026-12-07T19:00:00.000Z",
+        durationMs: 250,
+        totalThreadsScanned: 2,
+      },
+    );
+    expect(topicParsed).not.toBeNull();
+    expect(topicParsed!.healthSignal).toBe("on_track");
+    expect(topicParsed!.executiveSummary).toBe("Savings track is moving cleanly.");
+    expect(topicParsed!.decisionsNeeded).toEqual([]);
+    expect(topicParsed!.priorities).toEqual([]);
+    expect(topicParsed!.threads.map((t) => t.threadId)).toEqual(["t-savings"]);
+
+    const askParsed = parseAskSearchOutput(
+      [
+        "SUMMARY: Found the savings thread.",
+        "TOPIC: token savings",
+        "**Summary** notes below are optional.",
+        "**Topic** ideas can wait.",
+        "__Match__ quality is high.",
+        "MATCH: t-savings | 0.92 | Relevant thread.",
+      ].join("\n"),
+      candidates,
+      {
+        query: "token savings",
+        limit: 5,
+        modelLabel: "claude-haiku-5-5",
+        totalThreadsScanned: 2,
+        durationMs: 110,
+      },
+    );
+    expect(askParsed).not.toBeNull();
+    expect(askParsed!.answerSummary).toBe("Found the savings thread.");
+    expect(askParsed!.suggestedTopic).toBe("token savings");
+    expect(askParsed!.matches.map((m) => m.threadId)).toEqual(["t-savings"]);
+  });
+
+  it("parses whole-line bolded directives (Probe 1C)", () => {
+    const parsed = parseTopicInsightsOutput(
+      [
+        "**HEALTH: on_track**",
+        "**SUMMARY: Both tracks are clear.**",
+        "**THREAD: t-savings | core | in_progress | pin_now | Savings thread | Open PR**",
+      ].join("\n"),
+      candidates,
+      {
+        topic: "elements velocity",
+        lens: "pm_overview",
+        modelLabel: "claude-haiku-5-5",
+        generatedAt: "2026-12-07T19:00:00.000Z",
+        durationMs: 260,
+        totalThreadsScanned: 2,
+      },
+    );
+    expect(parsed).not.toBeNull();
+    expect(parsed!.healthSignal).toBe("on_track");
+    expect(parsed!.executiveSummary).toBe("Both tracks are clear.");
+    expect(parsed!.threads.map((t) => t.threadId)).toEqual(["t-savings"]);
+  });
+
+  it("parses markdown heading directives while preserving inline emphasis and ignoring colon-less headings (Probe 1D)", () => {
+    const parsed = parseTopicInsightsOutput(
+      [
+        "## **HEALTH**: on_track",
+        "### SUMMARY: Found **savings** and UX tracks.",
+        "## **Health** overview without colon",
+        "THREAD: t-savings | core | in_progress | pin_now | Savings thread | Open PR",
+      ].join("\n"),
+      candidates,
+      {
+        topic: "elements velocity",
+        lens: "pm_overview",
+        modelLabel: "claude-haiku-5-5",
+        generatedAt: "2026-12-07T19:00:00.000Z",
+        durationMs: 265,
+        totalThreadsScanned: 2,
+      },
+    );
+    expect(parsed).not.toBeNull();
+    expect(parsed!.healthSignal).toBe("on_track");
+    expect(parsed!.executiveSummary).toBe("Found **savings** and UX tracks.");
+    expect(parsed!.threads.map((t) => t.threadId)).toEqual(["t-savings"]);
+  });
+
+  it("parses bracketed [id= ...] tokens with internal whitespace in thread ID lists (Probe 1E)", () => {
+    const parsed = parseTopicInsightsOutput(
+      [
+        "HEALTH: on_track",
+        "SUMMARY: Tracks ready.",
+        "THREAD: [id= t-savings] | core | in_progress | pin_now | Savings thread | Open PR",
+        "CONSOLIDATE: Merge tracks | [id= t-savings] | [id= t-ux] | [[id= t-savings], [id = t-ux]] | Overlap | Merge both",
+        "PRIORITY: P0 | Ship router | [id= t-savings]; [id= t-ux] | Immediate savings | Merge PR | Merge PR",
+        "DECISION: Default backend | Haiku ; Flash | [id= t-savings], [id= t-ux]",
+      ].join("\n"),
+      candidates,
+      {
+        topic: "elements velocity",
+        lens: "pm_overview",
+        modelLabel: "claude-haiku-5-5",
+        generatedAt: "2026-12-07T19:00:00.000Z",
+        durationMs: 270,
+        totalThreadsScanned: 2,
+      },
+    );
+    expect(parsed).not.toBeNull();
+    expect(parsed!.threads.map((t) => t.threadId)).toEqual(["t-savings"]);
+    expect(parsed!.consolidations[0]!.keepThreadId).toBe("t-savings");
+    expect(parsed!.consolidations[0]!.settleThreadIds).toEqual(["t-ux"]);
+    expect(parsed!.consolidations[0]!.threadIds).toEqual(["t-savings", "t-ux"]);
+    expect(parsed!.priorities[0]!.threadIds).toEqual(["t-savings", "t-ux"]);
+    expect(parsed!.decisionsNeeded[0]!.threadIds).toEqual(["t-savings", "t-ux"]);
+  });
+
+  it("parses backtick-wrapped lists and bold-wrapped thread IDs (Probe 1F)", () => {
+    const parsed = parseTopicInsightsOutput(
+      [
+        "HEALTH: on_track",
+        "SUMMARY: Tracks ready.",
+        "THREAD: **t-savings** | core | in_progress | pin_now | Savings thread | Open PR",
+        "THREAD: __t-ux__ | supporting | shipping | settle | UX thread | Shipped",
+        "DIAMOND: Wire router | 9.0 | low | ready_to_wire | `[t-savings, t-ux]` | Cut spend | 95% savings | Wire it",
+        "CONSOLIDATE: Merge tracks | **t-savings** | [**t-ux**] | `t-savings`, `t-ux` | Overlap | Merge both",
+      ].join("\n"),
+      candidates,
+      {
+        topic: "elements velocity",
+        lens: "pm_overview",
+        modelLabel: "claude-haiku-5-5",
+        generatedAt: "2026-12-07T19:00:00.000Z",
+        durationMs: 275,
+        totalThreadsScanned: 2,
+      },
+    );
+    expect(parsed).not.toBeNull();
+    expect(parsed!.threads.map((t) => t.threadId)).toEqual(["t-savings", "t-ux"]);
+    expect(parsed!.diamonds[0]!.sourceThreadIds).toEqual(["t-savings", "t-ux"]);
+    expect(parsed!.consolidations[0]!.keepThreadId).toBe("t-savings");
+    expect(parsed!.consolidations[0]!.settleThreadIds).toEqual(["t-ux"]);
+    expect(parsed!.consolidations[0]!.threadIds).toEqual(["t-savings", "t-ux"]);
+  });
+
+  it("ignores multi-span bold and underscore prose lines that start with directive keywords (Probes A1-1..A1-5)", () => {
+    const parsed = parseTopicInsightsOutput(
+      [
+        "HEALTH: on_track",
+        "SUMMARY: Real summary.",
+        "**Health: CI green** — see **status page**",
+        "**Summary: Q4 Notes** see **appendix**",
+        "**Decision: adopt A** vs **Decision: adopt B**",
+        "__Summary: Q4 Notes__ and __appendix__",
+        "THREAD: t-savings | core | in_progress | pin_now | Savings thread | Open PR",
+      ].join("\n"),
+      candidates,
+      {
+        topic: "elements velocity",
+        lens: "pm_overview",
+        modelLabel: "claude-haiku-5-5",
+        generatedAt: "2026-12-07T19:00:00.000Z",
+        durationMs: 280,
+        totalThreadsScanned: 2,
+      },
+    );
+    expect(parsed).not.toBeNull();
+    expect(parsed!.healthSignal).toBe("on_track");
+    expect(parsed!.executiveSummary).toBe("Real summary.");
+    expect(parsed!.decisionsNeeded).toEqual([]);
+    expect(parsed!.threads.map((t) => t.threadId)).toEqual(["t-savings"]);
+
+    const askParsed = parseAskSearchOutput(
+      [
+        "SUMMARY: Real answer.",
+        "**Summary: side note** see **footnote**",
+        "MATCH: t-savings | 0.9 | Savings thread",
+      ].join("\n"),
+      candidates,
+      {
+        query: "savings",
+        limit: 5,
+        modelLabel: "claude-haiku-5-5",
+        totalThreadsScanned: 2,
+        durationMs: 120,
+      },
+    );
+    expect(askParsed).not.toBeNull();
+    expect(askParsed!.answerSummary).toBe("Real answer.");
+    expect(askParsed!.matches.map((m) => m.threadId)).toEqual(["t-savings"]);
+  });
+
+  it("does not let empty bold or plain directive headers clobber prior parsed values (Probes A3-1..A3-2)", () => {
+    const parsed = parseTopicInsightsOutput(
+      [
+        "HEALTH: on_track",
+        "SUMMARY: Real summary.",
+        "**HEALTH:**",
+        "**HEALTH**:",
+        "**HEALTH:   **",
+        "## **HEALTH:**",
+        "## HEALTH:",
+        "**SUMMARY:**",
+        "**SUMMARY**:",
+        "**SUMMARY:   **",
+        "## **SUMMARY:**",
+        "SUMMARY:",
+        "THREAD: t-savings | core | in_progress | pin_now | Savings thread | Open PR",
+      ].join("\n"),
+      candidates,
+      {
+        topic: "elements velocity",
+        lens: "pm_overview",
+        modelLabel: "claude-haiku-5-5",
+        generatedAt: "2026-12-07T19:00:00.000Z",
+        durationMs: 285,
+        totalThreadsScanned: 2,
+      },
+    );
+    expect(parsed).not.toBeNull();
+    expect(parsed!.healthSignal).toBe("on_track");
+    expect(parsed!.executiveSummary).toBe("Real summary.");
+    expect(parsed!.threads.map((t) => t.threadId)).toEqual(["t-savings"]);
+
+    const askParsed = parseAskSearchOutput(
+      [
+        "SUMMARY: Real answer.",
+        "**SUMMARY:**",
+        "**SUMMARY**:",
+        "SUMMARY:",
+        "MATCH: t-savings | 0.9 | Savings thread",
+      ].join("\n"),
+      candidates,
+      {
+        query: "savings",
+        limit: 5,
+        modelLabel: "claude-haiku-5-5",
+        totalThreadsScanned: 2,
+        durationMs: 125,
+      },
+    );
+    expect(askParsed).not.toBeNull();
+    expect(askParsed!.answerSummary).toBe("Real answer.");
+  });
 });

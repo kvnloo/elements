@@ -269,7 +269,10 @@ import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrom
 import { SidebarHeaderIconButton, SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { SidebarSearchIntelButtons } from "~/z0/threadIntel/SidebarSearchIntelButtons";
 import { SidebarThreadIntelPanel } from "~/z0/threadIntel/SidebarThreadIntelPanel";
-import { openTopicInsightsDialog } from "~/z0/threadIntel/threadIntelDialogState";
+import {
+  openTopicInsightsDialog,
+  resolveThreadIntelScopeTarget,
+} from "~/z0/threadIntel/threadIntelDialogState";
 import { TooltipScrollDismissArea } from "./ui/tooltip";
 import {
   composerDraftHasUserContent,
@@ -1239,6 +1242,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
   const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
+  const threadIntelScope = resolveThreadIntelScopeTarget({
+    preferredEnvironmentId: primaryEnvironmentId,
+    connectedEnvironmentIds,
+    scopedProjectRefs: scopedProjectGroups.length > 0 ? scopedProjectRefs : [],
+  });
   const threadSearch = useThreadSearch(
     connectedEnvironmentIds,
     threadSearchQuery,
@@ -3448,16 +3456,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               searchTrailingAccessory={
                 <SidebarSearchIntelButtons
                   visible={threadSearchQuery.trim().length >= 2}
-                  environmentId={primaryEnvironmentId ?? connectedEnvironmentIds[0] ?? null}
+                  environmentId={threadIntelScope.environmentId}
                   onAskAi={() => setAskAiTriggerNonce((count) => count + 1)}
                   onOpenTopicPm={() =>
                     openTopicInsightsDialog({
                       topic: threadSearchQuery,
-                      environmentId: primaryEnvironmentId ?? connectedEnvironmentIds[0] ?? null,
-                      projectIds:
-                        scopedProjectGroups.length > 0
-                          ? scopedProjectRefs.map((ref) => ref.projectId)
-                          : undefined,
+                      environmentId: threadIntelScope.environmentId,
+                      projectIds: threadIntelScope.projectIds,
                     })
                   }
                 />
@@ -3470,12 +3475,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           {isSearchingThreads ? (
             <SidebarThreadIntelPanel
               query={threadSearchQuery}
-              environmentId={primaryEnvironmentId ?? connectedEnvironmentIds[0] ?? null}
-              projectIds={
-                scopedProjectGroups.length > 0
-                  ? scopedProjectRefs.map((ref) => ref.projectId)
-                  : undefined
-              }
+              environmentId={threadIntelScope.environmentId}
+              projectIds={threadIntelScope.projectIds}
               instantResultCount={threadSearchResults.length}
               triggerNonce={askAiTriggerNonce}
               onSelectThread={navigateToThread}

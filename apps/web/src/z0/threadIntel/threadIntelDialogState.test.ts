@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vite-plus/test";
-import { ProjectId, ThreadId, type ThreadIntelTopicInsightsResult } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  ProjectId,
+  ThreadId,
+  type ThreadIntelTopicInsightsResult,
+} from "@t3tools/contracts";
 
-import { buildFilteredMasterBrief } from "./threadIntelDialogState";
+import {
+  buildFilteredMasterBrief,
+  computeRecommendedPinIds,
+  computeRecommendedSettleIds,
+  resolveThreadIntelScopeTarget,
+  shouldAutoStartTopicInsights,
+} from "./threadIntelDialogState";
 
 describe("threadIntelDialogState.buildFilteredMasterBrief", () => {
   const sample: ThreadIntelTopicInsightsResult = {
@@ -102,5 +113,118 @@ describe("threadIntelDialogState.buildFilteredMasterBrief", () => {
     expect(filtered).not.toContain("Old Noisy Thread");
     expect(filtered).toContain("Context Basket Re-synthesis");
     expect(filtered).not.toContain("Noise-only idea");
+  });
+
+  it("gates auto-start on canRunInsights and filters bulk pin/settle recommendations by selection and feedback", () => {
+    expect(
+      shouldAutoStartTopicInsights({
+        open: true,
+        topic: "elements search",
+        environmentId: EnvironmentId.make("env-1"),
+        canRunInsights: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldAutoStartTopicInsights({
+        open: true,
+        topic: "elements search",
+        environmentId: EnvironmentId.make("env-1"),
+        canRunInsights: true,
+      }),
+    ).toBe(true);
+
+    const activeSample: ThreadIntelTopicInsightsResult = {
+      ...sample,
+      threads: [
+        { ...sample.threads[0]!, pinned: false },
+        { ...sample.threads[1]!, status: "active" },
+      ],
+      consolidations: [
+        {
+          id: "C1",
+          title: "Merge duplicates",
+          rationale: "Overlap",
+          threadIds: [ThreadId.make("t-1"), ThreadId.make("t-2")],
+          keepThreadId: ThreadId.make("t-1"),
+          settleThreadIds: [ThreadId.make("t-2")],
+          consolidatedPrompt: "Merge",
+        },
+      ],
+    };
+
+    // Unchecked t-2 must not be settled via consolidations.
+    expect(
+      computeRecommendedSettleIds({
+        result: activeSample,
+        selectedThreadIds: new Set(["t-1"]),
+        settledFeedbackIds: new Set(),
+      }),
+    ).toEqual([]);
+
+    // Selected t-2 is recommended until settledFeedbackIds records completion.
+    expect(
+      computeRecommendedSettleIds({
+        result: activeSample,
+        selectedThreadIds: new Set(["t-1", "t-2"]),
+        settledFeedbackIds: new Set(),
+      }),
+    ).toEqual(["t-2"]);
+    expect(
+      computeRecommendedSettleIds({
+        result: activeSample,
+        selectedThreadIds: new Set(["t-1", "t-2"]),
+        settledFeedbackIds: new Set(["t-2"]),
+      }),
+    ).toEqual([]);
+
+    // Pin recommendations drop once pinnedFeedbackIds records completion.
+    expect(
+      computeRecommendedPinIds({
+        result: activeSample,
+        selectedThreadIds: new Set(["t-1", "t-2"]),
+        pinnedFeedbackIds: new Set(),
+      }),
+    ).toEqual(["t-1"]);
+    expect(
+      computeRecommendedPinIds({
+        result: activeSample,
+        selectedThreadIds: new Set(["t-1", "t-2"]),
+        pinnedFeedbackIds: new Set(["t-1"]),
+      }),
+    ).toEqual([]);
+  });
+
+  it("routes thread intel scope to the owning connected environment and strips foreign projectIds", () => {
+    const envPrimary = EnvironmentId.make("env-primary");
+    const envRemote = EnvironmentId.make("env-remote");
+    const projPrimary = ProjectId.make("proj-primary");
+    const projRemote = ProjectId.make("proj-remote");
+
+    // Project scoped strictly on secondary environment must route to secondary environment.
+    expect(
+      resolveThreadIntelScopeTarget({
+        preferredEnvironmentId: envPrimary,
+        connectedEnvironmentIds: [envPrimary, envRemote],
+        scopedProjectRefs: [{ environmentId: envRemote, projectId: projRemote }],
+      }),
+    ).toEqual({
+      environmentId: envRemote,
+      projectIds: [projRemote],
+    });
+
+    // Multi-environment group keeps preferred environment and excludes foreign project IDs.
+    expect(
+      resolveThreadIntelScopeTarget({
+        preferredEnvironmentId: envPrimary,
+        connectedEnvironmentIds: [envPrimary, envRemote],
+        scopedProjectRefs: [
+          { environmentId: envPrimary, projectId: projPrimary },
+          { environmentId: envRemote, projectId: projRemote },
+        ],
+      }),
+    ).toEqual({
+      environmentId: envPrimary,
+      projectIds: [projPrimary],
+    });
   });
 });

@@ -62,6 +62,9 @@ import { buildThreadRouteParams } from "~/threadRoutes";
 import {
   buildFilteredMasterBrief,
   closeTopicInsightsDialog,
+  computeRecommendedPinIds,
+  computeRecommendedSettleIds,
+  shouldAutoStartTopicInsights,
   useTopicInsightsDialogState,
 } from "./threadIntelDialogState";
 
@@ -170,9 +173,13 @@ function TopicInsightsDialogContent(props: {
         ? "consolidate"
         : "priorities",
   );
-  const [loading, setLoading] = useState(
-    props.open && props.initialTopic.trim().length >= 2 && props.environmentId !== null,
-  );
+  const canAutoStart = shouldAutoStartTopicInsights({
+    open: props.open,
+    topic: props.initialTopic,
+    environmentId: props.environmentId,
+    canRunInsights,
+  });
+  const [loading, setLoading] = useState(canAutoStart);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ThreadIntelTopicInsightsResult | null>(null);
   const [selectedThreadIds, setSelectedThreadIds] = useState<ReadonlySet<string>>(new Set());
@@ -180,6 +187,7 @@ function TopicInsightsDialogContent(props: {
   const [settledFeedbackIds, setSettledFeedbackIds] = useState<ReadonlySet<string>>(new Set());
   const [pinnedFeedbackIds, setPinnedFeedbackIds] = useState<ReadonlySet<string>>(new Set());
   const seqRef = useRef(0);
+  const autoStartedRef = useRef(false);
 
   const executeAnalysis = useStableCallback(
     async (opts: {
@@ -230,26 +238,47 @@ function TopicInsightsDialogContent(props: {
     },
   );
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- launches the initial topic insights RPC when a keyed dialog session opens
-  useEffect(() => {
-    if (!props.open || props.initialTopic.trim().length < 2 || !props.environmentId) return;
-    queueMicrotask(() => {
-      void executeAnalysis({
-        topicText: props.initialTopic,
-        nextLens: props.initialLens,
-        nextIncludeSettled: true,
-        nextIncludeArchived: false,
-        includeIds: props.initialIncludeThreadIds,
-      });
+  const runInitialAnalysis = useStableCallback(() => {
+    if (seqRef.current > 0) return;
+    if (topic.trim().length < 2 || !props.environmentId || !canRunInsights) {
+      setLoading(false);
+      return;
+    }
+    void executeAnalysis({
+      topicText: topic,
+      nextLens: lens,
+      nextIncludeSettled: includeSettled,
+      nextIncludeArchived: includeArchived,
+      includeIds: props.initialIncludeThreadIds,
     });
-  }, [
-    props.open,
-    props.environmentId,
-    props.initialTopic,
-    props.initialLens,
-    props.initialIncludeThreadIds,
-    executeAnalysis,
-  ]);
+  });
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- launches the initial topic insights RPC once when a keyed dialog session opens, and clears eager loading if permission revokes before start
+  useEffect(() => {
+    if (!canAutoStart) {
+      if (seqRef.current === 0) {
+        setLoading(false);
+      }
+      return;
+    }
+    if (autoStartedRef.current || seqRef.current > 0) {
+      return;
+    }
+    let cancelled = false;
+    let started = false;
+    autoStartedRef.current = true;
+    queueMicrotask(() => {
+      if (cancelled || seqRef.current > 0) return;
+      started = true;
+      runInitialAnalysis();
+    });
+    return () => {
+      cancelled = true;
+      if (!started && seqRef.current === 0) {
+        autoStartedRef.current = false;
+      }
+    };
+  }, [canAutoStart, runInitialAnalysis]);
 
   const threadById = new Map<string, ThreadIntelTopicThread>(
     (result?.threads ?? []).map((t) => [t.threadId, t]),
@@ -259,48 +288,17 @@ function TopicInsightsDialogContent(props: {
   const totalCount = result?.threads.length ?? 0;
   const hasContextEdits = totalCount > 0 && selectedCount < totalCount;
 
-  const recommendedPinIds = (() => {
-    if (!result) return [] as ThreadId[];
-    const ids = new Set<ThreadId>();
-    for (const t of result.threads) {
-      if (selectedThreadIds.has(t.threadId) && t.recommendedAction === "pin_now" && !t.pinned) {
-        ids.add(t.threadId);
-      }
-    }
-    for (const p of result.priorities) {
-      if (p.tier === "P0") {
-        for (const id of p.threadIds) {
-          const thread = threadById.get(id);
-          if (thread && selectedThreadIds.has(id) && !thread.pinned) ids.add(id);
-        }
-      }
-    }
-    return [...ids];
-  })();
+  const recommendedPinIds = computeRecommendedPinIds({
+    result,
+    selectedThreadIds,
+    pinnedFeedbackIds,
+  });
 
-  const recommendedSettleIds = (() => {
-    if (!result) return [] as ThreadId[];
-    const ids = new Set<ThreadId>();
-    for (const t of result.threads) {
-      if (
-        selectedThreadIds.has(t.threadId) &&
-        t.recommendedAction === "settle" &&
-        t.status !== "settled" &&
-        t.status !== "archived"
-      ) {
-        ids.add(t.threadId);
-      }
-    }
-    for (const c of result.consolidations) {
-      for (const id of c.settleThreadIds) {
-        const thread = threadById.get(id);
-        if (thread && thread.status !== "settled" && thread.status !== "archived") {
-          ids.add(id);
-        }
-      }
-    }
-    return [...ids];
-  })();
+  const recommendedSettleIds = computeRecommendedSettleIds({
+    result,
+    selectedThreadIds,
+    settledFeedbackIds,
+  });
 
   const navigateToThread = (threadId: ThreadId) => {
     if (!props.environmentId) return;
@@ -569,6 +567,7 @@ function TopicInsightsDialogContent(props: {
                       nextLens: lens,
                       nextIncludeSettled: next,
                       nextIncludeArchived: includeArchived,
+                      excludeIds: [...excludedThreadIds] as ThreadId[],
                     });
                   }
                 }}
@@ -587,6 +586,7 @@ function TopicInsightsDialogContent(props: {
                       nextLens: lens,
                       nextIncludeSettled: includeSettled,
                       nextIncludeArchived: next,
+                      excludeIds: [...excludedThreadIds] as ThreadId[],
                     });
                   }
                 }}

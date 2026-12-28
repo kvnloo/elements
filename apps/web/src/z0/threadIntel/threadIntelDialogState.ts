@@ -125,3 +125,141 @@ export function buildFilteredMasterBrief(
   );
   return lines.join("\n");
 }
+
+export function shouldAutoStartTopicInsights(input: {
+  readonly open: boolean;
+  readonly topic: string;
+  readonly environmentId: EnvironmentId | null;
+  readonly canRunInsights: boolean;
+}): boolean {
+  return (
+    input.open &&
+    input.topic.trim().length >= 2 &&
+    input.environmentId !== null &&
+    input.canRunInsights
+  );
+}
+
+export function computeRecommendedPinIds(input: {
+  readonly result: ThreadIntelTopicInsightsResult | null;
+  readonly selectedThreadIds: ReadonlySet<string>;
+  readonly pinnedFeedbackIds: ReadonlySet<string>;
+}): ThreadId[] {
+  const { result, selectedThreadIds, pinnedFeedbackIds } = input;
+  if (!result) return [];
+  const threadById = new Map(result.threads.map((t) => [t.threadId, t] as const));
+  const ids = new Set<ThreadId>();
+  for (const t of result.threads) {
+    if (
+      selectedThreadIds.has(t.threadId) &&
+      t.recommendedAction === "pin_now" &&
+      !t.pinned &&
+      !pinnedFeedbackIds.has(t.threadId)
+    ) {
+      ids.add(t.threadId);
+    }
+  }
+  for (const p of result.priorities) {
+    if (p.tier === "P0") {
+      for (const id of p.threadIds) {
+        const thread = threadById.get(id);
+        if (thread && selectedThreadIds.has(id) && !thread.pinned && !pinnedFeedbackIds.has(id)) {
+          ids.add(id);
+        }
+      }
+    }
+  }
+  return [...ids];
+}
+
+export function computeRecommendedSettleIds(input: {
+  readonly result: ThreadIntelTopicInsightsResult | null;
+  readonly selectedThreadIds: ReadonlySet<string>;
+  readonly settledFeedbackIds: ReadonlySet<string>;
+}): ThreadId[] {
+  const { result, selectedThreadIds, settledFeedbackIds } = input;
+  if (!result) return [];
+  const threadById = new Map(result.threads.map((t) => [t.threadId, t] as const));
+  const ids = new Set<ThreadId>();
+  for (const t of result.threads) {
+    if (
+      selectedThreadIds.has(t.threadId) &&
+      t.recommendedAction === "settle" &&
+      t.status !== "settled" &&
+      t.status !== "archived" &&
+      !settledFeedbackIds.has(t.threadId)
+    ) {
+      ids.add(t.threadId);
+    }
+  }
+  for (const c of result.consolidations) {
+    for (const id of c.settleThreadIds) {
+      const thread = threadById.get(id);
+      if (
+        thread &&
+        selectedThreadIds.has(id) &&
+        thread.status !== "settled" &&
+        thread.status !== "archived" &&
+        !settledFeedbackIds.has(id)
+      ) {
+        ids.add(id);
+      }
+    }
+  }
+  return [...ids];
+}
+
+export function resolveThreadIntelScopeTarget(input: {
+  readonly preferredEnvironmentId: EnvironmentId | null;
+  readonly connectedEnvironmentIds: ReadonlyArray<EnvironmentId>;
+  readonly scopedProjectRefs: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly projectId: ProjectId;
+  }>;
+}): {
+  readonly environmentId: EnvironmentId | null;
+  readonly projectIds: ReadonlyArray<ProjectId> | undefined;
+} {
+  const connectedSet = new Set(input.connectedEnvironmentIds);
+  const fallbackEnvironmentId =
+    (input.preferredEnvironmentId &&
+    (connectedSet.size === 0 || connectedSet.has(input.preferredEnvironmentId))
+      ? input.preferredEnvironmentId
+      : null) ??
+    input.connectedEnvironmentIds[0] ??
+    input.preferredEnvironmentId ??
+    null;
+
+  if (input.scopedProjectRefs.length === 0) {
+    return { environmentId: fallbackEnvironmentId, projectIds: undefined };
+  }
+
+  const preferredMatches =
+    fallbackEnvironmentId !== null
+      ? input.scopedProjectRefs.filter((ref) => ref.environmentId === fallbackEnvironmentId)
+      : [];
+  if (preferredMatches.length > 0) {
+    return {
+      environmentId: fallbackEnvironmentId,
+      projectIds: [...new Set(preferredMatches.map((ref) => ref.projectId))],
+    };
+  }
+
+  const connectedScopedRef =
+    connectedSet.size > 0
+      ? input.scopedProjectRefs.find((ref) => connectedSet.has(ref.environmentId))
+      : undefined;
+  const chosenEnvironmentId =
+    connectedScopedRef?.environmentId ?? input.scopedProjectRefs[0]!.environmentId;
+  const matchedProjectIds = [
+    ...new Set(
+      input.scopedProjectRefs
+        .filter((ref) => ref.environmentId === chosenEnvironmentId)
+        .map((ref) => ref.projectId),
+    ),
+  ];
+  return {
+    environmentId: chosenEnvironmentId,
+    projectIds: matchedProjectIds.length > 0 ? matchedProjectIds : undefined,
+  };
+}

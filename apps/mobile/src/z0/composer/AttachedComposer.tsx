@@ -99,11 +99,15 @@ export function AttachedComposer(props: AttachedComposerProps) {
   const { usesLargeControls, paddingVertical } = useComposerChrome();
   const threadShells = useVisibleThreadShells();
   const config = useEnvironmentServerConfig(props.environmentId);
+  const threadIntelEnvironmentId =
+    props.threadIntelEnvironmentId !== undefined
+      ? props.threadIntelEnvironmentId
+      : props.environmentId;
   const canAskAi = useAtomValue(
-    serverEnvironment.threadIntelAskSearch.permissionAtom(props.environmentId),
+    serverEnvironment.threadIntelAskSearch.permissionAtom(threadIntelEnvironmentId),
   );
   const canOpenTopicPm = useAtomValue(
-    serverEnvironment.threadIntelTopicInsights.permissionAtom(props.environmentId),
+    serverEnvironment.threadIntelTopicInsights.permissionAtom(threadIntelEnvironmentId),
   );
   const draft = useComposerDraft(HOME_COMPOSER_DRAFT_KEY);
   const [usagePanel, setUsagePanel] = useState<UsageLimitsReport | null>(null);
@@ -379,7 +383,7 @@ export function AttachedComposer(props: AttachedComposerProps) {
               gap: 6,
             }}
           >
-            {trimmedText.length >= 2 && props.environmentId && (canAskAi || canOpenTopicPm) ? (
+            {trimmedText.length >= 2 && threadIntelEnvironmentId && (canAskAi || canOpenTopicPm) ? (
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                 {canAskAi ? (
                   <Pressable
@@ -429,7 +433,10 @@ export function AttachedComposer(props: AttachedComposerProps) {
                       Keyboard.dismiss();
                       openMobileTopicInsights({
                         topic: trimmedText,
-                        environmentId: props.environmentId,
+                        environmentId: threadIntelEnvironmentId,
+                        ...(props.threadIntelProjectIds && props.threadIntelProjectIds.length > 0
+                          ? { projectIds: props.threadIntelProjectIds }
+                          : {}),
                       });
                     }}
                     style={({ pressed }) => ({

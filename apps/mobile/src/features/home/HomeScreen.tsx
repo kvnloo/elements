@@ -87,6 +87,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { CalmOpeningHost } from "../../z0/sparks/CalmOpeningHost";
 import { RecentSparksRail } from "../../z0/sparks/RecentSparksRail";
 import { HomeAiSearchCard } from "../../z0/threadIntel/HomeAiSearchCard";
+import { resolveMobileThreadIntelScopeTarget } from "../../z0/threadIntel/mobileThreadIntelStore";
 import { Z0TopicInsightsSheet } from "../../z0/threadIntel/Z0TopicInsightsSheet";
 import {
   createNewTaskDraft,
@@ -868,11 +869,17 @@ export function HomeScreen(props: HomeScreenProps) {
     props.onOpenNewTaskDraft(draftKey, input.title || targetProject.title);
   };
 
-  const aiSearchEnvironmentId = hermesEnvironment?.environmentId ?? searchEnvironmentIds[0] ?? null;
-  const aiSearchProjectIds =
-    v2ScopedProjectGroup === null
-      ? undefined
-      : v2ScopedProjectGroup.projectRefs.map((ref) => ref.projectId);
+  const aiSearchScope = resolveMobileThreadIntelScopeTarget({
+    preferredEnvironmentId:
+      props.selectedEnvironmentId ??
+      hermesEnvironment?.environmentId ??
+      searchEnvironmentIds[0] ??
+      null,
+    connectedEnvironmentIds: searchEnvironmentIds,
+    scopedProjectRefs: v2ScopedProjectGroup === null ? [] : v2ScopedProjectGroup.projectRefs,
+  });
+  const aiSearchEnvironmentId = aiSearchScope.environmentId;
+  const aiSearchProjectIds = aiSearchScope.projectIds;
 
   const aiSearchCardNode = hasSearchQuery ? (
     <HomeAiSearchCard

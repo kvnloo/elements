@@ -188,6 +188,31 @@ function sanitizeMessageText(raw: string): string {
   return withoutWebhookUrlToken(raw.replace(MARKDOWN_LINK, "$2")).trim();
 }
 
+function canonicalizeJsonValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(canonicalizeJsonValue);
+  }
+  if (typeof value === "object" && value !== null) {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, entryValue]) => entryValue !== undefined)
+      .sort(([a], [b]) => a.localeCompare(b));
+    const normalized: Record<string, unknown> = {};
+    for (const [key, entryValue] of entries) {
+      normalized[key] = canonicalizeJsonValue(entryValue);
+    }
+    return normalized;
+  }
+  return value;
+}
+
+function serializeModelSelectionKey(selection: ModelSelection): string {
+  return JSON.stringify({
+    instanceId: selection.instanceId,
+    model: selection.model,
+    options: selection.options ? canonicalizeJsonValue(selection.options) : null,
+  });
+}
+
 interface CacheEntry<T> {
   readonly value: T;
   readonly expiresAtMs: number;
@@ -275,7 +300,12 @@ const make = Effect.gen(function* () {
             AND (${projectIds} IS NULL OR threads.project_id IN (SELECT value FROM json_each(${projectIds})))
           )
         )
-      ORDER BY threads.updated_at DESC
+      ORDER BY
+        CASE
+          WHEN threads.thread_id IN (SELECT value FROM json_each(${forcedThreadIds})) THEN 0
+          ELSE 1
+        END,
+        threads.updated_at DESC
       LIMIT ${limit}
     `,
   });
@@ -588,21 +618,57 @@ const make = Effect.gen(function* () {
       return b.updatedAt.localeCompare(a.updatedAt);
     });
 
+    let latestUpdatedAt = "";
+    for (const row of rows) {
+      if (row.updatedAt > latestUpdatedAt) {
+        latestUpdatedAt = row.updatedAt;
+      }
+    }
+
     return {
       records,
-      latestUpdatedAt: rows[0]?.updatedAt ?? "",
+      latestUpdatedAt,
+    };
+  });
+
+  const resolveModelSelection = Effect.fn("ThreadIntelService.resolveModelSelection")(function* (
+    modelSelection: ModelSelection | undefined,
+  ) {
+    if (modelSelection) {
+      return { _tag: "ok" as const, selection: modelSelection };
+    }
+    const settingsOutcome = yield* settingsService.getSettings.pipe(
+      Effect.map((settings) => ({ _tag: "ok" as const, settings })),
+      Effect.catch((error) =>
+        Effect.succeed({
+          _tag: "err" as const,
+          reason:
+            error instanceof Error
+              ? error.message
+              : typeof error === "object" && error !== null && "message" in error
+                ? String(
+                    (error as { message?: unknown }).message ?? "Failed to read server settings.",
+                  )
+                : "Failed to read server settings.",
+        }),
+      ),
+    );
+    if (settingsOutcome._tag === "err") {
+      return settingsOutcome;
+    }
+    const providers = yield* providerRegistry.getProviders;
+    return {
+      _tag: "ok" as const,
+      selection: resolveSpeechPostProcessingModelSelection(settingsOutcome.settings, providers),
     };
   });
 
   const runLlmPrompt = Effect.fn("ThreadIntelService.runLlmPrompt")(function* (input: {
     readonly prompt: string;
-    readonly modelSelection: ModelSelection | undefined;
+    readonly modelSelection: ModelSelection;
     readonly timeoutMs: number;
   }) {
-    const settings = yield* settingsService.getSettings;
-    const providers = yield* providerRegistry.getProviders;
-    const selection =
-      input.modelSelection ?? resolveSpeechPostProcessingModelSelection(settings, providers);
+    const selection = input.modelSelection;
     const cwd = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-thread-intel-" });
     const generated = yield* textGeneration
       .generateTranscriptionPostProcessing({
@@ -677,19 +743,25 @@ const make = Effect.gen(function* () {
       nowMs: startedMs,
     });
 
-    const cacheKey = [
-      "ask",
-      input.query.trim().toLowerCase(),
-      (input.projectIds ?? []).join(","),
-      String(includeSettled),
-      String(includeArchived),
-      String(limit),
-      input.modelSelection?.model ?? "",
-      latestUpdatedAt,
-      String(records.length),
-    ].join("\0");
-    const cached = yield* getCached(askCache, cacheKey, startedMs);
-    if (cached !== null) return cached;
+    const resolvedModel = yield* resolveModelSelection(input.modelSelection);
+    const cacheKey =
+      resolvedModel._tag === "ok"
+        ? [
+            "ask",
+            input.query.trim().toLowerCase(),
+            [...(input.projectIds ?? [])].sort().join(","),
+            String(includeSettled),
+            String(includeArchived),
+            String(limit),
+            serializeModelSelectionKey(resolvedModel.selection),
+            latestUpdatedAt,
+            String(records.length),
+          ].join("\0")
+        : null;
+    if (cacheKey !== null) {
+      const cached = yield* getCached(askCache, cacheKey, startedMs);
+      if (cached !== null) return cached;
+    }
 
     if (records.length === 0) {
       const empty: ThreadIntelAskSearchResult = {
@@ -726,30 +798,33 @@ const make = Effect.gen(function* () {
           })();
 
     const prompt = buildAskSearchPrompt({ query: input.query, candidates, limit });
-    const llmOutcome = yield* runLlmPrompt({
-      prompt,
-      modelSelection: input.modelSelection,
-      timeoutMs: ASK_LLM_TIMEOUT_MS,
-    }).pipe(
-      Effect.map((ok) => ({ _tag: "ok" as const, ...ok })),
-      Effect.catchCause((cause) =>
-        Effect.succeed({
-          _tag: "err" as const,
-          reason:
-            cause.reasons
-              .map((r) =>
-                r._tag === "Fail"
-                  ? String(
-                      (r.error as { message?: string; detail?: string })?.detail ??
-                        (r.error as { message?: string })?.message ??
-                        r.error,
+    const llmOutcome =
+      resolvedModel._tag === "err"
+        ? resolvedModel
+        : yield* runLlmPrompt({
+            prompt,
+            modelSelection: resolvedModel.selection,
+            timeoutMs: ASK_LLM_TIMEOUT_MS,
+          }).pipe(
+            Effect.map((ok) => ({ _tag: "ok" as const, ...ok })),
+            Effect.catchCause((cause) =>
+              Effect.succeed({
+                _tag: "err" as const,
+                reason:
+                  cause.reasons
+                    .map((r) =>
+                      r._tag === "Fail"
+                        ? String(
+                            (r.error as { message?: string; detail?: string })?.detail ??
+                              (r.error as { message?: string })?.message ??
+                              r.error,
+                          )
+                        : "AI request failed",
                     )
-                  : "AI request failed",
-              )
-              .find(Boolean) ?? "AI provider unavailable.",
-        }),
-      ),
-    );
+                    .find(Boolean) ?? "AI provider unavailable.",
+              }),
+            ),
+          );
 
     const finishedMs = yield* Clock.currentTimeMillis;
     let result: ThreadIntelAskSearchResult;
@@ -782,7 +857,7 @@ const make = Effect.gen(function* () {
       });
     }
 
-    if (result.mode === "llm") {
+    if (result.mode === "llm" && cacheKey !== null) {
       yield* putCached(askCache, cacheKey, result, finishedMs);
     }
     return result;
@@ -808,21 +883,27 @@ const make = Effect.gen(function* () {
       nowMs: startedMs,
     });
 
-    const cacheKey = [
-      "topic",
-      input.topic.trim().toLowerCase(),
-      lens,
-      (input.projectIds ?? []).join(","),
-      [...includeThreadIds].sort().join(","),
-      [...excludeThreadIds].sort().join(","),
-      String(includeSettled),
-      String(includeArchived),
-      input.modelSelection?.model ?? "",
-      latestUpdatedAt,
-      String(records.length),
-    ].join("\0");
-    const cached = yield* getCached(topicCache, cacheKey, startedMs);
-    if (cached !== null) return cached;
+    const resolvedModel = yield* resolveModelSelection(input.modelSelection);
+    const cacheKey =
+      resolvedModel._tag === "ok"
+        ? [
+            "topic",
+            input.topic.trim().toLowerCase(),
+            lens,
+            [...(input.projectIds ?? [])].sort().join(","),
+            [...includeThreadIds].sort().join(","),
+            [...excludeThreadIds].sort().join(","),
+            String(includeSettled),
+            String(includeArchived),
+            serializeModelSelectionKey(resolvedModel.selection),
+            latestUpdatedAt,
+            String(records.length),
+          ].join("\0")
+        : null;
+    if (cacheKey !== null) {
+      const cached = yield* getCached(topicCache, cacheKey, startedMs);
+      if (cached !== null) return cached;
+    }
 
     const generatedAt = DateTime.formatIso(yield* DateTime.now);
 
@@ -864,30 +945,33 @@ const make = Effect.gen(function* () {
       candidates,
     });
 
-    const llmOutcome = yield* runLlmPrompt({
-      prompt,
-      modelSelection: input.modelSelection,
-      timeoutMs: TOPIC_LLM_TIMEOUT_MS,
-    }).pipe(
-      Effect.map((ok) => ({ _tag: "ok" as const, ...ok })),
-      Effect.catchCause((cause) =>
-        Effect.succeed({
-          _tag: "err" as const,
-          reason:
-            cause.reasons
-              .map((r) =>
-                r._tag === "Fail"
-                  ? String(
-                      (r.error as { message?: string; detail?: string })?.detail ??
-                        (r.error as { message?: string })?.message ??
-                        r.error,
+    const llmOutcome =
+      resolvedModel._tag === "err"
+        ? resolvedModel
+        : yield* runLlmPrompt({
+            prompt,
+            modelSelection: resolvedModel.selection,
+            timeoutMs: TOPIC_LLM_TIMEOUT_MS,
+          }).pipe(
+            Effect.map((ok) => ({ _tag: "ok" as const, ...ok })),
+            Effect.catchCause((cause) =>
+              Effect.succeed({
+                _tag: "err" as const,
+                reason:
+                  cause.reasons
+                    .map((r) =>
+                      r._tag === "Fail"
+                        ? String(
+                            (r.error as { message?: string; detail?: string })?.detail ??
+                              (r.error as { message?: string })?.message ??
+                              r.error,
+                          )
+                        : "AI synthesis failed",
                     )
-                  : "AI synthesis failed",
-              )
-              .find(Boolean) ?? "AI provider unavailable.",
-        }),
-      ),
-    );
+                    .find(Boolean) ?? "AI provider unavailable.",
+              }),
+            ),
+          );
 
     const finishedMs = yield* Clock.currentTimeMillis;
     const fallbackCandidates = matched.length > 0 ? matched : candidates.slice(0, 10);
@@ -925,7 +1009,7 @@ const make = Effect.gen(function* () {
       });
     }
 
-    if (result.mode === "llm") {
+    if (result.mode === "llm" && cacheKey !== null) {
       yield* putCached(topicCache, cacheKey, result, finishedMs);
     }
     return result;
