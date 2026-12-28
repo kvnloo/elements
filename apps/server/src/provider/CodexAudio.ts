@@ -199,6 +199,79 @@ export const codexDecodedAudioBytes = Effect.fn("CodexAudio.codexDecodedAudioByt
   return size;
 });
 
+const base64ChunkChars = 87_380; // multiple of 4 (~64 KiB decoded)
+
+function decodeBase64Range(url: string, start: number, at: number, length: number): Buffer {
+  const block = Math.floor(at / 3);
+  const lead = at - block * 3;
+  const charStart = start + block * 4;
+  if (charStart >= url.length) return Buffer.alloc(0);
+  const blocks = Math.ceil((lead + length) / 3);
+  const charEnd = Math.min(url.length, charStart + blocks * 4);
+  const decoded = Buffer.from(url.slice(charStart, charEnd), "base64");
+  return decoded.subarray(lead, lead + length);
+}
+
+// Estimates decoded 24 kHz PCM16 size from a Codex data:audio/...;base64,... URL returned by
+// thread/read, matching codexDecodedAudioBytes for files on disk.
+export function codexDecodedAudioDataUrlBytes(url: string): number {
+  const match = /^data:([^;,]+);base64,/i.exec(url);
+  if (match === null) return 0;
+  const mime = match[1]!.trim().toLowerCase();
+  const start = match[0].length;
+  const b64Len = url.length - start;
+  if (b64Len <= 0) return 0;
+  const padding = url.endsWith("==") ? 2 : url.endsWith("=") ? 1 : 0;
+  const size = Math.max(0, Math.floor((b64Len * 3) / 4) - padding);
+  if (mime === "audio/wav" || mime === "audio/x-wav" || mime === "audio/wave") {
+    const header = decodeBase64Range(url, start, 0, 12);
+    if (!hasWavHeader(header, size)) return size;
+    let byteRate = 0;
+    for (let at = 12, chunks = 0; at + 8 <= size && chunks < 64; chunks++) {
+      const bytes = decodeBase64Range(url, start, at, 24);
+      if (bytes.length < 8) return size;
+      const id = bytes.toString("latin1", 0, 4);
+      const length = bytes.readUInt32LE(4);
+      if (id === "fmt " && bytes.length >= 20) byteRate = bytes.readUInt32LE(16);
+      if (id === "data") {
+        if (byteRate === 0) return size;
+        const data = length === 0 || at + 8 + length > size ? size - at - 8 : length;
+        return Math.ceil((data * 24_000) / byteRate) * 2;
+      }
+      at += 8 + length + (length % 2);
+    }
+    return size;
+  }
+  if (mime === "audio/mpeg" || mime === "audio/mp3") {
+    const duration = mp3Duration();
+    let offset = 0;
+    let skip = 0;
+    for (let pos = start; pos < url.length; pos += base64ChunkChars) {
+      const chunk = Buffer.from(
+        url.slice(pos, Math.min(url.length, pos + base64ChunkChars)),
+        "base64",
+      );
+      if (chunk.length === 0) break;
+      if (offset === 0) {
+        skip = mp3AudioStart(chunk);
+        if (skip >= size) return size;
+      }
+      if (offset + chunk.length <= skip) {
+        offset += chunk.length;
+        continue;
+      }
+      duration.push(offset < skip ? chunk.subarray(skip - offset) : chunk);
+      offset += chunk.length;
+      if (duration.seconds > 0) {
+        const decoded = decodedPcm16Bytes(duration.seconds);
+        if (decoded > codexDecodedAudioBudget) return decoded;
+      }
+    }
+    return duration.seconds > 0 ? decodedPcm16Bytes(duration.seconds) : size;
+  }
+  return size;
+}
+
 export const isCodexAudio = Effect.fn("CodexAudio.isCodexAudio")(function* (
   file: FileSystem.File,
   extension: string,

@@ -173,6 +173,7 @@ import {
   codexAudioExtensions,
   codexDecodedAudioBudget,
   codexDecodedAudioBytes,
+  codexDecodedAudioDataUrlBytes,
   isCodexAudio,
 } from "../../provider/CodexAudio.ts";
 import { buildCodexAdditionalContext } from "../../provider/CodexDeveloperInstructions.ts";
@@ -5075,6 +5076,23 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
         // Codex caps each audio data URL at 50 MiB, `data:audio/wav;base64,` prefix included. Base64 comes
         // in 4-character blocks, so reserving 24 gives the exact boundary for any 21-24 character prefix.
         const codexAudioFileBudget = ((codexEncodedAudioBudget - 24) / 4) * 3;
+        // Codex resends earlier user audio on every turn until compaction or rollback. Absent means
+        // unknown (for example after a restart or unload) and lazily seeded via thread/read on the
+        // next audio turn.
+        const threadDecodedAudioBytes = new Map<string, number>();
+        type CodexPreparedInput = {
+          readonly input: ReadonlyArray<CodexSchema.V2UserInput>;
+          readonly decodedAudioBytes: number;
+        };
+        const emptyCodexInput: CodexPreparedInput = { input: [], decodedAudioBytes: 0 };
+
+        const recordThreadDecodedAudioBytes = (threadId: string, decodedAudioBytes: number) => {
+          if (decodedAudioBytes <= 0) return;
+          const current = threadDecodedAudioBytes.get(threadId);
+          if (current !== undefined) {
+            threadDecodedAudioBytes.set(threadId, current + decodedAudioBytes);
+          }
+        };
 
         // A queued message can outlive the original file size.
         const nativeAudioBytes = Effect.fn("CodexAdapter.nativeAudioBytes")(
@@ -5094,10 +5112,48 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           Effect.orElseSucceed(() => undefined),
         );
 
+        const priorThreadDecodedAudioBytes = Effect.fn("CodexAdapter.priorThreadDecodedAudioBytes")(
+          function* (threadId: string) {
+            const cached = threadDecodedAudioBytes.get(threadId);
+            if (cached !== undefined) return cached;
+            const response = yield* ensureInitialized.pipe(
+              Effect.andThen(client.request("thread/read", { threadId, includeTurns: true })),
+              withAppServerDeadline("thread/read"),
+              Effect.orElseSucceed(() => undefined),
+            );
+            if (response === undefined) return 0;
+            let total = 0;
+            for (const turn of response.thread.turns ?? []) {
+              for (const item of turn.items ?? []) {
+                if (item.type === "contextCompaction") {
+                  total = 0;
+                  continue;
+                }
+                if (item.type !== "userMessage") continue;
+                for (const part of item.content) {
+                  if (part.type === "localAudio") {
+                    const extension = attachmentFileExtension(part.path);
+                    if (!codexAudioExtensions.has(extension)) continue;
+                    const audio = yield* nativeAudioBytes(part.path, extension, Infinity);
+                    if (audio !== undefined) total += audio.decoded;
+                  } else if (part.type === "audio") {
+                    total += codexDecodedAudioDataUrlBytes(part.url);
+                  }
+                }
+              }
+            }
+            const concurrent = threadDecodedAudioBytes.get(threadId);
+            if (concurrent !== undefined) return concurrent;
+            threadDecodedAudioBytes.set(threadId, total);
+            return total;
+          },
+        );
+
         const toCodexInput = Effect.fn("CodexAdapter.toCodexInput")(function* (
           message: ProviderAdapter.ProviderAdapterTurnMessage,
           model: string,
-        ) {
+          threadId?: string,
+        ): Effect.fn.Return<CodexPreparedInput, ProviderAdapter.ProviderAdapterProtocolError> {
           yield* waitForMentionedPlugin(message.text);
           const inputItems: Array<CodexSchema.V2UserInput> = [];
           const text = yield* providerMessageTextWithAttachmentPaths({
@@ -5117,6 +5173,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             });
           }
           let sendAudio: boolean | undefined;
+          let priorDecodedAudioBytes: number | undefined;
           let audioBytes = 0;
           let decodedAudioBytes = 0;
           let oversizedAudio = false;
@@ -5140,10 +5197,12 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               attachment,
             });
             if (path === null) continue;
+            priorDecodedAudioBytes ??=
+              threadId === undefined ? 0 : yield* priorThreadDecodedAudioBytes(threadId);
             if (
               oversizedAudio ||
               audioBytes > codexEncodedAudioBudget ||
-              decodedAudioBytes > codexDecodedAudioBudget
+              priorDecodedAudioBytes + decodedAudioBytes > codexDecodedAudioBudget
             ) {
               continue;
             }
@@ -5158,18 +5217,21 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             decodedAudioBytes += audio.decoded;
             inputItems.push({ type: "localAudio", path });
           }
-          // Send audio natively only when every clip and the request as a whole fit Codex's limits.
+          // Send audio natively only when every clip and the thread as a whole fit Codex's limits.
           if (
             oversizedAudio ||
             audioBytes > codexEncodedAudioBudget ||
-            decodedAudioBytes > codexDecodedAudioBudget
+            (priorDecodedAudioBytes ?? 0) + decodedAudioBytes > codexDecodedAudioBudget
           ) {
-            return inputItems.filter((item) => item.type !== "localAudio");
+            return {
+              input: inputItems.filter((item) => item.type !== "localAudio"),
+              decodedAudioBytes: 0,
+            };
           }
           if (inputItems.length === 0) {
             return yield* toProtocolError("Turn requires non-empty text or attachments.");
           }
-          return inputItems;
+          return { input: inputItems, decodedAudioBytes };
         });
 
         // Reasoning and assistant-text coalescers build these artifacts on every streamed update.
@@ -6964,6 +7026,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             const closing = threadClosings.get(payload.threadId);
             threadClosings.delete(payload.threadId);
             loadedConfig.delete(payload.threadId);
+            threadDecodedAudioBytes.delete(payload.threadId);
             endMcpStartupLoad(payload.threadId);
             const closedThread = rootProviderThreads.get(payload.threadId);
             if (closedThread !== undefined) threadCwds.delete(closedThread.id);
@@ -7189,10 +7252,12 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
 
         yield* client.handleServerNotification("item/completed", (payload) =>
           Effect.gen(function* () {
-            if (payload.item.type === "contextCompaction")
+            if (payload.item.type === "contextCompaction") {
+              threadDecodedAudioBytes.set(payload.threadId, 0);
               yield* Ref.update(threadsAwaitingContextRestore, (current) =>
                 new Set(current).add(payload.threadId),
               );
+            }
             if (
               (payload.item.type === "subAgentActivity" ||
                 payload.item.type === "collabAgentToolCall") &&
@@ -9138,7 +9203,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                             }),
                         providerTurnOrdinal: context.providerTurnOrdinal + 1,
                       },
-                      [],
+                      emptyCodexInput,
                     ).pipe(
                       Effect.catch((cause) =>
                         Effect.gen(function* () {
@@ -9657,7 +9722,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
         const startNativeTurn = Effect.fn("CodexAdapter.startNativeTurn")(
           function* (
             turnInput: ProviderAdapter.ProviderAdapterTurnInput,
-            codexInput: ReadonlyArray<CodexSchema.V2UserInput>,
+            codexInput: CodexPreparedInput,
             // The turn continues the goal for a run a restart cut off, when the goal is still active.
             continuesRestartGoal = false,
           ) {
@@ -9665,13 +9730,13 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             const { pendingTurn, turnStartParams, previousTurns } = yield* prepareNativeTurn(
               threadId,
               turnInput,
-              codexInput,
+              codexInput.input,
             );
             const continuation = turnContinuations.get(threadId);
             // An orphan turn can start, and the goal can end or change, at any point before the
             // request. So this reads both again after each wait and marks the request sent in the
             // same step as the last read.
-            let input = codexInput;
+            let preparedInput = codexInput;
             let restartObjective: string | undefined;
             let offered = false;
             while (true) {
@@ -9704,14 +9769,16 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 continue;
               }
               restartObjective = activeGoal?.objective;
-              input =
+              preparedInput =
                 activeGoal === undefined
                   ? codexInput
                   : yield* toCodexInput(
                       withRestartGoalContext(turnInput.message, activeGoal),
                       turnInput.modelSelection.model,
+                      threadId,
                     );
             }
+            const input = preparedInput.input;
             pendingTurn.hasPrompt = input.length > 0;
             pendingTurn.startSent = true;
             const turnTrigger = pendingTurn.hasPrompt ? codexTurnTrigger(turnInput) : undefined;
@@ -9743,6 +9810,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                   "Codex returned a turn belonging to an earlier run. Stop the existing turn before retrying this message.",
               });
             }
+            recordThreadDecodedAudioBytes(threadId, preparedInput.decodedAudioBytes);
             // A turn/started notification may have registered and completed this turn already.
             if ((yield* Ref.get(pendingRootTurns)).get(threadId) !== pendingTurn) return;
             yield* registerRootTurn({
@@ -10014,8 +10082,9 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                       text: `This thread's goal is already set. Do not call create_goal. Start working on it now: ${command.objective}`,
                     },
                     turnInput.modelSelection.model,
+                    threadId,
                   )
-                : Effect.succeed([]),
+                : Effect.succeed(emptyCodexInput),
             );
           },
           (effect, turnInput) =>
@@ -10309,6 +10378,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                   .pipe(
                     Effect.tap((response) =>
                       Effect.sync(() => {
+                        threadDecodedAudioBytes.set(response.thread.id, 0);
                         recordLoad(
                           response.thread.id,
                           mcpServerNames,
@@ -10568,7 +10638,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 return yield* activateGoal(
                   turnInput,
                   nativeThreadId,
-                  toCodexInput(turnInput.message, turnInput.modelSelection.model),
+                  toCodexInput(turnInput.message, turnInput.modelSelection.model, nativeThreadId),
                 );
               }
               // Not in startNativeTurn: a retry would replay its captured, possibly stale title.
@@ -10578,8 +10648,12 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
               yield* startNativeTurn(
                 turnInput,
                 turnInput.resume !== true
-                  ? yield* toCodexInput(turnInput.message, turnInput.modelSelection.model)
-                  : [],
+                  ? yield* toCodexInput(
+                      turnInput.message,
+                      turnInput.modelSelection.model,
+                      nativeThreadId ?? undefined,
+                    )
+                  : emptyCodexInput,
                 continuesRestartGoal,
               );
             }).pipe(
@@ -10647,6 +10721,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 turnInput.message,
                 reroutedTurnModels.get(activeTurn.nativeTurnId) ??
                   activeTurn.input.modelSelection.model,
+                threadId,
               );
               // turn/steer takes no additionalContext, so notes the thread has not been sent go
               // as quoted user input, the way restoreAdditionalContext resends them.
@@ -10679,7 +10754,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                       type: "text" as const,
                       text: `<external_${entry.key}>${entry.text}</external_${entry.key}>`,
                     })),
-                    ...codexInput,
+                    ...codexInput.input,
                   ],
                   threadId,
                 })
@@ -10695,6 +10770,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                       : Effect.void,
                   ),
                 );
+              recordThreadDecodedAudioBytes(threadId, codexInput.decodedAudioBytes);
               if (unsentNotes.length > 0) {
                 yield* Ref.update(additionalContextByThread, (current) => {
                   const next = new Map(current);
@@ -10749,6 +10825,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
             function* (unloadInput) {
               const nativeThreadId = yield* getNativeThreadId(unloadInput.providerThread);
               sessionApprovals.delete(nativeThreadId);
+              threadDecodedAudioBytes.delete(nativeThreadId);
               // Another writer can take an unloaded thread, so its goal is no longer T3's to pause.
               restartLoads.delete(nativeThreadId);
               // Archive also unloads, inline and without thread/closed; resumeNativeThread
@@ -11776,6 +11853,7 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
                 ),
               );
               turnTokenUsageByThread.delete(threadId);
+              threadDecodedAudioBytes.delete(threadId);
               return {
                 providerThread: {
                   ...threadInput.providerThread,

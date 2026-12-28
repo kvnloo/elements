@@ -69,7 +69,7 @@ import { MCP_APP_OUTPUT_KEY, readMcpAppReference } from "@t3tools/shared/mcpApp"
 
 import { resolveAttachmentPath, resolveAttachmentPathById } from "../../attachmentStore.ts";
 import * as PortScanner from "../../preview/PortScanner.ts";
-import { isCodexAudio } from "../../provider/CodexAudio.ts";
+import { codexDecodedAudioDataUrlBytes, isCodexAudio } from "../../provider/CodexAudio.ts";
 import soundWire from "../../provider/testFixtures/codexSoundWire.json" with { type: "json" };
 import * as ModelManifest from "../../provider/ModelManifest.ts";
 import { resolveProviderCompatibility } from "../../provider/providerCompatibility.ts";
@@ -3491,6 +3491,379 @@ describe("CodexAdapter compaction, hooks, audio, effort & thread resume", () => 
         paths,
       );
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("tracks cumulative decoded audio across turns, steers, and context compaction", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const attachmentsDir = yield* fs.makeTempDirectoryScoped();
+      const makePcm24kWav = (id: string, dataBytes: number) =>
+        Effect.gen(function* () {
+          const sizeBytes = dataBytes + 44;
+          const attachment = {
+            type: "file" as const,
+            id,
+            name: `${id}.wav`,
+            mimeType: "audio/wav",
+            sizeBytes,
+          };
+          const header = Buffer.from(
+            "524946460000000057415645666d74201000000001000100c05d000080bb0000020010006461746100000000",
+            "hex",
+          );
+          header.writeUInt32LE(sizeBytes - 8, 4);
+          header.writeUInt32LE(dataBytes, 40);
+          const path = resolveAttachmentPath({ attachmentsDir, attachment })!;
+          yield* fs.writeFile(path, header);
+          yield* fs.truncate(path, sizeBytes);
+          return { attachment, path };
+        });
+
+      const mib = 1024 * 1024;
+      const clip35A = yield* makePcm24kWav("clip-35a", 35 * mib);
+      const clip35B = yield* makePcm24kWav("clip-35b", 35 * mib);
+      const clip10 = yield* makePcm24kWav("clip-10", 10 * mib);
+      const clip25 = yield* makePcm24kWav("clip-25", 25 * mib);
+      const clip15 = yield* makePcm24kWav("clip-15", 15 * mib);
+
+      const holdThirdTurn = yield* Deferred.make<void>();
+      const thirdTurnStarted = yield* Deferred.make<{ threadId: string; turnId: string }>();
+      let turnStarts = 0;
+
+      const { harness, thread, controller } = yield* openCodexHarness({
+        scenario: "codex-cumulative-audio-budget",
+        attachmentsDir,
+        models: Effect.succeed([
+          {
+            slug: CODEX_TEST_MODEL_SELECTION.model,
+            name: "Test model",
+            isCustom: false,
+            capabilities: null,
+            supportsAudioInput: true,
+          },
+        ]),
+        client: {
+          onTurnStart: ({ threadId, turnId, controller }) =>
+            Effect.gen(function* () {
+              turnStarts++;
+              if (turnStarts === 3) {
+                yield* Deferred.succeed(thirdTurnStarted, { threadId, turnId });
+                yield* Deferred.await(holdThirdTurn);
+                yield* controller.emitItem({
+                  phase: "completed",
+                  threadId,
+                  turnId,
+                  item: { type: "contextCompaction", id: "compact-audio-budget" },
+                });
+              }
+              yield* controller.completeTurn({ threadId, turnId, status: "completed" });
+            }),
+        },
+      });
+
+      const localAudioPaths = (params: unknown) =>
+        (
+          (
+            params as {
+              readonly input?: ReadonlyArray<{ readonly type?: string; readonly path?: string }>;
+            }
+          )?.input ?? []
+        )
+          .filter((item) => item.type === "localAudio")
+          .map((item) => item.path);
+
+      // Turn 1: 35 MiB fits within 64 MiB -> sent natively (cumulative: 35 MiB).
+      yield* thread.turn("", { attachments: [clip35A.attachment] });
+      // Turn 2: 35 + 35 = 70 MiB > 64 MiB -> omitted (cumulative remains 35 MiB).
+      yield* thread.turn("", { attachments: [clip35B.attachment] });
+      // Turn 3: 35 + 10 = 45 MiB <= 64 MiB -> sent natively (cumulative: 45 MiB).
+      const runningTurn = yield* thread.startTurn("", { attachments: [clip10.attachment] });
+      yield* runningTurn.awaitStarted();
+      yield* Deferred.await(thirdTurnStarted);
+
+      const providerTurnId = yield* runningTurn.providerTurnId;
+      if (providerTurnId === undefined) {
+        return assert.fail("expected providerTurnId");
+      }
+      const steerAudio = (id: string, attachment: typeof clip25.attachment) =>
+        harness.session.steerTurn({
+          threadId: thread.threadId,
+          runId: runningTurn.runId,
+          providerThread: thread.currentProviderThread(),
+          providerTurnId,
+          message: {
+            messageId: MessageId.make(id),
+            text: "",
+            attachments: [attachment],
+            createdBy: "user",
+            creationSource: "web",
+          },
+        });
+
+      // Steer during Turn 3: 45 + 25 = 70 MiB > 64 MiB -> omitted (cumulative stays 45 MiB).
+      yield* steerAudio("steer-audio-over", clip25.attachment);
+      // Steer during Turn 3: 45 + 15 = 60 MiB <= 64 MiB -> sent natively (cumulative: 60 MiB).
+      yield* steerAudio("steer-audio-fit", clip15.attachment);
+
+      // Complete Turn 3 with contextCompaction, resetting cumulative audio budget to 0.
+      yield* Deferred.succeed(holdThirdTurn, undefined);
+      yield* runningTurn.awaitTerminal();
+
+      // Turn 4 after compaction: 0 + 35 = 35 MiB <= 64 MiB -> sent natively again.
+      yield* thread.turn("", { attachments: [clip35B.attachment] });
+
+      const turnStartRequests = controller
+        .requests()
+        .filter((request) => request.method === "turn/start");
+      const steerRequests = controller
+        .requests()
+        .filter((request) => request.method === "turn/steer");
+
+      assert.deepEqual(
+        turnStartRequests.map((request) => localAudioPaths(request.params)),
+        [[clip35A.path], [], [clip10.path], [clip35B.path]],
+      );
+      assert.deepEqual(
+        steerRequests.map((request) => localAudioPaths(request.params)),
+        [[], [clip15.path]],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("does not consume cumulative audio budget when turn/start fails", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const attachmentsDir = yield* fs.makeTempDirectoryScoped();
+      const makePcm24kWav = (id: string, dataBytes: number) =>
+        Effect.gen(function* () {
+          const sizeBytes = dataBytes + 44;
+          const attachment = {
+            type: "file" as const,
+            id,
+            name: `${id}.wav`,
+            mimeType: "audio/wav",
+            sizeBytes,
+          };
+          const header = Buffer.from(
+            "524946460000000057415645666d74201000000001000100c05d000080bb0000020010006461746100000000",
+            "hex",
+          );
+          header.writeUInt32LE(sizeBytes - 8, 4);
+          header.writeUInt32LE(dataBytes, 40);
+          const path = resolveAttachmentPath({ attachmentsDir, attachment })!;
+          yield* fs.writeFile(path, header);
+          yield* fs.truncate(path, sizeBytes);
+          return { attachment, path };
+        });
+
+      const mib = 1024 * 1024;
+      const clip35 = yield* makePcm24kWav("fail-35", 35 * mib);
+      const clip25 = yield* makePcm24kWav("ok-25", 25 * mib);
+      let failFirst = true;
+
+      const { thread, controller } = yield* openCodexHarness({
+        scenario: "codex-cumulative-audio-failed-start",
+        attachmentsDir,
+        models: Effect.succeed([
+          {
+            slug: CODEX_TEST_MODEL_SELECTION.model,
+            name: "Test model",
+            isCustom: false,
+            capabilities: null,
+            supportsAudioInput: true,
+          },
+        ]),
+        client: {
+          onRequest: (method, _params, _ctrl, fallback) => {
+            if (method === "turn/start" && failFirst) {
+              failFirst = false;
+              return Effect.fail(codexRpcError(method, -32000, "temporary turn/start failure"));
+            }
+            return fallback();
+          },
+        },
+      });
+
+      const failed = yield* thread
+        .turn("", { attachments: [clip35.attachment] })
+        .pipe(Effect.result);
+      assert.equal(failed._tag, "Failure");
+
+      // Retry succeeds with 35 MiB, then 25 MiB still fits (35 + 25 = 60 MiB <= 64 MiB).
+      yield* thread.turn("", { attachments: [clip35.attachment] });
+      yield* thread.turn("", { attachments: [clip25.attachment] });
+
+      const turnStarts = controller.requests().filter((request) => request.method === "turn/start");
+      assert.deepEqual(
+        turnStarts.map((request) =>
+          (
+            (
+              request.params as {
+                readonly input?: ReadonlyArray<{ readonly type?: string; readonly path?: string }>;
+              }
+            )?.input ?? []
+          )
+            .filter((item) => item.type === "localAudio")
+            .map((item) => item.path),
+        ),
+        [[clip35.path], [clip35.path], [clip25.path]],
+      );
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect(
+    "lazily seeds cumulative decoded audio from thread/read after unload and handles data URLs",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const attachmentsDir = yield* fs.makeTempDirectoryScoped();
+        const makePcm24kWav = (id: string, dataBytes: number) =>
+          Effect.gen(function* () {
+            const sizeBytes = dataBytes + 44;
+            const attachment = {
+              type: "file" as const,
+              id,
+              name: `${id}.wav`,
+              mimeType: "audio/wav",
+              sizeBytes,
+            };
+            const header = Buffer.from(
+              "524946460000000057415645666d74201000000001000100c05d000080bb0000020010006461746100000000",
+              "hex",
+            );
+            header.writeUInt32LE(sizeBytes - 8, 4);
+            header.writeUInt32LE(dataBytes, 40);
+            const path = resolveAttachmentPath({ attachmentsDir, attachment })!;
+            yield* fs.writeFile(path, header);
+            yield* fs.truncate(path, sizeBytes);
+            return { attachment, path };
+          });
+
+        // Build a 16 kHz mono PCM16 WAV with a 64 KiB JUNK chunk before data to verify
+        // codexDecodedAudioDataUrlBytes skips pre-data chunks just like codexDecodedAudioBytes.
+        const junkBytes = 64 * 1024;
+        const dataUrlAudioBytes = 32_000; // 1 second at 16 kHz mono PCM16 -> 48,000 bytes at 24 kHz PCM16
+        const fmt = Buffer.from("666d74201000000001000100803e0000007d000002001000", "hex");
+        const junk = Buffer.alloc(8);
+        junk.write("JUNK", 0, "latin1");
+        junk.writeUInt32LE(junkBytes, 4);
+        const dataChunk = Buffer.from("6461746100000000", "hex");
+        dataChunk.writeUInt32LE(dataUrlAudioBytes, 4);
+        const riff = Buffer.from("524946460000000057415645", "hex");
+        const wavWithJunk = Buffer.concat([
+          riff,
+          fmt,
+          junk,
+          Buffer.alloc(junkBytes),
+          dataChunk,
+          Buffer.alloc(dataUrlAudioBytes),
+        ]);
+        wavWithJunk.writeUInt32LE(wavWithJunk.length - 8, 4);
+        const wavDataUrl = `data:audio/wav;base64,${wavWithJunk.toString("base64")}`;
+        assert.equal(codexDecodedAudioDataUrlBytes(wavDataUrl), 48_000);
+
+        const mib = 1024 * 1024;
+        const oldBeforeCompaction = yield* makePcm24kWav("old-45", 45 * mib);
+        // Post-compaction history holds 40 MiB localAudio + 48,000 decoded bytes from wavDataUrl:
+        // a 24 MiB follow-up crosses 64 MiB and is omitted, while a 20 MiB follow-up fits.
+        const postCompaction = yield* makePcm24kWav("post-40", 40 * mib);
+        const clip24 = yield* makePcm24kWav("next-24", 24 * mib);
+        const clip20 = yield* makePcm24kWav("next-20", 20 * mib);
+
+        let threadReadCount = 0;
+        const { harness, thread, controller } = yield* openCodexHarness({
+          scenario: "codex-cumulative-audio-thread-read",
+          attachmentsDir,
+          models: Effect.succeed([
+            {
+              slug: CODEX_TEST_MODEL_SELECTION.model,
+              name: "Test model",
+              isCustom: false,
+              capabilities: null,
+              supportsAudioInput: true,
+            },
+          ]),
+          client: {
+            onRequest: (method, params, _ctrl, fallback) => {
+              if (method === "thread/read") {
+                threadReadCount++;
+                const id = (params as { readonly threadId: string }).threadId;
+                return Effect.succeed({
+                  thread: {
+                    id,
+                    turns: [
+                      {
+                        id: "turn-1",
+                        items: [
+                          {
+                            type: "userMessage",
+                            id: "u1",
+                            content: [{ type: "localAudio", path: oldBeforeCompaction.path }],
+                          },
+                          { type: "contextCompaction", id: "c1" },
+                        ],
+                      },
+                      {
+                        id: "turn-2",
+                        items: [
+                          {
+                            type: "userMessage",
+                            id: "u2",
+                            content: [
+                              { type: "localAudio", path: postCompaction.path },
+                              { type: "audio", url: wavDataUrl },
+                            ],
+                          },
+                        ],
+                      },
+                    ],
+                  },
+                });
+              }
+              return fallback();
+            },
+          },
+        });
+
+        // Unload clears in-memory cache (simulating restart or unload).
+        yield* harness.session.unloadThread!({
+          providerThread: thread.currentProviderThread(),
+          archive: false,
+        });
+
+        // Text-only turn must NOT trigger thread/read.
+        yield* thread.turn("Just text after unload");
+        assert.equal(threadReadCount, 0);
+
+        // 24 MiB + 40 MiB + 48,000 > 64 MiB -> omitted, triggering one lazy thread/read.
+        yield* thread.turn("", { attachments: [clip24.attachment] });
+        assert.equal(threadReadCount, 1);
+
+        // 20 MiB + 40 MiB + 48,000 <= 64 MiB -> sent natively without calling thread/read again.
+        yield* thread.turn("", { attachments: [clip20.attachment] });
+        assert.equal(threadReadCount, 1);
+
+        const turnStarts = controller
+          .requests()
+          .filter((request) => request.method === "turn/start");
+        assert.deepEqual(
+          turnStarts.map((request) =>
+            (
+              (
+                request.params as {
+                  readonly input?: ReadonlyArray<{
+                    readonly type?: string;
+                    readonly path?: string;
+                  }>;
+                }
+              )?.input ?? []
+            )
+              .filter((item) => item.type === "localAudio")
+              .map((item) => item.path),
+          ),
+          [[], [], [clip20.path]],
+        );
+      }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
   // regression: #45895 with no effort selected, Codex fell back to config.toml's effort (`none`)

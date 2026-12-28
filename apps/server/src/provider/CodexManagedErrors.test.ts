@@ -81,3 +81,10 @@ it("recognizes Codex rejecting an audio data URL as too long", () => {
     }),
   );
 });
+
+it("recognizes Codex rejecting combined audio input across turns as too large", () => {
+  const message =
+    "The combined audio input is too large. Please shorten the recordings or send fewer recordings together.";
+  assert.isTrue(isCodexRejectedAudioInput({ code: "badRequest", message }));
+  assert.isTrue(isCodexRejectedAudioInput({ code: "other", message }));
+});
