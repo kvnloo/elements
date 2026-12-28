@@ -299,30 +299,48 @@ export function selectHistory(input: {
   const replaced = new Map<number, OrchestrationV2HistoricalMessage>();
   const userIndexes = messages.flatMap((message, index) => (isUserAsk(message) ? [index] : []));
   const ledgerShare = Math.floor(remaining * USER_LEDGER_SHARE);
-  // The original request and the latest ask stay whole; the ones between give way first.
-  const ledgerAt = (limit: number) => {
+  // Prefer keeping the original request and latest ask whole; cut them too if they alone overflow.
+  const ledgerAt = (limit: number, cutEnds: boolean) => {
     const rows = userIndexes.map((index, row) =>
-      row === 0 || row === userIndexes.length - 1
+      !cutEnds && (row === 0 || row === userIndexes.length - 1)
         ? messages[index]!
         : cutMessage(messages[index]!, limit),
     );
     return { rows, cost: rows.reduce((sum, row) => sum + messageCost(row), 0) };
   };
-  if (userIndexes.length > 0 && ledgerAt(MIN_LEDGER_MESSAGE_CHARS).cost <= ledgerShare) {
+  const fitLedger = (cutEnds: boolean) => {
+    if (ledgerAt(MIN_LEDGER_MESSAGE_CHARS, cutEnds).cost > ledgerShare) return false;
     let low = MIN_LEDGER_MESSAGE_CHARS;
     let high = Math.max(...userIndexes.map((index) => messages[index]!.text.length), low);
     // `low` already fits; the search finds the longest uniform cut that still does.
     while (low < high) {
       const mid = Math.ceil((low + high) / 2);
-      if (ledgerAt(mid).cost <= ledgerShare) low = mid;
+      if (ledgerAt(mid, cutEnds).cost <= ledgerShare) low = mid;
       else high = mid - 1;
     }
-    const ledger = ledgerAt(low);
+    const ledger = ledgerAt(low, cutEnds);
     userIndexes.forEach((index, row) => {
       selected.add(index);
       replaced.set(index, ledger.rows[row]!);
     });
     remaining -= ledger.cost;
+    return true;
+  };
+  if (userIndexes.length > 0 && !fitLedger(false)) {
+    if (userIndexes.length > 1 && !fitLedger(true)) {
+      // Even cut to the floor, all asks exceed the ledger share: reserve the share for the first ask
+      // and as many newest asks as fit so assistant items cannot evict user asks.
+      let used = 0;
+      for (const index of [userIndexes[0]!, ...userIndexes.slice(1).toReversed()]) {
+        const row = cutMessage(messages[index]!, MIN_LEDGER_MESSAGE_CHARS);
+        const cost = messageCost(row);
+        if (used + cost > ledgerShare || cost > remaining) continue;
+        selected.add(index);
+        replaced.set(index, row);
+        used += cost;
+        remaining -= cost;
+      }
+    }
   }
   tryAdd(messages.findLastIndex((message) => message.role === "user"));
   tryAdd(messages.findLastIndex((message) => message.role === "assistant"));

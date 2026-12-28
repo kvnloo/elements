@@ -1214,6 +1214,7 @@ describe("orchestration v2 provider switching", () => {
     "injection",
     "large-missed-request",
     "exhausted-target-retry",
+    "covered-item-unitemized-ask",
   ] as const)(
     "recovers %s failure without duplicating history in the same native thread",
     (failure) =>
@@ -1363,15 +1364,57 @@ describe("orchestration v2 provider switching", () => {
             assert.include(newHistory, "Original partial work");
             assert.notInclude(newHistory, "Retry target request");
           }
+          let settled = retried;
+          let followupOrdinal = 4;
+          if (failure === "covered-item-unitemized-ask") {
+            const failedRun = failed.runs.at(-1)!;
+            const now = yield* DateTime.now;
+            yield* (yield* EventSink.EventSinkV2).write({
+              events: [
+                {
+                  id: EventId.make("retry:unitemized-ask"),
+                  type: "message.updated",
+                  threadId,
+                  runId: failedRun.id,
+                  occurredAt: now,
+                  payload: {
+                    id: MessageId.make("retry:unitemized-ask"),
+                    threadId,
+                    runId: failedRun.id,
+                    nodeId: null,
+                    role: "user",
+                    createdBy: "user",
+                    creationSource: "web",
+                    text: "Uncovered missed-run ask",
+                    attachments: [],
+                    streaming: false,
+                    createdAt: now,
+                    updatedAt: now,
+                  },
+                },
+              ],
+            });
+            const beforeAskRetry = (yield* Ref.get(injectedHistory)).length;
+            yield* dispatch(4, "Followup after unitemized ask", CLAUDE_MODEL_SELECTION);
+            yield* wait(4, "completed");
+            const askDelta = yield* encodeJson(
+              (yield* Ref.get(injectedHistory)).slice(beforeAskRetry),
+            );
+            assert.include(askDelta, "Uncovered missed-run ask");
+            assert.notInclude(askDelta, "First target request");
+            assert.notInclude(askDelta, "Followup after unitemized ask");
+            settled = yield* orchestrator.getThreadProjection(threadId);
+            followupOrdinal = 5;
+          }
           const beforeFollowup = yield* Ref.get(injectedHistory);
           const followup = "z".repeat(6_000);
-          yield* dispatch(4, followup, CLAUDE_MODEL_SELECTION);
-          yield* wait(4, "completed");
+          yield* dispatch(followupOrdinal, followup, CLAUDE_MODEL_SELECTION);
+          yield* wait(followupOrdinal, "completed");
           assert.equal((yield* Ref.get(capturedTurns)).at(-1)!.text, followup);
           assert.deepEqual(yield* Ref.get(injectedHistory), beforeFollowup);
           assert.equal(
             (yield* orchestrator.getThreadProjection(threadId)).contextHandoffs.length,
-            retried.contextHandoffs.length,
+            settled.contextHandoffs.length,
           );
         }).pipe(
           Effect.provide(
@@ -3968,6 +4011,120 @@ describe("orchestration v2 provider switching", () => {
         yield* Deferred.succeed(harness.release, undefined);
       }).pipe(Effect.provide(harness.layer));
     }),
+  );
+
+  it.live(
+    "does not resend a steer-switched turn's asks to the thread that already holds them",
+    () =>
+      Effect.gen(function* () {
+        const cwd = yield* checkpointWorkspace("steer-switch-back");
+        const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+        const started = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        const layerRegistry = ProviderAdapterRegistry.layerFromAdapters([
+          makeTestAdapter({
+            instanceId: CODEX_MODEL_SELECTION.instanceId,
+            driver: CODEX_DRIVER,
+            capabilities: CodexProviderCapabilitiesV2,
+            modelSelection: CODEX_MODEL_SELECTION,
+            responseByRunOrdinal: { 1: "First response" },
+            capturedTurns,
+            holdFirstTurn: started,
+            releaseFirstTurn: release,
+            interruptedRunOrdinals: new Set([2]),
+            holdRunOrdinal: 2,
+            heldRunningToolCall: {
+              id: TurnItemId.make("turn-item:steer-switch-back:tool"),
+              toolName: "test.tool",
+            },
+          }),
+          makeTestAdapter({
+            instanceId: CLAUDE_MODEL_SELECTION.instanceId,
+            driver: CLAUDE_DRIVER,
+            capabilities: ClaudeProviderCapabilitiesV2,
+            modelSelection: CLAUDE_MODEL_SELECTION,
+            responseByRunOrdinal: { 2: "Claude steered response" },
+            capturedTurns,
+          }),
+        ]);
+        const steerThreadId = ThreadId.make("thread:steer-switch-back");
+        yield* Effect.gen(function* () {
+          const orchestrator = yield* Orchestrator.OrchestratorV2;
+          const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+          const dispatch = (
+            key: string,
+            modelSelection: ModelSelection,
+            dispatchMode: Extract<
+              OrchestrationV2Command,
+              { readonly type: "message.dispatch" }
+            >["dispatchMode"] = { type: "start_immediately" },
+          ) =>
+            orchestrator.dispatch({
+              type: "message.dispatch",
+              createdBy: "user",
+              creationSource: "web",
+              commandId: CommandId.make(`command:steer-switch-back:${key}`),
+              threadId: steerThreadId,
+              messageId: MessageId.make(`message:steer-switch-back:${key}`),
+              text: `Prompt ${key}`,
+              attachments: [],
+              modelSelection,
+              dispatchMode,
+            });
+          yield* orchestrator.dispatch({
+            type: "thread.create",
+            createdBy: "user",
+            creationSource: "web",
+            commandId: CommandId.make("command:steer-switch-back:create"),
+            threadId: steerThreadId,
+            projectId: ProjectId.make("project:steer-switch-back"),
+            title: "Steer switch back",
+            modelSelection: CODEX_MODEL_SELECTION,
+            runtimeMode: "full-access",
+            interactionMode: "default",
+            branch: null,
+            worktreePath: cwd,
+          });
+          yield* dispatch("first", CODEX_MODEL_SELECTION);
+          yield* waitForIdle(steerThreadId);
+          yield* dispatch("held", CODEX_MODEL_SELECTION);
+          yield* Deferred.await(started);
+          yield* worker.drain();
+          const held = (yield* orchestrator.getThreadProjection(steerThreadId)).runs[1]!;
+          yield* dispatch("steer", CLAUDE_MODEL_SELECTION, {
+            type: "steer_active",
+            targetRunId: held.id,
+          });
+          yield* Deferred.succeed(release, undefined);
+          yield* waitForIdle(steerThreadId);
+          yield* dispatch("back", CODEX_MODEL_SELECTION);
+          yield* waitForIdle(steerThreadId);
+        }).pipe(
+          Effect.provide(
+            ProviderReplayHarness.layerWithRegistry(
+              {
+                name: "steer-switch-back",
+                runtimePolicyOverride: {
+                  cwd,
+                  approvalPolicy: "never",
+                  sandboxPolicy: {
+                    type: "readOnly",
+                    access: { type: "fullAccess" },
+                    networkAccess: false,
+                  },
+                },
+              },
+              layerRegistry,
+            ),
+          ),
+        );
+        const last = (yield* Ref.get(capturedTurns)).at(-1)!;
+        assert.equal(last.driver, CODEX_DRIVER);
+        assert.include(last.text, "Prompt steer");
+        assert.include(last.text, "Claude steered response");
+        assert.notInclude(last.text, "Prompt held");
+        assert.notInclude(last.text, "Prompt first");
+      }),
   );
 
   it.live("hands completed Grok steering context to earlier queued Codex and later Claude", () =>
