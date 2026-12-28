@@ -394,6 +394,16 @@ function TopicInsightsDialogContent(props: {
     });
   };
 
+  const resolveExcludeIdsForTopic = (nextTopic: string): ReadonlyArray<ThreadId> | undefined => {
+    if (result !== null && nextTopic.trim().toLowerCase() === result.topic.trim().toLowerCase()) {
+      return [...excludedThreadIds] as ThreadId[];
+    }
+    if (excludedThreadIds.size > 0) {
+      setExcludedThreadIds(new Set());
+    }
+    return undefined;
+  };
+
   const handleResynthesizeWithSelected = () => {
     if (!result) return;
     const nextExcluded = new Set(excludedThreadIds);
@@ -534,7 +544,7 @@ function TopicInsightsDialogContent(props: {
                             nextLens: option.id,
                             nextIncludeSettled: includeSettled,
                             nextIncludeArchived: includeArchived,
-                            excludeIds: [...excludedThreadIds] as ThreadId[],
+                            excludeIds: resolveExcludeIdsForTopic(topic),
                           });
                         }
                       }}
@@ -567,7 +577,7 @@ function TopicInsightsDialogContent(props: {
                       nextLens: lens,
                       nextIncludeSettled: next,
                       nextIncludeArchived: includeArchived,
-                      excludeIds: [...excludedThreadIds] as ThreadId[],
+                      excludeIds: resolveExcludeIdsForTopic(topic),
                     });
                   }
                 }}
@@ -586,7 +596,7 @@ function TopicInsightsDialogContent(props: {
                       nextLens: lens,
                       nextIncludeSettled: includeSettled,
                       nextIncludeArchived: next,
-                      excludeIds: [...excludedThreadIds] as ThreadId[],
+                      excludeIds: resolveExcludeIdsForTopic(topic),
                     });
                   }
                 }}

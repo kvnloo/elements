@@ -198,6 +198,59 @@ const BOLD_DIRECTIVE_PREFIX_RE =
 const WHOLE_LINE_BOLD_DIRECTIVE_RE =
   /^(\*\*|__)((?:HEALTH|SUMMARY|TOPIC|MATCH|THREAD|DIAMOND|CONSOLIDATE|PRIORITY|DECISION)\s*:\s*\S.*?)\1$/i;
 
+const COMMONMARK_PUNCT_RE = /[\p{P}\p{S}]/u;
+
+function isSingleOuterBoldSpan(inner: string, delim: string): boolean {
+  const ch = delim[0];
+  if (!ch) return false;
+  let depth = 1;
+  let i = 0;
+  while (i < inner.length) {
+    if (inner[i] === "\\") {
+      i += 2;
+      continue;
+    }
+    if (inner[i] === "`") {
+      let ticks = 1;
+      while (i + ticks < inner.length && inner[i + ticks] === "`") ticks += 1;
+      const close = inner.indexOf("`".repeat(ticks), i + ticks);
+      if (close !== -1) {
+        i = close + ticks;
+        continue;
+      }
+      i += ticks;
+      continue;
+    }
+    if (inner[i] !== ch) {
+      i += 1;
+      continue;
+    }
+    let end = i + 1;
+    while (end < inner.length && inner[end] === ch) end += 1;
+    const runLen = end - i;
+    if (runLen >= 2) {
+      const before = i > 0 ? inner[i - 1]! : " ";
+      const after = end < inner.length ? inner[end]! : " ";
+      const beforeSpace = /\s/.test(before);
+      const afterSpace = /\s/.test(after);
+      const beforePunct = COMMONMARK_PUNCT_RE.test(before);
+      const afterPunct = COMMONMARK_PUNCT_RE.test(after);
+      const leftFlanking = !afterSpace && (!afterPunct || beforeSpace || beforePunct);
+      const rightFlanking = !beforeSpace && (!beforePunct || afterSpace || afterPunct);
+      if (leftFlanking === rightFlanking) return false;
+      const pairs = Math.floor(runLen / 2);
+      if (leftFlanking) {
+        depth += pairs;
+      } else {
+        depth -= pairs;
+        if (depth <= 0) return false;
+      }
+    }
+    i = end;
+  }
+  return depth === 1;
+}
+
 function stripOuterDelimiterIfWrapped(raw: string, delimiter: string): string {
   const trimmed = raw.trim();
   if (
@@ -229,7 +282,11 @@ function normalizeDirectiveLine(rawLine: string): string {
     return prefixNormalized.trim();
   }
   const wholeLineMatch = WHOLE_LINE_BOLD_DIRECTIVE_RE.exec(line);
-  if (wholeLineMatch?.[1] && wholeLineMatch[2] && !wholeLineMatch[2].includes(wholeLineMatch[1])) {
+  if (
+    wholeLineMatch?.[1] &&
+    wholeLineMatch[2] &&
+    isSingleOuterBoldSpan(wholeLineMatch[2], wholeLineMatch[1])
+  ) {
     return wholeLineMatch[2].replace(/^([A-Z]+)\s*:\s*/i, "$1: ").trim();
   }
   return line;

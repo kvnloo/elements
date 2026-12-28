@@ -637,3 +637,134 @@ it.effect(
     }).pipe(Effect.provide(layer));
   },
 );
+
+it.effect(
+  "ranks matched candidates with a transitive comparator (adding an intermediate thread cannot invert higher-scoring hits)",
+  () => {
+    const runSubset = (keys: readonly ("a" | "b" | "c")[]) =>
+      Effect.gen(function* () {
+        const projects = yield* ProjectStore.ProjectStoreV2;
+        const projections = yield* ProjectionStore.ProjectionStoreV2;
+        const intel = yield* ThreadIntelService.ThreadIntelService;
+        const projectId = ProjectId.make("proj-sort");
+        yield* projects.apply({
+          sequence: 0,
+          eventId: EventId.make("proj-sort-create"),
+          aggregateKind: "project",
+          aggregateId: projectId,
+          occurredAt: DateTime.formatIso(at(0)),
+          commandId: null,
+          causationEventId: null,
+          correlationId: null,
+          metadata: {},
+          type: "project.created",
+          payload: {
+            projectId,
+            title: "Sort",
+            workspaceRoot: "/tmp/sort",
+            defaultModelSelection: null,
+            scripts: [],
+            createdAt: DateTime.formatIso(at(0)),
+            updatedAt: DateTime.formatIso(at(0)),
+          },
+        });
+
+        // Adjacent fuzzyScore diffs are <= 0.01 while C - A > 0.01. A non-transitive epsilon
+        // comparator lets TimSort keep [a, b, c] order (updated_at DESC), demoting C below A
+        // even though C beats A without B.
+        const specs = {
+          a: { id: ThreadId.make("t-sort-a"), hits: 1, updated: at(30) },
+          b: { id: ThreadId.make("t-sort-b"), hits: 2, updated: at(20) },
+          c: { id: ThreadId.make("t-sort-c"), hits: 3, updated: at(10) },
+        } as const;
+
+        let seq = 1;
+        for (const key of keys) {
+          const spec = specs[key];
+          yield* projections.apply({
+            id: EventId.make(`ev-sort-${seq++}`),
+            type: "thread.created",
+            threadId: spec.id,
+            providerInstanceId,
+            occurredAt: at(1),
+            payload: {
+              createdBy: "user",
+              creationSource: "web",
+              id: spec.id,
+              projectId,
+              title: "alpha",
+              providerInstanceId,
+              modelSelection: { instanceId: providerInstanceId, model: "claude-haiku-5-5" },
+              runtimeMode: "full-access",
+              interactionMode: "default",
+              branch: "staging",
+              worktreePath: null,
+              linkedPullRequest: null,
+              branchPullRequest: null,
+              activeProviderThreadId: null,
+              lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: spec.id },
+              forkedFrom: null,
+              createdAt: at(1),
+              updatedAt: spec.updated,
+              archivedAt: null,
+              settledOverride: null,
+              settledAt: null,
+              lastVisitedAt: null,
+              deletedAt: null,
+            },
+          });
+          for (let i = 0; i < spec.hits; i += 1) {
+            yield* projections.apply({
+              id: EventId.make(`ev-sort-${seq++}`),
+              type: "message.updated",
+              threadId: spec.id,
+              providerInstanceId,
+              occurredAt: spec.updated,
+              payload: {
+                createdBy: "user",
+                creationSource: "web",
+                id: MessageId.make(`m-sort-${key}-${i}`),
+                threadId: spec.id,
+                runId: null,
+                nodeId: null,
+                role: "user",
+                text: `alpha detail ${i}`,
+                attachments: [],
+                streaming: false,
+                createdAt: spec.updated,
+                updatedAt: spec.updated,
+              },
+            });
+          }
+        }
+
+        return yield* intel.askSearch({ query: "alpha", limit: 10 });
+      });
+
+    return Effect.gen(function* () {
+      const extractIds = (prompt: string) =>
+        [...prompt.matchAll(/\[id=(t-sort-[abc])\]/g)].map((m) => m[1]);
+      const observe = (keys: readonly ("a" | "b" | "c")[]) =>
+        Effect.gen(function* () {
+          let lastPrompt = "";
+          const layer = makeTestLayer((prompt) => {
+            lastPrompt = prompt;
+            return Effect.succeed({
+              transcription: "SUMMARY: ok\nMATCH: t-sort-c | 0.9 | top match",
+            });
+          });
+          yield* runSubset(keys).pipe(Effect.provide(layer));
+          return extractIds(lastPrompt);
+        });
+
+      const withoutB = yield* observe(["a", "c"]);
+      const withB = yield* observe(["a", "b", "c"]);
+      assert.deepStrictEqual(withoutB, ["t-sort-c", "t-sort-a"]);
+      assert.isBelow(
+        withB.indexOf("t-sort-c"),
+        withB.indexOf("t-sort-a"),
+        `expected t-sort-c ahead of t-sort-a even when intermediate t-sort-b is present, got ${JSON.stringify(withB)}`,
+      );
+    });
+  },
+);

@@ -607,15 +607,16 @@ const make = Effect.gen(function* () {
       };
     });
 
-    // Rank forced includes first, then highest combined relevance score, then newest activity.
+    // Rank forced includes first, then bucketed combined relevance score, then newest activity.
     records.sort((a, b) => {
       if (Boolean(a.forcedInclude) !== Boolean(b.forcedInclude)) {
         return a.forcedInclude ? -1 : 1;
       }
-      if (Math.abs(b.fuzzyScore - a.fuzzyScore) > 0.01) {
-        return b.fuzzyScore - a.fuzzyScore;
+      const scoreBucketDiff = Math.round(b.fuzzyScore * 100) - Math.round(a.fuzzyScore * 100);
+      if (scoreBucketDiff !== 0) {
+        return scoreBucketDiff;
       }
-      return b.updatedAt.localeCompare(a.updatedAt);
+      return b.updatedAt.localeCompare(a.updatedAt) || a.threadId.localeCompare(b.threadId);
     });
 
     let latestUpdatedAt = "";

@@ -576,4 +576,29 @@ describe("threadIntelCodec", () => {
     expect(askParsed).not.toBeNull();
     expect(askParsed!.answerSummary).toBe("Real answer.");
   });
+
+  it("parses whole-line bold directives that contain inner bold emphasis without breaking multi-span prose rejection", () => {
+    const parsed = parseTopicInsightsOutput(
+      [
+        "**HEALTH: stalled**",
+        "**SUMMARY: Fix **auth** regression before **Friday** cutoff**",
+        "__DECISION: Ship __v2__ behind a flag__",
+        "**Summary: Q4 Notes** see **appendix**",
+        "THREAD: t-savings | core | in_progress | pin_now | Savings thread | Open PR",
+      ].join("\n"),
+      candidates,
+      {
+        topic: "auth",
+        lens: "pm_overview",
+        modelLabel: "claude-haiku-5-5",
+        generatedAt: "2026-12-07T19:00:00.000Z",
+        durationMs: 120,
+        totalThreadsScanned: 2,
+      },
+    );
+    expect(parsed).not.toBeNull();
+    expect(parsed!.healthSignal).toBe("stalled");
+    expect(parsed!.executiveSummary).toBe("Fix **auth** regression before **Friday** cutoff");
+    expect(parsed!.decisionsNeeded.map((d) => d.question)).toEqual(["Ship __v2__ behind a flag"]);
+  });
 });

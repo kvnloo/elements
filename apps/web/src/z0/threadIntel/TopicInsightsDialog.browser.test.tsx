@@ -312,4 +312,86 @@ describe("TopicInsightsDialogHost", () => {
       includeArchived: true,
     });
   });
+
+  it("clears stale excludedThreadIds when switching to a different topic via lens pill or filter toggle", async () => {
+    using _reset = setup();
+    await getTranslationsSnapshot(DEFAULT_LOCALE);
+    const base = makeSampleResult();
+    mocks.nextInsightsResult = {
+      ...base,
+      threads: [
+        ...base.threads,
+        {
+          ...base.threads[0]!,
+          threadId: ThreadId.make("t-drop"),
+          title: "Drop thread",
+        },
+      ],
+    };
+    openTopicInsightsDialog({ topic: "voice", environmentId: EnvironmentId.make("env-1") });
+
+    await using screen = await render(
+      <GTProvider locale={DEFAULT_LOCALE}>
+        <TopicInsightsDialogHost />
+      </GTProvider>,
+      { router: false, locale: false },
+    );
+    await flushMicrotasks();
+    expect(mocks.runInsightsCalls).toHaveLength(1);
+
+    // Open Context Pool, exclude "Drop thread", and re-synthesize so excludedThreadIds contains "t-drop".
+    const contextPoolBtn = Array.from(document.body.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("Context Pool"),
+    );
+    expect(contextPoolBtn).toBeTruthy();
+    await act(async () => {
+      contextPoolBtn!.click();
+    });
+    const dropCheckbox = document.body.querySelector<HTMLElement>(
+      '[aria-label="Include Drop thread in context"]',
+    );
+    expect(dropCheckbox).toBeTruthy();
+    await act(async () => {
+      dropCheckbox!.click();
+    });
+    const resynthesizeBtn = Array.from(document.body.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("Re-synthesize"),
+    );
+    expect(resynthesizeBtn).toBeTruthy();
+    await act(async () => {
+      resynthesizeBtn!.click();
+    });
+    await flushMicrotasks();
+    expect(mocks.runInsightsCalls).toHaveLength(2);
+    expect(mocks.runInsightsCalls[1]!.input.excludeThreadIds).toEqual(["t-drop"]);
+
+    // Switching lenses on the SAME topic preserves excludedThreadIds.
+    const consolidateBtn = Array.from(document.body.querySelectorAll("button")).find(
+      (button) => button.textContent?.trim() === "Consolidate",
+    );
+    expect(consolidateBtn).toBeTruthy();
+    await act(async () => {
+      consolidateBtn!.click();
+    });
+    await flushMicrotasks();
+    expect(mocks.runInsightsCalls).toHaveLength(3);
+    expect(mocks.runInsightsCalls[2]!.input.topic).toBe("voice");
+    expect(mocks.runInsightsCalls[2]!.input.excludeThreadIds).toEqual(["t-drop"]);
+
+    // Now edit the topic input to a completely different topic and click a Lens pill.
+    const input = screen.getByTestId("topic-insights-input");
+    await input.fill("billing");
+    const diamondsBtn = Array.from(document.body.querySelectorAll("button")).find(
+      (button) => button.textContent?.trim() === "Diamonds",
+    );
+    expect(diamondsBtn).toBeTruthy();
+    await act(async () => {
+      diamondsBtn!.click();
+    });
+    await flushMicrotasks();
+
+    expect(mocks.runInsightsCalls).toHaveLength(4);
+    expect(mocks.runInsightsCalls[3]!.input.topic).toBe("billing");
+    expect(mocks.runInsightsCalls[3]!.input.excludeThreadIds ?? []).toEqual([]);
+  });
 });
