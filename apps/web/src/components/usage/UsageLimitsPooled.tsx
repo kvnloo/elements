@@ -327,7 +327,7 @@ function ActiveSegmentPopover({
   const available = pools.some((pool) =>
     displayLimitWindows(pool).some((window) => {
       const groups = window.groups?.length ? window.groups : undefined;
-      if (Boolean(groups) !== Boolean(payload.groupLabel)) return false;
+      if (Boolean(groups) !== (payload.groupLabel !== undefined)) return false;
       if (groups) {
         if (groupedScopeKey(groups) !== payload.groupedScopeKey) return false;
         if (payload.fromGroupedLegend && groups.every((group) => group.columns.length <= 1)) {

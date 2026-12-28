@@ -1650,3 +1650,86 @@ describe("external usage links", () => {
     expect(collectLimitNotices(presentations)).toHaveLength(notices);
   });
 });
+
+describe("antigravity unknown custom window grouping", () => {
+  it("falls back to the window key when an unknown non-hyphenated Antigravity window has an empty label", () => {
+    const customAccount = provider({
+      driver: ProviderDriverKind.make("antigravity"),
+      instanceId: ProviderInstanceId.make("antigravity"),
+      displayName: "Antigravity One",
+      usageLimits: {
+        checkedAt: "2026-09-03T11:00:00.000Z",
+        windows: [
+          {
+            id: "gemini-5h",
+            kind: "session",
+            label: "Session",
+            usedPercent: 30,
+            windowDurationMins: 5 * 60,
+          },
+          {
+            id: "custom",
+            kind: "session",
+            label: "   ",
+            usedPercent: 20,
+            windowDurationMins: 5 * 60,
+          },
+        ],
+      },
+    });
+    const presentations = new Map([
+      [
+        EnvironmentId.make("env-a"),
+        {
+          entry: { target: { label: "Local" } },
+          serverConfig: { providers: [customAccount] },
+        },
+      ],
+    ]);
+    const pools = collectLimitPools(collectLimitAccounts(presentations), now);
+    const groups = pools[0]?.windows[0]?.groups ?? [];
+    expect(groups.map((group) => ({ id: group.id, label: group.label }))).toEqual([
+      { id: "gemini", label: "Gemini" },
+      { id: "custom", label: "custom" },
+    ]);
+  });
+
+  it("omits the leading separator in findLimitPoolMember when a group label is empty", () => {
+    const blankAccount = provider({
+      driver: ProviderDriverKind.make("antigravity"),
+      instanceId: ProviderInstanceId.make("antigravity"),
+      displayName: "Antigravity One",
+      usageLimits: {
+        checkedAt: "2026-09-03T11:00:00.000Z",
+        windows: [
+          {
+            id: "gemini-5h",
+            kind: "session",
+            label: "Session",
+            usedPercent: 30,
+            windowDurationMins: 5 * 60,
+          },
+          {
+            id: "",
+            kind: "session",
+            label: "",
+            usedPercent: 20,
+            windowDurationMins: 5 * 60,
+          },
+        ],
+      },
+    });
+    const presentations = new Map([
+      [
+        EnvironmentId.make("env-a"),
+        {
+          entry: { target: { label: "Local" } },
+          serverConfig: { providers: [blankAccount] },
+        },
+      ],
+    ]);
+    const accounts = collectLimitAccounts(presentations);
+    const pools = collectLimitPools(accounts, now);
+    expect(findLimitPoolMember(pools, accounts[0]!, "", "session").title).toBe("Session");
+  });
+});

@@ -715,7 +715,9 @@ function PoolWindowRow({
                       accessibilityRole="button"
                       accessibilityLabel={legendAccessibilityLabel(
                         index,
-                        `${group.label} · ${accountName(account, m)}`,
+                        group.label
+                          ? `${group.label} · ${accountName(account, m)}`
+                          : accountName(account, m),
                         remaining,
                         reset?.full,
                         credits,

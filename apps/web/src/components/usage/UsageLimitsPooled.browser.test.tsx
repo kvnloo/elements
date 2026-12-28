@@ -441,3 +441,127 @@ it("unmounts an open grouped popover when its trigger disappears on live transit
     .hover();
   await expect.poll(() => dialog()?.textContent).toContain("70%");
 });
+
+it("keeps the popover open and labels an unknown non-hyphenated Antigravity window with an empty label", async () => {
+  const base = antigravity({
+    instanceId: "antigravity",
+    displayName: "Antigravity One",
+    email: "one@example.com",
+    geminiSessionUsed: 30,
+    claudeSessionUsed: 10,
+    geminiWeeklyUsed: 40,
+    claudeWeeklyUsed: 20,
+  });
+  const withCustom: ServerProvider = {
+    ...base,
+    usageLimits: {
+      checkedAt: "2026-01-01T00:00:00.000Z",
+      windows: [
+        {
+          id: "gemini-5h",
+          kind: "session",
+          label: "Session",
+          usedPercent: 30,
+          windowDurationMins: 5 * 60,
+        },
+        {
+          id: "custom",
+          kind: "session",
+          label: "",
+          usedPercent: 20,
+          windowDurationMins: 5 * 60,
+        },
+      ],
+    },
+  };
+
+  await using screen = await render(
+    <RegistryContext.Provider value={appAtomRegistry}>
+      <div className="w-[360px]">
+        <UsageLimitsPooled
+          now={now}
+          presentations={
+            new Map([
+              [
+                EnvironmentId.make("primary"),
+                {
+                  entry: { target: { label: "Local" } },
+                  serverConfig: { providers: [withCustom] },
+                },
+              ],
+            ])
+          }
+        />
+      </div>
+    </RegistryContext.Provider>,
+  );
+
+  // Open the shared popover on Gemini first, then move to the custom segment.
+  await screen.getByRole("button", { name: /Gemini · Antigravity One: 70% left/ }).hover();
+  await expect.poll(() => page.getByRole("dialog").query()?.textContent).toContain("Gemini");
+
+  await screen.getByRole("button", { name: /Antigravity One: 80% left/ }).hover();
+  await expect.poll(() => page.getByRole("dialog").query()?.textContent).toContain("80%");
+  await expect.poll(() => page.getByRole("dialog").query()?.textContent).toContain("custom");
+});
+
+it("keeps the popover open when opening a grouped segment whose group label is empty", async () => {
+  const base = antigravity({
+    instanceId: "antigravity",
+    displayName: "Antigravity One",
+    email: "one@example.com",
+    geminiSessionUsed: 30,
+    claudeSessionUsed: 10,
+    geminiWeeklyUsed: 40,
+    claudeWeeklyUsed: 20,
+  });
+  const withBlankGroup: ServerProvider = {
+    ...base,
+    usageLimits: {
+      checkedAt: "2026-01-01T00:00:00.000Z",
+      windows: [
+        {
+          id: "gemini-5h",
+          kind: "session",
+          label: "Session",
+          usedPercent: 30,
+          windowDurationMins: 5 * 60,
+        },
+        {
+          id: "",
+          kind: "session",
+          label: "",
+          usedPercent: 20,
+          windowDurationMins: 5 * 60,
+        },
+      ],
+    },
+  };
+
+  await using screen = await render(
+    <RegistryContext.Provider value={appAtomRegistry}>
+      <div className="w-[360px]">
+        <UsageLimitsPooled
+          now={now}
+          presentations={
+            new Map([
+              [
+                EnvironmentId.make("primary"),
+                {
+                  entry: { target: { label: "Local" } },
+                  serverConfig: { providers: [withBlankGroup] },
+                },
+              ],
+            ])
+          }
+        />
+      </div>
+    </RegistryContext.Provider>,
+  );
+
+  const blankTrigger = screen.getByRole("button", { name: /Antigravity One: 80% left/ });
+  await blankTrigger.click();
+  await expect.poll(() => blankTrigger.element().hasAttribute("data-popup-open")).toBe(true);
+  await expect.poll(() => page.getByRole("dialog").query()?.hasAttribute("data-open")).toBe(true);
+  expect(page.getByRole("dialog").query()?.textContent).toContain("80%");
+});
