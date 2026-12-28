@@ -1,5 +1,5 @@
 import * as Haptics from "expo-haptics";
-import { useLayoutEffect, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Keyboard, View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
@@ -14,17 +14,24 @@ import Animated, {
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
+import {
+  canStartSwipeLeave,
+  resolveDragLabelPresentation,
+  resolveSwipeAnimationOutcome,
+  resolveSwipeDragTranslation,
+  resolveSwipeLeaveDistance,
+  resolveSwipeRelease,
+  runSwipeCardFinish,
+  type SwipeSide,
+  type SwipeTone,
+} from "./swipe-card-logic";
 
 const TIMING = { duration: 180, reduceMotion: ReduceMotion.System } as const;
-/** How much of the card's width a slow drag must cover, so a stray touch decides nothing. */
-const COMMIT_FRACTION = 0.35;
-const FLICK_VELOCITY = 900;
-const FLICK_FRACTION = 0.15;
 
 export interface SwipeAction {
   /** Shown on the card while it is dragged, before anything is decided. */
   readonly label: string;
-  readonly tone: "good" | "bad" | "neutral";
+  readonly tone: SwipeTone;
   /** Off, the card only leans that way and shows the label, which then says why. */
   readonly enabled: boolean;
   /** Resolves false when the card must come back. */
@@ -49,34 +56,60 @@ export function SwipeCard(props: {
     readonly tone: "primary" | "secondary";
     readonly disabled?: boolean;
     /** Sends the card off to that side, or acts where it is. */
-    readonly action: "left" | "right" | (() => void);
+    readonly action: SwipeSide | (() => void);
   }>;
 }) {
   const { left, right } = props;
   // From the moment a side is chosen, so nothing on the card changes while it leaves.
   const [sending, setSending] = useState(false);
+  const [leaveState, setLeaveState] = useState<{
+    readonly side: SwipeSide;
+    readonly label: string | null;
+  } | null>(null);
   const locked = sending || props.busy === true;
   const translation = useSharedValue(0);
   const width = useSharedValue(0);
+  const leaving = useSharedValue(false);
+  const mountedRef = useRef(true);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- cancels the Reanimated swipe on unmount
-  useLayoutEffect(() => () => cancelAnimation(translation), [translation]);
+  useLayoutEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      cancelAnimation(translation);
+    };
+  }, [translation]);
 
-  const begin = () => {
+  const begin = (side: SwipeSide, label: string | null = null) => {
     Keyboard.dismiss();
     setSending(true);
+    setLeaveState({ side, label });
   };
-  const finish = async (side: "left" | "right") => {
-    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
-    const gone = await (side === "right" ? right : left).run();
-    if (gone) return;
+  const resetAfterCancel = () => {
+    if (!mountedRef.current) return;
+    leaving.set(false);
     setSending(false);
+    setLeaveState(null);
     translation.set(withTiming(0, TIMING));
   };
-  const leave = (side: "left" | "right") => {
-    begin();
+  const finish = async (side: SwipeSide) => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => undefined);
+    const action = side === "right" ? right : left;
+    await runSwipeCardFinish({
+      run: action.run,
+      isMounted: () => mountedRef.current,
+      onReset: resetAfterCancel,
+    });
+  };
+  const leave = (side: SwipeSide, buttonLabel: string) => {
+    if (!canStartSwipeLeave(locked, leaving.get())) return;
+    leaving.set(true);
+    begin(side, buttonLabel);
+    const distance = resolveSwipeLeaveDistance(width.get());
     translation.set(
-      withTiming((side === "right" ? 1 : -1) * (width.get() + 24), TIMING, (finished) => {
-        if (finished) runOnJS(finish)(side);
+      withTiming((side === "right" ? 1 : -1) * distance, TIMING, (finished) => {
+        if (resolveSwipeAnimationOutcome(finished) === "finish") runOnJS(finish)(side);
+        else runOnJS(resetAfterCancel)();
       }),
     );
   };
@@ -87,25 +120,33 @@ export function SwipeCard(props: {
     activeOffsetX: [-16, 16],
     failOffsetY: [-14, 14],
     onUpdate: (event) => {
-      const enabled = event.translationX > 0 ? rightEnabled : leftEnabled;
-      translation.set(enabled ? event.translationX : event.translationX / 4);
+      const next = resolveSwipeDragTranslation({
+        leaving: leaving.value,
+        translationX: event.translationX,
+        leftEnabled,
+        rightEnabled,
+      });
+      if (next !== null) translation.set(next);
     },
     onDeactivate: (event) => {
-      const distance = Math.abs(event.translationX);
-      const side = event.translationX > 0 ? "right" : "left";
-      const flicked =
-        distance > width.value * FLICK_FRACTION &&
-        Math.abs(event.velocityX) > FLICK_VELOCITY &&
-        event.translationX * event.velocityX > 0;
-      if (
-        !event.canceled &&
-        (side === "right" ? rightEnabled : leftEnabled) &&
-        (distance > width.value * COMMIT_FRACTION || flicked)
-      ) {
-        runOnJS(begin)();
+      const outcome = resolveSwipeRelease({
+        leaving: leaving.value,
+        canceled: event.canceled,
+        cardWidth: width.value,
+        translationX: event.translationX,
+        velocityX: event.velocityX,
+        leftEnabled,
+        rightEnabled,
+      });
+      if (outcome.kind === "ignore") return;
+      if (outcome.kind === "commit") {
+        leaving.value = true;
+        const { side, targetX } = outcome;
+        runOnJS(begin)(side);
         translation.set(
-          withTiming((side === "right" ? 1 : -1) * (width.value + 24), TIMING, (finished) => {
-            if (finished) runOnJS(finish)(side);
+          withTiming(targetX, TIMING, (finished) => {
+            if (resolveSwipeAnimationOutcome(finished) === "finish") runOnJS(finish)(side);
+            else runOnJS(resetAfterCancel)();
           }),
         );
       } else {
@@ -145,8 +186,18 @@ export function SwipeCard(props: {
             style={cardStyle}
           >
             {props.children}
-            <DragLabel action={right} side="left" style={rightStyle} />
-            <DragLabel action={left} side="right" style={leftStyle} />
+            <DragLabel
+              action={right}
+              overrideLabel={leaveState?.side === "right" ? leaveState.label : null}
+              side="left"
+              style={rightStyle}
+            />
+            <DragLabel
+              action={left}
+              overrideLabel={leaveState?.side === "left" ? leaveState.label : null}
+              side="right"
+              style={leftStyle}
+            />
           </Animated.View>
         </GestureDetector>
       </View>
@@ -158,7 +209,7 @@ export function SwipeCard(props: {
               tone={tone}
               fullWidth
               disabled={locked || disabled === true}
-              onPress={() => (typeof action === "string" ? leave(action) : action())}
+              onPress={() => (typeof action === "string" ? leave(action, label) : action())}
             />
           </View>
         ))}
@@ -169,10 +220,17 @@ export function SwipeCard(props: {
 
 function DragLabel(props: {
   readonly action: SwipeAction;
-  readonly side: "left" | "right";
+  readonly overrideLabel: string | null;
+  readonly side: SwipeSide;
   readonly style: ReturnType<typeof useAnimatedStyle>;
 }) {
-  const [surface, text] = TONE_CLASS_NAMES[props.action.enabled ? props.action.tone : "neutral"];
+  const { label, tone } = resolveDragLabelPresentation({
+    actionLabel: props.action.label,
+    actionTone: props.action.tone,
+    actionEnabled: props.action.enabled,
+    overrideLabel: props.overrideLabel,
+  });
+  const [surface, text] = TONE_CLASS_NAMES[tone];
   return (
     <Animated.View
       pointerEvents="none"
@@ -181,7 +239,7 @@ function DragLabel(props: {
       className={`absolute top-3 ${props.side === "left" ? "left-3" : "right-3"} rounded-full px-4 py-2 ${surface}`}
       style={props.style}
     >
-      <Text className={`font-t3-bold text-base ${text}`}>{props.action.label}</Text>
+      <Text className={`font-t3-bold text-base ${text}`}>{label}</Text>
     </Animated.View>
   );
 }
