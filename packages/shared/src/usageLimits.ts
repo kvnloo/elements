@@ -692,9 +692,10 @@ function antigravityWindowGroup(window: Pick<ServerProviderUsageWindow, "id" | "
   const label = rawLabel.toLowerCase();
   const rawLabelGroup = rawLabel.match(/^(.+?)(?: · .+| session| weekly| monthly)$/i)?.[1]?.trim();
   const labelGroup = rawLabelGroup?.toLowerCase();
-  const idPrefix = window.id.match(/^(.+)-[^-]+$/)?.[1]?.toLowerCase();
+  const trimmedId = window.id.trim();
+  const idPrefix = trimmedId.match(/^(.+)-[^-]+$/)?.[1]?.toLowerCase();
   const key =
-    idPrefix ?? (labelGroup !== "antigravity" ? labelGroup : null) ?? window.id.toLowerCase();
+    idPrefix ?? (labelGroup !== "antigravity" ? labelGroup : null) ?? trimmedId.toLowerCase();
   if (
     idPrefix === "3p" ||
     idPrefix?.startsWith("3p-") ||
@@ -721,7 +722,7 @@ function antigravityWindowGroup(window: Pick<ServerProviderUsageWindow, "id" | "
     label:
       (labelGroup && labelGroup !== "antigravity" ? rawLabelGroup : undefined) ??
       idPrefix ??
-      rawLabel,
+      (rawLabel || key),
   };
 }
 
@@ -970,7 +971,12 @@ export function findLimitPoolMember(
     pool,
     member,
     window: member?.window,
-    title: group && pool ? `${group.label} · ${pool.label}` : member?.window.label,
+    title:
+      group && pool
+        ? group.label
+          ? `${group.label} · ${pool.label}`
+          : pool.label
+        : member?.window.label,
     reset: member ? pool?.resets.find((candidate) => candidate.member === member) : undefined,
   };
 }
