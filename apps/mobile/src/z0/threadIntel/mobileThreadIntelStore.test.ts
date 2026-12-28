@@ -10,6 +10,8 @@ import {
   buildMobileFilteredBrief,
   closeMobileTopicInsights,
   openMobileTopicInsights,
+  resolveMobileThreadIntelScopeTarget,
+  shouldAutoStartMobileTopicInsights,
   triggerMobileAskAiSearch,
 } from "./mobileThreadIntelStore";
 
@@ -97,5 +99,52 @@ describe("mobileThreadIntelStore", () => {
     });
     closeMobileTopicInsights();
     expect(true).toBe(true);
+  });
+
+  it("gates mobile auto-start on canRunInsights and aligns scope environment with scoped projects", () => {
+    const envA = EnvironmentId.make("env-a");
+    const envB = EnvironmentId.make("env-b");
+    const projA = ProjectId.make("proj-a");
+    const projB = ProjectId.make("proj-b");
+
+    expect(
+      shouldAutoStartMobileTopicInsights({
+        topic: "voice",
+        environmentId: envA,
+        canRunInsights: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldAutoStartMobileTopicInsights({
+        topic: "voice",
+        environmentId: envA,
+        canRunInsights: true,
+      }),
+    ).toBe(true);
+
+    expect(
+      resolveMobileThreadIntelScopeTarget({
+        preferredEnvironmentId: envA,
+        connectedEnvironmentIds: [envA, envB],
+        scopedProjectRefs: [{ environmentId: envB, projectId: projB }],
+      }),
+    ).toEqual({
+      environmentId: envB,
+      projectIds: [projB],
+    });
+
+    expect(
+      resolveMobileThreadIntelScopeTarget({
+        preferredEnvironmentId: envA,
+        connectedEnvironmentIds: [envA, envB],
+        scopedProjectRefs: [
+          { environmentId: envA, projectId: projA },
+          { environmentId: envB, projectId: projB },
+        ],
+      }),
+    ).toEqual({
+      environmentId: envA,
+      projectIds: [projA],
+    });
   });
 });

@@ -143,3 +143,66 @@ export function buildMobileFilteredBrief(
   );
   return lines.join("\n");
 }
+
+export function shouldAutoStartMobileTopicInsights(input: {
+  readonly topic: string;
+  readonly environmentId: EnvironmentId | null;
+  readonly canRunInsights: boolean;
+}): boolean {
+  return input.topic.trim().length >= 2 && input.environmentId !== null && input.canRunInsights;
+}
+
+export function resolveMobileThreadIntelScopeTarget(input: {
+  readonly preferredEnvironmentId: EnvironmentId | null;
+  readonly connectedEnvironmentIds: ReadonlyArray<EnvironmentId>;
+  readonly scopedProjectRefs: ReadonlyArray<{
+    readonly environmentId: EnvironmentId;
+    readonly projectId: ProjectId;
+  }>;
+}): {
+  readonly environmentId: EnvironmentId | null;
+  readonly projectIds: ReadonlyArray<ProjectId> | undefined;
+} {
+  const connectedSet = new Set(input.connectedEnvironmentIds);
+  const fallbackEnvironmentId =
+    (input.preferredEnvironmentId &&
+    (connectedSet.size === 0 || connectedSet.has(input.preferredEnvironmentId))
+      ? input.preferredEnvironmentId
+      : null) ??
+    input.connectedEnvironmentIds[0] ??
+    input.preferredEnvironmentId ??
+    null;
+
+  if (input.scopedProjectRefs.length === 0) {
+    return { environmentId: fallbackEnvironmentId, projectIds: undefined };
+  }
+
+  const preferredMatches =
+    fallbackEnvironmentId !== null
+      ? input.scopedProjectRefs.filter((ref) => ref.environmentId === fallbackEnvironmentId)
+      : [];
+  if (preferredMatches.length > 0) {
+    return {
+      environmentId: fallbackEnvironmentId,
+      projectIds: [...new Set(preferredMatches.map((ref) => ref.projectId))],
+    };
+  }
+
+  const connectedScopedRef =
+    connectedSet.size > 0
+      ? input.scopedProjectRefs.find((ref) => connectedSet.has(ref.environmentId))
+      : undefined;
+  const chosenEnvironmentId =
+    connectedScopedRef?.environmentId ?? input.scopedProjectRefs[0]!.environmentId;
+  const matchedProjectIds = [
+    ...new Set(
+      input.scopedProjectRefs
+        .filter((ref) => ref.environmentId === chosenEnvironmentId)
+        .map((ref) => ref.projectId),
+    ),
+  ];
+  return {
+    environmentId: chosenEnvironmentId,
+    projectIds: matchedProjectIds.length > 0 ? matchedProjectIds : undefined,
+  };
+}

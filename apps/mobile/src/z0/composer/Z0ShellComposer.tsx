@@ -42,6 +42,7 @@ import {
 } from "./attachedThreadStore";
 import { AttachedComposer } from "./AttachedComposer";
 import { clearActiveSpark, useActiveSpark } from "../sparks/sparkContextStore";
+import { resolveMobileThreadIntelScopeTarget } from "../threadIntel/mobileThreadIntelStore";
 
 /**
  * The one permanent composer under every shell page (Dash MainScreen).
@@ -92,6 +93,30 @@ export function Z0ShellComposer() {
     environments.find((environment) => environment.connectionState === "connected")
       ?.environmentId ??
     null;
+  const threadIntelConnectedEnvironmentIds = useMemo(
+    () =>
+      options.selectedEnvironmentId === null
+        ? environments
+            .filter((environment) => environment.connectionState === "connected")
+            .map((environment) => environment.environmentId)
+        : environments.some(
+              (environment) =>
+                environment.environmentId === options.selectedEnvironmentId &&
+                environment.connectionState === "connected",
+            )
+          ? [options.selectedEnvironmentId]
+          : [],
+    [environments, options.selectedEnvironmentId],
+  );
+  const threadIntelScope = useMemo(
+    () =>
+      resolveMobileThreadIntelScopeTarget({
+        preferredEnvironmentId: environmentId,
+        connectedEnvironmentIds: threadIntelConnectedEnvironmentIds,
+        scopedProjectRefs: selectedProjectScope?.projectRefs ?? [],
+      }),
+    [environmentId, selectedProjectScope, threadIntelConnectedEnvironmentIds],
+  );
   const activeEnvLabel =
     environments.find((environment) => environment.environmentId === environmentId)?.label ??
     "Studio";
@@ -326,6 +351,8 @@ export function Z0ShellComposer() {
     <>
       <AttachedComposer
         environmentId={environmentId}
+        threadIntelEnvironmentId={threadIntelScope.environmentId}
+        threadIntelProjectIds={threadIntelScope.projectIds}
         projects={projects}
         selectedProjectKey={selectedProjectKey}
         attachedThread={liveAttached}

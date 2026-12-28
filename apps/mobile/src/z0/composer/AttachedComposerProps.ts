@@ -1,4 +1,4 @@
-import type { EnvironmentId, SparkItem } from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, SparkItem } from "@t3tools/contracts";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 
 import type { ActiveFilterPill } from "../filters/ActiveFilterStrip";
@@ -8,6 +8,10 @@ import type { ShellName } from "./homeComposerIntent";
 
 export interface AttachedComposerProps {
   readonly environmentId: EnvironmentId | null;
+  /** Resolved environment target for thread-intel actions (may follow the active project scope). */
+  readonly threadIntelEnvironmentId?: EnvironmentId | null;
+  /** Scoped project IDs belonging to threadIntelEnvironmentId for Topic PM synthesis. */
+  readonly threadIntelProjectIds?: ReadonlyArray<ProjectId> | undefined;
   readonly projects: ReadonlyArray<EnvironmentProject>;
   readonly selectedProjectKey: string | null;
   /** Opens a draft screen when immediate send cannot resolve a model yet. */

@@ -38,6 +38,7 @@ import { SPARK_GOLD_DARK, SPARK_GOLD_LIGHT } from "../sparks/sparksHelpers";
 import {
   buildMobileFilteredBrief,
   closeMobileTopicInsights,
+  shouldAutoStartMobileTopicInsights,
   useMobileThreadIntelStore,
 } from "./mobileThreadIntelStore";
 
@@ -127,12 +128,18 @@ function Z0TopicInsightsSheetInner(
         ? "consolidate"
         : "priorities",
   );
-  const [loading, setLoading] = useState(initialTopic.trim().length >= 2 && environmentId !== null);
+  const canAutoStart = shouldAutoStartMobileTopicInsights({
+    topic: initialTopic,
+    environmentId,
+    canRunInsights,
+  });
+  const [loading, setLoading] = useState(canAutoStart);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ThreadIntelTopicInsightsResult | null>(null);
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<string>>(new Set());
   const [excludedIds, setExcludedIds] = useState<ReadonlySet<string>>(new Set());
   const seqRef = useRef(0);
+  const autoStartedRef = useRef(false);
 
   useHardwareBack(true, () => {
     closeMobileTopicInsights();
@@ -191,21 +198,45 @@ function Z0TopicInsightsSheetInner(
   };
 
   const runInitialAnalysis = useEffectEvent(() => {
-    if (initialTopic.trim().length < 2 || !environmentId) return;
-    queueMicrotask(() => {
-      void execute({
-        topicText: initialTopic,
-        nextLens: initialLens,
-        nextSettled: true,
-        includeThreadIds: request?.includeThreadIds,
-      });
+    if (seqRef.current > 0) return;
+    if (topic.trim().length < 2 || !environmentId || !canRunInsights) {
+      setLoading(false);
+      return;
+    }
+    void execute({
+      topicText: topic,
+      nextLens: lens,
+      nextSettled: includeSettled,
+      includeThreadIds: request?.includeThreadIds,
     });
   });
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- launches initial topic analysis RPC when the keyed sheet mounts
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- launches initial topic analysis RPC once permission and environment are ready, and clears eager loading if permission revokes before start
   useEffect(() => {
-    runInitialAnalysis();
-  }, []);
+    if (!canAutoStart) {
+      if (seqRef.current === 0) {
+        setLoading(false);
+      }
+      return;
+    }
+    if (autoStartedRef.current || seqRef.current > 0) {
+      return;
+    }
+    let cancelled = false;
+    let started = false;
+    autoStartedRef.current = true;
+    queueMicrotask(() => {
+      if (cancelled || seqRef.current > 0) return;
+      started = true;
+      runInitialAnalysis();
+    });
+    return () => {
+      cancelled = true;
+      if (!started && seqRef.current === 0) {
+        autoStartedRef.current = false;
+      }
+    };
+  }, [canAutoStart]);
 
   const threadById = new Map<string, ThreadIntelTopicThread>(
     (result?.threads ?? []).map((t) => [t.threadId, t]),
@@ -401,13 +432,14 @@ function Z0TopicInsightsSheetInner(
               placeholder={gt`Topic (e.g. voice, search, diamonds)…`}
               placeholderTextColor={muted}
               returnKeyType="search"
-              onSubmitEditing={() =>
+              onSubmitEditing={() => {
+                setExcludedIds(new Set());
                 void execute({
                   topicText: topic,
                   nextLens: lens,
                   nextSettled: includeSettled,
-                })
-              }
+                });
+              }}
               style={{
                 flex: 1,
                 minHeight: 44,
@@ -524,6 +556,7 @@ function Z0TopicInsightsSheetInner(
                     topicText: topic,
                     nextLens: lens,
                     nextSettled: next,
+                    excludeThreadIds: [...excludedIds] as ThreadId[],
                   });
                 }
               }}

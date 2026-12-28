@@ -176,6 +176,82 @@ interface ParsedAskPayload {
   readonly matches: ReadonlyArray<ParsedAskMatch>;
 }
 
+function stripOuterBracketsIfWrapped(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) return trimmed;
+  let depth = 0;
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const ch = trimmed[i];
+    if (ch === "[") {
+      depth += 1;
+    } else if (ch === "]") {
+      depth -= 1;
+      if (depth === 0 && i < trimmed.length - 1) return trimmed;
+      if (depth < 0) return trimmed;
+    }
+  }
+  return depth === 0 ? trimmed.slice(1, -1).trim() : trimmed;
+}
+
+const BOLD_DIRECTIVE_PREFIX_RE =
+  /^(\*\*|__)(HEALTH|SUMMARY|TOPIC|MATCH|THREAD|DIAMOND|CONSOLIDATE|PRIORITY|DECISION)(?:\s*:\s*\1\s*|\1\s*:\s*)(?=\S)/i;
+const WHOLE_LINE_BOLD_DIRECTIVE_RE =
+  /^(\*\*|__)((?:HEALTH|SUMMARY|TOPIC|MATCH|THREAD|DIAMOND|CONSOLIDATE|PRIORITY|DECISION)\s*:\s*\S.*?)\1$/i;
+
+function stripOuterDelimiterIfWrapped(raw: string, delimiter: string): string {
+  const trimmed = raw.trim();
+  if (
+    trimmed.length <= delimiter.length * 2 ||
+    !trimmed.startsWith(delimiter) ||
+    !trimmed.endsWith(delimiter)
+  ) {
+    return trimmed;
+  }
+  const inner = trimmed.slice(delimiter.length, -delimiter.length);
+  return inner.includes(delimiter) ? trimmed : inner.trim();
+}
+
+function normalizeDirectiveLine(rawLine: string): string {
+  let line = rawLine.trim();
+  if (!line || line.startsWith("```")) return "";
+  for (let i = 0; i < 6; i += 1) {
+    const next = line
+      .replace(/^(?:>\s*)+/, "")
+      .replace(/^#{1,6}\s+/, "")
+      .replace(/^(?:[-*•]+|\d+[.)])\s+/, "")
+      .trim();
+    if (next === line) break;
+    line = next;
+  }
+  if (!line || line.startsWith("```")) return "";
+  const prefixNormalized = line.replace(BOLD_DIRECTIVE_PREFIX_RE, "$2: ");
+  if (prefixNormalized !== line) {
+    return prefixNormalized.trim();
+  }
+  const wholeLineMatch = WHOLE_LINE_BOLD_DIRECTIVE_RE.exec(line);
+  if (wholeLineMatch?.[1] && wholeLineMatch[2] && !wholeLineMatch[2].includes(wholeLineMatch[1])) {
+    return wholeLineMatch[2].replace(/^([A-Z]+)\s*:\s*/i, "$1: ").trim();
+  }
+  return line;
+}
+
+function normalizeThreadIdToken(raw: string | undefined): string {
+  if (!raw) return "";
+  let cleaned = raw.trim();
+  for (let i = 0; i < 6; i += 1) {
+    let next = stripOuterBracketsIfWrapped(cleaned);
+    next = stripOuterDelimiterIfWrapped(next, "**");
+    next = stripOuterDelimiterIfWrapped(next, "__");
+    next = stripOuterDelimiterIfWrapped(next, "`");
+    next = stripOuterDelimiterIfWrapped(next, '"');
+    next = stripOuterDelimiterIfWrapped(next, "'");
+    next = next.replace(/^id\s*=\s*/i, "").trim();
+    if (next === cleaned) break;
+    cleaned = next;
+  }
+  return cleaned;
+}
+
 function tryParseAskJson(raw: string): ParsedAskPayload | null {
   const trimmed = raw
     .trim()
@@ -195,12 +271,13 @@ function tryParseAskJson(raw: string): ParsedAskPayload | null {
     for (const item of parsed.matches) {
       if (typeof item !== "object" || item === null) continue;
       const entry = item as Record<string, unknown>;
-      const threadId =
+      const threadId = normalizeThreadIdToken(
         typeof entry.threadId === "string"
-          ? entry.threadId.trim()
+          ? entry.threadId
           : typeof entry.id === "string"
-            ? entry.id.trim()
-            : "";
+            ? entry.id
+            : "",
+      );
       if (!threadId) continue;
       const confidence = clamp(Number(entry.confidence ?? 0.75), 0.05, 1);
       const why =
@@ -257,10 +334,13 @@ export function parseAskSearchOutput(
     parsedMatches.push(...jsonParsed.matches);
   } else {
     for (const rawLine of rawText.split(/\r?\n/)) {
-      const line = rawLine.trim();
+      const line = normalizeDirectiveLine(rawLine);
       if (!line) continue;
       if (/^SUMMARY:/i.test(line)) {
-        summary = collapseWhitespace(line.replace(/^SUMMARY:\s*/i, ""));
+        const nextSummary = collapseWhitespace(line.replace(/^SUMMARY:\s*/i, ""));
+        if (nextSummary) {
+          summary = nextSummary;
+        }
       } else if (/^TOPIC:/i.test(line)) {
         const topicValue = collapseWhitespace(line.replace(/^TOPIC:\s*/i, ""));
         if (topicValue && topicValue.toLowerCase() !== "none" && topicValue !== "-") {
@@ -269,7 +349,7 @@ export function parseAskSearchOutput(
       } else if (/^MATCH:/i.test(line)) {
         const body = line.replace(/^MATCH:\s*/i, "");
         const parts = body.split("|").map((p) => p.trim());
-        const threadId = (parts[0] ?? "").replace(/^id=/i, "").trim();
+        const threadId = normalizeThreadIdToken(parts[0]);
         if (!threadId) continue;
         const confidence = clamp(Number.parseFloat(parts[1] ?? "0.75") || 0.75, 0.05, 1);
         const why = collapseWhitespace(parts.slice(2).join(" | "));
@@ -440,15 +520,71 @@ export function buildTopicInsightsPrompt(input: {
   ].join("\n");
 }
 
+function splitThreadIdListTokens(raw: string): string[] {
+  const tokens: string[] = [];
+  let current = "";
+  let bracketDepth = 0;
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i]!;
+    if (ch === "[") {
+      bracketDepth += 1;
+      current += ch;
+      continue;
+    }
+    if (ch === "]") {
+      if (bracketDepth > 0) bracketDepth -= 1;
+      current += ch;
+      continue;
+    }
+    if (bracketDepth === 0 && (ch === "," || ch === ";" || /\s/.test(ch))) {
+      if (current.trim()) tokens.push(current.trim());
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  if (current.trim()) tokens.push(current.trim());
+  return tokens;
+}
+
 function parseThreadIdList(raw: string | undefined, validIds: ReadonlySet<string>): ThreadId[] {
-  if (!raw || raw.trim().toLowerCase() === "none" || raw.trim() === "-") return [];
+  if (!raw) return [];
+  let trimmed = raw.trim();
+  for (let i = 0; i < 4; i += 1) {
+    let next = stripOuterDelimiterIfWrapped(trimmed, "`");
+    next = stripOuterDelimiterIfWrapped(next, "**");
+    next = stripOuterDelimiterIfWrapped(next, "__");
+    next = stripOuterDelimiterIfWrapped(next, '"');
+    next = stripOuterDelimiterIfWrapped(next, "'");
+    next = stripOuterBracketsIfWrapped(next);
+    if (next === trimmed) break;
+    trimmed = next;
+  }
+  if (!trimmed || trimmed.toLowerCase() === "none" || trimmed === "-") return [];
   const out: ThreadId[] = [];
   const seen = new Set<string>();
-  for (const part of raw.split(/[,;\s]+/)) {
-    const cleaned = part.trim().replace(/^id=/i, "");
+  const recordIfValid = (token: string): boolean => {
+    const cleaned = normalizeThreadIdToken(token);
     if (cleaned && validIds.has(cleaned) && !seen.has(cleaned)) {
       seen.add(cleaned);
       out.push(cleaned as ThreadId);
+      return true;
+    }
+    return false;
+  };
+  for (const part of splitThreadIdListTokens(trimmed)) {
+    if (recordIfValid(part)) continue;
+    const unwrapped = stripOuterBracketsIfWrapped(part);
+    if (unwrapped !== part && /[,;\s]/.test(unwrapped)) {
+      for (const nested of splitThreadIdListTokens(unwrapped)) {
+        recordIfValid(nested);
+      }
+      continue;
+    }
+    if (/[,;\s]/.test(part)) {
+      for (const fallbackPart of part.split(/[,;\s]+/)) {
+        recordIfValid(fallbackPart);
+      }
     }
   }
   return out;
@@ -608,15 +744,21 @@ export function parseTopicInsightsOutput(
   const decisionsNeeded: ThreadIntelDecision[] = [];
 
   for (const rawLine of rawText.split(/\r?\n/)) {
-    const line = rawLine.trim();
+    const line = normalizeDirectiveLine(rawLine);
     if (!line) continue;
 
     if (/^HEALTH:/i.test(line)) {
-      healthSignal = pickEnum(line.replace(/^HEALTH:\s*/i, ""), VALID_HEALTH, "fragmented");
+      const rawHealth = line.replace(/^HEALTH:\s*/i, "").trim();
+      if (rawHealth) {
+        healthSignal = pickEnum(rawHealth, VALID_HEALTH, "fragmented");
+      }
       continue;
     }
     if (/^SUMMARY:/i.test(line)) {
-      executiveSummary = collapseWhitespace(line.replace(/^SUMMARY:\s*/i, ""));
+      const nextSummary = collapseWhitespace(line.replace(/^SUMMARY:\s*/i, ""));
+      if (nextSummary) {
+        executiveSummary = nextSummary;
+      }
       continue;
     }
     if (/^THREAD:/i.test(line)) {
@@ -624,7 +766,7 @@ export function parseTopicInsightsOutput(
         .replace(/^THREAD:\s*/i, "")
         .split("|")
         .map((p) => p.trim());
-      const threadId = (parts[0] ?? "").replace(/^id=/i, "").trim();
+      const threadId = normalizeThreadIdToken(parts[0]);
       const record = byId.get(threadId);
       if (!record || seenThreadIds.has(threadId)) continue;
       seenThreadIds.add(threadId);
@@ -695,7 +837,7 @@ export function parseTopicInsightsOutput(
         .map((p) => p.trim());
       const title = collapseWhitespace(parts[0] ?? "");
       if (!title) continue;
-      const keepRaw = (parts[1] ?? "").trim().replace(/^id=/i, "");
+      const keepRaw = normalizeThreadIdToken(parts[1]);
       const keepThreadId = validIds.has(keepRaw) ? (keepRaw as ThreadId) : null;
       const settleThreadIds = parseThreadIdList(parts[2], validIds).filter(
         (id) => id !== keepThreadId,
