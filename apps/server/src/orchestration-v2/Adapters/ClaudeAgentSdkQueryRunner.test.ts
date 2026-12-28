@@ -1272,3 +1272,79 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude CLI pro
     }).pipe(Effect.provide(runner));
   });
 });
+
+// The SDK reads the saved session and the real runner resumes it; only the CLI is a stand-in.
+describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("Claude resume", () => {
+  it.effect("sends a steer the resume point drops ahead of the next prompt, once", () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const configDir = yield* fileSystem.makeTempDirectoryScoped({
+          prefix: "t3-claude-steer-",
+        });
+        const uuid = (n: number) => `cccccccc-0000-4000-8000-00000000000${n}`;
+        yield* writeClaudeSession(configDir, [
+          sessionEntry(uuid(1), null, { role: "user", content: "first ask" }),
+          sessionEntry(uuid(2), uuid(1), {
+            role: "assistant",
+            content: [{ type: "text", text: "working" }],
+          }),
+          {
+            ...sessionEntry(uuid(3), uuid(2), undefined),
+            type: "attachment",
+            attachment: { type: "queued_command", prompt: "STEER-TAIL", commandMode: "prompt" },
+          },
+          {
+            ...sessionEntry(uuid(4), uuid(3), {
+              role: "user",
+              content: [{ type: "text", text: "[Request interrupted by user]" }],
+            }),
+            type: "user",
+          },
+        ]);
+        const cli = fakeClaudeCli(
+          [
+            'dir=$(dirname "$0")',
+            "while IFS= read -r line; do",
+            `  printf '%s\\n' "$line" >> "$dir/stdin"`,
+            '  case "$line" in *"after that"*) echo ok > "$dir/done";; esac',
+            "done",
+          ].join("\n"),
+        );
+        const dir = NodePath.dirname(cli);
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => NodeFS.rmSync(dir, { recursive: true, force: true })),
+        );
+        NodeChildProcess.execFileSync("mkfifo", [NodePath.join(dir, "done")]);
+        const runner = yield* ClaudeAgentSdkQueryRunner;
+        const session = yield* runner.open({
+          threadId: ThreadId.make("thread-steer"),
+          providerSessionId: ProviderSessionId.make("session-steer"),
+          resume: true,
+          options: {
+            resume: FORK_SESSION_ID,
+            env: { ...process.env, CLAUDE_CONFIG_DIR: configDir },
+            model: "claude-sonnet-4-6",
+            tools: [],
+            permissionMode: "default",
+            pathToClaudeCodeExecutable: cli,
+          },
+        });
+        const prompt = (text: string) => ({
+          type: "user" as const,
+          message: { role: "user" as const, content: [{ type: "text" as const, text }] },
+          parent_tool_use_id: null,
+        });
+        yield* session.offer(prompt("next ask"));
+        yield* session.offer(prompt("after that"));
+        // Reading the FIFO blocks until the CLI has received the last prompt.
+        yield* Effect.promise(() => NodeFS.promises.readFile(NodePath.join(dir, "done")));
+        yield* session.close;
+        const sent = NodeFS.readFileSync(NodePath.join(dir, "stdin"), "utf8");
+        assert.equal(sent.split("STEER-TAIL").length - 1, 1);
+        assert.isBelow(sent.indexOf("STEER-TAIL"), sent.indexOf("next ask"));
+        assert.include(sent, "after that");
+      }).pipe(Effect.provide(realQueryRunner)),
+    ).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+});

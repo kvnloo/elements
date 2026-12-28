@@ -82,6 +82,7 @@ export const deliverContextHandoffs = Effect.fn("orchestrationV2.deliverContextH
       coverage: fullCoverage,
       omittedItems: pending.reduce((sum, handoff) => sum + (handoff.history?.omittedItems ?? 0), 0),
       omittedItemIds: pending.flatMap((handoff) => handoff.history?.omittedItemIds ?? []),
+      omittedAskThreadIds: pending.flatMap((handoff) => handoff.history?.omittedAskThreadIds ?? []),
       budget,
     });
     if (historyCost(selected.messages, selected.context) > budget) {

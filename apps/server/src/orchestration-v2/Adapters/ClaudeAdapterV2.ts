@@ -1494,6 +1494,54 @@ export function claudeHistoryEndsOnFailedRequest(
   return last?.type === "assistant" && last.message.model === "<synthetic>";
 }
 
+/**
+ * Text of the steers that resuming at `resumeAt` leaves behind: queued commands followed by nothing
+ * but abort rows. Claude never answered them, and nothing else sends them again.
+ */
+export function claudeDroppedSteers(
+  messages: ReadonlyArray<ClaudeHistoryMessage>,
+  resumeAt: string | undefined,
+): ReadonlyArray<string> {
+  const from = messages.findIndex((message) => message.uuid === resumeAt) + 1;
+  if (from === 0) return [];
+  const tail = messages.slice(from, claudeMessagesBeforeTrailingAborts(messages));
+  if (tail.some((message) => message.isQueuedCommand !== true)) return [];
+  return tail.flatMap(({ message: { content } }) => {
+    const text = (
+      typeof content === "string"
+        ? [content]
+        : Array.isArray(content)
+          ? content.flatMap((block: unknown) =>
+              Predicate.isObject(block) && typeof block.text === "string" ? [block.text] : [],
+            )
+          : []
+    ).join("\n");
+    // Background-task reports queue the same way; only what a person typed is owed again.
+    return text === "" || /^<(task-notification|system-reminder)>/.test(text) ? [] : [text];
+  });
+}
+
+/** Puts dropped steers ahead of the next prompt. Slash commands must stay first, so they pass. */
+function withDroppedSteers(message: SDKUserMessage, steers: ReadonlyArray<string>): SDKUserMessage {
+  const { content } = message.message;
+  const blocks = typeof content === "string" ? [{ type: "text" as const, text: content }] : content;
+  const first = blocks.find((block) => block.type === "text");
+  if (first?.type === "text" && first.text.startsWith("/")) return message;
+  return {
+    ...message,
+    message: {
+      ...message.message,
+      content: [
+        ...steers.map((steer) => ({
+          type: "text" as const,
+          text: `Sent while you were working, before the turn was stopped, and missing from this resumed session:\n${steer}`,
+        })),
+        ...blocks,
+      ],
+    },
+  };
+}
+
 // Claude's interactive reply-on-resume removes native abort rows before querying the saved history.
 function claudeMessagesBeforeTrailingAborts(messages: ReadonlyArray<ClaudeHistoryMessage>): number {
   let end = messages.length;
@@ -1787,6 +1835,7 @@ export const layerQueryRunner: Layer.Layer<
       // Jobs the agent starts inherit the thread, so port discovery can attribute their servers.
       let resumeSessionAt = sdkOptions.resumeSessionAt;
       let endsOnFailedRequest = false;
+      let droppedSteers: ReadonlyArray<string> = [];
       if (input.resume && sdkOptions.resume !== undefined) {
         const messages = yield* runClaudeWorker({
           method: "getSessionMessages",
@@ -1806,6 +1855,7 @@ export const layerQueryRunner: Layer.Layer<
         const history = messages.slice(0, boundary);
         endsOnFailedRequest = claudeHistoryEndsOnFailedRequest(history);
         resumeSessionAt = claudeResumeSessionAt(history) ?? resumeSessionAt;
+        droppedSteers = claudeDroppedSteers(messages, resumeSessionAt);
       }
       const queryOptions = {
         ...sdkOptions,
@@ -2083,7 +2133,19 @@ export const layerQueryRunner: Layer.Layer<
         ),
         offer: (message, onQueued) =>
           Effect.uninterruptibleMask((restore) =>
-            restore(Queue.offer(promptQueue, message)).pipe(
+            restore(
+              Effect.suspend(() => {
+                const next =
+                  droppedSteers.length === 0 ? message : withDroppedSteers(message, droppedSteers);
+                return Queue.offer(promptQueue, next).pipe(
+                  Effect.tap(() =>
+                    Effect.sync(() => {
+                      if (next !== message) droppedSteers = [];
+                    }),
+                  ),
+                );
+              }),
+            ).pipe(
               Effect.tap(() =>
                 Effect.sync(() => {
                   descendants?.work();

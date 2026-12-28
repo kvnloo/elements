@@ -740,6 +740,7 @@ function withUserAsks(
       status: "completed",
       kind: "user_message",
       createdBy: "user",
+      messageId: ask.id,
       ...(run === undefined ? {} : { runStatus: run.status }),
     };
     const firstInRun = ask.runId === null ? -1 : merged.findIndex((m) => m.runId === ask.runId);
@@ -838,6 +839,7 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
             coverage,
             omittedItems: selected.omittedItems,
             omittedItemIds: selected.omittedItemIds,
+            omittedAskThreadIds: selected.omittedAskThreadIds,
           },
           createdByProviderInstanceId: null,
           createdAt: input.createdAt,
@@ -908,6 +910,7 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
             coverage,
             omittedItems: selected.omittedItems,
             omittedItemIds: selected.omittedItemIds,
+            omittedAskThreadIds: selected.omittedAskThreadIds,
           },
           createdByProviderInstanceId: null,
           createdAt: input.createdAt,
@@ -1014,6 +1017,7 @@ const makeContextHandoffService = Effect.fn("orchestrationV2.ContextHandoffServi
           coverage,
           omittedItems: selected.omittedItems,
           omittedItemIds: selected.omittedItemIds,
+          omittedAskThreadIds: selected.omittedAskThreadIds,
         },
         createdByProviderInstanceId: null,
         createdAt: input.createdAt,

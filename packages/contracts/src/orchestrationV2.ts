@@ -1405,6 +1405,8 @@ export const OrchestrationV2HistoricalMessage = Schema.Struct({
   kind: Schema.String,
   /** Who authored a user_message. Absent on older handoffs and on non-user items. */
   createdBy: Schema.optional(OrchestrationV2Actor),
+  /** The message behind a user_message, which t3_thread_read resolves even without a turn item. */
+  messageId: Schema.optional(MessageId),
 });
 export type OrchestrationV2HistoricalMessage = typeof OrchestrationV2HistoricalMessage.Type;
 
@@ -1435,6 +1437,8 @@ export const OrchestrationV2ContextHandoff = Schema.Struct({
       coverage: Schema.String,
       omittedItems: NonNegativeInt,
       omittedItemIds: Schema.optional(Schema.Array(TurnItemId)),
+      /** Threads holding person-authored asks that did not fit. */
+      omittedAskThreadIds: Schema.optional(Schema.Array(ThreadId)),
     }),
   ),
   delivery: Schema.optional(

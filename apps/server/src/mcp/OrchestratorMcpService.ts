@@ -1640,6 +1640,75 @@ const make = Effect.gen(function* () {
     },
   );
 
+  /**
+   * The thread's person-authored messages as timeline rows, oldest first. Handoffs point here:
+   * an ask can lack a turn item, so the timeline alone cannot return every one.
+   */
+  const readAsksPage = Effect.fn("OrchestratorMcpService.readAsksPage")(function* (
+    threadId: ThreadId,
+    page: {
+      readonly itemId: TurnItemId | undefined;
+      readonly afterPosition: number | undefined;
+      readonly beforePosition: number | undefined;
+      readonly limit: number;
+    },
+  ) {
+    const records = yield* threadManagement
+      .getThreadRecords(threadId, ["runs", "messages"], { messageRoles: ["user"] })
+      .pipe(Effect.mapError(threadManagementFailure));
+    const rolledBack = new Set(
+      records.runs.filter((run) => run.status === "rolled_back").map((run) => run.id),
+    );
+    const asks = records.messages
+      .filter(
+        (message) =>
+          message.role === "user" &&
+          message.createdBy === "user" &&
+          !message.streaming &&
+          !idleCompactionOf(message) &&
+          (message.runId === null || !rolledBack.has(message.runId)),
+      )
+      .toSorted(
+        (left, right) =>
+          DateTime.toEpochMillis(left.createdAt) - DateTime.toEpochMillis(right.createdAt) ||
+          left.id.localeCompare(right.id),
+      );
+    const rows = asks.map((message, position) => ({
+      position,
+      visibility: "local" as const,
+      sourceThreadId: threadId,
+      sourceItemId: TurnItemId.make(message.id),
+      // Only the fields a thread read renders; an ask need not have a stored turn item.
+      item: {
+        type: "user_message",
+        messageId: message.id,
+        runId: message.runId,
+        status: "completed",
+        title: null,
+        text: message.text,
+        updatedAt: message.updatedAt,
+      } as Extract<OrchestrationV2TurnItem, { readonly type: "user_message" }>,
+    }));
+    const matching =
+      page.itemId === undefined
+        ? rows.filter(
+            (row) =>
+              row.position > (page.afterPosition ?? -1) &&
+              row.position < (page.beforePosition ?? Number.POSITIVE_INFINITY),
+          )
+        : rows.filter((row) => row.sourceItemId === page.itemId);
+    const items =
+      page.beforePosition === undefined
+        ? matching.slice(0, page.limit)
+        : matching.slice(Math.max(0, matching.length - page.limit));
+    return {
+      items,
+      totalItems: rows.length,
+      hasMore: (items.at(-1)?.position ?? rows.length) < rows.length - 1,
+      hasEarlier: (items[0]?.position ?? 0) > 0,
+    };
+  });
+
   const loadReadableThread = Effect.fn("OrchestratorMcpService.loadReadableThread")(function* (
     scope: McpInvocationScope,
     threadId: ThreadId,
@@ -3738,17 +3807,31 @@ const make = Effect.gen(function* () {
       const limit = input.limit ?? DEFAULT_THREAD_READ_LIMIT;
       const maxChars = input.maxCharsPerItem ?? DEFAULT_THREAD_ITEM_MAX_CHARS;
       const newestFirst = input.beforePosition !== undefined || input.afterPosition === undefined;
-      const timeline = yield* threadManagement
+      const page_ = {
+        afterPosition: input.afterPosition,
+        beforePosition: newestFirst
+          ? (input.beforePosition ?? Number.POSITIVE_INFINITY)
+          : undefined,
+        limit,
+        itemId: input.itemId,
+      };
+      const timelinePage = threadManagement
         .getTimelinePage(input.threadId, {
           ...(input.afterPosition === undefined ? {} : { afterPosition: input.afterPosition }),
           ...(newestFirst
             ? { beforePosition: input.beforePosition ?? Number.POSITIVE_INFINITY }
             : {}),
           limit,
-          view,
+          view: view === "asks" ? "messages" : view,
           ...(input.itemId === undefined ? {} : { itemId: input.itemId }),
         })
         .pipe(Effect.mapError(threadManagementFailure));
+      let timeline =
+        view === "asks" ? yield* readAsksPage(input.threadId, page_) : yield* timelinePage;
+      // A message id names no timeline row, and some asks never had one.
+      if (view !== "asks" && input.itemId !== undefined && timeline.items.length === 0) {
+        timeline = yield* readAsksPage(input.threadId, page_);
+      }
       const messageIdsByThread = new Map<ThreadId, Array<MessageId>>();
       for (const row of timeline.items) {
         if (row.item.type !== "user_message" && row.item.type !== "assistant_message") continue;
