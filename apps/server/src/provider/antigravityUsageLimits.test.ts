@@ -133,19 +133,19 @@ describe("Antigravity usage limits", () => {
             windowDurationMins: 300,
           },
           {
+            id: "3p-5h",
+            kind: "session",
+            label: "Claude and GPT session",
+            usedPercent: 0,
+            windowDurationMins: 300,
+          },
+          {
             id: "gemini-weekly",
             kind: "weekly",
             label: "Weekly",
             usedPercent: expect.closeTo(56.72, 2),
             resetsAt: "2026-12-08T06:54:52.000Z",
             windowDurationMins: 10080,
-          },
-          {
-            id: "3p-5h",
-            kind: "session",
-            label: "Claude and GPT session",
-            usedPercent: 0,
-            windowDurationMins: 300,
           },
         ]);
       }).pipe(Effect.scoped),
@@ -265,50 +265,52 @@ describe("Antigravity usage limits", () => {
       }).pipe(Effect.scoped),
     );
 
-    it.effect("groups Gemini 5-hour and weekly ahead of Claude and GPT windows", () =>
-      Effect.gen(function* () {
-        if (yield* HostProcess.isWindows) return;
-        const payload = {
-          ...USAGE_OUTPUT,
-          command: {
-            ...USAGE_OUTPUT.command,
-            data: {
-              groups: [
-                {
-                  name: "Claude and GPT models",
-                  buckets: [
-                    {
-                      id: "3p-weekly",
-                      name: "Weekly Limit Remaining",
-                      window: "weekly",
-                      remaining_fraction: 0.6,
-                      reset_time: "2026-12-08T06:54:52Z",
-                    },
-                    {
-                      id: "3p-5h",
-                      name: "Five Hour Limit Remaining",
-                      window: "5h",
-                      remaining_fraction: 0.9,
-                      reset_time: "2026-12-02T20:37:12Z",
-                    },
-                  ],
-                },
-                USAGE_OUTPUT.command.data.groups[0],
-              ],
+    it.effect(
+      "groups session windows together ahead of weekly windows with Gemini before Claude and GPT",
+      () =>
+        Effect.gen(function* () {
+          if (yield* HostProcess.isWindows) return;
+          const payload = {
+            ...USAGE_OUTPUT,
+            command: {
+              ...USAGE_OUTPUT.command,
+              data: {
+                groups: [
+                  {
+                    name: "Claude and GPT models",
+                    buckets: [
+                      {
+                        id: "3p-weekly",
+                        name: "Weekly Limit Remaining",
+                        window: "weekly",
+                        remaining_fraction: 0.6,
+                        reset_time: "2026-12-08T06:54:52Z",
+                      },
+                      {
+                        id: "3p-5h",
+                        name: "Five Hour Limit Remaining",
+                        window: "5h",
+                        remaining_fraction: 0.9,
+                        reset_time: "2026-12-02T20:37:12Z",
+                      },
+                    ],
+                  },
+                  USAGE_OUTPUT.command.data.groups[0],
+                ],
+              },
             },
-          },
-        };
-        const usage = yield* probeWith({
-          script: `printf '%s' ${shellQuote(JSON.stringify(payload))}`,
-        });
-        const limits = yield* usage.probe;
-        expect(limits.windows.map((window) => [window.id, window.label])).toEqual([
-          ["gemini-5h", "Session"],
-          ["gemini-weekly", "Weekly"],
-          ["3p-5h", "Claude and GPT session"],
-          ["3p-weekly", "Claude and GPT weekly"],
-        ]);
-      }).pipe(Effect.scoped),
+          };
+          const usage = yield* probeWith({
+            script: `printf '%s' ${shellQuote(JSON.stringify(payload))}`,
+          });
+          const limits = yield* usage.probe;
+          expect(limits.windows.map((window) => [window.id, window.label])).toEqual([
+            ["gemini-5h", "Session"],
+            ["3p-5h", "Claude and GPT session"],
+            ["gemini-weekly", "Weekly"],
+            ["3p-weekly", "Claude and GPT weekly"],
+          ]);
+        }).pipe(Effect.scoped),
     );
 
     it.effect.each([

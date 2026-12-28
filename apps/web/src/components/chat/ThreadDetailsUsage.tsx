@@ -193,7 +193,7 @@ export function ThreadDetailsUsage({
           const label =
             (driver === provider?.driver && !pool && provider?.displayName?.trim()) ||
             (driver ? (providerClients.get(driver)?.label ?? driver) : gt`Usage limits`);
-          const count = pool?.columns.length ?? 1;
+          const count = pool ? new Set(pool.columns.map((column) => column.account.key)).size : 1;
           const [weekly] = weeklyLimits;
           const summary = weekly ? [weekly] : limits.length > 3 ? limits.slice(0, 2) : limits;
           const overflow = (weekly ? weeklyLimits : limits).length - summary.length;
@@ -449,7 +449,7 @@ function limitReading(
 ) {
   const pool = "members" in window ? window : null;
   const weeklyMembers =
-    pool?.kind === "weekly" && pool.columns.length > 1
+    pool?.kind === "weekly" && !pool.groups && pool.columns.length > 1
       ? pool.columns.filter((column) => column.window !== null)
       : null;
   let left = pool ? pool.remainingPercent : remainingPercent(window);
@@ -497,7 +497,7 @@ function LimitRow({
   const m = useMessages();
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const { window, pool, left, displayed, pace, timeLeft, next, ahead, tone } = reading;
-  const accounts = pool?.members.length ?? 1;
+  const accounts = pool ? new Set(pool.members.map((member) => member.account.key)).size : 1;
   const from = member ? poolSources({ members: [member] }) : pool && poolSources(pool);
   const name = member?.account.displayName ?? member?.account.email;
   const chip = name?.includes("@") ? name : null;
@@ -520,7 +520,7 @@ function LimitRow({
       ? `${m(PACE_LABEL[pace])} · ${gt`${{ timeLeft }}% of the window left`}`
       : null,
     reset
-      ? accounts > 1 && next
+      ? (accounts > 1 || Boolean(pool?.groups)) && next
         ? gt`+${{ percent: next.restoresPercent }}% in ${{ duration: reset.duration }} · ${{ time: reset.time }}`
         : gt`Resets in ${{ duration: reset.duration }} · ${{ time: reset.time }}`
       : null,

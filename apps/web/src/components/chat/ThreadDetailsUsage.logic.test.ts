@@ -123,4 +123,65 @@ describe("resolveThreadDetailsLimits", () => {
       rows: [{ label: "Session", left: 70, accounts: 1, from: { hubs: ["Hub"], signedIn: false } }],
     });
   });
+
+  it("orders Antigravity instance limits session-first and pools hub families by timeframe", () => {
+    const antigravity = ProviderDriverKind.make("antigravity");
+    const agyId = ProviderInstanceId.make("antigravity");
+    const agyWindows = [
+      { id: "gemini-weekly", kind: "weekly" as const, label: "Weekly", usedPercent: 40 },
+      { id: "3p-5h", kind: "session" as const, label: "Claude and GPT session", usedPercent: 0 },
+      { id: "gemini-5h", kind: "session" as const, label: "Session", usedPercent: 20 },
+      { id: "3p-weekly", kind: "weekly" as const, label: "Claude and GPT weekly", usedPercent: 60 },
+    ];
+    const agyProvider: ServerProvider = {
+      ...claudeInstance({ checkedAt, windows: agyWindows }),
+      instanceId: agyId,
+      driver: antigravity,
+    };
+
+    const instanceResult = resolveThreadDetailsLimits(agyId, null, [agyProvider], [], now);
+    expect(
+      instanceResult?.kind === "instance"
+        ? instanceResult.limits.windows.map((window) => window.id)
+        : null,
+    ).toEqual(["gemini-5h", "3p-5h", "gemini-weekly", "3p-weekly"]);
+
+    const hubResult = resolveThreadDetailsLimits(
+      agyId,
+      null,
+      [{ ...agyProvider, usageLimits: unsupported }],
+      [
+        hub("Hub", [
+          { id: "agy.json", driver: antigravity, limits: { checkedAt, windows: agyWindows } },
+        ]),
+      ],
+      now,
+    );
+    expect(
+      hubResult?.kind === "pool"
+        ? hubResult.windows.map((window) => [
+            window.id,
+            window.remainingPercent,
+            window.groups?.map((group) => [group.label, group.remainingPercent]),
+          ])
+        : null,
+    ).toEqual([
+      [
+        "session",
+        90,
+        [
+          ["Gemini", 80],
+          ["Claude & GPT", 100],
+        ],
+      ],
+      [
+        "weekly",
+        50,
+        [
+          ["Gemini", 60],
+          ["Claude & GPT", 40],
+        ],
+      ],
+    ]);
+  });
 });
