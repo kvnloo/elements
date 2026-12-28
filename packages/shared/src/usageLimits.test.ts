@@ -1066,77 +1066,311 @@ describe("pooled account columns", () => {
     expect(accounts).toEqual(snapshot);
   });
 
-  it.each([false, true])("groups Antigravity model families (unnamed: %s)", (unnamed) => {
-    const firstId = unnamed ? "alpha" : "zeta";
-    const firstLabel = unnamed ? "Antigravity" : "Gemini Models";
-    const secondId = "beta";
-    const secondLabel = unnamed ? "Antigravity" : "Claude and GPT models";
+  it.each([false, true])(
+    "groups Antigravity windows by timeframe with split model families (unnamed: %s)",
+    (unnamed) => {
+      const firstId = unnamed ? "alpha" : "zeta";
+      const firstLabel = unnamed ? "Antigravity" : "Gemini Models";
+      const secondId = "beta";
+      const secondLabel = unnamed ? "Antigravity" : "Claude and GPT models";
+      const antigravity = ProviderDriverKind.make("antigravity");
+      const interleaved = [
+        {
+          id: `${firstId}-weekly`,
+          kind: "weekly" as const,
+          label: unnamed ? "Antigravity weekly" : "Weekly",
+          usedPercent: 55,
+          windowDurationMins: 10_080,
+        },
+        {
+          id: `${secondId}-5h`,
+          kind: "session" as const,
+          label: `${secondLabel} · 5-hour`,
+          usedPercent: 10,
+          windowDurationMins: 300,
+        },
+        {
+          id: `${firstId}-5h`,
+          kind: "session" as const,
+          label: `${firstLabel} · 5-hour`,
+          usedPercent: 80,
+          windowDurationMins: 300,
+        },
+        {
+          id: `${secondId}-weekly`,
+          kind: "weekly" as const,
+          label: unnamed ? "Antigravity weekly" : "Claude and GPT weekly",
+          usedPercent: 25,
+          windowDurationMins: 10_080,
+        },
+      ];
+      const [pool] = collectLimitPools(
+        [
+          {
+            key: "antigravity:a@example.com",
+            driver: antigravity,
+            displayName: "Antigravity",
+            email: "a@example.com",
+            plan: undefined,
+            accentColor: undefined,
+            environments: [{ environmentId: EnvironmentId.make("env-a"), label: "Laptop" }],
+            sourceLabel: null,
+            redeem: null,
+            limits: { checkedAt: "2026-09-03T11:00:00.000Z", windows: interleaved },
+          },
+        ],
+        now,
+      );
+      expect(pool?.windows.map((row) => [row.id, row.label])).toEqual([
+        ["session", "Session"],
+        ["weekly", "Weekly"],
+      ]);
+      expect(
+        pool?.windows[0]?.groups?.map((group) => [
+          group.id,
+          group.label,
+          group.remainingPercent,
+          group.members.map((member) => member.window.id),
+        ]),
+      ).toEqual([
+        [unnamed ? firstId : "gemini", unnamed ? firstId : "Gemini", 20, [`${firstId}-5h`]],
+        [unnamed ? secondId : "3p", unnamed ? secondId : "Claude & GPT", 90, [`${secondId}-5h`]],
+      ]);
+      expect(pool?.windows[0]?.remainingPercent).toBe(55);
+      expect(
+        pool?.windows[1]?.groups?.map((group) => [
+          group.id,
+          group.label,
+          group.remainingPercent,
+          group.members.map((member) => member.window.id),
+        ]),
+      ).toEqual([
+        [unnamed ? firstId : "gemini", unnamed ? firstId : "Gemini", 45, [`${firstId}-weekly`]],
+        [
+          unnamed ? secondId : "3p",
+          unnamed ? secondId : "Claude & GPT",
+          75,
+          [`${secondId}-weekly`],
+        ],
+      ]);
+      expect(pool?.windows[1]?.remainingPercent).toBe(60);
+
+      const agyInstance = provider({
+        driver: antigravity,
+        instanceId: ProviderInstanceId.make("antigravity"),
+        usageLimits: { checkedAt: "2026-09-03T11:00:00.000Z", windows: interleaved },
+      });
+      const report = collectProviderUsageLimits(agyInstance.instanceId, [agyInstance], [], now);
+      expect(report?.accounts[0]?.limits.windows.map((row) => row.id)).toEqual([
+        `${firstId}-5h`,
+        `${secondId}-5h`,
+        `${firstId}-weekly`,
+        `${secondId}-weekly`,
+      ]);
+    },
+  );
+
+  it("pools multi-account Antigravity windows 50/50 across Gemini and Claude & GPT", () => {
     const antigravity = ProviderDriverKind.make("antigravity");
-    const interleaved = [
-      {
-        id: `${firstId}-weekly`,
-        kind: "weekly" as const,
-        label: unnamed ? "Antigravity weekly" : "Weekly",
-        usedPercent: 55,
-        windowDurationMins: 10_080,
-      },
-      {
-        id: `${secondId}-5h`,
-        kind: "session" as const,
-        label: `${secondLabel} · 5-hour`,
-        usedPercent: 10,
-        windowDurationMins: 300,
-      },
-      {
-        id: `${firstId}-5h`,
-        kind: "session" as const,
-        label: `${firstLabel} · 5-hour`,
-        usedPercent: 80,
-        windowDurationMins: 300,
-      },
-      {
-        id: `${secondId}-weekly`,
-        kind: "weekly" as const,
-        label: unnamed ? "Antigravity weekly" : "Claude and GPT weekly",
-        usedPercent: 25,
-        windowDurationMins: 10_080,
-      },
-    ];
+    const agyAccount = (
+      key: string,
+      displayName: string,
+      windows: LimitAccount["limits"]["windows"],
+    ): LimitAccount => ({
+      key,
+      driver: antigravity,
+      displayName,
+      email: undefined,
+      plan: undefined,
+      accentColor: undefined,
+      environments: [{ environmentId: EnvironmentId.make("env-a"), label: "Laptop" }],
+      sourceLabel: null,
+      redeem: null,
+      limits: { checkedAt: "2026-09-03T11:59:00.000Z", windows },
+    });
+
     const [pool] = collectLimitPools(
       [
-        {
-          key: "antigravity:a@example.com",
-          driver: antigravity,
-          displayName: "Antigravity",
-          email: "a@example.com",
-          plan: undefined,
-          accentColor: undefined,
-          environments: [{ environmentId: EnvironmentId.make("env-a"), label: "Laptop" }],
-          sourceLabel: null,
-          redeem: null,
-          limits: { checkedAt: "2026-09-03T11:00:00.000Z", windows: interleaved },
-        },
+        agyAccount("agy:one", "Gemini / Antigravity · one", [
+          {
+            id: "gemini-5h",
+            kind: "session",
+            label: "Session",
+            usedPercent: 31,
+            windowDurationMins: 300,
+            resetsAt: "2026-09-03T12:25:00.000Z",
+          },
+          {
+            id: "gemini-weekly",
+            kind: "weekly",
+            label: "Weekly",
+            usedPercent: 43,
+            windowDurationMins: 10_080,
+            resetsAt: "2026-09-04T01:04:00.000Z",
+          },
+          {
+            id: "3p-5h",
+            kind: "session",
+            label: "Claude and GPT session",
+            usedPercent: 0,
+            windowDurationMins: 300,
+          },
+          {
+            id: "3p-weekly",
+            kind: "weekly",
+            label: "Claude and GPT weekly",
+            usedPercent: 59,
+            windowDurationMins: 10_080,
+            resetsAt: "2026-09-04T21:00:00.000Z",
+          },
+        ]),
+        agyAccount("agy:two", "Gemini / Antigravity · two", [
+          {
+            id: "gemini-5h",
+            kind: "session",
+            label: "Session",
+            usedPercent: 6,
+            windowDurationMins: 300,
+            resetsAt: "2026-09-03T16:20:00.000Z",
+          },
+          {
+            id: "gemini-weekly",
+            kind: "weekly",
+            label: "Weekly",
+            usedPercent: 15,
+            windowDurationMins: 10_080,
+            resetsAt: "2026-09-09T19:00:00.000Z",
+          },
+          {
+            id: "3p-5h",
+            kind: "session",
+            label: "Claude and GPT session",
+            usedPercent: 0,
+            windowDurationMins: 300,
+          },
+          {
+            id: "3p-weekly",
+            kind: "weekly",
+            label: "Claude and GPT weekly",
+            usedPercent: 5,
+            windowDurationMins: 10_080,
+          },
+        ]),
       ],
       now,
     );
-    expect(pool?.windows.map((row) => row.id)).toEqual([
-      `${firstId}-5h`,
-      `${firstId}-weekly`,
-      `${secondId}-5h`,
-      `${secondId}-weekly`,
+
+    expect(pool?.windows.map((row) => [row.id, row.label, row.remainingPercent])).toEqual([
+      ["session", "Session", 91],
+      ["weekly", "Weekly", 70],
+    ]);
+    const [session, weeklyRow] = pool!.windows;
+    expect(session?.groups?.map((group) => [group.label, group.remainingPercent])).toEqual([
+      ["Gemini", 82],
+      ["Claude & GPT", 100],
+    ]);
+    expect(session?.resets[0]).toMatchObject({
+      restoresPercent: 8,
+      member: { account: { key: "agy:one" }, window: { id: "gemini-5h" } },
+    });
+    expect(weeklyRow?.groups?.map((group) => [group.label, group.remainingPercent])).toEqual([
+      ["Gemini", 71],
+      ["Claude & GPT", 68],
+    ]);
+    expect(
+      weeklyRow?.resets.map((reset) => [
+        reset.member.account.key,
+        reset.member.window.id,
+        reset.restoresPercent,
+      ]),
+    ).toEqual([
+      ["agy:one", "gemini-weekly", 11],
+      ["agy:one", "3p-weekly", 15],
+      ["agy:two", "gemini-weekly", 4],
     ]);
 
-    const agyInstance = provider({
-      driver: antigravity,
-      instanceId: ProviderInstanceId.make("antigravity"),
-      usageLimits: { checkedAt: "2026-09-03T11:00:00.000Z", windows: interleaved },
-    });
-    const report = collectProviderUsageLimits(agyInstance.instanceId, [agyInstance], [], now);
-    expect(report?.accounts[0]?.limits.windows.map((row) => row.id)).toEqual([
-      `${firstId}-5h`,
-      `${firstId}-weekly`,
-      `${secondId}-5h`,
-      `${secondId}-weekly`,
+    // Asymmetric coverage: each family still holds 50% weight, and missing slots keep column alignment.
+    const [asymmetric] = collectLimitPools(
+      [
+        agyAccount("agy:one", "One", [
+          { id: "gemini-5h", kind: "session", label: "Session", usedPercent: 50 },
+          { id: "3p-5h", kind: "session", label: "Claude and GPT session", usedPercent: 0 },
+        ]),
+        agyAccount("agy:two", "Two", [
+          { id: "gemini-5h", kind: "session", label: "Session", usedPercent: 0 },
+        ]),
+      ],
+      now,
+    );
+    const asymmetricSession = asymmetric?.windows[0];
+    expect(asymmetricSession?.remainingPercent).toBe(88);
+    expect(asymmetricSession?.groups?.[0]?.remainingPercent).toBe(75);
+    expect(asymmetricSession?.groups?.[1]?.remainingPercent).toBe(100);
+    expect(
+      asymmetricSession?.groups?.[1]?.columns.map((column) => column.window?.id ?? null),
+    ).toEqual(["3p-5h", null]);
+
+    // Single-family, `other`, and same-family multi-bucket windows stay unsplit.
+    const [unsplit] = collectLimitPools(
+      [
+        agyAccount("agy:single", "Single", [
+          { id: "gemini-pro-5h", kind: "session", label: "Gemini Pro session", usedPercent: 20 },
+          {
+            id: "gemini-flash-5h",
+            kind: "session",
+            label: "Gemini Flash session",
+            usedPercent: 40,
+          },
+          { id: "gemini-weekly", kind: "weekly", label: "Weekly", usedPercent: 30 },
+          { id: "gemini-other", kind: "other", label: "Gemini quota", usedPercent: 10 },
+          { id: "3p-other", kind: "other", label: "Claude and GPT quota", usedPercent: 50 },
+        ]),
+      ],
+      now,
+    );
+    expect(unsplit?.windows.map((row) => [row.id, row.groups === undefined])).toEqual([
+      ["gemini-flash-5h", true],
+      ["gemini-pro-5h", true],
+      ["gemini-weekly", true],
+      ["gemini-other", true],
+      ["3p-other", true],
+    ]);
+
+    // Bare timeframe labels on `3p-*` ids still classify under Claude & GPT, and monthly windows pool too.
+    const [bareAndMonthly] = collectLimitPools(
+      [
+        agyAccount("agy:bare", "Bare", [
+          { id: "gemini-5h", kind: "session", label: "Session", usedPercent: 40 },
+          { id: "3p-5h", kind: "session", label: "Session", usedPercent: 20 },
+          { id: "gemini-monthly", kind: "monthly", label: "Monthly", usedPercent: 10 },
+          { id: "3p-monthly", kind: "monthly", label: "Claude and GPT monthly", usedPercent: 50 },
+        ]),
+      ],
+      now,
+    );
+    expect(
+      bareAndMonthly?.windows.map((row) => [
+        row.id,
+        row.remainingPercent,
+        row.groups?.map((group) => [group.id, group.label, group.remainingPercent]),
+      ]),
+    ).toEqual([
+      [
+        "session",
+        70,
+        [
+          ["gemini", "Gemini", 60],
+          ["3p", "Claude & GPT", 80],
+        ],
+      ],
+      [
+        "monthly",
+        70,
+        [
+          ["gemini", "Gemini", 90],
+          ["3p", "Claude & GPT", 50],
+        ],
+      ],
     ]);
   });
 });

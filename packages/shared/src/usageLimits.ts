@@ -603,10 +603,22 @@ export interface LimitPoolMember {
   readonly refillPercent: number;
 }
 
+export interface LimitPoolGroup {
+  readonly id: string;
+  readonly label: string;
+  readonly members: readonly LimitPoolMember[];
+  readonly columns: ReadonlyArray<
+    LimitPoolMember | { readonly account: LimitAccount; readonly window: null }
+  >;
+  readonly remainingPercent: number;
+  readonly usedPercent: number;
+}
+
 export interface LimitPoolWindow {
   readonly id: string;
   readonly kind: ServerProviderUsageWindow["kind"];
   readonly label: string;
+  readonly groups?: readonly LimitPoolGroup[] | undefined;
   readonly members: readonly LimitPoolMember[];
   readonly columns: ReadonlyArray<
     LimitPoolMember | { readonly account: LimitAccount; readonly window: null }
@@ -665,26 +677,34 @@ const WINDOW_KIND_ORDER: Record<ServerProviderUsageWindow["kind"], number> = {
   other: 3,
 };
 
+const ANTIGRAVITY_GROUPED_KINDS = new Set<ServerProviderUsageWindow["kind"]>([
+  "session",
+  "weekly",
+  "monthly",
+]);
+
+const ANTIGRAVITY_KIND_LABELS: Record<
+  Exclude<ServerProviderUsageWindow["kind"], "other">,
+  string
+> = {
+  session: "Session",
+  weekly: "Weekly",
+  monthly: "Monthly",
+};
+
 function antigravityWindowGroup(window: Pick<ServerProviderUsageWindow, "id" | "label">): {
   readonly rank: number;
   readonly key: string;
+  readonly label: string;
 } {
   // Older servers separate the family with a dot. The primary family now omits its name.
-  const label = window.label.trim().toLowerCase();
-  const labelGroup = label.match(/^(.+?)(?: · .+| session| weekly)$/)?.[1]?.trim();
+  const rawLabel = window.label.trim();
+  const label = rawLabel.toLowerCase();
+  const rawLabelGroup = rawLabel.match(/^(.+?)(?: · .+| session| weekly| monthly)$/i)?.[1]?.trim();
+  const labelGroup = rawLabelGroup?.toLowerCase();
   const idPrefix = window.id.match(/^(.+)-[^-]+$/)?.[1]?.toLowerCase();
   const key =
     idPrefix ?? (labelGroup !== "antigravity" ? labelGroup : null) ?? window.id.toLowerCase();
-  if (
-    idPrefix === "gemini" ||
-    idPrefix?.startsWith("gemini-") ||
-    label === "session" ||
-    label === "weekly" ||
-    label.startsWith("gemini ") ||
-    labelGroup?.startsWith("gemini")
-  ) {
-    return { rank: 0, key: idPrefix ?? "gemini" };
-  }
   if (
     idPrefix === "3p" ||
     idPrefix?.startsWith("3p-") ||
@@ -692,9 +712,27 @@ function antigravityWindowGroup(window: Pick<ServerProviderUsageWindow, "id" | "
     labelGroup?.includes("claude") ||
     labelGroup?.includes("gpt")
   ) {
-    return { rank: 1, key: idPrefix ?? "3p" };
+    return { rank: 1, key: "3p", label: "Claude & GPT" };
   }
-  return { rank: 2, key };
+  if (
+    idPrefix === "gemini" ||
+    idPrefix?.startsWith("gemini-") ||
+    label.startsWith("gemini ") ||
+    labelGroup?.startsWith("gemini") ||
+    label === "session" ||
+    label === "weekly" ||
+    label === "monthly"
+  ) {
+    return { rank: 0, key: "gemini", label: "Gemini" };
+  }
+  return {
+    rank: 2,
+    key,
+    label:
+      (labelGroup && labelGroup !== "antigravity" ? rawLabelGroup : undefined) ??
+      idPrefix ??
+      rawLabel,
+  };
 }
 
 function compareUsageWindows(
@@ -706,9 +744,9 @@ function compareUsageWindows(
     const leftGroup = antigravityWindowGroup(left);
     const rightGroup = antigravityWindowGroup(right);
     return (
+      WINDOW_KIND_ORDER[left.kind] - WINDOW_KIND_ORDER[right.kind] ||
       leftGroup.rank - rightGroup.rank ||
       leftGroup.key.localeCompare(rightGroup.key) ||
-      WINDOW_KIND_ORDER[left.kind] - WINDOW_KIND_ORDER[right.kind] ||
       left.id.localeCompare(right.id)
     );
   }
@@ -849,6 +887,68 @@ function compensatedSum(values: readonly number[]): number {
   return sum + correction;
 }
 
+function buildLimitPoolWindow(input: {
+  readonly id: string;
+  readonly kind: ServerProviderUsageWindow["kind"];
+  readonly label: string;
+  readonly members: readonly LimitPoolMember[];
+  readonly columns: LimitPoolWindow["columns"];
+  readonly weights: readonly number[];
+  readonly totalWeight?: number;
+  readonly groups?: readonly LimitPoolGroup[] | undefined;
+  readonly now: number;
+}): LimitPoolWindow {
+  const { id, kind, label, members, columns, weights, groups, now } = input;
+  const weightOf = new Map(members.map((m, index) => [m, weights[index]!]));
+  const totalWeight = input.totalWeight ?? weights.reduce((sum, weight) => sum + weight, 0);
+  // Sum in value order so reset order cannot change the rounded result.
+  const usedPercent =
+    compensatedSum(
+      members.map((m) => m.window.usedPercent * weightOf.get(m)!).sort((a, b) => a - b),
+    ) / totalWeight;
+  // Judge pace only for windows with reset clocks; others add spend without elapsed time.
+  const timed = members.flatMap((m) => {
+    const share = elapsedShare(m.window, now);
+    return share === null
+      ? []
+      : [{ used: m.window.usedPercent, elapsed: share, weight: weightOf.get(m)! }];
+  });
+  const timedWeight = timed.reduce((sum, t) => sum + t.weight, 0);
+  const timedUsed = timed.reduce((sum, t) => sum + t.used * t.weight, 0) / timedWeight;
+  const meanElapsed =
+    timed.length > 0 ? timed.reduce((sum, t) => sum + t.elapsed * t.weight, 0) / timedWeight : null;
+  const resets = members
+    .flatMap((member) => {
+      const at = resetMillis(member.window);
+      return at === null
+        ? []
+        : [
+            {
+              member,
+              at,
+              restoresPercent: Math.round(
+                (member.refillPercent * weightOf.get(member)!) / totalWeight,
+              ),
+            },
+          ];
+    })
+    .sort((left, right) => left.at - right.at);
+  const clampedUsed = Math.max(0, Math.min(100, usedPercent));
+  return {
+    id,
+    kind,
+    label,
+    ...(groups ? { groups } : {}),
+    members,
+    columns,
+    usedPercent: Math.round(clampedUsed),
+    remainingPercent: Math.round(100 - clampedUsed),
+    pace: meanElapsed === null ? null : paceOfShares(timedUsed, meanElapsed),
+    paceRemainingPercent: meanElapsed === null ? null : Math.round((1 - meanElapsed) * 100),
+    resets,
+  };
+}
+
 function poolWindows(accounts: readonly LimitAccount[], now: number): readonly LimitPoolWindow[] {
   const byKey = new Map<string, LimitPoolMember[]>();
   for (const account of accounts) {
@@ -864,7 +964,7 @@ function poolWindows(accounts: readonly LimitAccount[], now: number): readonly L
       else byKey.set(key, [member]);
     }
   }
-  const pools = [...byKey].map(([key, members]): LimitPoolWindow => {
+  const buildUnmergedPool = (key: string, members: readonly LimitPoolMember[]): LimitPoolWindow => {
     const memberByAccount = new Map(members.map((member) => [member.account.key, member]));
     const first = members[0]!.window;
     const id = members[0]!.account.driver === "codex" ? key : first.id;
@@ -873,44 +973,7 @@ function poolWindows(accounts: readonly LimitAccount[], now: number): readonly L
     const weights = capacities.every((capacity) => capacity !== undefined)
       ? capacities
       : members.map(() => 1);
-    const weightOf = new Map(members.map((m, index) => [m, weights[index]!]));
-    const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
-    // Sum in value order so reset order cannot change the rounded result.
-    const usedPercent =
-      compensatedSum(
-        members.map((m) => m.window.usedPercent * weightOf.get(m)!).sort((a, b) => a - b),
-      ) / totalWeight;
-    // Judge pace only for windows with reset clocks; others add spend without elapsed time.
-    const timed = members.flatMap((m) => {
-      const share = elapsedShare(m.window, now);
-      return share === null
-        ? []
-        : [{ used: m.window.usedPercent, elapsed: share, weight: weightOf.get(m)! }];
-    });
-    const timedWeight = timed.reduce((sum, t) => sum + t.weight, 0);
-    const timedUsed = timed.reduce((sum, t) => sum + t.used * t.weight, 0) / timedWeight;
-    const meanElapsed =
-      timed.length > 0
-        ? timed.reduce((sum, t) => sum + t.elapsed * t.weight, 0) / timedWeight
-        : null;
-    const resets = members
-      .flatMap((member) => {
-        const at = resetMillis(member.window);
-        return at === null
-          ? []
-          : [
-              {
-                member,
-                at,
-                restoresPercent: Math.round(
-                  (member.refillPercent * weightOf.get(member)!) / totalWeight,
-                ),
-              },
-            ];
-      })
-      .sort((left, right) => left.at - right.at);
-    const clampedUsed = Math.max(0, Math.min(100, usedPercent));
-    return {
+    return buildLimitPoolWindow({
       id,
       kind: first.kind,
       label: first.label,
@@ -918,14 +981,115 @@ function poolWindows(accounts: readonly LimitAccount[], now: number): readonly L
       columns: accounts.map(
         (account) => memberByAccount.get(account.key) ?? { account, window: null },
       ),
-      usedPercent: Math.round(clampedUsed),
-      remainingPercent: Math.round(100 - clampedUsed),
-      pace: meanElapsed === null ? null : paceOfShares(timedUsed, meanElapsed),
-      paceRemainingPercent: meanElapsed === null ? null : Math.round((1 - meanElapsed) * 100),
-      resets,
-    };
-  });
+      weights,
+      now,
+    });
+  };
   const driver = accounts[0]?.driver;
+  if (driver !== "antigravity") {
+    return [...byKey]
+      .map(([key, members]) => buildUnmergedPool(key, members))
+      .sort((left, right) => compareUsageWindows(driver, left, right));
+  }
+
+  const pools: LimitPoolWindow[] = [];
+  const byKind = new Map<
+    Exclude<ServerProviderUsageWindow["kind"], "other">,
+    Array<readonly [string, readonly LimitPoolMember[]]>
+  >();
+  for (const entry of byKey) {
+    const kind = entry[1][0]!.window.kind;
+    if (!ANTIGRAVITY_GROUPED_KINDS.has(kind) || kind === "other") {
+      pools.push(buildUnmergedPool(entry[0], entry[1]));
+      continue;
+    }
+    const list = byKind.get(kind);
+    if (list) list.push(entry);
+    else byKind.set(kind, [entry]);
+  }
+
+  for (const [kind, entries] of byKind) {
+    const byGroupKey = new Map<
+      string,
+      {
+        readonly rank: number;
+        readonly key: string;
+        readonly label: string;
+        readonly members: LimitPoolMember[];
+        readonly accountKeys: Set<string>;
+      }
+    >();
+    let hasDuplicateAccountInGroup = false;
+    for (const [, members] of entries) {
+      const info = antigravityWindowGroup(members[0]!.window);
+      const existing = byGroupKey.get(info.key);
+      if (!existing) {
+        byGroupKey.set(info.key, {
+          ...info,
+          members: [...members],
+          accountKeys: new Set(members.map((member) => member.account.key)),
+        });
+        continue;
+      }
+      if (members.some((member) => existing.accountKeys.has(member.account.key))) {
+        hasDuplicateAccountInGroup = true;
+        break;
+      }
+      for (const member of members) {
+        existing.members.push(member);
+        existing.accountKeys.add(member.account.key);
+      }
+    }
+
+    if (hasDuplicateAccountInGroup || byGroupKey.size < 2) {
+      for (const [key, members] of entries) {
+        pools.push(buildUnmergedPool(key, members));
+      }
+      continue;
+    }
+
+    const groups = [...byGroupKey.values()]
+      .sort((left, right) => left.rank - right.rank || left.key.localeCompare(right.key))
+      .map((group): LimitPoolGroup => {
+        const memberByAccount = new Map(
+          group.members.map((member) => [member.account.key, member]),
+        );
+        const columns = accounts.map(
+          (account) => memberByAccount.get(account.key) ?? { account, window: null },
+        );
+        const orderedMembers = columns.filter(
+          (column): column is LimitPoolMember => column.window !== null,
+        );
+        const groupUsed =
+          compensatedSum(orderedMembers.map((m) => m.window.usedPercent).sort((a, b) => a - b)) /
+          orderedMembers.length;
+        const clampedGroupUsed = Math.max(0, Math.min(100, groupUsed));
+        return {
+          id: group.key,
+          label: group.label,
+          members: orderedMembers,
+          columns,
+          usedPercent: Math.round(clampedGroupUsed),
+          remainingPercent: Math.round(100 - clampedGroupUsed),
+        };
+      });
+
+    pools.push(
+      buildLimitPoolWindow({
+        id: kind,
+        kind,
+        label: ANTIGRAVITY_KIND_LABELS[kind],
+        groups,
+        members: groups.flatMap((group) => group.members),
+        columns: groups.flatMap((group) => group.columns),
+        // Split each window evenly across model families, and within each family across reporting accounts.
+        weights: groups.flatMap((group) => group.members.map(() => 1 / group.members.length)),
+        totalWeight: groups.length,
+        now,
+      }),
+    );
+  }
+
   return pools.sort((left, right) => compareUsageWindows(driver, left, right));
 }
 

@@ -186,10 +186,28 @@ export function UsageAccountScreen() {
   const account = accounts.find((candidate) => candidate.key === accountKey);
   const pool = collectLimitPools(accounts, now)
     .find((candidate) => candidate.driver === account?.driver)
-    ?.windows.find((candidate) => candidate.id === windowId && candidate.kind === windowKind);
-  const window = pool?.members.find((member) => member.account.key === accountKey)?.window;
+    ?.windows.find(
+      (candidate) =>
+        candidate.kind === windowKind &&
+        (candidate.id === windowId ||
+          candidate.members.some(
+            (member) => member.account.key === accountKey && member.window.id === windowId,
+          )),
+    );
+  const member =
+    pool?.members.find(
+      (candidate) => candidate.account.key === accountKey && candidate.window.id === windowId,
+    ) ??
+    (pool?.id === windowId
+      ? pool.members.find((candidate) => candidate.account.key === accountKey)
+      : undefined);
+  const window = member?.window;
+  const group = member
+    ? pool?.groups?.find((candidate) => candidate.members.includes(member))
+    : undefined;
+  const windowTitle = group && pool ? `${group.label} · ${pool.label}` : window?.label;
   const evenPace = window ? paceRemainingPercent(window, now) : null;
-  const reset = pool?.resets.find((candidate) => candidate.member.account.key === accountKey);
+  const reset = member ? pool?.resets.find((candidate) => candidate.member === member) : undefined;
 
   return (
     <ScrollPage
@@ -227,7 +245,7 @@ export function UsageAccountScreen() {
           </View>
           <Card>
             <Text fontSize={14} fontWeight="medium" color={theme.foreground}>
-              {window.label}
+              {windowTitle}
             </Text>
             <Text fontSize={30} fontWeight="bold" color={theme.foreground}>
               {showUsed
