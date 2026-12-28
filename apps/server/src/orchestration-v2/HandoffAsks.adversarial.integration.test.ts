@@ -1,3 +1,4 @@
+import { MessageId } from "@t3tools/contracts";
 import { claudeDroppedSteers, claudeResumeSessionAt } from "./Adapters/ClaudeAdapterV2.ts";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
@@ -167,6 +168,13 @@ describe("handoff asks, adversarial", () => {
       yield* a.worker.drain();
       yield* a.turn("ASK-C1", CX, child);
       checkNative(["ASK-R1", "ASK-R2-orig", "ASK-R2-steer", "ASK-C1"]);
+      yield* a.turn("ASK-parent-after-fork");
+      const read = yield* threadReader(child);
+      const inherited = yield* read({ threadId: w.threadId, view: "asks" });
+      assert.deepStrictEqual(
+        inherited.items.map((item) => item.text),
+        ["ASK-R1", "ASK-R2-orig", "ASK-R2-steer"],
+      );
     }),
   );
 
@@ -186,7 +194,86 @@ describe("handoff asks, adversarial", () => {
         const page = yield* read({ threadId: w.threadId, itemId: TurnItemId.make(itemId) });
         assert.equal(page.items.length, 1, `cut marker ${itemId} reads nothing`);
       }
+      const all: string[] = [];
+      let afterPosition = -1;
+      for (;;) {
+        const page = yield* read({ threadId: w.threadId, view: "asks", afterPosition, limit: 100 });
+        all.push(...page.items.map((item) => item.text ?? ""));
+        if (!page.hasMore) break;
+        afterPosition = page.nextPosition!;
+      }
+      assert.equal(all.filter((text) => text.startsWith("ORD-")).length, 40);
     }),
+  );
+
+  scenario(
+    "A13 the asks view stops at /clear and leaves out queued messages",
+    { holdCodex: [4] },
+    (a, w) =>
+      Effect.gen(function* () {
+        yield* a.turn("ASK-before-clear");
+        yield* a.o.dispatch({
+          type: "message.dispatch",
+          commandId: CommandId.make(`c:${nextSeq()}`),
+          threadId: w.threadId,
+          messageId: MessageId.make(`m:${nextSeq()}`),
+          text: "ASK-clear",
+          attachments: [],
+          modelSelection: CX,
+          dispatchMode: { type: "start_immediately" },
+          freshContext: true,
+          createdBy: "user",
+          creationSource: "web",
+        });
+        yield* a.idle();
+        yield* a.turn("ASK-after");
+        yield* a.send("ASK-running");
+        yield* a.held("cx4");
+        yield* a.queue("ASK-queued");
+        const read = yield* threadReader(w.threadId);
+        const page = yield* read({ threadId: w.threadId, view: "asks" });
+        assert.deepStrictEqual(
+          page.items.map((item) => item.text),
+          ["ASK-clear", "ASK-after", "ASK-running"],
+        );
+      }),
+  );
+
+  scenario(
+    "E1 320 ordinary turns: every ask is carried or readable",
+    {},
+    (a, w) =>
+      Effect.gen(function* () {
+        const asks = Array.from(
+          { length: 320 },
+          (_, i) => `ORD-${String(i).padStart(4, "0")} ${"z".repeat(150)} END`,
+        );
+        for (const ask of asks) yield* a.turn(ask);
+        const mark = WIRE.length;
+        yield* a.turn("ASK-switch", CL);
+        const sent = WIRE.slice(mark)
+          .map((e) => e.text)
+          .join("\n");
+        const read = yield* threadReader(w.threadId);
+        const fetched = new Set<string>();
+        let afterPosition = -1;
+        for (;;) {
+          const page = yield* read({
+            threadId: w.threadId,
+            view: "asks",
+            afterPosition,
+            limit: 100,
+          });
+          for (const item of page.items) fetched.add(item.text ?? "");
+          if (!page.hasMore) break;
+          afterPosition = page.nextPosition!;
+        }
+        assert.deepStrictEqual(
+          asks.filter((ask) => !sent.includes(ask) && !fetched.has(ask)),
+          [],
+        );
+      }),
+    240_000,
   );
 
   const oversize = (name: string, count: number, pad: number) =>

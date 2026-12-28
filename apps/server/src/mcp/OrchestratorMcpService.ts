@@ -107,7 +107,9 @@ import type {
   ProjectionRecordField,
   ProjectionRecordFilter,
 } from "../orchestration-v2/ProjectionStore.ts";
+import { contextBoundaryOrdinal } from "../orchestration-v2/contextBoundary.ts";
 import {
+  cancelledBeforeStart,
   delegatedTaskAwaitsWork,
   delegatedTaskResultRun,
   delegatedTaskRuns,
@@ -1644,7 +1646,28 @@ const make = Effect.gen(function* () {
    * The thread's person-authored messages as timeline rows, oldest first. Handoffs point here:
    * an ask can lack a turn item, so the timeline alone cannot return every one.
    */
+  /** The run `callerThreadId` forked from on `threadId`, directly or through its ancestors. */
+  const forkPointOf = Effect.fn("OrchestratorMcpService.forkPointOf")(function* (
+    callerThreadId: ThreadId,
+    threadId: ThreadId,
+  ) {
+    let currentId = callerThreadId;
+    const seen = new Set<ThreadId>();
+    while (currentId !== threadId && !seen.has(currentId)) {
+      seen.add(currentId);
+      const { thread } = yield* threadManagement.getThreadRecords(currentId, []);
+      if (thread.forkedFrom?.type !== "run" || thread.lineage.sideChat === true) break;
+      if (thread.forkedFrom.threadId === threadId) {
+        return { forkThreadId: thread.id, runId: thread.forkedFrom.runId };
+      }
+      currentId = thread.forkedFrom.threadId;
+    }
+    return null;
+  });
+
+  // Matches what a handoff covers: nothing before `/clear`, after the caller's fork, or unsent.
   const readAsksPage = Effect.fn("OrchestratorMcpService.readAsksPage")(function* (
+    callerThreadId: ThreadId,
     threadId: ThreadId,
     page: {
       readonly itemId: TurnItemId | undefined;
@@ -1653,11 +1676,29 @@ const make = Effect.gen(function* () {
       readonly limit: number;
     },
   ) {
-    const records = yield* threadManagement
-      .getThreadRecords(threadId, ["runs", "messages"], { messageRoles: ["user"] })
-      .pipe(Effect.mapError(threadManagementFailure));
-    const rolledBack = new Set(
-      records.runs.filter((run) => run.status === "rolled_back").map((run) => run.id),
+    const records = yield* threadManagement.getThreadRecords(threadId, ["runs", "messages"], {
+      messageRoles: ["user"],
+    });
+    const fork = yield* forkPointOf(callerThreadId, threadId);
+    const held =
+      fork === null
+        ? null
+        : new Set(yield* threadManagement.getForkSourceRunIds(fork.forkThreadId));
+    const forkOrdinal =
+      records.runs.find((run) => run.id === fork?.runId)?.ordinal ?? Number.POSITIVE_INFINITY;
+    const runs = records.runs.filter(
+      (run) => run.ordinal <= forkOrdinal && (held?.has(run.id) ?? run.status !== "rolled_back"),
+    );
+    const { turnItems } = yield* threadManagement.getThreadRecords(threadId, ["turnItems"], {
+      turnItemRunIds: runs.filter((run) => run.freshContext === true).map((run) => run.id),
+    });
+    const boundary = contextBoundaryOrdinal({ runs, turnItems });
+    const sent = new Set(
+      runs
+        .filter(
+          (run) => run.ordinal >= boundary && run.status !== "queued" && !cancelledBeforeStart(run),
+        )
+        .map((run) => run.id),
     );
     const asks = records.messages
       .filter(
@@ -1666,7 +1707,7 @@ const make = Effect.gen(function* () {
           message.createdBy === "user" &&
           !message.streaming &&
           !idleCompactionOf(message) &&
-          (message.runId === null || !rolledBack.has(message.runId)),
+          (message.runId === null ? boundary === 0 : sent.has(message.runId)),
       )
       .toSorted(
         (left, right) =>
@@ -3827,10 +3868,20 @@ const make = Effect.gen(function* () {
         })
         .pipe(Effect.mapError(threadManagementFailure));
       let timeline =
-        view === "asks" ? yield* readAsksPage(input.threadId, page_) : yield* timelinePage;
+        view === "asks"
+          ? yield* readAsksPage(
+              scope.thread?.threadId ?? input.threadId,
+              input.threadId,
+              page_,
+            ).pipe(Effect.mapError(threadManagementFailure))
+          : yield* timelinePage;
       // A message id names no timeline row, and some asks never had one.
       if (view !== "asks" && input.itemId !== undefined && timeline.items.length === 0) {
-        timeline = yield* readAsksPage(input.threadId, page_);
+        timeline = yield* readAsksPage(
+          scope.thread?.threadId ?? input.threadId,
+          input.threadId,
+          page_,
+        ).pipe(Effect.mapError(threadManagementFailure));
       }
       const messageIdsByThread = new Map<ThreadId, Array<MessageId>>();
       for (const row of timeline.items) {

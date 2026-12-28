@@ -807,6 +807,7 @@ export const scenario = (
   name: string,
   opts: Parameters<typeof world>[1],
   body: (a: Effect.Success<ReturnType<typeof api>>, w: World) => Effect.Effect<void, any, any>,
+  timeout = 40_000,
 ) =>
   it.live(
     name,
@@ -820,7 +821,7 @@ export const scenario = (
           yield* body(a, w);
         }).pipe(Effect.provide(w.layer));
       }).pipe(Effect.scoped),
-    40_000,
+    timeout,
   );
 
 export const toolCall = (threadId: ThreadId, run: any) =>
