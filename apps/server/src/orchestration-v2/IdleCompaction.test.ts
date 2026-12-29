@@ -416,6 +416,71 @@ describe("idleCompactionWindow", () => {
     };
     expect(idleCompactionWindow(sideChat, NOW_MS)).toBeNull();
   });
+
+  describe("Antigravity", () => {
+    const agyInstanceId = ProviderInstanceId.make("antigravity");
+    const antigravity = (usedTokens: number, model = "gemini-3.7-flash-high") => {
+      const agyModelSelection = { instanceId: agyInstanceId, model };
+      const base = records();
+      base.thread = {
+        ...base.thread,
+        providerInstanceId: agyInstanceId,
+        modelSelection: agyModelSelection,
+      };
+      base.runs = [
+        {
+          ...base.runs[0]!,
+          providerInstanceId: agyInstanceId,
+          modelSelection: agyModelSelection,
+        },
+      ];
+      base.providerThreads = [
+        {
+          ...base.providerThreads[0]!,
+          driver: ProviderDriverKind.make("antigravity"),
+          providerInstanceId: agyInstanceId,
+          contextUsage: { usedTokens, maxTokens: 1_048_576 },
+        },
+      ];
+      base.providerTurns = [];
+      return base;
+    };
+
+    it("opens a 4m-5m window above 50K tokens and skips smaller or expired threads", () => {
+      expect(idleCompactionWindow(antigravity(49_999), NOW_MS)).toBeNull();
+      expect(idleCompactionWindow(antigravity(50_000), NOW_MS)).toEqual({
+        runId,
+        startMs: NOW_MS + 4 * MINUTE_MS,
+        endMs: NOW_MS + 5 * MINUTE_MS,
+        hasNativeBackgroundWork: false,
+      });
+      expect(idleCompactionWindow(antigravity(50_000), NOW_MS + 5 * MINUTE_MS)).toBeNull();
+    });
+
+    it.each(["neon", "gemini-pro-agent", "gemini-3.1-pro-low", "orchestrator"])(
+      "keeps %s threads warm for an hour",
+      (model) => {
+        expect(idleCompactionWindow(antigravity(50_000, model), NOW_MS)).toEqual({
+          runId,
+          startMs: NOW_MS + 59 * MINUTE_MS,
+          endMs: NOW_MS + 60 * MINUTE_MS,
+          hasNativeBackgroundWork: false,
+        });
+        expect(
+          idleCompactionWindow(antigravity(50_000, model), NOW_MS + 60 * MINUTE_MS),
+        ).toBeNull();
+      },
+    );
+
+    it.each(["gemini-3.8-flash-high", "flash-lite", "worker", "something-new"])(
+      "keeps %s threads at the 5 minute cache",
+      (model) => {
+        expect(idleCompactionWindow(antigravity(50_000, model), NOW_MS)?.endMs).toBe(
+          NOW_MS + 5 * MINUTE_MS,
+        );
+      },
+    );
+  });
 });
 
 describe("IdleCompactionService", () => {
@@ -425,6 +490,14 @@ describe("IdleCompactionService", () => {
     { mode: "beforeCacheExpires", override: "off", reads: 0 },
     { mode: "beforeCacheExpires", projectDisabled: true, reads: 0 },
     { mode: "beforeCacheExpires", driver: "codex", instance: "codex", reads: 0 },
+    { mode: "beforeCacheExpires", driver: "antigravity", instance: "antigravity", reads: 1 },
+    {
+      mode: "beforeCacheExpires",
+      driver: "antigravity",
+      instance: "antigravity_work",
+      override: "off",
+      reads: 0,
+    },
     { mode: "beforeCacheExpires", unconfigured: true, reads: 1 },
   ] as const)(
     "loads history only for eligible idle compaction: $mode/$override/$projectDisabled/$instance/$unconfigured",
@@ -440,7 +513,9 @@ describe("IdleCompactionService", () => {
           "instance" in test ? test.instance : "claudeAgent",
         );
         const driver = ProviderDriverKind.make("driver" in test ? test.driver : "claudeAgent");
-        const base = records({ cacheExpiresInMs: 2 * MINUTE_MS });
+        const base = records({
+          cacheExpiresInMs: driver === "antigravity" ? MINUTE_MS : 2 * MINUTE_MS,
+        });
         const data: IdleCompactionRecords = {
           ...base,
           thread: {
@@ -527,6 +602,82 @@ describe("IdleCompactionService", () => {
         expect(dispatches).toBe(test.reads);
       });
     },
+  );
+
+  it.effect(
+    "compacts an Antigravity thread after 4 minutes of idle time when beforeCacheExpires is set",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(NOW_MS);
+        const agyInstanceId = ProviderInstanceId.make("antigravity");
+        const agyModelSelection = { instanceId: agyInstanceId, model: "gemini-3.7-flash-high" };
+        const base = records();
+        const run = {
+          ...base.runs[0]!,
+          providerInstanceId: agyInstanceId,
+          modelSelection: agyModelSelection,
+        };
+        const data: IdleCompactionRecords = {
+          ...base,
+          thread: {
+            ...base.thread,
+            providerInstanceId: agyInstanceId,
+            modelSelection: agyModelSelection,
+          },
+          runs: [run],
+          providerThreads: [
+            {
+              ...base.providerThreads[0]!,
+              driver: ProviderDriverKind.make("antigravity"),
+              providerInstanceId: agyInstanceId,
+              contextUsage: { usedTokens: 120_000, maxTokens: 1_048_576 },
+            },
+          ],
+          providerTurns: [],
+        };
+        const dispatched: Array<string> = [];
+        const dispatchedSignal = yield* Deferred.make<void>();
+        const runtimeLayer = makeIdleCompactionRuntime({
+          settings: {
+            idleCompaction: "beforeCacheExpires",
+            providerInstances: {
+              [agyInstanceId]: {
+                driver: ProviderDriverKind.make("antigravity"),
+                enabled: true,
+                config: {},
+              },
+            },
+          },
+          onDispatch: (commandId) => {
+            dispatched.push(commandId);
+            Deferred.doneUnsafe(dispatchedSignal, Effect.void);
+          },
+        });
+        yield* Effect.gen(function* () {
+          const sink = yield* EventSink.EventSinkV2;
+          yield* sink.write({ events: seedEventsFromRecords(data, "agy-idle") });
+          const service = yield* IdleCompactionService.make;
+          yield* service.start();
+          yield* Effect.yieldNow;
+          yield* sink.write({
+            events: [
+              {
+                id: EventId.make("agy-completed"),
+                type: "run.updated",
+                threadId,
+                runId: run.id,
+                occurredAt: at(),
+                payload: run,
+              },
+            ],
+          });
+          yield* Effect.yieldNow;
+          expect(dispatched).toEqual([]);
+          yield* TestClock.adjust(4 * MINUTE_MS);
+          yield* Deferred.await(dispatchedSignal);
+        }).pipe(Effect.provide(runtimeLayer));
+        expect(dispatched).toEqual(["server:idle-compact:idle-thread:run-1"]);
+      }),
   );
 
   it.effect("keeps the latest run's compaction when an earlier run reports completed again", () =>
@@ -1093,4 +1244,112 @@ describe("IdleCompactionService", () => {
       }).pipe(Effect.provide(runtimeLayer));
     }),
   );
+
+  it("evaluates stale return compaction with Antigravity thresholds and model cache TTLs", () => {
+    const agyInstanceId = ProviderInstanceId.make("antigravity");
+    const makeProjection = (input: {
+      readonly model: string;
+      readonly usedTokens: number;
+      readonly idleMs: number;
+    }) => {
+      const base = records();
+      const attemptId = RunAttemptId.make("agy-attempt-1");
+      const selection = { instanceId: agyInstanceId, model: input.model };
+      return {
+        thread: {
+          ...base.thread,
+          providerInstanceId: agyInstanceId,
+          modelSelection: selection,
+        },
+        runs: [
+          {
+            ...base.runs[0]!,
+            providerInstanceId: agyInstanceId,
+            modelSelection: selection,
+            activeAttemptId: attemptId,
+            completedAt: at(-input.idleMs),
+          },
+        ],
+        attempts: [
+          {
+            id: attemptId,
+            runId,
+            attemptOrdinal: 1,
+            rootNodeId: base.providerTurns[0]!.nodeId,
+            providerInstanceId: agyInstanceId,
+            providerThreadId,
+            providerTurnId: base.providerTurns[0]!.id,
+            reason: "initial" as const,
+            status: "completed" as const,
+            startedAt: at(-input.idleMs),
+            completedAt: at(-input.idleMs),
+            createdAt: at(-input.idleMs),
+            updatedAt: at(-input.idleMs),
+            interruptedAt: null,
+            errorMessage: null,
+          },
+        ],
+        providerThreads: [
+          {
+            ...base.providerThreads[0]!,
+            driver: ProviderDriverKind.make("antigravity"),
+            providerInstanceId: agyInstanceId,
+          },
+        ],
+        providerTurns: [
+          {
+            ...base.providerTurns[0]!,
+            runAttemptId: attemptId,
+            tokenUsage: {
+              usedTokens: input.usedTokens,
+              updatedAt: DateTime.formatIso(at(-input.idleMs)),
+            },
+          },
+        ],
+      };
+    };
+
+    expect(
+      isStaleReturnCompaction(
+        makeProjection({
+          model: "gemini-3.7-flash-high",
+          usedTokens: 49_999,
+          idleMs: 6 * MINUTE_MS,
+        }),
+        NOW_MS,
+      ),
+    ).toBe(true);
+    expect(
+      isStaleReturnCompaction(
+        makeProjection({
+          model: "gemini-3.7-flash-high",
+          usedTokens: 80_000,
+          idleMs: 3 * MINUTE_MS,
+        }),
+        NOW_MS,
+      ),
+    ).toBe(true);
+    expect(
+      isStaleReturnCompaction(
+        makeProjection({
+          model: "gemini-3.7-flash-high",
+          usedTokens: 80_000,
+          idleMs: 6 * MINUTE_MS,
+        }),
+        NOW_MS,
+      ),
+    ).toBe(false);
+    expect(
+      isStaleReturnCompaction(
+        makeProjection({ model: "neon", usedTokens: 80_000, idleMs: 30 * MINUTE_MS }),
+        NOW_MS,
+      ),
+    ).toBe(true);
+    expect(
+      isStaleReturnCompaction(
+        makeProjection({ model: "neon", usedTokens: 80_000, idleMs: 61 * MINUTE_MS }),
+        NOW_MS,
+      ),
+    ).toBe(false);
+  });
 });

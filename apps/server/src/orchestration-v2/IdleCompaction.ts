@@ -5,8 +5,11 @@ import {
   type OrchestrationV2ThreadProjection,
 } from "@t3tools/contracts/orchestrationV2";
 import {
-  COMPACTION_SUGGESTION_MIN_TOKENS,
+  ANTIGRAVITY_IDLE_COMPACTION_LEAD_MS,
+  antigravityPromptCacheTtlMs,
+  idleCompactionMinTokens,
   resumeCompactionAvailableAtMs,
+  supportsIdleCompactionDriver,
 } from "@t3tools/shared/claudeCompaction";
 import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
@@ -15,10 +18,6 @@ import * as DateTime from "effect/DateTime";
 import { isActiveRun } from "./CommandPolicy.ts";
 import { runOutcome } from "./RestartBackgroundNote.ts";
 
-// Claude Code's idleCompaction defaults to 200K and won't go below 100K. Below
-// that a cold re-read is cheap, so compacting mostly loses context for little
-// saving.
-const MIN_CONTEXT_TOKENS = COMPACTION_SUGGESTION_MIN_TOKENS;
 // Start this long before the cache expires: enough for the session to resume
 // and send the compaction while the cache is still warm.
 const LEAD_MS = 2 * 60_000;
@@ -141,9 +140,9 @@ export function idleCompactionWindow(
   const providerThread = providerThreads.find(
     (candidate) => candidate.id === thread.activeProviderThreadId,
   );
-  // The thread's current selection receives the /compact, so it must still be this Claude session.
+  // The thread's current selection receives the /compact, so it must still be this session.
   if (
-    providerThread?.driver !== "claudeAgent" ||
+    !supportsIdleCompactionDriver(providerThread?.driver) ||
     providerThread.id !== latestRun.providerThreadId ||
     providerThread.providerInstanceId !== thread.providerInstanceId ||
     latestRun.providerInstanceId !== thread.providerInstanceId ||
@@ -152,12 +151,22 @@ export function idleCompactionWindow(
   )
     return null;
   const usage = latestTokenUsage(providerTurns, providerThread.id);
-  if ((usage?.usedTokens ?? 0) < MIN_CONTEXT_TOKENS) return null;
-  const endMs = promptCacheEndMs(usage);
+  const usedTokens = usage?.usedTokens ?? providerThread.contextUsage?.usedTokens ?? 0;
+  if (usedTokens < idleCompactionMinTokens(providerThread.driver)) return null;
+  // A request served fully from cache creates no cache entry and reports no TTL,
+  // unless Antigravity whose cache window runs from turn completion (5m, or 1h for Neon/Pro/Orchestrator).
+  const endMs =
+    promptCacheEndMs(usage) ??
+    (providerThread.driver === "antigravity"
+      ? DateTime.toEpochMillis(latestRun.completedAt) +
+        antigravityPromptCacheTtlMs(latestRun.modelSelection.model)
+      : null);
   if (endMs === null || nowMs >= endMs) return null;
+  const leadMs =
+    providerThread.driver === "antigravity" ? ANTIGRAVITY_IDLE_COMPACTION_LEAD_MS : LEAD_MS;
   return {
     runId: latestRun.id,
-    startMs: endMs - LEAD_MS,
+    startMs: endMs - leadMs,
     endMs,
     hasNativeBackgroundWork: pendingNativeBackgroundWork.length > 0,
   };
@@ -174,8 +183,12 @@ export function isStaleReturnCompaction(
     thread,
     runs,
     attempts,
+    providerThreads,
     providerTurns,
-  }: Pick<OrchestrationV2ThreadProjection, "thread" | "runs" | "attempts" | "providerTurns">,
+  }: Pick<
+    OrchestrationV2ThreadProjection,
+    "thread" | "runs" | "attempts" | "providerThreads" | "providerTurns"
+  >,
   nowMs: number,
 ): boolean {
   if (runs.some((run) => run.status === "queued" || isActiveRun(run))) return true;
@@ -206,7 +219,17 @@ export function isStaleReturnCompaction(
       undefined,
     );
   if (usage === undefined) return false;
-  if (usage.usedTokens < MIN_CONTEXT_TOKENS) return true;
-  const availableAt = resumeCompactionAvailableAtMs({ provider: "claudeAgent", ...usage });
+  const providerThread = providerThreads.find(
+    (candidate) => candidate.id === thread.activeProviderThreadId,
+  );
+  const driver = supportsIdleCompactionDriver(providerThread?.driver)
+    ? providerThread.driver
+    : "claudeAgent";
+  if (usage.usedTokens < idleCompactionMinTokens(driver)) return true;
+  const availableAt = resumeCompactionAvailableAtMs({
+    provider: driver,
+    model: latestRun.modelSelection.model,
+    ...usage,
+  });
   return availableAt !== null && nowMs < availableAt;
 }
