@@ -1251,33 +1251,33 @@ export const layer: Layer.Layer<
           : undefined;
       const isPendingForRun = (handoff: OrchestrationV2ContextHandoff, anyProviderThread = false) =>
         handoff.status === "ready" &&
-        (handoff.targetRunId === run.id ||
-          handoff === rewoundHandoff ||
-          handoff === deferredRewoundHandoff ||
-          isForkHistoryOfRewoundRun(handoff) ||
+        (isForkHistoryOfRewoundRun(handoff) ||
           ((anyProviderThread || handoff.toProviderThreadId === run.providerThreadId) &&
-            projection.runs.some(
-              (source) =>
-                source.id === handoff.targetRunId &&
-                // A settled delivery retires history of this thread: the session that took it
-                // holds it, and a fresh session starts from a full summary of the thread. That
-                // summary lacks another thread's history (a fork source, a merge-back).
-                (((source.status === "failed" ||
-                  source.status === "interrupted" ||
-                  source.status === "cancelled") &&
-                  !(
-                    (handoff.delivery?.status === "injected" ||
-                      handoff.delivery?.status === "inline") &&
-                    handoff.fromProviderThreadIds.length > 0 &&
-                    handoff.fromProviderThreadIds.every((id) =>
-                      projection.providerThreads.some((candidate) => candidate.id === id),
-                    )
-                  )) ||
-                  (source.status === "completed" &&
-                    handoff.delivery === undefined &&
-                    // Slash command turns defer history to the next turn.
-                    commandMessageIds.has(source.userMessageId))),
-            )));
+            (handoff.targetRunId === run.id ||
+              handoff === rewoundHandoff ||
+              handoff === deferredRewoundHandoff ||
+              projection.runs.some(
+                (source) =>
+                  source.id === handoff.targetRunId &&
+                  // A settled delivery retires history of this thread: the session that took it
+                  // holds it, and a fresh session starts from a full summary of the thread. That
+                  // summary lacks another thread's history (a fork source, a merge-back).
+                  (((source.status === "failed" ||
+                    source.status === "interrupted" ||
+                    source.status === "cancelled") &&
+                    !(
+                      (handoff.delivery?.status === "injected" ||
+                        handoff.delivery?.status === "inline") &&
+                      handoff.fromProviderThreadIds.length > 0 &&
+                      handoff.fromProviderThreadIds.every((id) =>
+                        projection.providerThreads.some((candidate) => candidate.id === id),
+                      )
+                    )) ||
+                    (source.status === "completed" &&
+                      handoff.delivery === undefined &&
+                      // Slash command turns defer history to the next turn.
+                      commandMessageIds.has(source.userMessageId))),
+              ))));
       const isSideChatHandoff = (handoff: OrchestrationV2ContextHandoff) =>
         projection.thread.lineage.sideChat === true &&
         ContextHandoffService.isSideChatContextHandoff(handoff);
@@ -2449,6 +2449,7 @@ export const layer: Layer.Layer<
           sameNativeThread,
           handoffUsage,
           deliveredItemIds,
+          coveredItemIds,
           isCovered,
           acceptedAttempts,
           missedRuns,
@@ -2479,7 +2480,7 @@ export const layer: Layer.Layer<
       };
       const prepareRetryHandoff = Effect.fn("ProviderTurnStartService.prepareRetryHandoff")(
         function* (context: ReturnType<typeof handoffContextForThread>) {
-          const { missedRunIds, isCovered, missedRuns, acceptedAttempts } = context;
+          const { missedRunIds, isCovered, coveredItemIds, missedRuns, acceptedAttempts } = context;
           const missedHistory =
             missedRunIds.size === 0
               ? []
@@ -2489,11 +2490,32 @@ export const layer: Layer.Layer<
           const missedItems = missedHistory.filter(
             (item) => !isCovered(item) && ("unread" in item || historicalMessage(item) !== null),
           );
+          const coveredMessageIds = new Set(
+            missedHistory.flatMap((item) =>
+              "type" in item && item.type === "user_message" && isCovered(item)
+                ? [item.messageId]
+                : [],
+            ),
+          );
+          const missedAsks =
+            missedRuns.length === 0 || (resumeFellBack && rewoundHandoff === undefined)
+              ? []
+              : (yield* ContextHandoffService.readUserAsks(projectionStore, {
+                  threadId: projection.thread.id,
+                  runs: missedRuns,
+                  fromOrdinal: missedRuns[0]!.ordinal,
+                  throughOrdinal: missedRuns.at(-1)!.ordinal,
+                })).filter(
+                  (ask) =>
+                    !coveredMessageIds.has(ask.id) &&
+                    !coveredItemIds.has(idAllocator.derive.userTurnItem({ messageId: ask.id })),
+                );
           // The resume fallback summary already covers every earlier run in order. A
           // retry copy after it would rank older missed requests as the newest history.
           // A reused rewound handoff ends at the failed predecessor, so later runs still need it.
           const handoffs =
-            missedItems.length === 0 || (resumeFellBack && rewoundHandoff === undefined)
+            (missedItems.length === 0 && missedAsks.length === 0) ||
+            (resumeFellBack && rewoundHandoff === undefined)
               ? []
               : [
                   yield* contextHandoffService.prepareProviderHandoff({
@@ -2510,6 +2532,7 @@ export const layer: Layer.Layer<
                     },
                     strategy: "delta_since_target_last_seen",
                     items: historyWithPromptReference(missedItems),
+                    asks: missedAsks,
                     runs: projection.runs,
                     createdAt: yield* DateTime.now,
                   }),
@@ -2560,21 +2583,25 @@ export const layer: Layer.Layer<
           const isIncludedRun = (source: OrchestrationV2Run) =>
             source.ordinal >= boundary &&
             source.ordinal < run.ordinal &&
-            source.status !== "rolled_back";
+            ContextHandoffService.isHandoffSourceRun(source);
+          const includedRuns: Array<OrchestrationV2Run> = [];
           const includedRunIds = new Set<OrchestrationV2Run["id"]>();
           let to = from;
           for (const source of runs) {
             if (!isIncludedRun(source)) continue;
+            includedRuns.push(source);
             includedRunIds.add(source.id);
             to = Math.max(to, source.ordinal);
           }
-          const items = [
-            ...(boundary === 0
-              ? yield* ContextHandoffService.readInheritedHandoffItems(
+          const inherited =
+            boundary === 0
+              ? yield* ContextHandoffService.readInheritedHandoffHistory(
                   projectionStore,
                   projection.thread,
                 )
-              : []),
+              : null;
+          const items = [
+            ...(inherited?.items ?? []),
             ...historyWithPromptReference(
               (yield* projectionStore.getProviderSwitchHistory(input.threadId, [
                 ...includedRunIds,
@@ -2582,9 +2609,16 @@ export const layer: Layer.Layer<
               ])).flatMap((item) => ("skipped" in item ? [] : [item])),
             ),
           ];
+          const localAsks = yield* ContextHandoffService.readUserAsks(projectionStore, {
+            threadId: projection.thread.id,
+            runs: includedRuns,
+            fromOrdinal: boundary,
+            throughOrdinal: run.ordinal - 1,
+          });
+          const asks = [...(inherited?.asks ?? []), ...localAsks];
           // Rolling back every earlier run (editing the only message) leaves nothing to carry
           // over: the fresh session needs no summary, and an empty one shows as a handoff.
-          if (items.length === 0) return undefined;
+          if (items.length === 0 && asks.length === 0) return undefined;
           const transferId = yield* idAllocator.allocate.contextTransfer({
             sourceThreadId: projection.thread.id,
             targetThreadId: projection.thread.id,
@@ -2601,8 +2635,9 @@ export const layer: Layer.Layer<
             toProviderInstanceId: run.providerInstanceId,
             coveredRunOrdinals: { from, to },
             strategy: "full_thread_summary",
-            runs,
+            runs: inherited === null ? runs : [...inherited.runs, ...runs],
             items,
+            asks,
             createdAt,
           });
           return { handoff, transferId, createdAt };
@@ -2811,7 +2846,7 @@ export const layer: Layer.Layer<
             }).message;
           }
           const nativeForkFailed = nativeForkFailure !== undefined;
-          const history = yield* ContextHandoffService.readForkHistoryItems(
+          const history = yield* ContextHandoffService.readForkHistory(
             projectionStore,
             sourceRun,
             projection.thread,
@@ -2826,11 +2861,12 @@ export const layer: Layer.Layer<
             fromProviderInstanceId: sourceRun.providerInstanceId,
             toProviderInstanceId: run.providerInstanceId,
             coveredRunOrdinals: ContextHandoffService.visibleDeltaRunOrdinals(
-              history,
+              { runs: history.sourceRuns },
               history.items,
             ),
             strategy: "full_thread_summary",
             items: history.items,
+            asks: history.asks,
             runs: history.runs,
             createdAt,
           });

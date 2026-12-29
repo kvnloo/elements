@@ -1167,6 +1167,9 @@ export interface ProjectionStoreV2Shape {
     threadId: ThreadId,
     runIds?: ReadonlyArray<RunId>,
   ) => Effect.Effect<ReadonlyArray<OrchestrationV2TurnItem>, ProjectionStoreV2Error>;
+  readonly getThreadUserAsks: (
+    threadId: ThreadId,
+  ) => Effect.Effect<ReadonlyArray<OrchestrationV2ConversationMessage>, ProjectionStoreV2Error>;
   /**
    * A thread's visible items as the full projection shows them, with payloads only for handoff
    * history rows (compacted as for a turn start). Builds a pull request's thread digest.
@@ -8840,6 +8843,22 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       return items;
     });
 
+    const getThreadUserAsks: ProjectionStoreV2Shape["getThreadUserAsks"] = Effect.fn(
+      "ProjectionStore.getThreadUserAsks",
+    )(
+      function* (threadId) {
+        const rows = yield* sql<PayloadRow>`
+          SELECT payload_json FROM orchestration_v2_projection_messages
+          WHERE thread_id = ${threadId} AND role = 'user' AND streaming = 0
+            AND COALESCE(json_extract(payload_json, '$.createdBy'), 'user') = 'user'
+          ORDER BY created_at ASC, message_id ASC
+        `;
+        return yield* decodeRows(decodeMessagePayload, threadId)(rows);
+      },
+      (effect, threadId) =>
+        effect.pipe(Effect.mapError((cause) => new ProjectionStoreReadError({ threadId, cause }))),
+    );
+
     const getHandoffItems: ProjectionStoreV2Shape["getHandoffItems"] = Effect.fn(
       "ProjectionStore.getHandoffItems",
     )(function* (threadId, runIds) {
@@ -15446,6 +15465,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       getPullRequestThreadContext: readOnReader(getPullRequestThreadContext),
       sumTurnStartHistory: readOnReader(sumTurnStartHistory),
       getTurnStartHistory: readOnReader(getTurnStartHistory),
+      getThreadUserAsks: readOnReader(getThreadUserAsks),
       getNodeErrorItems: readOnReader(getNodeErrorItems),
       getProviderSwitchHistory: readOnReader(getProviderSwitchHistory),
       getTurnItemTail: readOnReader(getTurnItemTail),

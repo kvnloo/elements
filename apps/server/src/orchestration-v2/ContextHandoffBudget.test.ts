@@ -287,6 +287,65 @@ describe("handoff budget", () => {
     assert.isAtMost(historyCost(selected.messages, selected.context), 3_000);
   });
 
+  it("carries every user message oldest first, however many assistant items follow", () => {
+    const candidates = Array.from({ length: 1_200 }, (_, i) =>
+      i % 5 === 0
+        ? message(`user:${i}`, "user", `Ask ${i}: ${"u".repeat(200)}`)
+        : message(`assistant:${i}`, "assistant", "a".repeat(2_000)),
+    );
+    const userIds = candidates.filter((m) => m.role === "user").map((m) => m.itemId);
+    const selected = selectHistory({
+      messages: candidates,
+      coverage: "thread:handoff runs 1-1200",
+      budget: 192_000,
+    });
+    const keptUsers = selected.messages.filter((m) => m.role === "user");
+    assert.deepEqual(
+      keptUsers.map((m) => m.itemId),
+      userIds,
+    );
+    assert.isTrue(keptUsers.every((m, i) => m.text === candidates[i * 5]!.text));
+    assert.isAbove(selected.omittedItems, 0);
+    assert.include(selected.context, "First turn after a model switch");
+    assert.isAtMost(historyCost(selected.messages, selected.context), 192_000);
+  });
+
+  it("shortens only long user messages when the ledger exceeds its share", () => {
+    const candidates = [
+      message("user:first", "user", "first ask"),
+      message("user:long", "user", "L".repeat(150_000)),
+      ...Array.from({ length: 300 }, (_, i) => message(`user:${i}`, "user", `short ask ${i}`)),
+    ];
+    const selected = selectHistory({ messages: candidates, coverage: "c", budget: 192_000 });
+    assert.equal(selected.messages.length, 302);
+    assert.include(selected.messages[1]!.text, "t3_thread_read");
+    assert.equal(selected.messages[8]!.text, "short ask 6");
+    assert.equal(selected.messages[0]!.text, "first ask");
+    assert.isAtMost(historyCost(selected.messages, selected.context), 192_000);
+  });
+
+  it("keeps all 232 asks of a ple-shaped thread verbatim and in order, buried in 5,000+ other items", () => {
+    // ple: 232 person asks, 5,384 omitted assistant/tool items before this fix kept only 8 asks.
+    const candidates = Array.from({ length: 232 * 24 }, (_, i) =>
+      i % 24 === 0
+        ? message(`user:${i}`, "user", `Ask #${i / 24 + 1}: ${'é\n"q" '.repeat(20)}end-${i}`)
+        : message(`assistant:${i}`, "assistant", "a".repeat(1_500)),
+    );
+    const asks = candidates.filter((m) => m.role === "user");
+    assert.equal(asks.length, 232);
+    const selected = selectHistory({
+      messages: candidates,
+      coverage: "thread",
+      budget: 192_000,
+    });
+    const kept = selected.messages.filter((m) => m.role === "user");
+    assert.equal(kept.length, 232);
+    assert.deepEqual(
+      kept.map((m) => [m.itemId, m.text]),
+      asks.map((m) => [m.itemId, m.text]),
+    );
+  });
+
   describe("verbose command output at the default budget", () => {
     const item = (id: string, run: number) => ({
       id: TurnItemId.make(id),
@@ -354,7 +413,7 @@ describe("handoff budget", () => {
         })!,
         user(2, "Only edit the export."),
         user(3, "Do not publish it."),
-        ...Array.from({ length: 200 }, (_, i) => assistant(i + 4, "x".repeat(400))),
+        ...Array.from({ length: 200 }, (_, i) => assistant(i + 4, "x".repeat(1_000))),
         historicalMessage({
           ...item("u204", 204),
           ...prompt,
@@ -392,7 +451,7 @@ describe("handoff budget", () => {
       const candidates = [
         first,
         last,
-        ...Array.from({ length: 200 }, (_, i) => assistant(i + 3, "x".repeat(400))),
+        ...Array.from({ length: 200 }, (_, i) => assistant(i + 3, "x".repeat(1_000))),
       ];
       const selected = selectHistory({ messages: candidates, coverage: "runs 1-202", budget });
       assert.isAbove(selected.omittedItems, 0);
@@ -411,7 +470,7 @@ describe("handoff budget", () => {
         const selected = selectHistory({
           messages: [
             ...prompts,
-            ...Array.from({ length: 200 }, (_, i) => assistant(i + 3, "x".repeat(400))),
+            ...Array.from({ length: 200 }, (_, i) => assistant(i + 3, "x".repeat(1_000))),
           ],
           coverage: "runs 1-202",
           budget,
@@ -424,7 +483,7 @@ describe("handoff budget", () => {
 
     it("reserves an automated brief before a reply that would crowd it out", () => {
       const brief = { ...user(1, "x".repeat(20_000)), automatedPrompt: true };
-      const reply = assistant(2, "x".repeat(48_000));
+      const reply = assistant(2, "x".repeat(176_000));
       const selected = selectHistory({ messages: [brief, reply], coverage: "runs 1-2", budget });
       assert.deepEqual(selected.messages, [brief]);
     });
@@ -432,7 +491,7 @@ describe("handoff budget", () => {
     it("reserves the user's goal before a later automated prompt that would crowd it out", () => {
       const goal = user(1, "x".repeat(10_000));
       const correction = user(2, "Do not publish it.");
-      const automated = { ...user(3, "x".repeat(55_000)), automatedPrompt: true };
+      const automated = { ...user(3, "x".repeat(185_000)), automatedPrompt: true };
       const selected = selectHistory({
         messages: [goal, correction, automated],
         coverage: "runs 1-3",
@@ -447,7 +506,7 @@ describe("handoff budget", () => {
       const candidates = [
         user(1, "Review the export"),
         instruction,
-        ...Array.from({ length: 200 }, (_, i) => assistant(i + 3, "x".repeat(400))),
+        ...Array.from({ length: 200 }, (_, i) => assistant(i + 3, "x".repeat(1_000))),
         resume,
       ];
       const selected = selectHistory({ messages: candidates, coverage: "runs 1-203", budget });
@@ -463,7 +522,7 @@ describe("handoff budget", () => {
       const candidates = [
         user(1, "Review the export"),
         instruction,
-        ...Array.from({ length: 200 }, (_, i) => assistant(i + 3, "x".repeat(400))),
+        ...Array.from({ length: 200 }, (_, i) => assistant(i + 3, "x".repeat(1_000))),
         compact,
       ];
       const selected = selectHistory({ messages: candidates, coverage: "runs 1-203", budget });
@@ -505,7 +564,7 @@ describe("handoff budget", () => {
       const candidates = [
         user(1, "Fix the export"),
         edit,
-        ...Array.from({ length: 200 }, (_, i) => assistant(i + 3, "x".repeat(200))),
+        ...Array.from({ length: 200 }, (_, i) => assistant(i + 3, "x".repeat(1_000))),
         check,
         assistant(204, "Done"),
       ];
@@ -697,7 +756,7 @@ describe("handoff budget", () => {
       assert.equal(
         handoffBudget({
           ...base,
-          tokenCap: 64_000,
+          tokenCap: 16_000,
           modelContextWindow: 1_000_000,
           userText: "x".repeat(70_000),
           attachments,
@@ -826,7 +885,7 @@ describe("handoff delivery", () => {
     ({ native }) =>
       Effect.gen(function* () {
         const omittedBeforeDelivery = TurnItemId.make("item:omitted-during-preparation");
-        const oversized = message("item:oversized", "user", "x".repeat(20_000));
+        const oversized = message("item:oversized", "assistant", "x".repeat(20_000));
         let durable: OrchestrationV2ContextHandoff = {
           ...handoff,
           history: {

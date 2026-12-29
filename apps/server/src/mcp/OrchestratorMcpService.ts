@@ -150,7 +150,9 @@ import type {
   ProjectionRecordField,
   ProjectionRecordFilter,
 } from "../orchestration-v2/ProjectionStore.ts";
+import { contextBoundaryOrdinal } from "../orchestration-v2/contextBoundary.ts";
 import {
+  cancelledBeforeStart,
   delegatedTaskAwaitsWork,
   delegatedTaskResultRun,
   delegatedTaskRuns,
@@ -2126,6 +2128,110 @@ const make = Effect.gen(function* () {
       return runs[0];
     },
   );
+
+  /** The run `callerThreadId` forked from on `threadId`, directly or through its ancestors. */
+  const forkPointOf = Effect.fn("OrchestratorMcpService.forkPointOf")(function* (
+    callerThreadId: ThreadId,
+    threadId: ThreadId,
+  ) {
+    let currentId = callerThreadId;
+    const seen = new Set<ThreadId>();
+    while (currentId !== threadId && !seen.has(currentId)) {
+      seen.add(currentId);
+      const { thread } = yield* threadManagement.getThreadRecords(currentId, []);
+      if (thread.forkedFrom?.type !== "run" || thread.lineage.sideChat === true) break;
+      if (thread.forkedFrom.threadId === threadId) {
+        return { forkThreadId: thread.id, runId: thread.forkedFrom.runId };
+      }
+      currentId = thread.forkedFrom.threadId;
+    }
+    return null;
+  });
+
+  // Matches what a handoff covers: nothing before `/clear`, after the caller's fork, or unsent.
+  const readAsksPage = Effect.fn("OrchestratorMcpService.readAsksPage")(function* (
+    callerThreadId: ThreadId,
+    threadId: ThreadId,
+    page: {
+      readonly itemId: TurnItemId | undefined;
+      readonly afterPosition: number | undefined;
+      readonly beforePosition: number | undefined;
+      readonly limit: number;
+    },
+  ) {
+    const records = yield* threadManagement.getThreadRecords(threadId, ["runs", "messages"], {
+      messageRoles: ["user"],
+    });
+    const fork = yield* forkPointOf(callerThreadId, threadId);
+    const held =
+      fork === null
+        ? null
+        : new Set(yield* threadManagement.getForkSourceRunIds(fork.forkThreadId));
+    const forkOrdinal =
+      records.runs.find((run) => run.id === fork?.runId)?.ordinal ?? Number.POSITIVE_INFINITY;
+    const runs = records.runs.filter(
+      (run) => run.ordinal <= forkOrdinal && (held?.has(run.id) ?? run.status !== "rolled_back"),
+    );
+    const { turnItems } = yield* threadManagement.getThreadRecords(threadId, ["turnItems"], {
+      turnItemRunIds: runs.filter((run) => run.freshContext === true).map((run) => run.id),
+    });
+    const boundary = contextBoundaryOrdinal({ runs, turnItems });
+    const sent = new Set(
+      runs
+        .filter(
+          (run) => run.ordinal >= boundary && run.status !== "queued" && !cancelledBeforeStart(run),
+        )
+        .map((run) => run.id),
+    );
+    const asks = records.messages
+      .filter(
+        (message) =>
+          message.role === "user" &&
+          message.createdBy === "user" &&
+          !message.streaming &&
+          !idleCompactionOf(message) &&
+          (message.runId === null ? boundary === 0 : sent.has(message.runId)),
+      )
+      .toSorted(
+        (left, right) =>
+          DateTime.toEpochMillis(left.createdAt) - DateTime.toEpochMillis(right.createdAt) ||
+          left.id.localeCompare(right.id),
+      );
+    const rows = asks.map((message, position) => ({
+      position,
+      visibility: "local" as const,
+      sourceThreadId: threadId,
+      sourceItemId: TurnItemId.make(message.id),
+      // Only the fields a thread read renders; an ask need not have a stored turn item.
+      item: {
+        type: "user_message",
+        messageId: message.id,
+        runId: message.runId,
+        status: "completed",
+        title: null,
+        text: message.text,
+        updatedAt: message.updatedAt,
+      } as Extract<OrchestrationV2TurnItem, { readonly type: "user_message" }>,
+    }));
+    const matching =
+      page.itemId === undefined
+        ? rows.filter(
+            (row) =>
+              row.position > (page.afterPosition ?? -1) &&
+              row.position < (page.beforePosition ?? Number.POSITIVE_INFINITY),
+          )
+        : rows.filter((row) => row.sourceItemId === page.itemId);
+    const items =
+      page.beforePosition === undefined
+        ? matching.slice(0, page.limit)
+        : matching.slice(Math.max(0, matching.length - page.limit));
+    return {
+      items,
+      totalItems: rows.length,
+      hasMore: (items.at(-1)?.position ?? rows.length) < rows.length - 1,
+      hasEarlier: (items[0]?.position ?? 0) > 0,
+    };
+  });
 
   const loadReadableThread = Effect.fn("OrchestratorMcpService.loadReadableThread")(function* (
     scope: McpInvocationScope,
@@ -4584,23 +4690,39 @@ const make = Effect.gen(function* () {
       const limit = input.limit ?? DEFAULT_THREAD_READ_LIMIT;
       const maxChars = input.maxCharsPerItem ?? DEFAULT_THREAD_ITEM_MAX_CHARS;
       const newestFirst = input.beforePosition !== undefined || input.afterPosition === undefined;
-      const visible = yield* threadManagement
-        .getTimelinePage(shell.id, {
-          ...(input.afterPosition === undefined ? {} : { afterPosition: input.afterPosition }),
-          ...(newestFirst
-            ? { beforePosition: input.beforePosition ?? Number.POSITIVE_INFINITY }
-            : {}),
-          limit,
-          view,
-          ...(input.itemId === undefined ? {} : { itemId: input.itemId }),
-        })
-        .pipe(Effect.mapError(threadManagementFailure));
       const { itemId } = input;
+      const page_ = {
+        afterPosition: input.afterPosition,
+        beforePosition: newestFirst
+          ? (input.beforePosition ?? Number.POSITIVE_INFINITY)
+          : undefined,
+        limit,
+        itemId,
+      };
+      const initial =
+        view === "asks"
+          ? yield* readAsksPage(scope.thread?.threadId ?? shell.id, shell.id, page_).pipe(
+              Effect.mapError(threadManagementFailure),
+            )
+          : yield* threadManagement
+              .getTimelinePage(shell.id, {
+                ...(input.afterPosition === undefined
+                  ? {}
+                  : { afterPosition: input.afterPosition }),
+                ...(newestFirst
+                  ? { beforePosition: input.beforePosition ?? Number.POSITIVE_INFINITY }
+                  : {}),
+                limit,
+                view,
+                ...(itemId === undefined ? {} : { itemId }),
+              })
+              .pipe(Effect.mapError(threadManagementFailure));
+      let timeline = initial;
+      let usedInheritedFallback = false;
       const exactActivity = view === "activity" && itemId !== undefined;
-      let timeline = visible;
       if (
         exactActivity &&
-        visible.items.length === 0 &&
+        timeline.items.length === 0 &&
         sideChatContextThreadId(target.thread.lineage) !== null &&
         target.thread.forkedFrom?.type === "run"
       ) {
@@ -4631,12 +4753,19 @@ const make = Effect.gen(function* () {
                 position: item.ordinal,
                 item,
               };
-              timeline = { ...visible, items: [{ ...row, visibility: "inherited" }] };
+              timeline = { ...initial, items: [{ ...row, visibility: "inherited" }] };
+              usedInheritedFallback = true;
               break;
             }
             current = source.thread;
           }
         }
+      }
+      // A message id names no timeline row, and some asks never had one.
+      if (view !== "asks" && itemId !== undefined && timeline.items.length === 0) {
+        timeline = yield* readAsksPage(scope.thread?.threadId ?? shell.id, shell.id, page_).pipe(
+          Effect.mapError(threadManagementFailure),
+        );
       }
       const messageIdsByThread = new Map<ThreadId, Array<MessageId>>();
       for (const row of timeline.items) {
@@ -4761,7 +4890,10 @@ const make = Effect.gen(function* () {
         thread,
         recentRuns,
         items,
-        nextPosition: visible.items.length > 0 ? (items.at(-1)?.position ?? null) : null,
+        nextPosition:
+          !usedInheritedFallback && timeline.items.length > 0
+            ? (items.at(-1)?.position ?? null)
+            : null,
         hasMore: timeline.hasMore || (!newestFirst && items.length < timeline.items.length),
         ...(earlierPosition === null ? {} : { earlierPosition }),
         ...(items.some((item) => item.textTruncated) ? { note: THREAD_READ_TRUNCATED_NOTE } : {}),

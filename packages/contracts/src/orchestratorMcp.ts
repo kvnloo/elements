@@ -568,9 +568,10 @@ export const OrchestratorMcpThreadReadInput = Schema.Struct({
   threadId: ThreadId.annotate({
     description: "Thread id (last segment of `t3-thread://v2/<envId>/<threadId>`).",
   }),
+  /** A timeline item id, or the id of a person-authored message. */
   itemId: Schema.optional(TurnItemId),
   textOffset: Schema.optional(NonNegativeInt),
-  view: Schema.optional(Schema.Literals(["messages", "activity"])),
+  view: Schema.optional(Schema.Literals(["messages", "activity", "asks"])),
   afterPosition: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(-1))),
   beforePosition: Schema.optional(NonNegativeInt),
   limit: Schema.optional(clampedPositiveInt(100)).annotate({ description: "Max 100." }),

@@ -1199,6 +1199,8 @@ export class ProviderAdapter extends Context.Service<
      * disable, removal). Sessions it opened are dead from then on and must not be reused.
      */
     readonly retired?: Effect.Effect<void>;
+    /** Set when the native session can lose a cancelled turn's request (see `nativeTurnKept`). */
+    readonly dropsCutTurns?: boolean;
     /**
      * Completes when a newer configuration of this instance takes new sessions. Sessions this
      * adapter opened finish their running turn, then are released so the next turn uses the new one.
