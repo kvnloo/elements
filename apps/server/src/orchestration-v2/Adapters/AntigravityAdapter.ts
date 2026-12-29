@@ -40,9 +40,11 @@ import {
   readAntigravityBackgroundTaskToolCallId,
   readAntigravityChildrenAtWork,
   readAntigravityDetachedChildrenAtWork,
+  readAntigravityCompactedContextTokens,
   readAntigravityExecutedModel,
   readAntigravityPendingReply,
   readAntigravityPromptBackgroundActivity,
+  readAntigravityPromptUsage,
   readAntigravitySubagentTranscript,
 } from "../../provider/acp/AntigravityChildWork.ts";
 import { readAntigravityClientTextFile } from "../../provider/acp/AntigravityClientFiles.ts";
@@ -150,6 +152,36 @@ export interface AntigravityAdapterOptions {
   readonly continuationRequests?: Parameters<typeof makeAcpAdapter>[0]["continuationRequests"];
   /** The agent's GEMINI_HOME. Its session logs show turns that ended on an upstream error. */
   readonly profileDirectory?: string;
+  /** `AGY_CLI_AUTO_COMPACT_OVERRIDE`, which `agy acp` ignores; T3 compacts before a prompt instead. */
+  readonly autoCompactOverride?: string | undefined;
+}
+
+const ANTIGRAVITY_DEFAULT_CONTEXT_WINDOW = 1_048_576;
+
+/**
+ * Reads `AGY_CLI_AUTO_COMPACT_OVERRIDE` like the interactive CLI: tokens (`138800`), shorthand
+ * (`138K`, `0.2M`) or a share of the context window (`20%`). Empty, zero or invalid disables it.
+ */
+export function parseAntigravityAutoCompactOverride(
+  raw: string | undefined,
+  maxTokens: number | undefined,
+): number | undefined {
+  const value = raw?.trim();
+  if (!value) return undefined;
+  const percent = /^(\d+(?:\.\d+)?)%$/.exec(value);
+  if (percent !== null) {
+    const share = Number(percent[1]);
+    if (share > 100) return undefined;
+    const tokens = Math.floor(((maxTokens ?? ANTIGRAVITY_DEFAULT_CONTEXT_WINDOW) * share) / 100);
+    return tokens > 0 ? tokens : undefined;
+  }
+  const amount = /^(\d+(?:\.\d+)?)([kKmM]?)$/.exec(value);
+  if (amount === null) return undefined;
+  const unit = amount[2]!.toLowerCase();
+  const tokens = Math.floor(
+    Number(amount[1]) * (unit === "k" ? 1_000 : unit === "m" ? 1_000_000 : 1),
+  );
+  return tokens > 0 ? tokens : undefined;
 }
 
 /**
@@ -520,6 +552,12 @@ export function makeAntigravityAcpAdapterFlavor(
     extractSubagentUpdate: extractAntigravitySubagentUpdate,
     supportsImagePrompts: true,
     compactViaAdvertisedCommand: true,
+    ...(parseAntigravityAutoCompactOverride(options.autoCompactOverride, undefined) === undefined
+      ? {}
+      : {
+          resolveAutoCompactThreshold: (maxTokens: number | undefined) =>
+            parseAntigravityAutoCompactOverride(options.autoCompactOverride, maxTokens),
+        }),
     requiresSignIn: isAntigravitySignInRequiredError,
     promptFailure: antigravityPromptFailure,
     checksVersionAtHandshake: true,
@@ -593,6 +631,21 @@ export function makeAntigravityAcpAdapterFlavor(
             }),
           executedModel: (sessionId: string) =>
             readAntigravityExecutedModel({ profileDirectory, sessionId }),
+          compactedContextTokens: (sessionId: string) =>
+            readAntigravityCompactedContextTokens({ profileDirectory, sessionId }),
+          nativePromptUsage: (sessionId: string) =>
+            readAntigravityPromptUsage({ profileDirectory, sessionId }).pipe(
+              Effect.map((usage) =>
+                usage === undefined
+                  ? undefined
+                  : {
+                      inputTokens: usage.inputTokens,
+                      outputTokens: usage.outputTokens,
+                      totalTokens: usage.inputTokens + usage.cachedReadTokens + usage.outputTokens,
+                      cachedReadTokens: usage.cachedReadTokens,
+                    },
+              ),
+            ),
         }),
   };
 }

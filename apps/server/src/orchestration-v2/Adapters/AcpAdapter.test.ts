@@ -672,6 +672,103 @@ describe("AcpAdapter", () => {
       }).pipe(Effect.provide(layerTest)),
   );
 
+  it.effect("recovers native usage when a steered turn's last prompt reports none", () =>
+    Effect.gen(function* () {
+      const firstStarted = yield* Deferred.make<void>();
+      const firstGate = yield* Deferred.make<EffectAcpSchema.PromptResponse>();
+      const steerSent = yield* Deferred.make<void>();
+      const releaseSteer = yield* Deferred.make<void>();
+      let promptOrdinal = 0;
+      const acp = yield* openAcpHarness({
+        flavor: {
+          steersWithPrompt: () => true,
+          steerPromptMeta: { agent: { steer: true } },
+          nativePromptUsage: () =>
+            Effect.succeed({ inputTokens: 7, outputTokens: 3, totalTokens: 10 }),
+        },
+        runtime: {
+          onPrompt: Effect.fn("steerNativeUsage.onPrompt")(function* (payload) {
+            promptOrdinal += 1;
+            if (promptOrdinal === 1) {
+              yield* Deferred.succeed(firstStarted, undefined);
+              return yield* Deferred.await(firstGate);
+            }
+            if (payload._meta !== undefined) {
+              yield* Deferred.succeed(steerSent, undefined);
+              yield* Deferred.await(releaseSteer);
+              yield* Deferred.succeed(firstGate, {
+                stopReason: "cancelled",
+                usage: { inputTokens: 60, outputTokens: 15, totalTokens: 75 },
+              });
+              return END_TURN;
+            }
+            return END_TURN;
+          }),
+        },
+      });
+
+      const turn = yield* acp.thread.startTurn("Start");
+      yield* Deferred.await(firstStarted);
+      yield* turn.steer("Finish");
+      yield* Deferred.await(steerSent);
+      yield* Deferred.succeed(releaseSteer, undefined);
+      assert.equal((yield* turn.awaitTerminal()).status, "completed");
+      const id = yield* turn.providerTurnId;
+      assert.deepEqual(
+        acp
+          .eventsOf("provider_turn.updated")
+          .find((e) => e.providerTurn.id === id && e.providerTurn.status === "completed")
+          ?.providerTurn.turnTokenUsage ?? null,
+        {
+          usageScope: "main_agent",
+          usageStatus: "complete",
+          hasSubagents: false,
+          inputTokens: 67,
+          outputTokens: 18,
+        },
+      );
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("does not pull nativePromptUsage on a continuation turn that never prompts", () =>
+    Effect.gen(function* () {
+      let nativeReads = 0;
+      const acp = yield* openAcpHarness({
+        continuation: true,
+        flavor: {
+          enablePostSettleContinuation: true,
+          nativePromptUsage: () =>
+            Effect.sync(() => {
+              nativeReads += 1;
+              return { inputTokens: 99, outputTokens: 11, totalTokens: 110 };
+            }),
+        },
+        runtime: {
+          onPrompt: () =>
+            Effect.succeed({
+              ...END_TURN,
+              usage: { inputTokens: 60, outputTokens: 15, totalTokens: 75 },
+            }),
+        },
+      });
+      yield* acp.thread.turn("turn 1");
+      const { turn } = yield* acp.thread.turn("Background task completed.", acp.continuation);
+      const id = yield* turn.providerTurnId;
+      assert.equal(nativeReads, 0);
+      assert.deepEqual(
+        acp
+          .eventsOf("provider_turn.updated")
+          .find((e) => e.providerTurn.id === id && e.providerTurn.status === "completed")
+          ?.providerTurn.turnTokenUsage ?? null,
+        {
+          usageScope: "main_agent",
+          usageStatus: "unavailable",
+          hasSubagents: false,
+        },
+      );
+    }).pipe(Effect.provide(layerTest)),
+  );
+
   it.effect("fails an end_turn the outcome check rejects and restarts before the next turn", () =>
     Effect.gen(function* () {
       const checking = yield* Deferred.make<void>();

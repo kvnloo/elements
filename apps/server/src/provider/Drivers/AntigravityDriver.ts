@@ -1247,6 +1247,7 @@ export const AntigravityDriver: ProviderDriver<
           models,
           supportsNativeGoals,
           profileDirectory,
+          autoCompactOverride: processEnvironment.AGY_CLI_AUTO_COMPACT_OVERRIDE,
           onSessionStarted: (started, cwd, session) =>
             provider
               .onSessionStarted(started, cwd, session)

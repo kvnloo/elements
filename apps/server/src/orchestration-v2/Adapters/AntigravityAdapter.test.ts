@@ -20,7 +20,11 @@ import type { OrchestrationV2TurnItem } from "@t3tools/contracts/orchestrationV2
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import type { RuntimeMode } from "@t3tools/contracts/providerPolicy";
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
-import { makeAcpAdapter, type AcpAdapterFlavor } from "@t3tools/provider-acp/server/adapter";
+import {
+  acpAutoCompactDecision,
+  makeAcpAdapter,
+  type AcpAdapterFlavor,
+} from "@t3tools/provider-acp/server/adapter";
 import {
   acpRequestError,
   acpTransportError,
@@ -78,6 +82,7 @@ import {
   type AntigravityAdapterRuntimeInput,
   makeAntigravityAcpAdapterFlavor,
   makeAntigravityAdapter,
+  parseAntigravityAutoCompactOverride,
 } from "./AntigravityAdapter.ts";
 
 const layerSession = AdapterHarness.testLayer();
@@ -752,6 +757,169 @@ describe("AntigravityAdapter compaction", () => {
           nativeGoals ? [{ objective: "Count to 3", status: "active" }, null] : [],
         );
       }).pipe(Effect.provide(layerSession)),
+  );
+});
+
+describe("AntigravityAdapter auto-compaction", () => {
+  it("reads AGY_CLI_AUTO_COMPACT_OVERRIDE like the interactive CLI", () => {
+    assert.equal(parseAntigravityAutoCompactOverride("138800", undefined), 138_800);
+    assert.equal(parseAntigravityAutoCompactOverride(" 138K ", undefined), 138_000);
+    assert.equal(parseAntigravityAutoCompactOverride("0.2M", undefined), 200_000);
+    assert.equal(parseAntigravityAutoCompactOverride("20%", undefined), 209_715);
+    assert.equal(parseAntigravityAutoCompactOverride("20%", 200_000), 40_000);
+    for (const disabled of [undefined, "", " ", "0", "0K", "0%", "120%", "-5", "1e5", "12KB"]) {
+      assert.isUndefined(parseAntigravityAutoCompactOverride(disabled, 1_048_576), disabled);
+    }
+  });
+
+  it("sets a threshold only when the override is valid", () => {
+    const options = {
+      instanceId: ProviderInstanceId.make("antigravity-test"),
+      random: undefined as never,
+      fileSystem: undefined as never,
+      path: undefined as never,
+      host: undefined as never,
+      selfInvocation: undefined as never,
+      makeRuntime: () => Effect.die("not spawned in this test"),
+      withProcess: <A, E, R>(_stop: unknown, task: Effect.Effect<A, E, R>) => task,
+      defaultModel: Effect.undefined,
+    };
+    const on = makeAntigravityAcpAdapterFlavor({ ...options, autoCompactOverride: "138800" });
+    assert.equal(on.resolveAutoCompactThreshold?.(undefined), 138_800);
+    assert.isUndefined(makeAntigravityAcpAdapterFlavor(options).resolveAutoCompactThreshold);
+    assert.isUndefined(
+      makeAntigravityAcpAdapterFlavor({ ...options, autoCompactOverride: "junk" })
+        .resolveAutoCompactThreshold,
+    );
+  });
+
+  it("compacts at the threshold and cannot loop after a failed attempt", () => {
+    assert.isFalse(
+      acpAutoCompactDecision({ threshold: 138_800, usedTokens: 138_799, lastAttempt: undefined })
+        .compact,
+    );
+    assert.isFalse(
+      acpAutoCompactDecision({ threshold: undefined, usedTokens: 900_000, lastAttempt: undefined })
+        .compact,
+    );
+    const first = acpAutoCompactDecision({
+      threshold: 138_800,
+      usedTokens: 140_000,
+      lastAttempt: undefined,
+    });
+    assert.isTrue(first.compact);
+    const attempt = { attemptedAtTokens: 140_000, succeeded: false, turnsSince: 0 };
+    const next = acpAutoCompactDecision({
+      threshold: 138_800,
+      usedTokens: 141_000,
+      lastAttempt: attempt,
+    });
+    assert.isFalse(next.compact);
+    assert.equal(next.lastAttempt?.turnsSince, 1);
+    assert.isTrue(
+      acpAutoCompactDecision({ threshold: 138_800, usedTokens: 170_000, lastAttempt: attempt })
+        .compact,
+    );
+    assert.isUndefined(
+      acpAutoCompactDecision({ threshold: 138_800, usedTokens: 20_000, lastAttempt: attempt })
+        .lastAttempt,
+    );
+  });
+
+  it.live("records the context size before and after a pre-turn compaction", () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const profileDirectory = yield* fileSystem.makeTempDirectoryScoped({
+        prefix: "t3-ag-after-compact-",
+      });
+      const logs = path.join(
+        profileDirectory,
+        `antigravity-acp/brain/${SESSION_ID}/.system_generated/logs`,
+      );
+      yield* fileSystem.makeDirectory(logs, { recursive: true });
+      const userInput = (text: string) => ({
+        type: "USER_INPUT",
+        content: `<USER_REQUEST>\n${text}\n</USER_REQUEST>`,
+      });
+      const modelCall = (type: string, input: number, cached: number) => ({
+        type,
+        input_tokens: input,
+        cache_read_tokens: cached,
+        output_tokens: 100,
+      });
+      yield* fileSystem.writeFileString(
+        path.join(logs, "transcript.jsonl"),
+        [
+          userInput("/compact"),
+          modelCall("CHECKPOINT", 2_230, 147_000),
+          userInput("continue"),
+          modelCall("PLANNER_RESPONSE", 30_144, 17_200),
+          modelCall("PLANNER_RESPONSE", 2_695, 47_892),
+        ]
+          .map((step, step_index) => `${JSON.stringify({ step_index, ...step })}\n`)
+          .join(""),
+      );
+      const adapter = yield* makeAntigravityAdapter({
+        instanceId: ProviderInstanceId.make("antigravity-auto-compaction-test"),
+        selfInvocation: yield* resolveSelfInvocation(),
+        autoCompactOverride: "100000",
+        profileDirectory,
+        withProcess: (_stop, task) => task,
+        defaultModel: Effect.undefined,
+        makeRuntime: (input) =>
+          Effect.gen(function* () {
+            const fake = yield* makeFakeAcpRuntime({
+              sessionId: SESSION_ID,
+              initializeResult: agyInit(),
+              configOptions: agyConfigOptions(),
+              modes: agyModes(),
+              models: agyModels(),
+              onStart: Effect.fn("autoCompact.onStart")(function* (ctrl) {
+                yield* ctrl.emitAvailableCommands([
+                  { name: "compact", description: "compact command" },
+                ]);
+                return agyStartResult();
+              }),
+              onPrompt: Effect.fn("autoCompact.onPrompt")(function* (_payload, _options, ctrl) {
+                yield* ctrl.emitSessionUpdate({
+                  sessionUpdate: "usage_update",
+                  size: 1_048_576,
+                  used: 150_000,
+                });
+                return END_TURN;
+              }),
+            });
+            return fake.attach(input);
+          }),
+      });
+      const harness = yield* AdapterHarness.open(adapter, {
+        model: "gemini-test-low",
+        runtimeMode: "full-access",
+      });
+      const thread = yield* harness.ensureThread();
+      const runTurn = Effect.fnUntraced(function* (text: string) {
+        const { turn } = yield* thread.turn(text);
+        return harness
+          .turnItems(turn)
+          .filter(
+            (item): item is Extract<OrchestrationV2TurnItem, { readonly type: "compaction" }> =>
+              item.type === "compaction",
+          );
+      });
+
+      // The first turn fills the context past the threshold; the second compacts first.
+      yield* runTurn("turn 1");
+      const compaction = (yield* runTurn("turn 2")).at(-1);
+
+      assert.equal(compaction?.status, "completed");
+      assert.equal(compaction?.beforeTokenCount, 150_000);
+      assert.equal(compaction?.afterTokenCount, 47_344);
+      // The usage `agy` reports for `/compact` is the summarizer's, not the context it left.
+      const manual = (yield* runTurn("/compact")).at(-1);
+      assert.equal(manual?.status, "completed");
+      assert.isUndefined(manual?.afterTokenCount);
+    }).pipe(Effect.provide(layerSession)),
   );
 });
 
