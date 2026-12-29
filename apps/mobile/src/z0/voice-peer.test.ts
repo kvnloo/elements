@@ -125,4 +125,30 @@ describe("createVoicePeer cross-platform", () => {
       "z0live calls require iOS or Android.",
     );
   });
+
+  it("stops tracks, releases the stream, and closes the peer when post-acquisition setup throws", async () => {
+    platformState.OS = "ios";
+    requestAudioPermMock.mockResolvedValueOnce({ granted: true });
+    mockPeer.addTrack.mockImplementationOnce(() => {
+      throw new Error("addTrack failed");
+    });
+
+    await expect(createVoicePeer(vi.fn(), vi.fn(), vi.fn())).rejects.toThrow("addTrack failed");
+    expect(mockTrack.stop).toHaveBeenCalledTimes(1);
+    expect(mockStream.release).toHaveBeenCalledTimes(1);
+    expect(mockPeer.close).toHaveBeenCalledTimes(1);
+
+    vi.clearAllMocks();
+    requestAudioPermMock.mockResolvedValueOnce({ granted: true });
+    mockPeer.createDataChannel.mockImplementationOnce(() => {
+      throw new Error("createDataChannel failed");
+    });
+
+    await expect(createVoicePeer(vi.fn(), vi.fn(), vi.fn())).rejects.toThrow(
+      "createDataChannel failed",
+    );
+    expect(mockTrack.stop).toHaveBeenCalledTimes(1);
+    expect(mockStream.release).toHaveBeenCalledTimes(1);
+    expect(mockPeer.close).toHaveBeenCalledTimes(1);
+  });
 });

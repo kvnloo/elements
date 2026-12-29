@@ -1,5 +1,15 @@
 import { assert, describe, it } from "@effect/vitest";
-import { MessageId, ProjectId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import {
+  MessageId,
+  NodeId,
+  ProjectId,
+  ProviderThreadId,
+  ProviderTurnId,
+  RunAttemptId,
+  RunId,
+  ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts/baseSchemas";
 import { ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   type OrchestrationV2AppThread,
@@ -20,22 +30,25 @@ const makeRun = (input: {
   readonly threadId?: ThreadId;
   readonly ordinal: number;
   readonly status: OrchestrationV2Run["status"];
+  readonly providerThreadId?: ProviderThreadId | null;
+  readonly requestedAt?: DateTime.Utc;
   readonly startedAt?: DateTime.Utc | null;
+  readonly completedAt?: DateTime.Utc | null;
 }): OrchestrationV2Run => ({
   id: RunId.make(input.id),
   threadId: input.threadId ?? ThreadId.make("thread:child"),
   ordinal: input.ordinal,
   status: input.status,
   providerInstanceId: PROVIDER_A,
-  providerThreadId: null,
+  providerThreadId: input.providerThreadId ?? null,
   modelSelection: { instanceId: PROVIDER_A, model: "gpt-5.4" },
   userMessageId: MessageId.make(`msg:${input.id}`),
   rootNodeId: `node:${input.id}` as OrchestrationV2Run["rootNodeId"],
   activeAttemptId: `attempt:${input.id}` as OrchestrationV2Run["activeAttemptId"],
   queuePosition: null,
-  requestedAt: NOW,
-  startedAt: input.startedAt === undefined ? NOW : input.startedAt,
-  completedAt: null,
+  requestedAt: input.requestedAt ?? NOW,
+  startedAt: input.startedAt === undefined ? (input.requestedAt ?? NOW) : input.startedAt,
+  completedAt: input.completedAt ?? null,
   checkpointId: null,
   contextHandoffId: null,
 });
@@ -75,6 +88,7 @@ const makeAsk = (input: {
   readonly threadId: ThreadId;
   readonly runId: RunId | null;
   readonly text: string;
+  readonly createdAt?: DateTime.Utc;
 }): OrchestrationV2ConversationMessage => ({
   id: MessageId.make(`ask:${input.id}`),
   threadId: input.threadId,
@@ -86,8 +100,8 @@ const makeAsk = (input: {
   text: input.text,
   attachments: [],
   streaming: false,
-  createdAt: NOW,
-  updatedAt: NOW,
+  createdAt: input.createdAt ?? NOW,
+  updatedAt: input.createdAt ?? NOW,
 });
 
 const makeThread = (input: {
@@ -365,6 +379,216 @@ describe("Shared handoff selection rule", () => {
         assert.deepEqual(
           preloadedRecovery.asks.map((ask) => ask.text),
           ["PARENT_UNITEMIZED", "CHILD_R1_ASK"],
+        );
+      }),
+  );
+
+  it.effect(
+    "preserves runless asks across delta handoffs using targetLastDeliveredAt while respecting contextBoundary and fork completion",
+    () =>
+      Effect.gen(function* () {
+        const t = (sec: number) => DateTime.makeUnsafe(DateTime.toEpochMillis(NOW) + sec * 1000);
+        const threadId = ThreadId.make("thread:delta-runless");
+        const parentId = ThreadId.make("thread:parent-runless");
+        const ptA = ProviderThreadId.make("pt:a");
+        const ptB = ProviderThreadId.make("pt:b");
+
+        const r1 = makeRun({
+          id: "r1",
+          threadId,
+          ordinal: 1,
+          status: "completed",
+          providerThreadId: ptA,
+          requestedAt: t(10),
+          startedAt: t(10),
+          completedAt: t(20),
+        });
+        const r2 = makeRun({
+          id: "r2",
+          threadId,
+          ordinal: 2,
+          status: "completed",
+          providerThreadId: ptB,
+          requestedAt: t(40),
+          startedAt: t(40),
+          completedAt: t(50),
+        });
+        const r3 = makeRun({
+          id: "r3",
+          threadId,
+          ordinal: 3,
+          status: "running",
+          providerThreadId: ptA,
+          requestedAt: t(70),
+          startedAt: t(70),
+        });
+
+        const history = ContextHandoffService.providerThreadHistory(
+          {
+            runs: [r1, r2, r3],
+            attempts: [
+              {
+                id: RunAttemptId.make("attempt:r1"),
+                threadId,
+                runId: r1.id,
+                attemptOrdinal: 1,
+                rootNodeId: NodeId.make("node:r1"),
+                providerInstanceId: PROVIDER_A,
+                providerThreadId: ptA,
+                status: "completed",
+                startedAt: t(10),
+                completedAt: t(20),
+              } as never,
+            ],
+            providerTurns: [
+              {
+                id: ProviderTurnId.make("turn:r1"),
+                threadId,
+                providerThreadId: ptA,
+                runAttemptId: RunAttemptId.make("attempt:r1"),
+                status: "completed",
+                startedAt: t(10),
+                completedAt: t(25),
+              } as never,
+            ],
+          },
+          ptA,
+          r1,
+          true,
+        );
+        assert.equal(history?.targetLastDeliveredOrdinal, 1);
+        assert.equal(
+          history?.targetLastDeliveredAt
+            ? DateTime.toEpochMillis(history.targetLastDeliveredAt)
+            : null,
+          DateTime.toEpochMillis(t(25)),
+        );
+
+        const thread = makeThread({ id: threadId });
+        const asks = [
+          makeAsk({
+            id: "old-fb",
+            threadId,
+            runId: null,
+            text: "BEFORE_DELIVERY",
+            createdAt: t(15),
+          }),
+          makeAsk({ id: "at-deliv", threadId, runId: null, text: "AT_DELIVERY", createdAt: t(25) }),
+          makeAsk({
+            id: "mid-fb",
+            threadId,
+            runId: null,
+            text: "AFTER_DELIVERY_BEFORE_CLEAR",
+            createdAt: t(35),
+          }),
+          makeAsk({ id: "r2-ask", threadId, runId: r2.id, text: "R2_ASK", createdAt: t(40) }),
+          makeAsk({
+            id: "new-fb",
+            threadId,
+            runId: null,
+            text: "AFTER_CLEAR_FEEDBACK",
+            createdAt: t(60),
+          }),
+        ];
+        const store = {
+          getForkSourceRunIds: () => Effect.succeed([]),
+          getThreadRecords: () =>
+            Effect.succeed({ thread, runs: [r1, r2, r3], attempts: [], turnItems: [] }) as never,
+          getThreadUserAsks: () => Effect.succeed(asks),
+        };
+
+        const deltaNoClear = yield* ContextHandoffService.selectThreadHandoffHistory(store, {
+          thread,
+          runs: [r1, r2, r3],
+          contextBoundary: 0,
+          needsFullContext: false,
+          targetLastDeliveredOrdinal: 1,
+          targetLastDeliveredAt: history?.targetLastDeliveredAt ?? null,
+          throughOrdinal: 2,
+        });
+        assert.deepEqual(
+          deltaNoClear.asks.map((ask) => ask.text),
+          ["AFTER_DELIVERY_BEFORE_CLEAR", "R2_ASK", "AFTER_CLEAR_FEEDBACK"],
+        );
+
+        const deltaAfterClear = yield* ContextHandoffService.selectThreadHandoffHistory(store, {
+          thread,
+          runs: [r1, r2, r3],
+          contextBoundary: 2,
+          needsFullContext: false,
+          targetLastDeliveredOrdinal: 1,
+          targetLastDeliveredAt: history?.targetLastDeliveredAt ?? null,
+          throughOrdinal: 2,
+        });
+        assert.deepEqual(
+          deltaAfterClear.asks.map((ask) => ask.text),
+          ["R2_ASK", "AFTER_CLEAR_FEEDBACK"],
+        );
+
+        const p1 = makeRun({
+          id: "p1",
+          threadId: parentId,
+          ordinal: 1,
+          status: "completed",
+          requestedAt: t(10),
+          startedAt: t(10),
+          completedAt: t(20),
+        });
+        const parentThread = makeThread({ id: parentId });
+        const childThread = makeThread({
+          id: threadId,
+          forkedFrom: { type: "run", threadId: parentId, runId: p1.id },
+        });
+        const forkStore = {
+          getForkSourceRunIds: () => Effect.succeed([p1.id]),
+          getThreadRecords: (tid: ThreadId) =>
+            Effect.succeed(
+              tid === parentId
+                ? { thread: parentThread, runs: [p1], attempts: [], turnItems: [] }
+                : { thread: childThread, runs: [r3], attempts: [], turnItems: [] },
+            ) as never,
+          getThreadUserAsks: (tid: ThreadId) =>
+            Effect.succeed(
+              tid === parentId
+                ? [
+                    makeAsk({
+                      id: "pf-1",
+                      threadId: parentId,
+                      runId: null,
+                      text: "PARENT_BEFORE_FORK",
+                      createdAt: t(15),
+                    }),
+                    makeAsk({
+                      id: "pf-2",
+                      threadId: parentId,
+                      runId: null,
+                      text: "PARENT_AFTER_FORK",
+                      createdAt: t(90),
+                    }),
+                  ]
+                : [],
+            ),
+        };
+        const inheritedOnly = yield* ContextHandoffService.readInheritedHandoffHistory(
+          forkStore,
+          childThread,
+        );
+        assert.deepEqual(
+          inheritedOnly.asks.map((ask) => ask.text),
+          ["PARENT_BEFORE_FORK"],
+        );
+
+        const forked = yield* ContextHandoffService.selectThreadHandoffHistory(forkStore, {
+          thread: childThread,
+          runs: [r3],
+          contextBoundary: 0,
+          needsFullContext: true,
+          throughOrdinal: 3,
+          includeRunIds: new Set([r3.id]),
+        });
+        assert.deepEqual(
+          forked.asks.map((ask) => ask.text),
+          ["PARENT_BEFORE_FORK"],
         );
       }),
   );

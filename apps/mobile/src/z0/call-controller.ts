@@ -19,8 +19,9 @@ export const callState = createStore<VoiceState>(IDLE);
 export const callCaption = createStore<CallCaption | null>(null);
 
 let active: ContinuousVoice | null = null;
-let starting = false;
+let startingGeneration: number | null = null;
 let callGeneration = 0;
+let releaseCapture: Promise<void> = Promise.resolve();
 let serviceBound = false;
 
 /** Keeps the call alive in the background (Android foreground service); a no-op where the module is absent. */
@@ -35,11 +36,13 @@ export async function startCall(
   pairing: Z0Pairing,
   context?: Record<string, unknown>,
 ): Promise<void> {
-  if (starting) return;
+  if (startingGeneration !== null) return;
   if (active && active.state.phase !== "idle" && active.state.phase !== "error") return;
-  starting = true;
   const gen = ++callGeneration;
+  startingGeneration = gen;
   try {
+    await releaseCapture;
+    if (gen !== callGeneration) return;
     callCaption.set(null);
     const micGranted = await requestCallPermissions();
     if (gen !== callGeneration) return;
@@ -73,7 +76,7 @@ export async function startCall(
     active = voice;
     await voice.start(context);
   } finally {
-    starting = false;
+    if (startingGeneration === gen) startingGeneration = null;
   }
 }
 
@@ -83,14 +86,21 @@ export function setMuted(muted: boolean): void {
 
 export async function hangUp(): Promise<void> {
   callGeneration += 1;
+  startingGeneration = null;
   drivingMode.set(false);
   const voice = active;
-  if (!voice) return;
-  await voice.stop();
-  if (active === voice) {
-    active = null;
-    callState.set(IDLE);
-    voicePhase.set("idle");
-    callCaption.set(null);
+  active = null;
+  callState.set(IDLE);
+  voicePhase.set("idle");
+  callCaption.set(null);
+  if (!voice) {
+    await releaseCapture;
+    return;
   }
+  const stopPromise = voice.stop(undefined, { waitForRemote: false });
+  releaseCapture = releaseCapture.then(
+    () => stopPromise,
+    () => stopPromise,
+  );
+  await stopPromise;
 }

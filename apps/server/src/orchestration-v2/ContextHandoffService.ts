@@ -215,6 +215,12 @@ const readOwnHistoryItems = Effect.fn("orchestrationV2.contextHandoff.readOwnHis
       runs: throughRuns,
       turnItems: items.flatMap((item) => ("unread" in item ? [] : [item])),
     });
+    const baseRunlessFilter = contextBoundaryRunlessFilter(throughRuns, boundary);
+    const forkEndRun = throughRuns.find((run) => run.ordinal === throughRun.ordinal);
+    const runlessAsks: RunlessAskFilter =
+      baseRunlessFilter.kind === "window" && forkEndRun?.completedAt != null
+        ? { ...baseRunlessFilter, atOrBefore: forkEndRun.completedAt }
+        : baseRunlessFilter;
     const asks =
       includeAsks && projectionStore.getThreadUserAsks !== undefined
         ? yield* readUserAsks(
@@ -224,6 +230,7 @@ const readOwnHistoryItems = Effect.fn("orchestrationV2.contextHandoff.readOwnHis
               runs: throughRuns,
               fromOrdinal: boundary,
               throughOrdinal: throughRun.ordinal,
+              runlessAsks,
             },
           )
         : [];
@@ -742,10 +749,64 @@ export function selectHandoffRuns<TRun extends HandoffRunCandidate>(
   );
 }
 
+function latestTimestamp(
+  ...values: ReadonlyArray<DateTime.Utc | null | undefined>
+): DateTime.Utc | null {
+  let latest: DateTime.Utc | null = null;
+  let latestMs = Number.NEGATIVE_INFINITY;
+  for (const value of values) {
+    if (value == null) continue;
+    const ms = DateTime.toEpochMillis(value);
+    if (ms > latestMs) {
+      latest = value;
+      latestMs = ms;
+    }
+  }
+  return latest;
+}
+
+export type RunlessAskFilter =
+  | { readonly kind: "none" }
+  | {
+      readonly kind: "window";
+      readonly atOrAfter?: DateTime.Utc | null;
+      readonly after?: DateTime.Utc | null;
+      readonly atOrBefore?: DateTime.Utc | null;
+    };
+
+/**
+ * Watermark for runless user asks (e.g. async feedback / live answers recorded with `runId: null`)
+ * relative to the active `/clear` context boundary.
+ */
+export function contextBoundaryRunlessFilter(
+  runs: ReadonlyArray<
+    Pick<OrchestrationV2Run, "ordinal" | "requestedAt" | "startedAt" | "completedAt">
+  >,
+  contextBoundary: number,
+): RunlessAskFilter {
+  if (contextBoundary <= 0) return { kind: "window" };
+  const boundaryRun =
+    runs.find((run) => run.ordinal === contextBoundary) ??
+    runs.find((run) => run.ordinal > contextBoundary);
+  if (boundaryRun !== undefined) {
+    return { kind: "window", atOrAfter: boundaryRun.startedAt ?? boundaryRun.requestedAt };
+  }
+  const previousRun = runs.findLast((run) => run.ordinal < contextBoundary);
+  if (previousRun !== undefined) {
+    return {
+      kind: "window",
+      after: previousRun.completedAt ?? previousRun.startedAt ?? previousRun.requestedAt,
+    };
+  }
+  return { kind: "none" };
+}
+
 /** What a native provider thread already holds beyond the last run it kept on its own thread. */
 export interface ProviderThreadHistory {
   /** Runs through this ordinal reached the thread. */
   readonly targetLastDeliveredOrdinal: number;
+  /** Latest timestamp of work already delivered to this provider thread. */
+  readonly targetLastDeliveredAt?: DateTime.Utc | null;
   /** The run a restart moved off the thread: its asks on these attempts are already there. */
   readonly cutRun?: {
     readonly runId: RunId;
@@ -766,11 +827,32 @@ export function providerThreadHistory(
   lastRun: Pick<OrchestrationV2Run, "ordinal"> | undefined,
   keepsCutTurns: boolean,
 ): ProviderThreadHistory | undefined {
-  const delivered = new Set(
-    projection.providerTurns
-      .filter((turn) => turn.providerThreadId === providerThreadId && isDeliveredProviderTurn(turn))
-      .map((turn) => turn.runAttemptId),
+  const deliveredTurns = projection.providerTurns.filter(
+    (turn) => turn.providerThreadId === providerThreadId && isDeliveredProviderTurn(turn),
   );
+  const delivered = new Set(deliveredTurns.map((turn) => turn.runAttemptId));
+  const runOrdinalById = new Map(projection.runs.map((run) => [run.id, run.ordinal]));
+  const attemptRunOrdinal = new Map(
+    projection.attempts.map((attempt) => [attempt.id, runOrdinalById.get(attempt.runId)]),
+  );
+  const latestDeliveredTurnAtThrough = (maxOrdinal: number) =>
+    latestTimestamp(
+      ...deliveredTurns.map((turn) => {
+        const ordinal =
+          turn.runAttemptId === null ? undefined : attemptRunOrdinal.get(turn.runAttemptId);
+        return ordinal !== undefined && ordinal <= maxOrdinal
+          ? (turn.completedAt ?? turn.startedAt)
+          : null;
+      }),
+    );
+  const lastRunRecord =
+    lastRun === undefined
+      ? undefined
+      : projection.runs.find((run) => run.ordinal === lastRun.ordinal);
+  const lastRunTimestamp =
+    lastRunRecord === undefined
+      ? null
+      : (lastRunRecord.completedAt ?? lastRunRecord.startedAt ?? lastRunRecord.requestedAt);
   const cutRun = keepsCutTurns
     ? projection.runs.findLast(
         (run) =>
@@ -782,24 +864,37 @@ export function providerThreadHistory(
       )
     : undefined;
   if (cutRun === undefined) {
-    return lastRun === undefined ? undefined : { targetLastDeliveredOrdinal: lastRun.ordinal };
+    if (lastRun === undefined) return undefined;
+    return {
+      targetLastDeliveredOrdinal: lastRun.ordinal,
+      targetLastDeliveredAt: latestTimestamp(
+        latestDeliveredTurnAtThrough(lastRun.ordinal),
+        lastRunTimestamp,
+      ),
+    };
   }
   const attempts = projection.attempts
     .filter((attempt) => attempt.runId === cutRun.id)
     .toSorted((left, right) => left.attemptOrdinal - right.attemptOrdinal);
   const lastCut = attempts.findLastIndex((attempt) => delivered.has(attempt.id));
+  const cutAttemptStartedAt = attempts[lastCut]!.startedAt;
   return {
     targetLastDeliveredOrdinal: cutRun.ordinal - 1,
+    targetLastDeliveredAt: latestTimestamp(
+      latestDeliveredTurnAtThrough(cutRun.ordinal - 1),
+      lastRunTimestamp,
+      cutAttemptStartedAt,
+    ),
     cutRun: {
       runId: cutRun.id,
       // Earlier attempts on other providers reached this thread in the cut turn's handoff.
       rootNodeIds: new Set(attempts.slice(0, lastCut + 1).map((attempt) => attempt.rootNodeId)),
-      lastAttemptStartedAt: attempts[lastCut]!.startedAt,
+      lastAttemptStartedAt: cutAttemptStartedAt,
     },
   };
 }
 
-/** Person-sent asks on live runs in `[fromOrdinal, throughOrdinal]` (plus runless asks from 0). */
+/** Person-sent asks on live runs in `[fromOrdinal, throughOrdinal]` (plus filtered runless asks). */
 export const readUserAsks = Effect.fn("orchestrationV2.contextHandoff.readUserAsks")(function* (
   projectionStore: Pick<ProjectionStoreV2Shape, "getThreadUserAsks">,
   input: {
@@ -808,6 +903,7 @@ export const readUserAsks = Effect.fn("orchestrationV2.contextHandoff.readUserAs
     readonly fromOrdinal: number;
     readonly throughOrdinal: number;
     readonly includeRunIds?: ReadonlySet<RunId>;
+    readonly runlessAsks?: RunlessAskFilter;
   },
 ) {
   const stored = yield* projectionStore.getThreadUserAsks(input.threadId);
@@ -818,8 +914,20 @@ export const readUserAsks = Effect.fn("orchestrationV2.contextHandoff.readUserAs
       ...(input.includeRunIds === undefined ? {} : { includeRunIds: input.includeRunIds }),
     }).map((run) => run.id),
   );
+  const includeRunlessAsk = (ask: HandoffAsk): boolean => {
+    const filter = input.runlessAsks;
+    if (filter === undefined) return input.fromOrdinal === 0;
+    if (filter.kind === "none") return false;
+    const askMs = DateTime.toEpochMillis(ask.createdAt);
+    if (filter.atOrAfter != null && askMs < DateTime.toEpochMillis(filter.atOrAfter)) return false;
+    if (filter.after != null && askMs <= DateTime.toEpochMillis(filter.after)) return false;
+    if (filter.atOrBefore != null && askMs > DateTime.toEpochMillis(filter.atOrBefore)) {
+      return false;
+    }
+    return true;
+  };
   return stored.filter((ask) =>
-    ask.runId === null ? input.fromOrdinal === 0 : eligibleRunIds.has(ask.runId),
+    ask.runId === null ? includeRunlessAsk(ask) : eligibleRunIds.has(ask.runId),
   );
 });
 
@@ -838,6 +946,7 @@ export const selectThreadHandoffHistory = Effect.fn(
     readonly contextBoundary: number;
     readonly needsFullContext: boolean;
     readonly targetLastDeliveredOrdinal?: number;
+    readonly targetLastDeliveredAt?: DateTime.Utc | null;
     readonly cutRun?: ProviderThreadHistory["cutRun"];
     readonly throughOrdinal: number;
     readonly includeRunIds?: ReadonlySet<RunId>;
@@ -885,6 +994,28 @@ export const selectThreadHandoffHistory = Effect.fn(
     : Math.max(input.contextBoundary, afterOrdinal + 1);
   const asksThroughOrdinal =
     coveredRuns.length > 0 ? coveredRuns.at(-1)!.ordinal : input.throughOrdinal;
+  const boundaryRunless = contextBoundaryRunlessFilter(input.runs, input.contextBoundary);
+  let runlessAsks: RunlessAskFilter = boundaryRunless;
+  if (!input.needsFullContext && afterOrdinal > 0 && boundaryRunless.kind === "window") {
+    const lastSeenRun = input.runs.findLast((run) => run.ordinal <= afterOrdinal);
+    const deltaAfter = latestTimestamp(
+      input.targetLastDeliveredAt,
+      cutRun?.lastAttemptStartedAt,
+      input.targetLastDeliveredAt === undefined && cutRun === undefined
+        ? (lastSeenRun?.completedAt ?? lastSeenRun?.startedAt ?? lastSeenRun?.requestedAt)
+        : null,
+    );
+    runlessAsks =
+      deltaAfter === null
+        ? { kind: "none" }
+        : {
+            kind: "window",
+            ...(boundaryRunless.atOrAfter === undefined
+              ? {}
+              : { atOrAfter: boundaryRunless.atOrAfter }),
+            after: latestTimestamp(boundaryRunless.after, deltaAfter),
+          };
+  }
   const ownAsks =
     coveredRuns.length === 0 && input.preloadedTurnItems === undefined
       ? []
@@ -893,6 +1024,7 @@ export const selectThreadHandoffHistory = Effect.fn(
           runs: coveredRuns,
           fromOrdinal: asksFromOrdinal,
           throughOrdinal: asksThroughOrdinal,
+          runlessAsks,
           ...(input.includeRunIds === undefined ? {} : { includeRunIds: input.includeRunIds }),
         });
   const fallbackFrom = Math.max(1, input.contextBoundary);

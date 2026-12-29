@@ -130,6 +130,10 @@ if (verb === "create") {
 }
 
 if (verb === "block") {
+  if (process.env.FAKE_HERMES_FAIL_BLOCK === "1") {
+    console.error("simulated block failure");
+    process.exit(1);
+  }
   let taskId = null;
   const reasonParts = [];
   for (let i = idx; i < args.length; i++) {
@@ -237,6 +241,13 @@ function makeThread(
     lineage: { relationshipToParent: "root", parentThreadId: null, rootThreadId: threadId },
     ...overrides,
   } as unknown as OrchestrationV2AppThread;
+}
+
+function setFakeHermesFailBlockEnv(value: string | undefined): string | undefined {
+  const prev = process.env["FAKE_HERMES_FAIL_BLOCK"];
+  if (value === undefined) delete process.env["FAKE_HERMES_FAIL_BLOCK"];
+  else process.env["FAKE_HERMES_FAIL_BLOCK"] = value;
+  return prev;
 }
 
 function overrideKanbanEnv(env: {
@@ -1167,6 +1178,432 @@ describe("HermesKanbanService", () => {
             expect(dispatched.length).toBe(0);
           }).pipe(Effect.provide(testLayer));
         } finally {
+          restoreEnv();
+          NodeFS.rmSync(env.root, { recursive: true, force: true });
+        }
+      }),
+  );
+
+  it.live(
+    "retries failed shallow-exit and closeout dispatches, deduplicates cross-sweep review pairs, retries transient projection read errors, and retries failed block escalations",
+    () =>
+      Effect.gen(function* () {
+        const env = makeFakeHermesEnv();
+        const restoreEnv = overrideKanbanEnv(env);
+        const prevFailBlock = setFakeHermesFailBlockEnv(undefined);
+
+        const threadDispatch = ThreadId.make("dddddddd-1111-2222-3333-444444444444");
+        const threadReceiptFirst = ThreadId.make("eeeeeeee-1111-2222-3333-444444444444");
+        const threadEventFirst = ThreadId.make("ffffffff-1111-2222-3333-444444444444");
+        const threadTransientRead = ThreadId.make("11111111-2222-3333-4444-555555555555");
+        const threadBlockRetry = ThreadId.make("22222222-3333-4444-5555-666666666666");
+
+        const threads = new Map<ThreadId, OrchestrationV2AppThread>([
+          [threadDispatch, makeThread(threadDispatch)],
+          [threadReceiptFirst, makeThread(threadReceiptFirst)],
+          [threadEventFirst, makeThread(threadEventFirst)],
+          [threadTransientRead, makeThread(threadTransientRead)],
+          [threadBlockRetry, makeThread(threadBlockRetry)],
+        ]);
+        const messagesByThread = new Map<ThreadId, OrchestrationV2ConversationMessage[]>([
+          [threadDispatch, []],
+          [threadReceiptFirst, []],
+          [threadEventFirst, []],
+          [threadTransientRead, []],
+          [threadBlockRetry, []],
+        ]);
+        const itemsByThread = new Map<ThreadId, OrchestrationV2TurnItem[]>([
+          [threadDispatch, []],
+          [threadReceiptFirst, []],
+          [threadEventFirst, []],
+          [threadTransientRead, []],
+          [threadBlockRetry, []],
+        ]);
+        const runsByThread = new Map<ThreadId, OrchestrationV2Run[]>([
+          [threadDispatch, []],
+          [threadReceiptFirst, []],
+          [threadEventFirst, []],
+          [threadTransientRead, []],
+          [threadBlockRetry, []],
+        ]);
+        const dispatched: OrchestrationV2ServerCommand[] = [];
+        let failNextDispatch = false;
+        let failReadForThread: ThreadId | null = null;
+
+        const baseDeps = Layer.mergeAll(
+          Layer.mock(Orchestrator.OrchestratorV2)({
+            dispatch: (command) =>
+              Effect.suspend(() => {
+                if (failNextDispatch) {
+                  failNextDispatch = false;
+                  return Effect.die(new Error("transient dispatch failure"));
+                }
+                dispatched.push(command);
+                return Effect.succeed({ sequence: dispatched.length, storedEvents: [] });
+              }),
+            streamDomainEvents: Stream.empty,
+          }),
+          Layer.mock(ProjectionStore.ProjectionStoreV2)({
+            findThread: (tid) => Effect.sync(() => threads.get(tid) ?? null),
+            getThreadRecords: (tid) =>
+              Effect.gen(function* () {
+                if (failReadForThread === tid) {
+                  failReadForThread = null;
+                  return yield* new ProjectionStore.ProjectionStoreReadError({
+                    threadId: tid,
+                    cause: new Error("transient sqlite busy"),
+                  });
+                }
+                const found = threads.get(tid);
+                if (!found) {
+                  return yield* new ProjectionStore.ProjectionStoreThreadNotFoundError({
+                    threadId: tid,
+                  });
+                }
+                return {
+                  thread: found,
+                  messages: messagesByThread.get(tid) ?? [],
+                  turnItems: itemsByThread.get(tid) ?? [],
+                  runs: runsByThread.get(tid) ?? [],
+                  runtimeRequests: [] as OrchestrationV2RuntimeRequest[],
+                } as never;
+              }),
+          }),
+          ServerSettings.layerTest({
+            providerInstances: {
+              [ProviderInstanceId.make("hermes")]: {
+                driver: ProviderDriverKind.make("hermes"),
+                enabled: true,
+                environment: [{ name: "HERMES_HOME", value: env.kanbanHome, sensitive: false }],
+              },
+            },
+          }),
+          ServerConfig.layerTest(process.cwd(), { prefix: "t3-hermes-kanban-audit-" }),
+        );
+
+        const testLayer = HermesKanbanService.layer.pipe(
+          Layer.provide(baseDeps),
+          Layer.provide(NodeServices.layer),
+        );
+
+        try {
+          yield* Effect.gen(function* () {
+            const service = yield* HermesKanbanService.HermesKanbanService;
+            const reviewsDir = NodePath.join(env.intakeState, "reviews");
+            NodeFS.mkdirSync(reviewsDir, { recursive: true });
+
+            // 1. Shallow-exit & closeout dispatch failures must NOT mark bounce/closeout delivered.
+            const askMsg = {
+              id: MessageId.make("msg-dispatch-1"),
+              threadId: threadDispatch,
+              role: "user",
+              createdBy: "user",
+              creationSource: "web",
+              text: "fix the sidebar hover state and add a regression test for desktop",
+              attachments: [],
+              streaming: false,
+            } as unknown as OrchestrationV2ConversationMessage;
+            messagesByThread.get(threadDispatch)!.push(askMsg);
+            yield* service.handleEvent({
+              type: "message.updated",
+              threadId: threadDispatch,
+              payload: askMsg,
+            } as unknown as OrchestrationV2DomainEvent);
+
+            const shallowRun = {
+              id: RunId.make("run-shallow-retry"),
+              threadId: threadDispatch,
+              ordinal: 1,
+              userMessageId: askMsg.id,
+              status: "completed",
+            } as unknown as OrchestrationV2Run;
+            runsByThread.get(threadDispatch)!.push(shallowRun);
+            itemsByThread.get(threadDispatch)!.push({
+              id: TurnItemId.make("ti-shallow-1"),
+              threadId: threadDispatch,
+              runId: shallowRun.id,
+              nodeId: NodeId.make("n-s1"),
+              ordinal: 1,
+              status: "completed",
+              type: "assistant_message",
+              text: "I checked the code and here is my plan to fix it.",
+            } as unknown as OrchestrationV2TurnItem);
+
+            failNextDispatch = true;
+            yield* service.handleEvent({
+              type: "run.updated",
+              threadId: threadDispatch,
+              payload: shallowRun,
+            } as unknown as OrchestrationV2DomainEvent);
+            expect(dispatched.length).toBe(0);
+
+            yield* service.handleEvent({
+              type: "run.updated",
+              threadId: threadDispatch,
+              payload: shallowRun,
+            } as unknown as OrchestrationV2DomainEvent);
+            expect(dispatched.length).toBe(1);
+            expect(
+              (dispatched[0] as Extract<OrchestrationV2ServerCommand, { type: "message.dispatch" }>)
+                .text,
+            ).toContain("[Hermes Kanban shallow-exit check");
+
+            const shallowBounceMsgId = (
+              dispatched[0] as Extract<OrchestrationV2ServerCommand, { type: "message.dispatch" }>
+            ).messageId;
+            const closeoutRun = {
+              id: RunId.make("run-closeout-retry"),
+              threadId: threadDispatch,
+              ordinal: 2,
+              userMessageId: shallowBounceMsgId,
+              status: "completed",
+            } as unknown as OrchestrationV2Run;
+            runsByThread.get(threadDispatch)!.push(closeoutRun);
+            itemsByThread.get(threadDispatch)!.push({
+              id: TurnItemId.make("ti-closeout-1"),
+              threadId: threadDispatch,
+              runId: closeoutRun.id,
+              nodeId: NodeId.make("n-c1"),
+              ordinal: 1,
+              status: "completed",
+              type: "file_change",
+              fileName: "apps/web/Sidebar.tsx",
+            } as unknown as OrchestrationV2TurnItem);
+
+            failNextDispatch = true;
+            yield* service.handleEvent({
+              type: "run.updated",
+              threadId: threadDispatch,
+              payload: closeoutRun,
+            } as unknown as OrchestrationV2DomainEvent);
+            expect(dispatched.length).toBe(1);
+
+            yield* service.handleEvent({
+              type: "run.updated",
+              threadId: threadDispatch,
+              payload: closeoutRun,
+            } as unknown as OrchestrationV2DomainEvent);
+            expect(dispatched.length).toBe(2);
+            expect(
+              (dispatched[1] as Extract<OrchestrationV2ServerCommand, { type: "message.dispatch" }>)
+                .text,
+            ).toContain("[Hermes Kanban contract closeout:");
+
+            // 2. Cross-sweep review deduplication (receipt->event, event->receipt, and rapid Round 2).
+            const seedAskCard = (tid: ThreadId, msgId: string, text: string) =>
+              Effect.gen(function* () {
+                const msg = {
+                  id: MessageId.make(msgId),
+                  threadId: tid,
+                  role: "user",
+                  createdBy: "user",
+                  creationSource: "web",
+                  text,
+                  attachments: [],
+                  streaming: false,
+                } as unknown as OrchestrationV2ConversationMessage;
+                messagesByThread.get(tid)!.push(msg);
+                yield* service.handleEvent({
+                  type: "message.updated",
+                  threadId: tid,
+                  payload: msg,
+                } as unknown as OrchestrationV2DomainEvent);
+                const db = new NodeSqlite.DatabaseSync(env.dbPath, { readOnly: true });
+                const row = db
+                  .prepare("SELECT id FROM tasks WHERE idempotency_key = ?")
+                  .get(`ask:t3:${tid}`) as { id: string };
+                db.close();
+                return row.id;
+              });
+
+            const cardReceiptFirst = yield* seedAskCard(
+              threadReceiptFirst,
+              "msg-rf-1",
+              "fix receipt-first review deduplication across sweeps and verify",
+            );
+            const cardEventFirst = yield* seedAskCard(
+              threadEventFirst,
+              "msg-ef-1",
+              "fix event-first review deduplication across sweeps and verify",
+            );
+            const cardTransient = yield* seedAskCard(
+              threadTransientRead,
+              "msg-tr-1",
+              "fix transient projection store read error without escalating",
+            );
+            const cardBlockRetry = yield* seedAskCard(
+              threadBlockRetry,
+              "msg-br-1",
+              "fix failed block escalation command when cli recovers",
+            );
+            threads.set(
+              threadBlockRetry,
+              makeThread(threadBlockRetry, {
+                archivedAt: "2026-12-20T00:00:00.000Z" as unknown as null,
+              }),
+            );
+
+            NodeFS.writeFileSync(
+              NodePath.join(reviewsDir, `${cardReceiptFirst}.json`),
+              JSON.stringify({
+                card: cardReceiptFirst,
+                board: "default",
+                verdict: "fail",
+                reviewer: "matt",
+                owner: "t3",
+                at: 1797870000,
+                body_sha: "sha-rf-1",
+                problems: ["missing coverage for cross-sweep"],
+              }),
+            );
+            const dbSweep1 = new NodeSqlite.DatabaseSync(env.dbPath);
+            dbSweep1
+              .prepare(
+                "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'changes_requested', ?, 1797870000)",
+              )
+              .run(
+                cardEventFirst,
+                JSON.stringify({
+                  reason: "event arrived first in sweep 1",
+                  implementer: "t3",
+                  reviewer: "matt",
+                  status: "ready",
+                }),
+              );
+            dbSweep1.close();
+
+            dispatched.length = 0;
+            yield* service.syncReviews;
+            expect(dispatched.length).toBe(2);
+
+            const dbSweep2 = new NodeSqlite.DatabaseSync(env.dbPath);
+            dbSweep2
+              .prepare(
+                "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'changes_requested', ?, 1797870010)",
+              )
+              .run(
+                cardReceiptFirst,
+                JSON.stringify({
+                  reason: "late event for same review round",
+                  implementer: "t3",
+                  reviewer: "matt",
+                  status: "ready",
+                }),
+              );
+            dbSweep2.close();
+            NodeFS.writeFileSync(
+              NodePath.join(reviewsDir, `${cardEventFirst}.json`),
+              JSON.stringify({
+                card: cardEventFirst,
+                board: "default",
+                verdict: "fail",
+                reviewer: "matt",
+                owner: "t3",
+                at: 1797870010,
+                body_sha: "sha-ef-1",
+                problems: ["late receipt for same review round"],
+              }),
+            );
+
+            yield* service.syncReviews;
+            expect(dispatched.length).toBe(2);
+
+            const dbRound2 = new NodeSqlite.DatabaseSync(env.dbPath);
+            dbRound2
+              .prepare(
+                "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'changes_requested', ?, 1797870030)",
+              )
+              .run(
+                cardReceiptFirst,
+                JSON.stringify({
+                  reason: "rapid round 2 finding",
+                  implementer: "t3",
+                  reviewer: "matt",
+                  status: "ready",
+                }),
+              );
+            dbRound2.close();
+            yield* service.syncReviews;
+            expect(dispatched.length).toBe(3);
+            expect(
+              (dispatched[2] as Extract<OrchestrationV2ServerCommand, { type: "message.dispatch" }>)
+                .text,
+            ).toContain("rapid round 2 finding");
+
+            // 3. Transient ProjectionStoreReadError must NOT escalate to blocked.
+            NodeFS.writeFileSync(
+              NodePath.join(reviewsDir, `${cardTransient}.json`),
+              JSON.stringify({
+                card: cardTransient,
+                board: "default",
+                verdict: "fail",
+                reviewer: "matt",
+                owner: "t3",
+                at: 1797870100,
+                body_sha: "sha-tr-1",
+                problems: ["deliver after transient read error clears"],
+              }),
+            );
+            failReadForThread = threadTransientRead;
+            yield* service.syncReviews;
+            expect(dispatched.length).toBe(3);
+            const dbCheckTr = new NodeSqlite.DatabaseSync(env.dbPath, { readOnly: true });
+            expect(
+              (
+                dbCheckTr.prepare("SELECT status FROM tasks WHERE id = ?").get(cardTransient) as {
+                  status: string;
+                }
+              ).status,
+            ).toBe("ready");
+            dbCheckTr.close();
+
+            yield* service.syncReviews;
+            expect(dispatched.length).toBe(4);
+            expect(
+              (dispatched[3] as Extract<OrchestrationV2ServerCommand, { type: "message.dispatch" }>)
+                .text,
+            ).toContain("deliver after transient read error clears");
+
+            // 4. Failed `hermes kanban block` CLI must NOT acknowledge escalation; next sweep retries.
+            NodeFS.writeFileSync(
+              NodePath.join(reviewsDir, `${cardBlockRetry}.json`),
+              JSON.stringify({
+                card: cardBlockRetry,
+                board: "default",
+                verdict: "fail",
+                reviewer: "matt",
+                owner: "t3",
+                at: 1797870200,
+                body_sha: "sha-br-1",
+                problems: ["archived thread escalation retry"],
+              }),
+            );
+            setFakeHermesFailBlockEnv("1");
+            yield* service.syncReviews;
+            const dbCheckBlockFail = new NodeSqlite.DatabaseSync(env.dbPath, { readOnly: true });
+            expect(
+              (
+                dbCheckBlockFail
+                  .prepare("SELECT status FROM tasks WHERE id = ?")
+                  .get(cardBlockRetry) as { status: string }
+              ).status,
+            ).toBe("ready");
+            dbCheckBlockFail.close();
+
+            setFakeHermesFailBlockEnv(undefined);
+            yield* service.syncReviews;
+            const dbCheckBlockOk = new NodeSqlite.DatabaseSync(env.dbPath, { readOnly: true });
+            expect(
+              (
+                dbCheckBlockOk
+                  .prepare("SELECT status FROM tasks WHERE id = ?")
+                  .get(cardBlockRetry) as { status: string }
+              ).status,
+            ).toBe("blocked");
+            dbCheckBlockOk.close();
+          }).pipe(Effect.provide(testLayer));
+        } finally {
+          setFakeHermesFailBlockEnv(prevFailBlock);
           restoreEnv();
           NodeFS.rmSync(env.root, { recursive: true, force: true });
         }

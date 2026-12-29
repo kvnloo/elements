@@ -698,7 +698,10 @@ export class ContinuousVoice {
     this.send({ type: "response.create", response: { tool_choice: "none" } });
   }
 
-  async stop(note?: string, options: { cancelWork?: boolean } = {}): Promise<void> {
+  async stop(
+    note?: string,
+    options: { cancelWork?: boolean; waitForRemote?: boolean } = {},
+  ): Promise<void> {
     ++this.generation;
     clearInterval(this.timer);
     this.micToWire.cancel();
@@ -731,17 +734,24 @@ export class ContinuousVoice {
     }
     this.io.captureReleased?.();
     if (sid) {
-      if (options.cancelWork !== false) {
-        try {
-          await this.io.request("/v1/tools/cancel_work", { session_id: sid, arguments: {} });
-        } catch {
-          /* Not confirmed. Never claim worker cancellation. */
+      const finishRemote = async (): Promise<void> => {
+        if (options.cancelWork !== false) {
+          try {
+            await this.io.request("/v1/tools/cancel_work", { session_id: sid, arguments: {} });
+          } catch {
+            /* Not confirmed. Never claim worker cancellation. */
+          }
         }
-      }
-      try {
-        await this.io.request(`/v1/sessions/${encodeURIComponent(sid)}/end`, {});
-      } catch {
-        /* Broker idle expiry is independent. */
+        try {
+          await this.io.request(`/v1/sessions/${encodeURIComponent(sid)}/end`, {});
+        } catch {
+          /* Broker idle expiry is independent. */
+        }
+      };
+      if (options.waitForRemote === false) {
+        void finishRemote();
+      } else {
+        await finishRemote();
       }
     }
   }

@@ -1,7 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
-import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { useIsFocused, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -67,7 +67,10 @@ function impactHaptic(reducedMotion: boolean, style: Haptics.ImpactFeedbackStyle
 /** Call mode: frameless Bidi voice screen with thread attach, 120Hz lock, and eyes-free driving mode. */
 export function Z0CallScreen({ route }: Z0CallScreenProps) {
   const navigation = useNavigation();
+  const isFocused = useIsFocused();
   const insets = useSafeAreaInsets();
+  const closingRef = useRef(false);
+  const [closing, setClosing] = useState(false);
   const { themeAppearance, themeVariables, setThemeMode } = useAppearancePreferences();
   const callContext = route?.params?.callContext;
   const [pairing, setPairing] = useState<PairingState>({ kind: "loading" });
@@ -92,24 +95,36 @@ export function Z0CallScreen({ route }: Z0CallScreenProps) {
     });
   }, []);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers phone-side voice tool actions while call screen is mounted.
-  useEffect(
-    () =>
-      registerZ0ActionEnv({
-        setThemeMode,
-        navigate: (routeName: Z0DestinationRoute) => {
-          (navigation.navigate as (screen: string) => void)(routeName);
-        },
-      }),
-    [navigation, setThemeMode],
-  );
-
-  // Leaving the screen is hanging up: a call never outlives the surface that shows it.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases the microphone and broker session on unmount.
-  useEffect(() => () => void hangUp(), []);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- locks Android display refresh rate to max (120Hz on S25) while the call screen is foregrounded.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- registers phone-side voice tool actions while call screen is focused.
   useEffect(() => {
+    if (!isFocused) return;
+    return registerZ0ActionEnv({
+      setThemeMode,
+      navigate: (routeName: Z0DestinationRoute) => {
+        (navigation.navigate as (screen: string) => void)(routeName);
+      },
+    });
+  }, [isFocused, navigation, setThemeMode]);
+
+  // Leaving or covering the screen hangs up; app-backgrounding preserves focus so the
+  // Android foreground service can maintain an intentional background call.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases the microphone and broker session on navigation blur or unmount.
+  useEffect(() => {
+    const unsubscribeBlur = navigation.addListener("blur", () => {
+      void hangUp();
+    });
+    return () => {
+      unsubscribeBlur();
+      void hangUp();
+    };
+  }, [navigation]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- locks Android display refresh rate to max (120Hz on S25) while the call screen is focused and foregrounded.
+  useEffect(() => {
+    if (!isFocused) {
+      void setVoiceHighRefreshRate(false);
+      return;
+    }
     void setVoiceHighRefreshRate(AppState.currentState === "active");
     const subscription = AppState.addEventListener("change", (nextState) => {
       void setVoiceHighRefreshRate(nextState === "active");
@@ -118,10 +133,20 @@ export function Z0CallScreen({ route }: Z0CallScreenProps) {
       subscription.remove();
       void setVoiceHighRefreshRate(false);
     };
-  }, []);
+  }, [isFocused]);
 
   const close = () => {
-    void hangUp().finally(() => navigation.goBack());
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setClosing(true);
+    void hangUp().finally(() => {
+      if (closingRef.current && navigation.isFocused() && navigation.canGoBack()) {
+        navigation.goBack();
+        return;
+      }
+      closingRef.current = false;
+      setClosing(false);
+    });
   };
   const updateOrbStyle = (next: VoiceOrbStyle) => {
     setOrbStyle(next);
@@ -150,6 +175,8 @@ export function Z0CallScreen({ route }: Z0CallScreenProps) {
           threadTarget={threadTarget}
           attachedThreadId={attachedThreadId}
           isDraft={isDraft}
+          isFocused={isFocused}
+          closing={closing}
           orbStyle={orbStyle}
           themeAppearance={themeAppearance}
           onChangeOrbStyle={updateOrbStyle}
@@ -168,6 +195,8 @@ function Call({
   threadTarget,
   attachedThreadId,
   isDraft,
+  isFocused,
+  closing,
   orbStyle,
   themeAppearance,
   onChangeOrbStyle,
@@ -179,6 +208,8 @@ function Call({
   threadTarget?: Z0CallRouteParams;
   attachedThreadId?: string;
   isDraft: boolean;
+  isFocused: boolean;
+  closing: boolean;
   orbStyle: VoiceOrbStyle;
   themeAppearance: "light" | "dark";
   onChangeOrbStyle(next: VoiceOrbStyle): void;
@@ -198,17 +229,21 @@ function Call({
     return { ...richPayload, ...t3Payload };
   }, [threadTarget, callContext, isDraft]);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the WebRTC call (native mic + broker session) when the screen shows.
+  const autoStartedRef = useRef(false);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the WebRTC call (native mic + broker session) once when the focused screen shows.
   useEffect(() => {
+    if (!isFocused || closing || autoStartedRef.current) return;
+    autoStartedRef.current = true;
     void startCall(pairing, callPayload);
-  }, [pairing, callPayload]);
+  }, [isFocused, closing, pairing, callPayload]);
 
   const sessionId = state.brokerSessionId;
   const callLive = sessionId !== undefined && state.phase !== "idle" && state.phase !== "error";
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls GET /v1/lanes/status at 1 Hz while a broker session is live.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls GET /v1/lanes/status at 1 Hz while the call screen is focused and a broker session is live.
   useEffect(() => {
-    if (!callLive || !sessionId) return;
+    if (!isFocused || !callLive || !sessionId) return;
     let cancelled = false;
     let controller: AbortController | null = null;
     const poll = async () => {
@@ -226,7 +261,7 @@ function Call({
       controller?.abort();
       clearInterval(timer);
     };
-  }, [callLive, pairing, sessionId]);
+  }, [isFocused, callLive, pairing, sessionId]);
 
   const label = CAPTIONS[state.phase];
   const frame = voiceLanesFrame(state, sessionId, callLive ? laneSample : undefined);
@@ -428,7 +463,7 @@ function Call({
             </Text>
           </Pressable>
 
-          {ended ? (
+          {ended && !closing ? (
             <Pressable
               accessibilityRole="button"
               onPress={() => {

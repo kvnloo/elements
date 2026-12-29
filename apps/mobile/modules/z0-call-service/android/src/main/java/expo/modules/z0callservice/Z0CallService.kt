@@ -13,6 +13,8 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 
 /**
  * Keeps a z0live call alive while the app is backgrounded or the screen is locked: a microphone
@@ -92,19 +94,18 @@ class Z0CallService : Service() {
     }
     val icon = resources.getIdentifier("notification_icon", "drawable", packageName)
       .takeIf { it != 0 } ?: applicationInfo.icon
-    val builder = Notification.Builder(this, CHANNEL_ID)
+    val builder = NotificationCompat.Builder(this, CHANNEL_ID)
       .setSmallIcon(icon)
       .setContentTitle(title)
       .setContentText(text)
       .setOngoing(true)
       .setOnlyAlertOnce(true)
-      .setCategory(Notification.CATEGORY_CALL)
+      .setPriority(NotificationCompat.PRIORITY_LOW)
+      .setCategory(NotificationCompat.CATEGORY_CALL)
       .setContentIntent(open)
-      .addAction(Notification.Action.Builder(null, if (muted) "Unmute" else "Mute", action(ACTION_MUTE, 1)).build())
-      .addAction(Notification.Action.Builder(null, "Hang up", action(ACTION_HANGUP, 2)).build())
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-      builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
-    }
+      .addAction(0, if (muted) "Unmute" else "Mute", action(ACTION_MUTE, 1))
+      .addAction(0, "Hang up", action(ACTION_HANGUP, 2))
+      .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
     return builder.build()
   }
 
@@ -117,6 +118,7 @@ class Z0CallService : Service() {
     )
 
   private fun ensureChannel() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
     val manager = getSystemService(NotificationManager::class.java)
     if (manager.getNotificationChannel(CHANNEL_ID) != null) return
     manager.createNotificationChannel(
@@ -155,7 +157,7 @@ class Z0CallService : Service() {
     private val main = Handler(Looper.getMainLooper())
 
     fun start(context: Context, title: String, text: String, muted: Boolean) {
-      context.startForegroundService(intent(context, title, text, muted))
+      ContextCompat.startForegroundService(context, intent(context, title, text, muted))
     }
 
     fun update(title: String, text: String, muted: Boolean) {

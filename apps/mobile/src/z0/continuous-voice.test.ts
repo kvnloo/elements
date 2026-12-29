@@ -12,6 +12,8 @@ function harness(
     inbox?: (cursor: number) => unknown;
     mint?: unknown;
     outboundPackets?: () => Promise<number | undefined>;
+    request?: (path: string, body?: unknown) => Promise<unknown> | undefined;
+    captureReleased?: () => void;
   } = {},
 ) {
   const calls: Call[] = [];
@@ -34,6 +36,8 @@ function harness(
   const io: VoiceIO = {
     request: async (path, body) => {
       calls.push({ path, body });
+      const overridden = overrides.request?.(path, body);
+      if (overridden !== undefined) return overridden;
       if (path === "/v1/realtime/session")
         return overrides.mint ?? { session_id: "s1", value: "secret", transport: "realtime" };
       if (path === "provider:answer") return "v=0 answer";
@@ -56,6 +60,7 @@ function harness(
       return peer;
     },
     changed: (state) => void states.push(state),
+    ...(overrides.captureReleased ? { captureReleased: overrides.captureReleased } : {}),
   };
   const voice = new ContinuousVoice(io);
   const say = (event: object) => emit(JSON.stringify(event));
@@ -284,5 +289,31 @@ describe("ContinuousVoice", () => {
       unregister();
       drivingMode.set(false);
     }
+  });
+
+  it("waitForRemote: false releases local capture immediately while remote teardown completes independently", async () => {
+    let releaseCancel!: () => void;
+    const cancelGate = new Promise<unknown>((resolve) => {
+      releaseCancel = () => resolve({ ok: true });
+    });
+    const captureReleased = vi.fn();
+    const h = harness({
+      captureReleased,
+      request: (path) => (path === "/v1/tools/cancel_work" ? cancelGate : undefined),
+    });
+
+    await h.voice.start();
+    h.ready();
+
+    await h.voice.stop(undefined, { waitForRemote: false });
+    expect(h.isClosed()).toBe(true);
+    expect(captureReleased).toHaveBeenCalledTimes(1);
+    expect(h.voice.state.phase).toBe("idle");
+    expect(h.calls.some((call) => call.path === "/v1/tools/cancel_work")).toBe(true);
+    expect(h.calls.some((call) => call.path === "/v1/sessions/s1/end")).toBe(false);
+
+    releaseCancel();
+    await flush();
+    expect(h.calls.some((call) => call.path === "/v1/sessions/s1/end")).toBe(true);
   });
 });

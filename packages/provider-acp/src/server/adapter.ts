@@ -13416,7 +13416,7 @@ export const makeAcpAdapter = Effect.fn("makeAcpAdapter")(function* (options: Ac
                 if (!context.finalized && !followsAgentWorkState && result.usage != null) {
                   context.promptUsage = addAcpUsage(context.promptUsage, result.usage);
                   context.promptUsageCount += 1;
-                  context.usageSequence = sequence;
+                  context.usageSequence = Math.max(context.usageSequence ?? 0, sequence);
                 }
                 if (flavor.rewindSession?.promptAddedUserTurn(result) === false) {
                   context.addedUserTurn = false;

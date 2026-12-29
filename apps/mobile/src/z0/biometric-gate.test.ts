@@ -40,6 +40,8 @@ function device(fingerprint: () => boolean = () => true, level = BIOMETRIC_STRON
 function broker() {
   const calls: Array<{ path: string; body?: Record<string, unknown>; auth?: string }> = [];
   let publicKey: Uint8Array | null = null;
+  let keyCounter = 0;
+  let failNextEnroll = false;
   const fetcher = async (url: string, init?: RequestInit) => {
     const path = url.slice(origin.length);
     const body = init?.body
@@ -48,10 +50,15 @@ function broker() {
     const auth = (init?.headers as Record<string, string> | undefined)?.authorization;
     calls.push({ path, body, auth });
     if (path === "/v1/approvals/enroll") {
+      if (failNextEnroll) {
+        failNextEnroll = false;
+        return Response.json({ error: "expired_enroll_code" }, { status: 410 });
+      }
+      keyCounter += 1;
       publicKey = Uint8Array.from(atob(String(body?.public_key)), (c) => c.charCodeAt(0));
       return Response.json({
-        key_id: "k_1",
-        token: "tok_phone_abcdefgh",
+        key_id: `k_${keyCounter}`,
+        token: `tok_phone_${keyCounter}`,
         assurance: "keystore-wrapped",
       });
     }
@@ -71,7 +78,14 @@ function broker() {
     if (path === "/v1/approvals/pending") return Response.json({ approvals: [approval] });
     return Response.json({ error: "nope" }, { status: 404 });
   };
-  return { calls, fetcher, spki: () => publicKey };
+  return {
+    calls,
+    fetcher,
+    spki: () => publicKey,
+    failNextEnroll: () => {
+      failNextEnroll = true;
+    },
+  };
 }
 
 const approval: ApprovalRequest = {
@@ -139,7 +153,7 @@ describe("biometric gate", () => {
     expect(prompts).toEqual(["Approve: Merge PR 26"]);
     const decide = b.calls.at(-1)!;
     expect(decide.path).toBe(`/v1/approvals/${approval.id}/decide`);
-    expect(decide.auth).toBe("Bearer tok_phone_abcdefgh");
+    expect(decide.auth).toBe("Bearer tok_phone_1");
     expect(decide.body).toMatchObject({ decision: "approve", key_id: "k_1" });
   });
 
@@ -181,5 +195,33 @@ describe("biometric gate", () => {
     await gate.unenroll();
     expect(await gate.isEnrolled()).toBe(false);
     expect(items.size).toBe(0);
+  });
+
+  it("preserves the working enrollment key when re-enrollment fails", async () => {
+    const { dev, items } = device();
+    const b = broker();
+    const gate = createBiometricGate(dev, b.fetcher, now);
+    await gate.enroll(enrollLink);
+    expect(await gate.approve(approval)).toEqual({ status: "approved" });
+
+    b.failNextEnroll();
+    await expect(gate.enroll(enrollLink)).rejects.toThrow(/expired_enroll_code/i);
+
+    expect(await gate.isEnrolled()).toBe(true);
+    expect([...items.values()].filter((v) => v.gated)).toHaveLength(1);
+    expect(await gate.approve(approval)).toEqual({ status: "approved" });
+    expect(b.calls.at(-1)?.body).toMatchObject({ decision: "approve", key_id: "k_1" });
+  });
+
+  it("replaces the key and removes the previous alias when re-enrollment succeeds", async () => {
+    const { dev, items } = device();
+    const b = broker();
+    const gate = createBiometricGate(dev, b.fetcher, now);
+    await gate.enroll(enrollLink);
+    const second = await gate.enroll(enrollLink);
+    expect(second).toEqual({ keyId: "k_2", assurance: "keystore-wrapped" });
+    expect([...items.values()].filter((v) => v.gated)).toHaveLength(1);
+    expect(await gate.approve(approval)).toEqual({ status: "approved" });
+    expect(b.calls.at(-1)?.body).toMatchObject({ decision: "approve", key_id: "k_2" });
   });
 });

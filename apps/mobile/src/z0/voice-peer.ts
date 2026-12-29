@@ -48,42 +48,82 @@ export async function createVoicePeer(
       peer.close();
       throw error;
     });
-  // Muted until ICE AND the data channel are ready; native remote audio renders automatically.
-  for (const track of stream.getAudioTracks()) {
-    track.enabled = false;
-    peer.addTrack(track, stream);
-  }
-  const channel = peer.createDataChannel("oai-events");
-  const check = () => {
+  let channel: ReturnType<typeof peer.createDataChannel> | undefined;
+  const cleanup = (): void => {
     if (closed) return;
-    if (peer.connectionState === "disconnected") {
-      // ICE can briefly flap between networks; a recovered peer keeps its call and microphone.
-      if (!disconnectTimer) {
-        disconnectTimer = setTimeout(() => {
-          disconnectTimer = undefined;
-          if (!closed && peer.connectionState === "disconnected") notifyLost();
-        }, 5_000);
-      }
-      return;
-    }
+    closed = true;
     clearDisconnect();
-    if (peer.connectionState === "failed" || peer.connectionState === "closed") {
-      notifyLost();
-      return;
+    for (const track of stream.getTracks()) {
+      track.enabled = false;
+      try {
+        track.stop();
+      } catch {
+        /* Best-effort track teardown. */
+      }
     }
-    if (!notified && peer.connectionState === "connected" && channel.readyState === "open") {
-      notified = true;
-      ready();
+    try {
+      channel?.close();
+    } catch {
+      /* Ignore close errors during cleanup. */
+    }
+    try {
+      peer.close();
+    } catch {
+      /* Ignore close errors during cleanup. */
+    }
+    try {
+      stream.release();
+    } catch {
+      /* Ignore release errors during cleanup. */
     }
   };
-  peer.addEventListener("connectionstatechange", check);
-  channel.addEventListener("open", check);
-  channel.addEventListener("close", notifyLost);
-  channel.addEventListener("message", (message) => {
-    if (!closed && typeof message.data === "string" && message.data.length <= 131072)
-      event(message.data);
-  });
-  channel.addEventListener("error", notifyLost);
+  let activeChannel: ReturnType<typeof peer.createDataChannel>;
+  try {
+    // Muted until ICE AND the data channel are ready; native remote audio renders automatically.
+    for (const track of stream.getAudioTracks()) {
+      track.enabled = false;
+      peer.addTrack(track, stream);
+    }
+    activeChannel = peer.createDataChannel("oai-events");
+    channel = activeChannel;
+    const check = () => {
+      if (closed) return;
+      if (peer.connectionState === "disconnected") {
+        // ICE can briefly flap between networks; a recovered peer keeps its call and microphone.
+        if (!disconnectTimer) {
+          disconnectTimer = setTimeout(() => {
+            disconnectTimer = undefined;
+            if (!closed && peer.connectionState === "disconnected") notifyLost();
+          }, 5_000);
+        }
+        return;
+      }
+      clearDisconnect();
+      if (peer.connectionState === "failed" || peer.connectionState === "closed") {
+        notifyLost();
+        return;
+      }
+      if (
+        !notified &&
+        peer.connectionState === "connected" &&
+        activeChannel.readyState === "open"
+      ) {
+        notified = true;
+        ready();
+      }
+    };
+    peer.addEventListener("connectionstatechange", check);
+    activeChannel.addEventListener("open", check);
+    activeChannel.addEventListener("close", notifyLost);
+    activeChannel.addEventListener("message", (message) => {
+      if (!closed && typeof message.data === "string" && message.data.length <= 131072)
+        event(message.data);
+    });
+    activeChannel.addEventListener("error", notifyLost);
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
   return {
     async offer() {
       const description: unknown = await peer.createOffer({ offerToReceiveAudio: true });
@@ -111,23 +151,14 @@ export async function createVoicePeer(
     },
     send(value) {
       if (closed) return;
-      if (channel.readyState !== "open" || channel.bufferedAmount >= 262144) {
+      if (activeChannel.readyState !== "open" || activeChannel.bufferedAmount >= 262144) {
         notifyLost();
         return;
       }
-      channel.send(JSON.stringify(value));
+      activeChannel.send(JSON.stringify(value));
     },
     close() {
-      if (closed) return;
-      closed = true;
-      clearDisconnect();
-      for (const track of stream.getTracks()) {
-        track.enabled = false;
-        track.stop();
-      }
-      channel.close();
-      peer.close();
-      stream.release();
+      cleanup();
     },
   };
 }

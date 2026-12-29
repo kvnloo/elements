@@ -8,6 +8,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
+import { ServerSettingsError } from "@t3tools/contracts/settings";
 import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import type { OrchestrationProjectShell } from "@t3tools/contracts/orchestrationProject";
 import type {
@@ -120,9 +121,15 @@ function makeLayer(
     readonly failFirstWrite?: boolean;
     /** Fails a write holding an event id already stored, as the event store's unique key does. */
     readonly rejectDuplicateEvents?: boolean;
+    /** Fails the first N settings reads with a transient ServerSettingsError. */
+    readonly failSettingsReads?: number;
+    /** Controls project lookup behavior: present (default), missing, or failFirst. */
+    readonly projectShellMode?: "present" | "missing" | "failFirst";
   } = {},
 ) {
   let failWrite = options.failFirstWrite ?? false;
+  let remainingSettingsFailures = options.failSettingsReads ?? 0;
+  let failNextProjectRead = options.projectShellMode === "failFirst";
   const dispatched: OrchestrationV2ServerCommand[] = [];
   const written: OrchestrationV2DomainEvent[] = [];
   const items = new Map((options.existingItems ?? []).map((item) => [item.id, item]));
@@ -195,19 +202,67 @@ function makeLayer(
       normalize: (item) => Effect.sync(() => ({ ...item, ordinal: (ordinal += 1) })),
     }),
     Layer.mock(ProjectService.ProjectService)({
-      listShells: () => Effect.succeed([project]),
+      listShells: () => Effect.succeed(options.projectShellMode === "missing" ? [] : [project]),
       getShell: (projectId) =>
-        Effect.succeed(projectId === PROJECT_ID ? Option.some(project) : Option.none()),
+        Effect.suspend(() => {
+          if (failNextProjectRead) {
+            failNextProjectRead = false;
+            return Effect.fail(
+              new ProjectService.ProjectOperationError({
+                operation: "read-project",
+                projectId,
+                cause: new Error("transient project store failure"),
+              }),
+            );
+          }
+          if (options.projectShellMode === "missing") return Effect.succeedNone;
+          return Effect.succeed(projectId === PROJECT_ID ? Option.some(project) : Option.none());
+        }),
     }),
-    ServerSettings.layerTest({
-      providerInstances: {
-        [ProviderInstanceId.make("hermes")]: {
-          driver: ProviderDriverKind.make("hermes"),
-          enabled: options.hermesEnabled ?? true,
-          environment: [{ name: "HERMES_HOME", value: root, sensitive: false }],
-        },
-      },
-    }),
+    remainingSettingsFailures > 0
+      ? Layer.effect(
+          ServerSettings.ServerSettingsService,
+          Effect.gen(function* () {
+            const inner = yield* ServerSettings.ServerSettingsService;
+            return ServerSettings.ServerSettingsService.of({
+              ...inner,
+              getSettings: Effect.suspend(() => {
+                if (remainingSettingsFailures > 0) {
+                  remainingSettingsFailures -= 1;
+                  return Effect.fail(
+                    new ServerSettingsError({
+                      settingsPath: "/tmp/settings.json",
+                      operation: "read-file",
+                      cause: new Error("transient settings read failure"),
+                    }),
+                  );
+                }
+                return inner.getSettings;
+              }),
+            });
+          }),
+        ).pipe(
+          Layer.provide(
+            ServerSettings.layerTest({
+              providerInstances: {
+                [ProviderInstanceId.make("hermes")]: {
+                  driver: ProviderDriverKind.make("hermes"),
+                  enabled: options.hermesEnabled ?? true,
+                  environment: [{ name: "HERMES_HOME", value: root, sensitive: false }],
+                },
+              },
+            }),
+          ),
+        )
+      : ServerSettings.layerTest({
+          providerInstances: {
+            [ProviderInstanceId.make("hermes")]: {
+              driver: ProviderDriverKind.make("hermes"),
+              enabled: options.hermesEnabled ?? true,
+              environment: [{ name: "HERMES_HOME", value: root, sensitive: false }],
+            },
+          },
+        }),
     ServerConfig.layerTest(process.cwd(), { prefix: "t3-hermes-runs-" }),
   );
   return {
@@ -679,6 +734,122 @@ describe("HermesRunService", () => {
         type: "system_notice",
         message: "Its Hermes profile no longer exists.",
       });
+      expect(dispatched).toMatchObject([
+        { type: "thread.hermes-run.set", hermesRun: { live: false } },
+      ]);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.live("preserves live mirrors across a transient settings read failure", () => {
+    const hermes = makeHermesHome();
+    const { layer, dispatched, itemEvents } = makeLayer(hermes.root, {
+      liveThreads: [liveThread("run-settings-flake")],
+      failSettingsReads: 1,
+    });
+    return Effect.gen(function* () {
+      const service = yield* HermesRunService.HermesRunService;
+      const startedAt = (yield* nowSeconds) - 10;
+      hermes.withDb((db) => {
+        insertHermesSession(db, {
+          id: "run-settings-flake",
+          source: "webhook",
+          route: "upstream-sync",
+          startedAt,
+          endedAt: startedAt + 5,
+          endReason: "webhook_complete",
+          toolCallCount: 0,
+        });
+        insertHermesMessage(db, {
+          sessionId: "run-settings-flake",
+          role: "assistant",
+          content: "Finished cleanly.",
+          timestamp: startedAt + 2,
+        });
+      });
+
+      yield* service.sync;
+      expect(dispatched).toEqual([]);
+      expect(itemEvents()).toEqual([]);
+
+      yield* service.sync;
+      expect(itemEvents()).toMatchObject([
+        { type: "assistant_message", text: "Finished cleanly." },
+      ]);
+      expect(dispatched.at(-1)).toMatchObject({
+        type: "thread.hermes-run.set",
+        hermesRun: { live: false },
+      });
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.live(
+    "retries after a transient project lookup failure instead of dropping the live run",
+    () => {
+      const hermes = makeHermesHome();
+      const { layer, dispatched, itemEvents } = makeLayer(hermes.root, {
+        liveThreads: [liveThread("run-proj-flake")],
+        projectShellMode: "failFirst",
+      });
+      return Effect.gen(function* () {
+        const service = yield* HermesRunService.HermesRunService;
+        const startedAt = (yield* nowSeconds) - 10;
+        hermes.withDb((db) => {
+          insertHermesSession(db, {
+            id: "run-proj-flake",
+            source: "webhook",
+            route: "upstream-sync",
+            startedAt,
+            endedAt: startedAt + 4,
+            endReason: "webhook_complete",
+            toolCallCount: 0,
+          });
+          insertHermesMessage(db, {
+            sessionId: "run-proj-flake",
+            role: "assistant",
+            content: "Recovered after project store hiccup.",
+            timestamp: startedAt + 2,
+          });
+        });
+
+        yield* service.sync;
+        expect(dispatched).toEqual([]);
+        expect(itemEvents()).toEqual([]);
+
+        yield* service.sync;
+        expect(itemEvents()).toMatchObject([
+          { type: "assistant_message", text: "Recovered after project store hiccup." },
+        ]);
+        expect(dispatched.at(-1)).toMatchObject({
+          type: "thread.hermes-run.set",
+          hermesRun: { live: false },
+        });
+      }).pipe(Effect.provide(layer));
+    },
+  );
+
+  it.live("closes a live mirror when its project is genuinely missing so replies unlock", () => {
+    const hermes = makeHermesHome();
+    const { layer, dispatched, itemEvents } = makeLayer(hermes.root, {
+      liveThreads: [liveThread("run-proj-missing")],
+      projectShellMode: "missing",
+    });
+    return Effect.gen(function* () {
+      const service = yield* HermesRunService.HermesRunService;
+      const startedAt = (yield* nowSeconds) - 10;
+      hermes.withDb((db) => {
+        insertHermesSession(db, {
+          id: "run-proj-missing",
+          source: "webhook",
+          route: "upstream-sync",
+          startedAt,
+          toolCallCount: 0,
+        });
+      });
+
+      yield* service.sync;
+      expect(itemEvents()).toMatchObject([
+        { type: "system_notice", message: "Its project no longer exists." },
+      ]);
       expect(dispatched).toMatchObject([
         { type: "thread.hermes-run.set", hermesRun: { live: false } },
       ]);

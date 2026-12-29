@@ -47,6 +47,7 @@ interface Enrolment {
   readonly origin: string;
   readonly token: string;
   readonly keyId: string;
+  readonly keyAlias?: string;
 }
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
@@ -94,7 +95,12 @@ export function createBiometricGate(
       return typeof value.origin === "string" &&
         typeof value.token === "string" &&
         typeof value.keyId === "string"
-        ? { origin: value.origin, token: value.token, keyId: value.keyId }
+        ? {
+            origin: value.origin,
+            token: value.token,
+            keyId: value.keyId,
+            ...(typeof value.keyAlias === "string" ? { keyAlias: value.keyAlias } : {}),
+          }
         : null;
     } catch {
       return null;
@@ -133,7 +139,10 @@ export function createBiometricGate(
     },
 
     async unenroll(): Promise<void> {
-      await Promise.all([device.vault.remove(RECORD_KEY), device.vault.remove(PRIVATE_KEY)]);
+      const current = await load();
+      const keys = new Set<string>([RECORD_KEY, PRIVATE_KEY]);
+      if (current?.keyAlias) keys.add(current.keyAlias);
+      await Promise.all([...keys].map((key) => device.vault.remove(key)));
     },
 
     /** Zero typing: the desktop's QR/NFC/adb link carries a one-time code; the key never leaves the phone. */
@@ -143,9 +152,12 @@ export function createBiometricGate(
       const cap = await device.capability();
       if (!cap.hasHardware || !cap.isEnrolled || cap.level < BIOMETRIC_STRONG)
         throw new Error("Enrol a fingerprint on this phone first (strong biometric required).");
+      const previous = await load();
+      const stagedKey = `${PRIVATE_KEY}.${hex(p256.utils.randomPrivateKey().slice(0, 8))}`;
       const secret = p256.utils.randomPrivateKey();
+      let committed = false;
       try {
-        await device.vault.set(PRIVATE_KEY, hex(secret), true);
+        await device.vault.set(stagedKey, hex(secret), true);
         const spki = new Uint8Array(SPKI_P256.length + 65);
         spki.set(SPKI_P256);
         spki.set(p256.getPublicKey(secret, false), SPKI_P256.length);
@@ -160,12 +172,22 @@ export function createBiometricGate(
           throw new Error("z0live enrol failed");
         await device.vault.set(
           RECORD_KEY,
-          JSON.stringify({ origin: parsed.origin, token: out.token, keyId: out.key_id }),
+          JSON.stringify({
+            origin: parsed.origin,
+            token: out.token,
+            keyId: out.key_id,
+            keyAlias: stagedKey,
+          }),
           false,
         );
+        committed = true;
+        const previousKey = previous?.keyAlias ?? PRIVATE_KEY;
+        if (previousKey !== stagedKey) {
+          await device.vault.remove(previousKey).catch(() => undefined);
+        }
         return { keyId: out.key_id, assurance: String(out.assurance) };
       } catch (error) {
-        await device.vault.remove(PRIVATE_KEY);
+        if (!committed) await device.vault.remove(stagedKey).catch(() => undefined);
         throw error;
       } finally {
         secret.fill(0);
@@ -186,7 +208,9 @@ export function createBiometricGate(
       if (now() >= request.expires_at * 1000) return { status: "expired" };
       let stored: string | null;
       try {
-        stored = await device.vault.get(PRIVATE_KEY, { prompt: `Approve: ${request.title}` });
+        stored = await device.vault.get(enrolment.keyAlias ?? PRIVATE_KEY, {
+          prompt: `Approve: ${request.title}`,
+        });
       } catch {
         await decide(enrolment, request.id, {
           decision: "deny",

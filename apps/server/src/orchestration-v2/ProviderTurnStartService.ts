@@ -2614,6 +2614,10 @@ export const layer: Layer.Layer<
             runs: includedRuns,
             fromOrdinal: boundary,
             throughOrdinal: run.ordinal - 1,
+            runlessAsks: ContextHandoffService.contextBoundaryRunlessFilter(
+              projection.runs,
+              boundary,
+            ),
           });
           const asks = [...(inherited?.asks ?? []), ...localAsks];
           // Rolling back every earlier run (editing the only message) leaves nothing to carry

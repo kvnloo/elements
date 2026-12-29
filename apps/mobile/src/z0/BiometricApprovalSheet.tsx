@@ -1,6 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- fork-owned surface; English-only until it graduates. */
 import * as Clipboard from "expo-clipboard";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Modal, Pressable, View } from "react-native";
 
 import { AppText as Text } from "../components/ui/AppText";
@@ -43,6 +43,11 @@ export async function revokeBiometricEnrollment(): Promise<void> {
  */
 export function BiometricApprovalHost() {
   const [queue, setQueue] = useState<readonly ApprovalRequest[]>([]);
+  const dismissedRef = useRef<Map<string, number>>(new Map());
+  const dismissRequest = useCallback((id: string, expiresAt: number) => {
+    dismissedRef.current.set(id, expiresAt);
+    setQueue((rest) => rest.filter((item) => item.id !== id));
+  }, []);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls the broker only while foregrounded and enrolled.
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -50,10 +55,25 @@ export function BiometricApprovalHost() {
     let generation = 0;
     const tick = async (runId: number) => {
       if (stopped || runId !== generation || AppState.currentState !== "active") return;
-      /* broker unreachable: nothing to show; requests expire and fail closed */
+      const nowSec = Date.now() / 1000;
+      for (const [id, expiresAt] of dismissedRef.current) {
+        if (expiresAt <= nowSec) dismissedRef.current.delete(id);
+      }
+      /* broker unreachable: prune expired locally so an offline modal never sticks */
       const pending = await gate.pending().catch(() => null);
-      if (pending !== null && !stopped && runId === generation) setQueue(pending);
       if (!stopped && runId === generation) {
+        if (pending !== null) {
+          setQueue(
+            pending.filter((item) => secondsLeft(item) > 0 && !dismissedRef.current.has(item.id)),
+          );
+        } else {
+          setQueue((current) => {
+            const active = current.filter(
+              (item) => secondsLeft(item) > 0 && !dismissedRef.current.has(item.id),
+            );
+            return active.length === current.length ? current : active;
+          });
+        }
         timer = setTimeout(() => void tick(runId), POLL_MS);
       }
     };
@@ -64,7 +84,10 @@ export function BiometricApprovalHost() {
       void gate.isEnrolled().then((enrolled) => {
         if (stopped || runId !== generation) return;
         if (enrolled) void tick(runId);
-        else setQueue([]);
+        else {
+          dismissedRef.current.clear();
+          setQueue([]);
+        }
       });
     };
     restart();
@@ -84,9 +107,10 @@ export function BiometricApprovalHost() {
   if (!request) return null;
   return (
     <BiometricApprovalSheet
+      key={request.id}
       gate={gate}
       request={request}
-      onDone={() => setQueue((rest) => rest.filter((item) => item.id !== request.id))}
+      onDone={dismissRequest}
     />
   );
 }
@@ -98,12 +122,13 @@ function BiometricApprovalSheet({
 }: {
   readonly gate: BiometricGate;
   readonly request: ApprovalRequest;
-  readonly onDone: () => void;
+  readonly onDone: (id: string, expiresAt: number) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [left, setLeft] = useState(() => secondsLeft(request));
   const mountedRef = useRef(true);
+  const dismissedRef = useRef(false);
   const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tracks mount lifetime for async settlement timers.
   useEffect(() => {
@@ -113,18 +138,31 @@ function BiometricApprovalSheet({
       clearTimeout(dismissTimerRef.current);
     };
   }, []);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- one-second countdown to the broker's 60 s expiry.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- one-second countdown to the broker's 60 s expiry, dismissing locally once expired.
   useEffect(() => {
-    const timer = setInterval(() => setLeft(secondsLeft(request)), 1_000);
+    const check = () => {
+      const remaining = secondsLeft(request);
+      setLeft(remaining);
+      if (remaining <= 0 && !dismissedRef.current) {
+        dismissedRef.current = true;
+        clearTimeout(dismissTimerRef.current);
+        onDone(request.id, request.expires_at);
+      }
+    };
+    check();
+    const timer = setInterval(check, 1_000);
     return () => clearInterval(timer);
-  }, [request]);
+  }, [onDone, request]);
   const settle = async (run: () => Promise<{ status: string }>) => {
-    if (busy) return;
+    if (busy || dismissedRef.current) return;
     setBusy(true);
     const resultNote = await run().then(
       (out) => {
         dismissTimerRef.current = setTimeout(() => {
-          if (mountedRef.current) onDone();
+          if (mountedRef.current && !dismissedRef.current) {
+            dismissedRef.current = true;
+            onDone(request.id, request.expires_at);
+          }
         }, 600);
         return out.status === "approved"
           ? "Approved"
@@ -134,12 +172,18 @@ function BiometricApprovalSheet({
       },
       (error: unknown) => (error instanceof Error ? error.message : "Approval failed"),
     );
-    if (!mountedRef.current) return;
+    if (!mountedRef.current || dismissedRef.current) return;
     setNote(resultNote);
     setBusy(false);
   };
-  // Backdrop tap / back = deny: dismissing never approves.
-  const deny = () => void settle(() => approvals.deny(request, "dismissed"));
+  // Backdrop tap / back / Deny always dismiss locally even if the broker is unreachable; never approves.
+  const deny = () => {
+    if (dismissedRef.current) return;
+    dismissedRef.current = true;
+    clearTimeout(dismissTimerRef.current);
+    void approvals.deny(request, "dismissed").catch(() => undefined);
+    onDone(request.id, request.expires_at);
+  };
   return (
     <Modal transparent animationType="slide" statusBarTranslucent onRequestClose={deny}>
       <Pressable
@@ -169,7 +213,7 @@ function BiometricApprovalSheet({
               disabled={left <= 0}
               onPress={() => void settle(() => approvals.approve(request))}
             />
-            <Button label="Deny" tone="secondary" disabled={busy} onPress={deny} />
+            <Button label="Deny" tone="secondary" onPress={deny} />
           </View>
         </Pressable>
       </Pressable>

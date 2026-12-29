@@ -95,7 +95,7 @@ const STREAM_RESTART_DELAY = Duration.seconds(5);
 const REVIEW_SWEEP_INTERVAL = Duration.seconds(15);
 const SAME_REVIEW_ROUND_WINDOW_S = 120;
 const MAX_HISTORY_IDS = 50;
-const MAX_RECEIPT_IDS = 20;
+const MAX_RECEIPT_IDS = 80;
 const SHALLOW_BOUNCE_PREFIX = "hermes-kanban:shallow-bounce:";
 const CLOSEOUT_BOUNCE_PREFIX = "hermes-kanban:closeout:";
 const REVIEW_FAIL_BOUNCE_PREFIX = "hermes-kanban:review-fail:";
@@ -1183,14 +1183,6 @@ const make = Effect.gen(function* () {
                   reviewBounceCountByCard: {},
                 };
 
-            yield* persistState({
-              ...state,
-              threads: {
-                ...state.threads,
-                [run.threadId]: nextRecord,
-              },
-            });
-
             yield* orchestrator.dispatch({
               type: "message.dispatch",
               commandId: CommandId.make(`${SHALLOW_BOUNCE_PREFIX}${run.threadId}:${run.id}`),
@@ -1201,6 +1193,14 @@ const make = Effect.gen(function* () {
               dispatchMode: { type: "start_immediately" },
               createdBy: "agent",
               creationSource: "server",
+            });
+
+            yield* persistState({
+              ...state,
+              threads: {
+                ...state.threads,
+                [run.threadId]: nextRecord,
+              },
             });
             return;
           }
@@ -1348,26 +1348,6 @@ const make = Effect.gen(function* () {
           ),
         );
 
-        yield* persistState({
-          ...state,
-          threads: {
-            ...state.threads,
-            [run.threadId]: {
-              ...activeRecord,
-              processedRunIds: appendBounded(
-                activeRecord.processedRunIds ?? [],
-                run.id,
-                MAX_HISTORY_IDS,
-              ),
-              closeoutBouncedCardIds: appendBounded(
-                activeRecord.closeoutBouncedCardIds ?? [],
-                liveCard.id,
-                MAX_HISTORY_IDS,
-              ),
-            },
-          },
-        });
-
         const clauseLines = unverifiedItems
           .map((item: HermesAskClause) => `${item.n}. "${item.quote}"`)
           .join("\n");
@@ -1395,6 +1375,26 @@ const make = Effect.gen(function* () {
           createdBy: "agent",
           creationSource: "server",
         });
+
+        yield* persistState({
+          ...state,
+          threads: {
+            ...state.threads,
+            [run.threadId]: {
+              ...activeRecord,
+              processedRunIds: appendBounded(
+                activeRecord.processedRunIds ?? [],
+                run.id,
+                MAX_HISTORY_IDS,
+              ),
+              closeoutBouncedCardIds: appendBounded(
+                activeRecord.closeoutBouncedCardIds ?? [],
+                liveCard.id,
+                MAX_HISTORY_IDS,
+              ),
+            },
+          },
+        });
       }).pipe(
         Effect.catchCause((cause) =>
           Effect.logWarning("Hermes Kanban run-completion check failed", {
@@ -1412,7 +1412,7 @@ const make = Effect.gen(function* () {
     threadId: string,
     reason: string,
   ) {
-    yield* runKanbanCli(runtime, [
+    const blocked = yield* runKanbanCli(runtime, [
       "--board",
       card.board,
       "block",
@@ -1421,14 +1421,16 @@ const make = Effect.gen(function* () {
       card.id,
       `[t3-kanban-escalation] ${reason}`,
     ]).pipe(
+      Effect.as(true),
       Effect.catchCause((cause) =>
         Effect.logWarning("Failed to block/escalate stuck T3 ask card", {
           cardId: card.id,
           threadId,
           cause,
-        }),
+        }).pipe(Effect.as(false)),
       ),
     );
+    if (!blocked) return false;
     const nowSec = Math.floor((yield* Clock.currentTimeMillis) / 1000);
     appendAskIntakeJournalRow(
       runtime.intakeStateDir,
@@ -1443,6 +1445,7 @@ const make = Effect.gen(function* () {
       },
       nowSec,
     );
+    return true;
   });
 
   const deliverReviewFailure = Effect.fn("HermesKanbanService.deliverReviewFailure")(function* (
@@ -1455,9 +1458,11 @@ const make = Effect.gen(function* () {
       readonly reviewScript: string | null;
     },
   ) {
-    const loaded = yield* projections
-      .getThreadRecords(threadId, ["runs", "runtimeRequests"])
-      .pipe(Effect.orElseSucceed(() => null));
+    const loaded = yield* projections.getThreadRecords(threadId, ["runs", "runtimeRequests"]).pipe(
+      Effect.catchTags({
+        ProjectionStoreThreadNotFoundError: () => Effect.succeed(null),
+      }),
+    );
     if (loaded === null) return "unreachable" as const;
 
     const { thread, runs, runtimeRequests } = loaded;
@@ -1576,10 +1581,54 @@ const make = Effect.gen(function* () {
             ? `receipt:${failReceipt.card}:${failReceipt.at}:${failReceipt.body_sha}`
             : null;
           const eventKey = changeEvent ? `event:${changeEvent.card}:${changeEvent.eventId}` : null;
+          const receiptPairedKey = receiptKey ? `paired:${receiptKey}` : null;
+          const eventPairedKey = eventKey ? `paired:${eventKey}` : null;
 
           const hasNewReceipt = receiptKey !== null && !deliveredReceipts.includes(receiptKey);
           const hasNewEvent = eventKey !== null && !deliveredReceipts.includes(eventKey);
           if (!hasNewReceipt && !hasNewEvent) continue;
+
+          const sameRoundPair =
+            failReceipt !== null &&
+            changeEvent !== null &&
+            Math.abs(changeEvent.createdAt - failReceipt.at) <= SAME_REVIEW_ROUND_WINDOW_S;
+
+          // Match late-arriving counterparts across sweeps against an already-delivered
+          // record from the same review round so neither side bounces a second time.
+          if (
+            hasNewEvent &&
+            !hasNewReceipt &&
+            sameRoundPair &&
+            receiptKey !== null &&
+            receiptPairedKey !== null &&
+            eventKey !== null &&
+            eventPairedKey !== null &&
+            deliveredReceipts.includes(receiptKey) &&
+            !deliveredReceipts.includes(receiptPairedKey)
+          ) {
+            deliveredReceipts = appendBounded(deliveredReceipts, eventKey, MAX_RECEIPT_IDS);
+            deliveredReceipts = appendBounded(deliveredReceipts, receiptPairedKey, MAX_RECEIPT_IDS);
+            deliveredReceipts = appendBounded(deliveredReceipts, eventPairedKey, MAX_RECEIPT_IDS);
+            recordDirty = true;
+            continue;
+          }
+          if (
+            hasNewReceipt &&
+            !hasNewEvent &&
+            sameRoundPair &&
+            eventKey !== null &&
+            eventPairedKey !== null &&
+            receiptKey !== null &&
+            receiptPairedKey !== null &&
+            deliveredReceipts.includes(eventKey) &&
+            !deliveredReceipts.includes(eventPairedKey)
+          ) {
+            deliveredReceipts = appendBounded(deliveredReceipts, receiptKey, MAX_RECEIPT_IDS);
+            deliveredReceipts = appendBounded(deliveredReceipts, eventPairedKey, MAX_RECEIPT_IDS);
+            deliveredReceipts = appendBounded(deliveredReceipts, receiptPairedKey, MAX_RECEIPT_IDS);
+            recordDirty = true;
+            continue;
+          }
 
           // Collect all keys belonging to this same review round so a FAIL that writes BOTH a
           // receipt and a native `changes_requested` event bounces ONCE, never twice.
@@ -1597,9 +1646,11 @@ const make = Effect.gen(function* () {
               hasNewEvent &&
               changeEvent &&
               eventKey &&
-              Math.abs(changeEvent.createdAt - failReceipt.at) <= SAME_REVIEW_ROUND_WINDOW_S
+              receiptPairedKey &&
+              eventPairedKey &&
+              sameRoundPair
             ) {
-              keysToAck.push(eventKey);
+              keysToAck.push(eventKey, receiptPairedKey, eventPairedKey);
             }
             failurePayload = {
               card: failReceipt.card,
@@ -1609,14 +1660,6 @@ const make = Effect.gen(function* () {
             };
           } else if (hasNewEvent && changeEvent && eventKey) {
             keysToAck.push(eventKey);
-            if (
-              hasNewReceipt &&
-              failReceipt &&
-              receiptKey &&
-              Math.abs(failReceipt.at - changeEvent.createdAt) <= SAME_REVIEW_ROUND_WINDOW_S
-            ) {
-              keysToAck.push(receiptKey);
-            }
             failurePayload = {
               card: changeEvent.card,
               reviewer: changeEvent.reviewer,
@@ -1633,17 +1676,19 @@ const make = Effect.gen(function* () {
               : bounceCountForCard(record, card.id);
           if (currentBounces >= MAX_REVIEW_BOUNCES_PER_CARD) {
             if (!escalatedIds.includes(card.id)) {
-              yield* escalateStuckCard(
+              const escalated = yield* escalateStuckCard(
                 runtime,
                 card,
                 threadIdRaw,
                 `T3 review bounce cap (${MAX_REVIEW_BOUNCES_PER_CARD}) reached after repeated FAIL from ${failurePayload.reviewer}: ${failurePayload.problems.join("; ").slice(0, 300)}`,
               );
-              for (const k of keysToAck) {
-                deliveredReceipts = appendBounded(deliveredReceipts, k, MAX_RECEIPT_IDS);
+              if (escalated) {
+                for (const k of keysToAck) {
+                  deliveredReceipts = appendBounded(deliveredReceipts, k, MAX_RECEIPT_IDS);
+                }
+                escalatedIds = appendBounded(escalatedIds, card.id, MAX_HISTORY_IDS);
+                recordDirty = true;
               }
-              escalatedIds = appendBounded(escalatedIds, card.id, MAX_HISTORY_IDS);
-              recordDirty = true;
             }
             continue;
           }
@@ -1672,14 +1717,19 @@ const make = Effect.gen(function* () {
             bounceByCard[card.id] = nextBounceCount;
             recordDirty = true;
           } else if (delivery === "unreachable" && !escalatedIds.includes(card.id)) {
-            yield* escalateStuckCard(
+            const escalated = yield* escalateStuckCard(
               runtime,
               card,
               threadIdRaw,
               `Cannot deliver review FAIL from ${failurePayload.reviewer}: T3 thread ${threadIdRaw} is archived, settled, or unavailable.`,
             );
-            escalatedIds = appendBounded(escalatedIds, card.id, MAX_HISTORY_IDS);
-            recordDirty = true;
+            if (escalated) {
+              for (const k of keysToAck) {
+                deliveredReceipts = appendBounded(deliveredReceipts, k, MAX_RECEIPT_IDS);
+              }
+              escalatedIds = appendBounded(escalatedIds, card.id, MAX_HISTORY_IDS);
+              recordDirty = true;
+            }
           }
         }
 

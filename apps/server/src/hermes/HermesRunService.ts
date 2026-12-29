@@ -227,23 +227,43 @@ const make = Effect.gen(function* () {
 
   /** The enabled Hermes instance and every profile under its home, or null when Hermes is off. */
   const hermesContext = Effect.gen(function* () {
-    const settings = yield* settingsService.getSettings.pipe(Effect.orElseSucceed(() => null));
-    const instance = settings === null ? null : resolveEnabledHermesInstance(settings);
+    const settings = yield* settingsService.getSettings;
+    const instance = resolveEnabledHermesInstance(settings);
     if (instance === null) return null;
     const root = resolveHermesHome(yield* mergeProviderInstanceEnvironment(instance.environment));
     const profiles: HermesProfileHome[] = [{ profile: DEFAULT_HERMES_PROFILE, home: root }];
     const profilesDir = path.join(root, "profiles");
-    const names = yield* fs
-      .readDirectory(profilesDir)
-      .pipe(Effect.orElseSucceed(() => [] as string[]));
+    const names = yield* fs.readDirectory(profilesDir).pipe(
+      Effect.catchIf(
+        (error) => error.reason._tag === "NotFound",
+        () => Effect.succeed([] as string[]),
+      ),
+    );
     for (const name of names.toSorted()) {
       const home = path.join(profilesDir, name);
-      const info = yield* fs.stat(home).pipe(Effect.option);
+      const info = yield* fs.stat(home).pipe(
+        Effect.asSome,
+        Effect.catchIf(
+          (error) => error.reason._tag === "NotFound",
+          () => Effect.succeedNone,
+        ),
+      );
       if (Option.isSome(info) && info.value.type === "Directory")
         profiles.push({ profile: name, home });
     }
     return { instanceId: instance.instanceId, profiles };
   });
+
+  const readHermesContext = hermesContext.pipe(
+    Effect.mapError(
+      (cause) =>
+        new HermesRunError({
+          reason: "unreadable",
+          detail: "Could not read Hermes settings or profiles.",
+          cause,
+        }),
+    ),
+  );
 
   const readHintFile = Effect.fn("HermesRunService.readHintFile")(function* (
     home: string,
@@ -263,7 +283,7 @@ const make = Effect.gen(function* () {
   });
 
   const listSources: HermesRunService["Service"]["listSources"] = Effect.gen(function* () {
-    const context = yield* hermesContext;
+    const context = yield* readHermesContext;
     if (context === null) return { hermesEnabled: false, sources: [] };
     const enabled = new Map(
       (yield* Ref.get(enabledRef)).map((entry) => [
@@ -356,7 +376,7 @@ const make = Effect.gen(function* () {
     "HermesRunService.setSource",
   )(function* (input) {
     // Saving a choice Hermes cannot act on would switch it on silently later.
-    if ((yield* hermesContext) === null) {
+    if ((yield* readHermesContext) === null) {
       return yield* new HermesRunError({
         reason: "providerDisabled",
         detail: "Hermes is not enabled in this environment.",
@@ -376,9 +396,16 @@ const make = Effect.gen(function* () {
       }
     }
     if (input.projectId !== null) {
-      const project = yield* projectService
-        .getShell(input.projectId)
-        .pipe(Effect.orElseSucceed(() => Option.none()));
+      const project = yield* projectService.getShell(input.projectId).pipe(
+        Effect.mapError(
+          (cause) =>
+            new HermesRunError({
+              reason: "unreadable",
+              detail: "Could not verify the target project in this environment.",
+              cause,
+            }),
+        ),
+      );
       if (Option.isNone(project)) {
         return yield* new HermesRunError({
           reason: "unknownProject",
@@ -611,10 +638,11 @@ const make = Effect.gen(function* () {
     }
     const root = chain[0]!;
     run.latestSessionId = chain.at(-1)!.id;
-    const project = Option.getOrUndefined(
-      yield* projectService.getShell(run.projectId).pipe(Effect.orElseSucceed(() => Option.none())),
-    );
-    if (project === undefined) return true;
+    const project = Option.getOrUndefined(yield* projectService.getShell(run.projectId));
+    if (project === undefined) {
+      if (run.created) yield* closeRun(run, "Its project no longer exists.");
+      return true;
+    }
 
     const sessionIds = chain.map((session) => session.id);
     const rows: HermesMessageRow[] = [];
@@ -864,7 +892,7 @@ const make = Effect.gen(function* () {
       Effect.catchCause((cause) =>
         Effect.logWarning("Hermes run watcher tick failed").pipe(
           Effect.annotateLogs({ cause }),
-          Effect.as(false),
+          Effect.map(() => !resumedLiveRuns || [...runs.values()].some((run) => run.created)),
         ),
       ),
     ),

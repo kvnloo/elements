@@ -62,7 +62,9 @@ export function HermesPanel({ target = EMPTY_HERMES_SEARCH }: { readonly target?
     environments.filter((environment) => environment.environmentId === id),
   );
   const onlyPrimaryDevice =
-    deviceOptions.length === 1 && deviceOptions[0]?.environmentId === primaryEnvironmentId;
+    deviceOptions.length === 1 &&
+    deviceOptions[0]?.environmentId === primaryEnvironmentId &&
+    environmentId === primaryEnvironmentId;
   const selectedDevice = deviceOptions.find((option) => option.environmentId === environmentId);
 
   // Opening the panel is what clears the sidebar's unread dot.
