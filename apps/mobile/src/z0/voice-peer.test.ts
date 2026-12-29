@@ -8,6 +8,7 @@ const {
   mockStream,
   mockChannel,
   mockPeer,
+  peerConstructorMock,
   getUserMediaMock,
 } = vi.hoisted(() => {
   const mockTrack = { enabled: true, stop: vi.fn() };
@@ -41,6 +42,7 @@ const {
     mockStream,
     mockChannel,
     mockPeer,
+    peerConstructorMock: vi.fn(() => mockPeer),
     getUserMediaMock: vi.fn(async () => mockStream),
   };
 });
@@ -62,7 +64,7 @@ vi.mock("expo-audio", () => ({
 
 vi.mock("react-native-webrtc", () => ({
   RTCPeerConnection: function MockRTCPeerConnection() {
-    return mockPeer;
+    return peerConstructorMock();
   },
   mediaDevices: {
     getUserMedia: getUserMediaMock,
@@ -152,7 +154,7 @@ describe("createVoicePeer cross-platform", () => {
     expect(mockPeer.close).toHaveBeenCalledTimes(1);
   });
 
-  it("still stops tracks, closes channel/peer, and releases stream when track.enabled setter throws", async () => {
+  it("propagates aggregate mute failure after attempting every track, while close() stays fault-tolerant", async () => {
     let throwOnEnabled = false;
     const throwingTrack = {
       stop: vi.fn(),
@@ -163,22 +165,103 @@ describe("createVoicePeer cross-platform", () => {
         if (throwOnEnabled) throw new Error("native track.enabled failed");
       },
     };
-    const throwingStream = {
-      getAudioTracks: () => [throwingTrack],
-      getTracks: () => [throwingTrack],
+    const healthyTrack = { enabled: true, stop: vi.fn() };
+    const multiTrackStream = {
+      getAudioTracks: () => [throwingTrack, healthyTrack],
+      getTracks: () => [throwingTrack, healthyTrack],
       release: vi.fn(),
     };
     platformState.OS = "ios";
     requestAudioPermMock.mockResolvedValueOnce({ granted: true });
-    getUserMediaMock.mockResolvedValueOnce(throwingStream as never);
+    getUserMediaMock.mockResolvedValueOnce(multiTrackStream as never);
 
     const peer = await createVoicePeer(vi.fn(), vi.fn(), vi.fn());
+    healthyTrack.enabled = true;
     throwOnEnabled = true;
-    expect(() => peer.mute(true)).not.toThrow();
+    expect(() => peer.mute(true)).toThrow(/native track\.enabled failed/);
+    expect(healthyTrack.enabled).toBe(false);
     expect(() => peer.close()).not.toThrow();
     expect(throwingTrack.stop).toHaveBeenCalledTimes(1);
+    expect(healthyTrack.stop).toHaveBeenCalledTimes(1);
     expect(mockChannel.close).toHaveBeenCalledTimes(1);
     expect(mockPeer.close).toHaveBeenCalledTimes(1);
-    expect(throwingStream.release).toHaveBeenCalledTimes(1);
+    expect(multiTrackStream.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("defers RTCPeerConnection allocation until media resolves, aborts cleanly, and disposes late streams", async () => {
+    let resolveMedia!: (stream: typeof mockStream) => void;
+    let markMediaCalled!: () => void;
+    const mediaCalled = new Promise<void>((resolve) => {
+      markMediaCalled = resolve;
+    });
+    const lateTrack = { enabled: true, stop: vi.fn() };
+    const lateStream = {
+      getAudioTracks: () => [lateTrack],
+      getTracks: () => [lateTrack],
+      release: vi.fn(),
+    };
+    platformState.OS = "ios";
+    requestAudioPermMock.mockResolvedValueOnce({ granted: true });
+    getUserMediaMock.mockImplementationOnce(() => {
+      markMediaCalled();
+      return new Promise((resolve) => {
+        resolveMedia = resolve as (stream: typeof mockStream) => void;
+      });
+    });
+
+    const controller = new AbortController();
+    const pending = createVoicePeer(vi.fn(), vi.fn(), vi.fn(), controller.signal);
+    await mediaCalled;
+
+    expect(getUserMediaMock).toHaveBeenCalledTimes(1);
+    expect(peerConstructorMock).not.toHaveBeenCalled();
+
+    controller.abort();
+    await expect(pending).rejects.toThrow(/cancelled/i);
+    expect(peerConstructorMock).not.toHaveBeenCalled();
+
+    // Late stream resolution after abort must stop and release the stream without allocating a peer.
+    resolveMedia(lateStream as never);
+    await vi.waitFor(() => {
+      expect(lateStream.release).toHaveBeenCalledTimes(1);
+    });
+    expect(lateTrack.enabled).toBe(false);
+    expect(lateTrack.stop).toHaveBeenCalledTimes(1);
+    expect(peerConstructorMock).not.toHaveBeenCalled();
+  });
+
+  it("cleans up the acquired media stream if RTCPeerConnection construction throws", async () => {
+    platformState.OS = "ios";
+    requestAudioPermMock.mockResolvedValueOnce({ granted: true });
+    peerConstructorMock.mockImplementationOnce(() => {
+      throw new Error("RTCPeerConnection init failed");
+    });
+
+    await expect(createVoicePeer(vi.fn(), vi.fn(), vi.fn())).rejects.toThrow(
+      "RTCPeerConnection init failed",
+    );
+    expect(mockTrack.stop).toHaveBeenCalledTimes(1);
+    expect(mockStream.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("cancels during permission prompt without requesting media or allocating a peer", async () => {
+    platformState.OS = "android";
+    let resolvePerm!: (value: string) => void;
+    requestPermissionMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolvePerm = resolve;
+        }),
+    );
+
+    const controller = new AbortController();
+    const pending = createVoicePeer(vi.fn(), vi.fn(), vi.fn(), controller.signal);
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    controller.abort();
+    await expect(pending).rejects.toThrow(/cancelled/i);
+    resolvePerm("granted");
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    expect(getUserMediaMock).not.toHaveBeenCalled();
+    expect(peerConstructorMock).not.toHaveBeenCalled();
   });
 });

@@ -75,7 +75,7 @@ export function createBrokerIO(
   };
   return {
     request,
-    peer: (event, ready, lost) => createVoicePeer(event, ready, lost),
+    peer: (event, ready, lost, signal) => createVoicePeer(event, ready, lost, signal),
     cursor: {
       read: async () => {
         const raw = await SecureStore.getItemAsync(key);

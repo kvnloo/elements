@@ -64,7 +64,13 @@ interface HermesKanbanCommentRow {
   readonly createdAt: number | null;
 }
 
-export interface HermesAskReviewReceipt {
+export interface HermesReviewIdentityFields {
+  readonly submissionId: string | null;
+  readonly runId: string | null;
+  readonly reviewRunId: string | null;
+}
+
+export interface HermesAskReviewReceipt extends HermesReviewIdentityFields {
   readonly card: string;
   readonly board: string;
   readonly verdict: "pass" | "fail";
@@ -73,10 +79,9 @@ export interface HermesAskReviewReceipt {
   readonly at: number;
   readonly body_sha: string;
   readonly problems: ReadonlyArray<string>;
-  readonly runId: string | null;
 }
 
-export interface HermesChangesRequestedEvent {
+export interface HermesChangesRequestedEvent extends HermesReviewIdentityFields {
   readonly eventId: number;
   readonly card: string;
   readonly board: string;
@@ -84,12 +89,14 @@ export interface HermesChangesRequestedEvent {
   readonly implementer: string | null;
   readonly reason: string;
   readonly createdAt: number;
-  readonly runId: string | null;
 }
 
 export interface HermesReviewRequestedEvent {
   readonly eventId: number;
   readonly createdAt: number;
+  readonly submissionId: string | null;
+  readonly runId: string | null;
+  readonly originRunId: string | null;
 }
 
 type ShallowExitDecision =
@@ -902,8 +909,56 @@ export function resolveHermesKanbanBinary(
   return configured || "hermes";
 }
 
+type PathProbe =
+  | { readonly kind: "missing" }
+  | { readonly kind: "file" }
+  | { readonly kind: "directory" }
+  | { readonly kind: "other"; readonly detail: string }
+  | { readonly kind: "error"; readonly error: string };
+
+function probePath(filePath: string): PathProbe {
+  let lstat: NodeFS.Stats;
+  try {
+    lstat = NodeFS.lstatSync(filePath);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException | null)?.code;
+    if (code === "ENOENT") return { kind: "missing" };
+    return { kind: "error", error: `${filePath}: ${String(err)}` };
+  }
+  if (lstat.isSymbolicLink()) {
+    try {
+      const stat = NodeFS.statSync(filePath);
+      if (stat.isDirectory()) return { kind: "directory" };
+      if (stat.isFile()) return { kind: "file" };
+      return { kind: "other", detail: `${filePath} symlink target is neither file nor directory` };
+    } catch (err) {
+      return { kind: "error", error: `${filePath} symlink unavailable: ${String(err)}` };
+    }
+  }
+  if (lstat.isDirectory()) return { kind: "directory" };
+  if (lstat.isFile()) return { kind: "file" };
+  return { kind: "other", detail: `${filePath} is neither file nor directory` };
+}
+
+function probeErrorMessage(
+  filePath: string,
+  expected: "file" | "directory",
+  probe: PathProbe,
+): string {
+  if (probe.kind === "error") return probe.error;
+  if (probe.kind === "other") return probe.detail;
+  return `${filePath}: expected ${expected}, found ${probe.kind}`;
+}
+
 export function hasLocalHermesKanbanStore(kanbanHome: string): boolean {
-  return NodeFS.existsSync(NodePath.join(kanbanHome, "kanban.db"));
+  const homeProbe = probePath(kanbanHome);
+  if (homeProbe.kind === "missing") return false;
+  if (homeProbe.kind !== "directory") return true;
+  if (probePath(NodePath.join(kanbanHome, "kanban.db")).kind !== "missing") return true;
+  const kanbanProbe = probePath(NodePath.join(kanbanHome, "kanban"));
+  if (kanbanProbe.kind !== "missing" && kanbanProbe.kind !== "directory") return true;
+  if (probePath(NodePath.join(kanbanHome, "kanban", "boards")).kind !== "missing") return true;
+  return false;
 }
 
 /** Drops Hermes worker-fence env markers so T3 never files a card "as" a Hermes worker run. */
@@ -934,34 +989,117 @@ export function sanitizeHermesKanbanEnv(
   return env;
 }
 
-function boardDbPath(kanbanHome: string, board: string): string {
-  if (!board || board === "default") return NodePath.join(kanbanHome, "kanban.db");
-  return NodePath.join(kanbanHome, "kanban", "boards", board, "kanban.db");
+type BoardDbProbeResult =
+  | { readonly ok: true; readonly dbPath: string | null }
+  | { readonly ok: false; readonly error: string };
+
+function probeBoardDbPath(kanbanHome: string, board: string): BoardDbProbeResult {
+  const homeProbe = probePath(kanbanHome);
+  if (homeProbe.kind === "missing") return { ok: true, dbPath: null };
+  if (homeProbe.kind !== "directory") {
+    return { ok: false, error: probeErrorMessage(kanbanHome, "directory", homeProbe) };
+  }
+  if (!board || board === "default") {
+    const dbPath = NodePath.join(kanbanHome, "kanban.db");
+    const dbProbe = probePath(dbPath);
+    if (dbProbe.kind === "missing") return { ok: true, dbPath: null };
+    if (dbProbe.kind === "file") return { ok: true, dbPath };
+    return { ok: false, error: probeErrorMessage(dbPath, "file", dbProbe) };
+  }
+  const kanbanDir = NodePath.join(kanbanHome, "kanban");
+  const kanbanProbe = probePath(kanbanDir);
+  if (kanbanProbe.kind === "missing") return { ok: true, dbPath: null };
+  if (kanbanProbe.kind !== "directory") {
+    return { ok: false, error: probeErrorMessage(kanbanDir, "directory", kanbanProbe) };
+  }
+  const boardsDir = NodePath.join(kanbanDir, "boards");
+  const boardsProbe = probePath(boardsDir);
+  if (boardsProbe.kind === "missing") return { ok: true, dbPath: null };
+  if (boardsProbe.kind !== "directory") {
+    return { ok: false, error: probeErrorMessage(boardsDir, "directory", boardsProbe) };
+  }
+  const boardDir = NodePath.join(boardsDir, board);
+  const boardProbe = probePath(boardDir);
+  if (boardProbe.kind === "missing") return { ok: true, dbPath: null };
+  if (boardProbe.kind !== "directory") {
+    return { ok: false, error: probeErrorMessage(boardDir, "directory", boardProbe) };
+  }
+  const dbPath = NodePath.join(boardDir, "kanban.db");
+  const dbProbe = probePath(dbPath);
+  if (dbProbe.kind === "missing") return { ok: true, dbPath: null };
+  if (dbProbe.kind === "file") return { ok: true, dbPath };
+  return { ok: false, error: probeErrorMessage(dbPath, "file", dbProbe) };
 }
 
-function listBoardDbs(
-  kanbanHome: string,
-): ReadonlyArray<{ readonly board: string; readonly dbPath: string }> {
-  const dbs: Array<{ board: string; dbPath: string }> = [];
+interface BoardDbEntry {
+  readonly board: string;
+  readonly dbPath: string;
+}
+
+function listBoardDbsResult(kanbanHome: string): {
+  readonly dbs: ReadonlyArray<BoardDbEntry>;
+  readonly errors: ReadonlyArray<string>;
+} {
+  const dbs: Array<BoardDbEntry> = [];
+  const errors: Array<string> = [];
+
+  const homeProbe = probePath(kanbanHome);
+  if (homeProbe.kind === "missing") return { dbs, errors };
+  if (homeProbe.kind !== "directory") {
+    errors.push(probeErrorMessage(kanbanHome, "directory", homeProbe));
+    return { dbs, errors };
+  }
+
   const defaultDb = NodePath.join(kanbanHome, "kanban.db");
-  if (NodeFS.existsSync(defaultDb)) {
+  const defaultProbe = probePath(defaultDb);
+  if (defaultProbe.kind === "file") {
     dbs.push({ board: "default", dbPath: defaultDb });
+  } else if (defaultProbe.kind !== "missing") {
+    errors.push(probeErrorMessage(defaultDb, "file", defaultProbe));
   }
-  const boardsDir = NodePath.join(kanbanHome, "kanban", "boards");
+
+  const kanbanDir = NodePath.join(kanbanHome, "kanban");
+  const kanbanProbe = probePath(kanbanDir);
+  if (kanbanProbe.kind === "missing") return { dbs, errors };
+  if (kanbanProbe.kind !== "directory") {
+    errors.push(probeErrorMessage(kanbanDir, "directory", kanbanProbe));
+    return { dbs, errors };
+  }
+
+  const boardsDir = NodePath.join(kanbanDir, "boards");
+  const boardsProbe = probePath(boardsDir);
+  if (boardsProbe.kind === "missing") return { dbs, errors };
+  if (boardsProbe.kind !== "directory") {
+    errors.push(probeErrorMessage(boardsDir, "directory", boardsProbe));
+    return { dbs, errors };
+  }
+
+  let entries: ReadonlyArray<NodeFS.Dirent>;
   try {
-    if (NodeFS.existsSync(boardsDir)) {
-      for (const entry of NodeFS.readdirSync(boardsDir, { withFileTypes: true })) {
-        if (!entry.isDirectory() || entry.name === "default") continue;
-        const dbPath = NodePath.join(boardsDir, entry.name, "kanban.db");
-        if (NodeFS.existsSync(dbPath)) {
-          dbs.push({ board: entry.name, dbPath });
-        }
-      }
-    }
-  } catch {
-    // Missing or unreadable named boards directory is non-fatal.
+    entries = NodeFS.readdirSync(boardsDir, { withFileTypes: true });
+  } catch (err) {
+    errors.push(`${boardsDir}: ${String(err)}`);
+    return { dbs, errors };
   }
-  return dbs;
+
+  for (const entry of entries) {
+    if (entry.name === "default" || entry.name.startsWith(".")) continue;
+    const boardDir = NodePath.join(boardsDir, entry.name);
+    const boardProbe = probePath(boardDir);
+    if (boardProbe.kind === "missing") continue;
+    if (boardProbe.kind !== "directory") {
+      errors.push(probeErrorMessage(boardDir, "directory", boardProbe));
+      continue;
+    }
+    const dbPath = NodePath.join(boardDir, "kanban.db");
+    const dbProbe = probePath(dbPath);
+    if (dbProbe.kind === "file") {
+      dbs.push({ board: entry.name, dbPath });
+    } else if (dbProbe.kind !== "missing") {
+      errors.push(probeErrorMessage(dbPath, "file", dbProbe));
+    }
+  }
+  return { dbs, errors };
 }
 
 function rowToCard(board: string, raw: Record<string, unknown>): HermesKanbanCardRow | null {
@@ -995,12 +1133,37 @@ export type KanbanCardsLookupResult =
   | { readonly ok: true; readonly cards: ReadonlyArray<HermesKanbanCardRow> }
   | { readonly ok: false; readonly error: string };
 
+export type AskReviewReceiptLookupResult =
+  | { readonly ok: true; readonly receipt: HermesAskReviewReceipt | null }
+  | { readonly ok: false; readonly error: string };
+
 export function readHermesKanbanCardByIdResult(
   kanbanHome: string,
   cardId: string,
+  board?: string,
 ): KanbanCardLookupResult {
-  let readErr: string | null = null;
-  for (const { board, dbPath } of listBoardDbs(kanbanHome)) {
+  if (board !== undefined && board !== "") {
+    const probed = probeBoardDbPath(kanbanHome, board);
+    if (!probed.ok) return { ok: false, error: probed.error };
+    if (probed.dbPath === null) return { ok: true, card: null };
+    let db: NodeSqlite.DatabaseSync | null = null;
+    try {
+      db = openReadOnlyDb(probed.dbPath);
+      const row = db
+        .prepare(
+          "SELECT id, status, assignee, idempotency_key, workspace_path, branch_name, title, body, created_at, completed_at FROM tasks WHERE id = ? LIMIT 1",
+        )
+        .get(cardId) as Record<string, unknown> | undefined;
+      return { ok: true, card: row ? rowToCard(board, row) : null };
+    } catch (err) {
+      return { ok: false, error: String(err) };
+    } finally {
+      db?.close();
+    }
+  }
+  const listing = listBoardDbsResult(kanbanHome);
+  let readErr: string | null = listing.errors[0] ?? null;
+  for (const { board: entryBoard, dbPath } of listing.dbs) {
     let db: NodeSqlite.DatabaseSync | null = null;
     try {
       db = openReadOnlyDb(dbPath);
@@ -1009,7 +1172,7 @@ export function readHermesKanbanCardByIdResult(
           "SELECT id, status, assignee, idempotency_key, workspace_path, branch_name, title, body, created_at, completed_at FROM tasks WHERE id = ? LIMIT 1",
         )
         .get(cardId) as Record<string, unknown> | undefined;
-      if (row) return { ok: true, card: rowToCard(board, row) };
+      if (row) return { ok: true, card: rowToCard(entryBoard, row) };
     } catch (err) {
       readErr = String(err);
       continue;
@@ -1023,8 +1186,9 @@ export function readHermesKanbanCardByIdResult(
 export function readHermesKanbanCardById(
   kanbanHome: string,
   cardId: string,
+  board?: string,
 ): HermesKanbanCardRow | null {
-  const res = readHermesKanbanCardByIdResult(kanbanHome, cardId);
+  const res = readHermesKanbanCardByIdResult(kanbanHome, cardId, board);
   return res.ok ? res.card : null;
 }
 
@@ -1032,8 +1196,9 @@ export function readHermesKanbanCardByKeyResult(
   kanbanHome: string,
   idempotencyKey: string,
 ): KanbanCardLookupResult {
-  let readErr: string | null = null;
-  for (const { board, dbPath } of listBoardDbs(kanbanHome)) {
+  const listing = listBoardDbsResult(kanbanHome);
+  let readErr: string | null = listing.errors[0] ?? null;
+  for (const { board, dbPath } of listing.dbs) {
     let db: NodeSqlite.DatabaseSync | null = null;
     try {
       db = openReadOnlyDb(dbPath);
@@ -1058,8 +1223,9 @@ export function readHermesKanbanCardsByPrefixResult(
   keyPrefix: string,
 ): KanbanCardsLookupResult {
   const out: HermesKanbanCardRow[] = [];
-  let readErr: string | null = null;
-  for (const { board, dbPath } of listBoardDbs(kanbanHome)) {
+  const listing = listBoardDbsResult(kanbanHome);
+  let readErr: string | null = listing.errors[0] ?? null;
+  for (const { board, dbPath } of listing.dbs) {
     let db: NodeSqlite.DatabaseSync | null = null;
     try {
       db = openReadOnlyDb(dbPath);
@@ -1079,9 +1245,7 @@ export function readHermesKanbanCardsByPrefixResult(
       db?.close();
     }
   }
-  return readErr !== null && out.length === 0
-    ? { ok: false, error: readErr }
-    : { ok: true, cards: out };
+  return readErr !== null ? { ok: false, error: readErr } : { ok: true, cards: out };
 }
 
 export function readHermesKanbanCardsByPrefix(
@@ -1099,11 +1263,12 @@ export function readHermesKanbanCommentsResult(
 ):
   | { readonly ok: true; readonly comments: ReadonlyArray<HermesKanbanCommentRow> }
   | { readonly ok: false; readonly error: string } {
-  const dbPath = boardDbPath(kanbanHome, board);
-  if (!NodeFS.existsSync(dbPath)) return { ok: true, comments: [] };
+  const probed = probeBoardDbPath(kanbanHome, board);
+  if (!probed.ok) return { ok: false, error: probed.error };
+  if (probed.dbPath === null) return { ok: true, comments: [] };
   let db: NodeSqlite.DatabaseSync | null = null;
   try {
-    db = openReadOnlyDb(dbPath);
+    db = openReadOnlyDb(probed.dbPath);
     const rows = db
       .prepare(
         "SELECT id, author, body, created_at FROM task_comments WHERE task_id = ? ORDER BY id ASC",
@@ -1149,7 +1314,7 @@ export function findOpenDuplicateAskCard(
   if (!fp) return null;
   const since = nowSec - DUP_WINDOW_S;
   const prefix = kanbanIdempotencyKeyForThread(threadId);
-  for (const { board, dbPath } of listBoardDbs(kanbanHome)) {
+  for (const { board, dbPath } of listBoardDbsResult(kanbanHome).dbs) {
     let db: NodeSqlite.DatabaseSync | null = null;
     try {
       db = openReadOnlyDb(dbPath);
@@ -1175,12 +1340,30 @@ export function findOpenDuplicateAskCard(
   return null;
 }
 
-function extractSubmissionRunId(rec: Record<string, unknown>): string | null {
-  for (const key of ["run_id", "submission_id", "review_run_id"]) {
-    const val = rec[key];
-    if (typeof val === "string" && val.trim() !== "") return val.trim();
-  }
+function extractTrimmedStringField(rec: Record<string, unknown>, key: string): string | null {
+  const val = rec[key];
+  if (typeof val === "string" && val.trim() !== "") return val.trim();
   return null;
+}
+
+function extractReviewIdentityFields(rec: Record<string, unknown>): HermesReviewIdentityFields {
+  return {
+    submissionId: extractTrimmedStringField(rec, "submission_id"),
+    runId: extractTrimmedStringField(rec, "run_id"),
+    reviewRunId: extractTrimmedStringField(rec, "review_run_id"),
+  };
+}
+
+const T3_ORIGIN_RUN_SUMMARY_RE = /\bT3 run\s+([^\s,;)]+)/;
+
+function extractOriginRunIdFromPayload(rec: Record<string, unknown>): string | null {
+  const direct =
+    extractTrimmedStringField(rec, "t3_run_id") ?? extractTrimmedStringField(rec, "origin_run_id");
+  if (direct !== null) return direct;
+  const summary = extractTrimmedStringField(rec, "summary");
+  if (summary === null) return null;
+  const match = T3_ORIGIN_RUN_SUMMARY_RE.exec(summary);
+  return match?.[1]?.trim() ? match[1].trim() : null;
 }
 
 /** Reads `review_requested` submission markers for a card in ascending event-ID order. */
@@ -1191,21 +1374,40 @@ export function readReviewRequestedEventsResult(
 ):
   | { readonly ok: true; readonly events: ReadonlyArray<HermesReviewRequestedEvent> }
   | { readonly ok: false; readonly error: string } {
-  const dbPath = boardDbPath(kanbanHome, board);
-  if (!NodeFS.existsSync(dbPath)) return { ok: true, events: [] };
+  const probed = probeBoardDbPath(kanbanHome, board);
+  if (!probed.ok) return { ok: false, error: probed.error };
+  if (probed.dbPath === null) return { ok: true, events: [] };
   let db: NodeSqlite.DatabaseSync | null = null;
   try {
-    db = openReadOnlyDb(dbPath);
+    db = openReadOnlyDb(probed.dbPath);
     const rows = db
       .prepare(
-        "SELECT id, created_at FROM task_events WHERE task_id = ? AND kind = 'review_requested' ORDER BY id ASC",
+        "SELECT id, payload, created_at FROM task_events WHERE task_id = ? AND kind = 'review_requested' ORDER BY id ASC",
       )
       .all(cardId) as Array<Record<string, unknown>>;
     const events: HermesReviewRequestedEvent[] = [];
     for (const row of rows) {
       const eventId = typeof row["id"] === "number" ? row["id"] : 0;
       const createdAt = typeof row["created_at"] === "number" ? row["created_at"] : 0;
-      if (eventId > 0) events.push({ eventId, createdAt });
+      if (eventId <= 0) continue;
+      let rec: Record<string, unknown> = {};
+      if (typeof row["payload"] === "string" && row["payload"].trim() !== "") {
+        try {
+          const parsed: unknown = JSON.parse(row["payload"]);
+          if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+            rec = parsed as Record<string, unknown>;
+          }
+        } catch {
+          // Malformed optional payload does not invalidate the event boundary itself.
+        }
+      }
+      events.push({
+        eventId,
+        createdAt,
+        submissionId: extractTrimmedStringField(rec, "submission_id"),
+        runId: extractTrimmedStringField(rec, "run_id"),
+        originRunId: extractOriginRunIdFromPayload(rec),
+      });
     }
     return { ok: true, events };
   } catch (err) {
@@ -1223,11 +1425,12 @@ export function readLatestChangesRequestedEventResult(
 ):
   | { readonly ok: true; readonly event: HermesChangesRequestedEvent | null }
   | { readonly ok: false; readonly error: string } {
-  const dbPath = boardDbPath(kanbanHome, board);
-  if (!NodeFS.existsSync(dbPath)) return { ok: true, event: null };
+  const probed = probeBoardDbPath(kanbanHome, board);
+  if (!probed.ok) return { ok: false, error: probed.error };
+  if (probed.dbPath === null) return { ok: true, event: null };
   let db: NodeSqlite.DatabaseSync | null = null;
   try {
-    db = openReadOnlyDb(dbPath);
+    db = openReadOnlyDb(probed.dbPath);
     const row = db
       .prepare(
         "SELECT id, payload, created_at FROM task_events WHERE task_id = ? AND kind = 'changes_requested' ORDER BY id DESC LIMIT 1",
@@ -1244,6 +1447,7 @@ export function readLatestChangesRequestedEventResult(
     const rec = parsed as Record<string, unknown>;
     const reason = typeof rec["reason"] === "string" ? rec["reason"].trim() : "";
     if (!reason || eventId <= 0) return { ok: true, event: null };
+    const identity = extractReviewIdentityFields(rec);
     return {
       ok: true,
       event: {
@@ -1254,7 +1458,7 @@ export function readLatestChangesRequestedEventResult(
         implementer: typeof rec["implementer"] === "string" ? rec["implementer"] : null,
         reason,
         createdAt,
-        runId: extractSubmissionRunId(rec),
+        ...identity,
       },
     };
   } catch (err) {
@@ -1273,20 +1477,44 @@ export function readLatestChangesRequestedEvent(
   return res.ok ? res.event : null;
 }
 
-export function readAskReviewReceipt(
+export function readAskReviewReceiptResult(
   intakeStateDir: string,
   cardId: string,
-): HermesAskReviewReceipt | null {
-  const receiptPath = NodePath.join(intakeStateDir, "reviews", `${cardId}.json`);
+): AskReviewReceiptLookupResult {
+  const intakeProbe = probePath(intakeStateDir);
+  if (intakeProbe.kind === "missing") return { ok: true, receipt: null };
+  if (intakeProbe.kind !== "directory") {
+    return { ok: false, error: probeErrorMessage(intakeStateDir, "directory", intakeProbe) };
+  }
+  const reviewsDir = NodePath.join(intakeStateDir, "reviews");
+  const reviewsProbe = probePath(reviewsDir);
+  if (reviewsProbe.kind === "missing") return { ok: true, receipt: null };
+  if (reviewsProbe.kind !== "directory") {
+    return { ok: false, error: probeErrorMessage(reviewsDir, "directory", reviewsProbe) };
+  }
+  const receiptPath = NodePath.join(reviewsDir, `${cardId}.json`);
+  const receiptProbe = probePath(receiptPath);
+  if (receiptProbe.kind === "missing") return { ok: true, receipt: null };
+  if (receiptProbe.kind !== "file") {
+    return { ok: false, error: probeErrorMessage(receiptPath, "file", receiptProbe) };
+  }
   try {
     const parsed: unknown = JSON.parse(NodeFS.readFileSync(receiptPath, "utf8"));
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      return { ok: true, receipt: null };
+    }
     const rec = parsed as Record<string, unknown>;
     const verdict = rec["verdict"];
-    if (verdict !== "pass" && verdict !== "fail") return null;
-    const card = typeof rec["card"] === "string" ? rec["card"] : "";
-    const board = typeof rec["board"] === "string" ? rec["board"] : "default";
-    const reviewer = typeof rec["reviewer"] === "string" ? rec["reviewer"] : "matt";
+    if (verdict !== "pass" && verdict !== "fail") return { ok: true, receipt: null };
+    const card = typeof rec["card"] === "string" ? rec["card"].trim() : "";
+    const board =
+      typeof rec["board"] === "string" && rec["board"].trim() !== ""
+        ? rec["board"].trim()
+        : "default";
+    const reviewer =
+      typeof rec["reviewer"] === "string" && rec["reviewer"].trim() !== ""
+        ? rec["reviewer"].trim()
+        : "matt";
     const owner = typeof rec["owner"] === "string" ? rec["owner"] : null;
     const at = typeof rec["at"] === "number" ? rec["at"] : 0;
     const bodySha = typeof rec["body_sha"] === "string" ? rec["body_sha"] : "";
@@ -1295,21 +1523,33 @@ export function readAskReviewReceipt(
           (item): item is string => typeof item === "string" && item.trim() !== "",
         )
       : [];
-    if (!card) return null;
+    if (!card) return { ok: true, receipt: null };
+    const identity = extractReviewIdentityFields(rec);
     return {
-      card,
-      board,
-      verdict,
-      reviewer,
-      owner,
-      at,
-      body_sha: bodySha,
-      problems,
-      runId: extractSubmissionRunId(rec),
+      ok: true,
+      receipt: {
+        card,
+        board,
+        verdict,
+        reviewer,
+        owner,
+        at,
+        body_sha: bodySha,
+        problems,
+        ...identity,
+      },
     };
-  } catch {
-    return null;
+  } catch (err) {
+    return { ok: false, error: `${receiptPath}: ${String(err)}` };
   }
+}
+
+export function readAskReviewReceipt(
+  intakeStateDir: string,
+  cardId: string,
+): HermesAskReviewReceipt | null {
+  const res = readAskReviewReceiptResult(intakeStateDir, cardId);
+  return res.ok ? res.receipt : null;
 }
 
 export function appendAskIntakeJournalRow(

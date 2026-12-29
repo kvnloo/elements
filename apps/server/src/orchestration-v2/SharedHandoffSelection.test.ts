@@ -965,4 +965,130 @@ describe("Shared handoff selection rule", () => {
         );
       }),
   );
+
+  it.effect(
+    "preserves runless feedback when switching back to a provider whose only prior turn was deferred (and still respects contextBoundary)",
+    () =>
+      Effect.gen(function* () {
+        const threadId = ThreadId.make("t-deferred-only-provider");
+        const ptA = ProviderThreadId.make("pt:a-deferred-only");
+        const ptB = ProviderThreadId.make("pt:b-active");
+        const t = (sec: number) => DateTime.makeUnsafe(DateTime.toEpochMillis(NOW) + sec * 1000);
+        const r1Deferred = makeRun({
+          id: "r1-deferred-status",
+          threadId,
+          ordinal: 1,
+          status: "completed",
+          providerThreadId: ptA,
+          requestedAt: t(10),
+          startedAt: t(10),
+          completedAt: t(20),
+        });
+        const r2Other = makeRun({
+          id: "r2-other-provider",
+          threadId,
+          ordinal: 2,
+          status: "completed",
+          providerThreadId: ptB,
+          requestedAt: t(30),
+          startedAt: t(30),
+          completedAt: t(40),
+        });
+        const attempt1 = {
+          id: RunAttemptId.make("attempt:r1-deferred-status"),
+          runId: r1Deferred.id,
+          threadId,
+          attemptOrdinal: 1,
+          providerInstanceId: PROVIDER_A,
+          providerThreadId: ptA,
+          providerTurnId: ProviderTurnId.make("pturn:1"),
+          reason: "initial" as const,
+          rootNodeId: NodeId.make("node:r1"),
+          status: "completed" as const,
+          startedAt: t(10),
+          completedAt: t(20),
+        };
+        const turn1Deferred = {
+          id: ProviderTurnId.make("pturn:1"),
+          providerThreadId: ptA,
+          nodeId: NodeId.make("node:r1"),
+          runAttemptId: attempt1.id,
+          nativeTurnRef: null,
+          ordinal: 1,
+          status: "completed" as const,
+          contextDeferred: true as const,
+          startedAt: t(10),
+          completedAt: t(20),
+        };
+
+        const history = ContextHandoffService.providerThreadHistory(
+          {
+            runs: [r1Deferred, r2Other],
+            attempts: [attempt1],
+            providerTurns: [turn1Deferred],
+          },
+          ptA,
+          r1Deferred,
+          true,
+        );
+        assert.equal(history?.targetLastDeliveredOrdinal, 1);
+        assert.equal(history?.targetLastDeliveredAt, null);
+
+        const thread = makeThread({ id: threadId });
+        const store = {
+          getForkSourceRunIds: () => Effect.succeed([]),
+          getThreadRecords: () =>
+            Effect.succeed({
+              thread,
+              runs: [r1Deferred, r2Other],
+              attempts: [attempt1],
+              turnItems: [],
+            }) as never,
+          getProviderSwitchHistory: () => Effect.succeed([]),
+          getThreadUserAsks: () =>
+            Effect.succeed([
+              makeAsk({
+                id: "ask-before-r2",
+                threadId,
+                runId: null,
+                text: "BEFORE_BOUNDARY_FEEDBACK",
+                createdAt: t(25),
+              }),
+              makeAsk({
+                id: "ask-after-r2",
+                threadId,
+                runId: null,
+                text: "AFTER_R2_FEEDBACK",
+                createdAt: t(45),
+              }),
+            ]),
+        };
+
+        const deltaUnbounded = yield* ContextHandoffService.selectThreadHandoffHistory(store, {
+          thread,
+          runs: [r1Deferred, r2Other],
+          contextBoundary: 0,
+          needsFullContext: false,
+          ...history,
+          throughOrdinal: 2,
+        });
+        assert.deepEqual(
+          deltaUnbounded.asks.map((ask) => ask.text),
+          ["BEFORE_BOUNDARY_FEEDBACK", "AFTER_R2_FEEDBACK"],
+        );
+
+        const deltaBounded = yield* ContextHandoffService.selectThreadHandoffHistory(store, {
+          thread,
+          runs: [r1Deferred, r2Other],
+          contextBoundary: 2,
+          needsFullContext: false,
+          ...history,
+          throughOrdinal: 2,
+        });
+        assert.deepEqual(
+          deltaBounded.asks.map((ask) => ask.text),
+          ["AFTER_R2_FEEDBACK"],
+        );
+      }),
+  );
 });

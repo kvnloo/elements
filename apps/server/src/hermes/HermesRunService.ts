@@ -338,6 +338,11 @@ const make = Effect.gen(function* () {
         );
       } else if (statOutcome.kind === "ok" && statOutcome.info.type === "Directory") {
         profiles.push({ profile: name, home });
+      } else if (statOutcome.kind === "ok") {
+        unreadableProfiles.add(name);
+        yield* Effect.logWarning(
+          "Skipping non-directory Hermes profile entry; preserving live mirrors",
+        ).pipe(Effect.annotateLogs({ profile: name, home, type: statOutcome.info.type }));
       }
     }
     return {

@@ -1116,10 +1116,7 @@ export const selectThreadHandoffHistory = Effect.fn(
         ? (lastSeenRun?.completedAt ?? lastSeenRun?.startedAt ?? lastSeenRun?.requestedAt)
         : null,
     );
-    runlessAsks =
-      deltaAfter === null
-        ? { kind: "none" }
-        : narrowRunlessFilterAfter(boundaryRunless, deltaAfter);
+    runlessAsks = narrowRunlessFilterAfter(boundaryRunless, deltaAfter);
   }
   const ownAsks =
     coveredRuns.length === 0 && input.preloadedTurnItems === undefined

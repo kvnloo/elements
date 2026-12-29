@@ -2351,7 +2351,7 @@ describe("HermesKanbanService", () => {
                 }),
               );
             dbAc.close();
-            const acEventMsgId = `hermes-kanban:review-fail:${cardAmbigCross}:e-${String(evRes.lastInsertRowid)}`;
+            const acEventMsgId = `hermes-kanban:review-fail:${cardAmbigCross}:default:e-${String(evRes.lastInsertRowid)}`;
             scriptedQueueByMessageId.set(acEventMsgId, ["accept_receipt_and_ambiguous"]);
             const beforeAc = dispatched.length;
             yield* service.syncReviews;
@@ -2669,6 +2669,946 @@ describe("HermesKanbanService", () => {
             expect(dispatched.length).toBe(beforeRestartSweep + 1);
           }).pipe(Effect.provide(buildRuntimeLayer()));
         } finally {
+          restoreBounceFlags();
+          restoreEnv();
+          NodeFS.rmSync(env.root, { recursive: true, force: true });
+        }
+      }),
+  );
+
+  it.live(
+    "Round-4 regression suite: distinct submission IDs, v1 upgrade migration, per-card budgets, strict thread ownership, bounded escalation, superseded/rolled-back rounds, active-run busy checks, and unavailable board preservation",
+    () =>
+      Effect.gen(function* () {
+        const env = makeFakeHermesEnv();
+        const restoreEnv = overrideKanbanEnv(env);
+        const prevFailBlock = setFakeHermesFailBlockEnv(undefined);
+        const restoreBounceFlags = setKanbanBounceFlags({ shallow: "on", closeout: "on" });
+        const stateDir = NodePath.join(env.root, "state-r4");
+        const bridgeStateDir = NodePath.join(stateDir, "userdata");
+        const bridgeStatePath = NodePath.join(bridgeStateDir, "hermes-kanban-bridge.json");
+        NodeFS.mkdirSync(bridgeStateDir, { recursive: true });
+        const reviewsDir = NodePath.join(env.intakeState, "reviews");
+        NodeFS.mkdirSync(reviewsDir, { recursive: true });
+
+        const threads = new Map<ThreadId, OrchestrationV2AppThread>();
+        const messagesByThread = new Map<ThreadId, OrchestrationV2ConversationMessage[]>();
+        const itemsByThread = new Map<ThreadId, OrchestrationV2TurnItem[]>();
+        const runsByThread = new Map<ThreadId, OrchestrationV2Run[]>();
+        const dispatched: Array<
+          Extract<OrchestrationV2ServerCommand, { type: "message.dispatch" }>
+        > = [];
+        const dispatchAttempts: Array<{
+          readonly commandId: string;
+          readonly messageId: string;
+        }> = [];
+        const scriptedQueueByMessageId = new Map<
+          string,
+          Array<"confirmed_reject" | "ambiguous_no_receipt" | "accept_receipt_and_ambiguous">
+        >();
+        const alwaysConfirmedRejectForPrefix = new Set<string>();
+
+        const registerThread = (tid: ThreadId) => {
+          threads.set(
+            tid,
+            makeThread(tid, {
+              projectId: ProjectId.make("p-r4"),
+              title: `Thread ${tid}`,
+            }),
+          );
+          messagesByThread.set(tid, []);
+          itemsByThread.set(tid, []);
+          runsByThread.set(tid, []);
+        };
+
+        const seedAskCard = (
+          service: HermesKanbanService.HermesKanbanService["Service"],
+          tid: ThreadId,
+          msgId: string,
+          text: string,
+        ) =>
+          Effect.gen(function* () {
+            const msg = {
+              id: MessageId.make(msgId),
+              threadId: tid,
+              role: "user",
+              createdBy: "user",
+              creationSource: "web",
+              text,
+              attachments: [],
+              streaming: false,
+            } as unknown as OrchestrationV2ConversationMessage;
+            messagesByThread.get(tid)!.push(msg);
+            yield* service.handleEvent({
+              type: "message.updated",
+              threadId: tid,
+              payload: msg,
+            } as unknown as OrchestrationV2DomainEvent);
+            const db = new NodeSqlite.DatabaseSync(env.dbPath, { readOnly: true });
+            const row = db
+              .prepare(
+                "SELECT id FROM tasks WHERE idempotency_key LIKE ? ORDER BY created_at DESC LIMIT 1",
+              )
+              .get(`ask:t3:${tid}%`) as { id: string };
+            db.close();
+            return row.id;
+          });
+
+        const buildRuntimeLayer = () => {
+          const dbLayer = SqlitePersistence.layerMemory;
+          const receiptLayer = CommandReceiptStore.layer.pipe(Layer.provide(dbLayer));
+          const orchestratorLayer = Layer.effect(
+            Orchestrator.OrchestratorV2,
+            Effect.gen(function* () {
+              const receipts = yield* CommandReceiptStore.CommandReceiptStoreV2;
+              let seq = 0;
+              return {
+                dispatch: (command: OrchestrationV2ServerCommand) =>
+                  Effect.gen(function* () {
+                    if (command.type !== "message.dispatch") {
+                      return { sequence: ++seq, storedEvents: [] };
+                    }
+                    dispatchAttempts.push({
+                      commandId: command.commandId,
+                      messageId: command.messageId,
+                    });
+                    const existing = yield* receipts.getByCommandId(command.commandId);
+                    if (Option.isSome(existing)) {
+                      if (existing.value.status === "rejected") {
+                        return yield* new Orchestrator.OrchestratorCommandPreviouslyRejectedError({
+                          commandId: command.commandId,
+                          commandType: command.type,
+                          detail: existing.value.error ?? "transient planning failure",
+                        });
+                      }
+                      return { sequence: existing.value.resultSequence, storedEvents: [] };
+                    }
+                    for (const prefix of alwaysConfirmedRejectForPrefix) {
+                      if (command.messageId.startsWith(prefix)) {
+                        return yield* new Orchestrator.OrchestratorCommandRejectedError({
+                          commandId: command.commandId,
+                          commandType: command.type,
+                        });
+                      }
+                    }
+                    const queue = scriptedQueueByMessageId.get(command.messageId);
+                    const action = queue?.shift();
+                    if (action === "confirmed_reject") {
+                      return yield* new Orchestrator.OrchestratorCommandRejectedError({
+                        commandId: command.commandId,
+                        commandType: command.type,
+                      });
+                    }
+                    if (action === "ambiguous_no_receipt") {
+                      return yield* new Orchestrator.OrchestratorDispatchError({
+                        commandId: command.commandId,
+                        commandType: command.type,
+                      });
+                    }
+                    if (action === "accept_receipt_and_ambiguous") {
+                      seq += 1;
+                      yield* receipts.upsert({
+                        commandId: command.commandId,
+                        threadId: command.threadId,
+                        commandType: command.type,
+                        acceptedAt: DateTime.makeUnsafe(1_797_870_000_000 + seq * 1_000),
+                        resultSequence: seq,
+                        status: "accepted",
+                        error: null,
+                      });
+                      dispatched.push(command);
+                      return yield* new Orchestrator.OrchestratorDispatchError({
+                        commandId: command.commandId,
+                        commandType: command.type,
+                      });
+                    }
+                    seq += 1;
+                    yield* receipts.upsert({
+                      commandId: command.commandId,
+                      threadId: command.threadId,
+                      commandType: command.type,
+                      acceptedAt: DateTime.makeUnsafe(1_797_870_000_000 + seq * 1_000),
+                      resultSequence: seq,
+                      status: "accepted",
+                      error: null,
+                    });
+                    dispatched.push(command);
+                    messagesByThread.get(command.threadId)?.push({
+                      id: command.messageId,
+                      threadId: command.threadId,
+                      role: "user",
+                      createdBy: "agent",
+                      text: command.text,
+                    } as unknown as OrchestrationV2ConversationMessage);
+                    return { sequence: seq, storedEvents: [] };
+                  }),
+                streamDomainEvents: Stream.empty,
+              } as unknown as Orchestrator.OrchestratorV2Shape;
+            }),
+          ).pipe(Layer.provide(receiptLayer));
+
+          return HermesKanbanService.layer.pipe(
+            Layer.provide(
+              Layer.mergeAll(
+                orchestratorLayer,
+                Layer.mock(ProjectionStore.ProjectionStoreV2)({
+                  findThread: (tid) => Effect.sync(() => threads.get(tid) ?? null),
+                  getThreadRecords: (tid) =>
+                    Effect.gen(function* () {
+                      const found = threads.get(tid);
+                      if (!found) {
+                        return yield* new ProjectionStore.ProjectionStoreThreadNotFoundError({
+                          threadId: tid,
+                        });
+                      }
+                      return {
+                        thread: found,
+                        messages: messagesByThread.get(tid) ?? [],
+                        turnItems: itemsByThread.get(tid) ?? [],
+                        runs: runsByThread.get(tid) ?? [],
+                        runtimeRequests: [] as ReadonlyArray<OrchestrationV2RuntimeRequest>,
+                      } as never;
+                    }),
+                }),
+                ServerSettings.layerTest({
+                  providerInstances: {
+                    [ProviderInstanceId.make("hermes")]: {
+                      driver: ProviderDriverKind.make("hermes"),
+                      enabled: true,
+                      environment: [
+                        { name: "HERMES_HOME", value: env.kanbanHome, sensitive: false },
+                      ],
+                    },
+                  },
+                }),
+                ServerConfig.layerTest(env.root, stateDir),
+              ),
+            ),
+            Layer.provide(NodeServices.layer),
+          );
+        };
+
+        try {
+          // Pre-seed v1 legacy persisted bridge state for P1 #5 (upgrade migration) and P1 #6 (legacy scalar budget)
+          const tUpgradeSame = ThreadId.make("t-r4-upgrade-same");
+          const tUpgradeDistinct = ThreadId.make("t-r4-upgrade-distinct");
+          const tLegacyBudget = ThreadId.make("t-r4-legacy-budget");
+          const tReassignOld = ThreadId.make("t-r4-reassign-old");
+          const tReassignNew = ThreadId.make("t-r4-reassign-new");
+          const tNullKey = ThreadId.make("t-r4-null-key");
+          for (const tid of [
+            tUpgradeSame,
+            tUpgradeDistinct,
+            tLegacyBudget,
+            tReassignOld,
+            tReassignNew,
+            tNullKey,
+          ]) {
+            registerThread(tid);
+          }
+
+          const dbSeed = new NodeSqlite.DatabaseSync(env.dbPath);
+          const insertCard = (id: string, key: string | null, quote: string, createdAt: number) => {
+            const body = renderAskCardBody(
+              quote,
+              {
+                threadId: key?.replace("ask:t3:", "") ?? "none",
+                messageId: `m-${id}`,
+                platform: "web",
+                key: key ?? "none",
+                tsMs: createdAt * 1000,
+              },
+              buildAskContract(quote, id),
+            );
+            dbSeed
+              .prepare(
+                "INSERT INTO tasks (id, status, assignee, idempotency_key, workspace_path, branch_name, title, body, priority, created_at, started_at, completed_at) VALUES (?, 'ready', 't3', ?, NULL, NULL, ?, ?, 5, ?, NULL, NULL)",
+              )
+              .run(id, key, `ask: ${quote}`, body, createdAt);
+          };
+
+          insertCard("t_upgsame1", `ask:t3:${tUpgradeSame}`, "upgrade without replay", 1797874000);
+          insertCard(
+            "t_upgdist1",
+            `ask:t3:${tUpgradeDistinct}`,
+            "upgrade without suppressing distinct same-second receipt",
+            1797874001,
+          );
+          insertCard(
+            "t_budcarda",
+            `ask:t3:${tLegacyBudget}`,
+            "card A with exhausted budget",
+            1797874002,
+          );
+          // Reassigned card: originally persisted on tReassignOld, now owned by tReassignNew in SQLite
+          insertCard(
+            "t_reassgn1",
+            `ask:t3:${tReassignNew}`,
+            "reassigned card must never bounce old thread",
+            1797874003,
+          );
+          // Card with NULL idempotency_key: must NEVER dispatch via fallback
+          insertCard("t_nullkey1", null, "unowned card with null key", 1797874004);
+          dbSeed.close();
+
+          // Legacy projected messages for upgrade tests (#5a and #5b)
+          messagesByThread.get(tUpgradeSame)!.push({
+            id: MessageId.make("hermes-kanban:review-fail:t_upgsame1:r-1797874100"),
+            threadId: tUpgradeSame,
+            role: "user",
+            createdBy: "agent",
+            text: "[Hermes Kanban review FAIL: t_upgsame1 by matt]\nIndependent verification failed on these contract items:\n- legacy delivered problem\n",
+          } as unknown as OrchestrationV2ConversationMessage);
+          messagesByThread.get(tUpgradeDistinct)!.push({
+            id: MessageId.make("hermes-kanban:review-fail:t_upgdist1:r-1797874200"),
+            threadId: tUpgradeDistinct,
+            role: "user",
+            createdBy: "agent",
+            text: "[Hermes Kanban review FAIL: t_upgdist1 by matt]\nIndependent verification failed on these contract items:\n- first legacy problem\n",
+          } as unknown as OrchestrationV2ConversationMessage);
+
+          // Write v1 bridge state to disk BEFORE starting the service
+          NodeFS.writeFileSync(
+            bridgeStatePath,
+            JSON.stringify({
+              version: 1,
+              threads: {
+                [tUpgradeSame]: {
+                  cardId: "t_upgsame1",
+                  board: "default",
+                  idempotencyKey: `ask:t3:${tUpgradeSame}`,
+                  lastAskText: "upgrade without replay",
+                  lastAskAtMs: 1797874000000,
+                  ingestedMessageIds: ["m-t_upgsame1"],
+                  shallowBouncedMessageIds: [],
+                  deliveredReviewReceipts: ["receipt:t_upgsame1:1797874100:sha-upg-1"],
+                  reviewBounceCount: 1,
+                },
+                [tUpgradeDistinct]: {
+                  cardId: "t_upgdist1",
+                  board: "default",
+                  idempotencyKey: `ask:t3:${tUpgradeDistinct}`,
+                  lastAskText: "upgrade without suppressing distinct same-second receipt",
+                  lastAskAtMs: 1797874001000,
+                  ingestedMessageIds: ["m-t_upgdist1"],
+                  shallowBouncedMessageIds: [],
+                  deliveredReviewReceipts: ["receipt:t_upgdist1:1797874200:sha-upg-2"],
+                  reviewBounceCount: 1,
+                },
+                [tLegacyBudget]: {
+                  cardId: "t_budcarda",
+                  board: "default",
+                  idempotencyKey: `ask:t3:${tLegacyBudget}`,
+                  lastAskText: "card A with exhausted budget",
+                  lastAskAtMs: 1797874002000,
+                  ingestedMessageIds: ["m-t_budcarda"],
+                  shallowBouncedMessageIds: [],
+                  deliveredReviewReceipts: [],
+                  reviewBounceCount: 2,
+                },
+                [tReassignOld]: {
+                  cardId: "t_reassgn1",
+                  board: "default",
+                  idempotencyKey: `ask:t3:${tReassignOld}`,
+                  lastAskText: "reassigned card must never bounce old thread",
+                  lastAskAtMs: 1797874003000,
+                  ingestedMessageIds: ["m-t_reassgn1"],
+                  shallowBouncedMessageIds: [],
+                  deliveredReviewReceipts: [],
+                  reviewBounceCount: 0,
+                },
+                [tNullKey]: {
+                  cardId: "t_nullkey1",
+                  board: "default",
+                  idempotencyKey: `ask:t3:${tNullKey}`,
+                  lastAskText: "unowned card with null key",
+                  lastAskAtMs: 1797874004000,
+                  ingestedMessageIds: ["m-t_nullkey1"],
+                  shallowBouncedMessageIds: [],
+                  deliveredReviewReceipts: [],
+                  reviewBounceCount: 0,
+                },
+              },
+            }),
+          );
+
+          // Write receipts for #5a (unchanged), #5b (distinct same-second), #7 (reassigned + null-key)
+          NodeFS.writeFileSync(
+            NodePath.join(reviewsDir, "t_upgsame1.json"),
+            JSON.stringify({
+              card: "t_upgsame1",
+              board: "default",
+              verdict: "fail",
+              reviewer: "matt",
+              owner: "t3",
+              at: 1797874100,
+              body_sha: "sha-upg-1",
+              problems: ["legacy delivered problem"],
+            }),
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(reviewsDir, "t_upgdist1.json"),
+            JSON.stringify({
+              card: "t_upgdist1",
+              board: "default",
+              verdict: "fail",
+              reviewer: "matt",
+              owner: "t3",
+              at: 1797874200,
+              body_sha: "sha-upg-2",
+              problems: ["second distinct problem at same second"],
+            }),
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(reviewsDir, "t_reassgn1.json"),
+            JSON.stringify({
+              card: "t_reassgn1",
+              board: "default",
+              verdict: "fail",
+              reviewer: "matt",
+              owner: "t3",
+              at: 1797874300,
+              body_sha: "sha-reas",
+              problems: ["must route only to new owner thread"],
+            }),
+          );
+          NodeFS.writeFileSync(
+            NodePath.join(reviewsDir, "t_nullkey1.json"),
+            JSON.stringify({
+              card: "t_nullkey1",
+              board: "default",
+              verdict: "fail",
+              reviewer: "matt",
+              owner: "t3",
+              at: 1797874305,
+              body_sha: "sha-null",
+              problems: ["must never bounce thread when idempotency_key is null"],
+            }),
+          );
+
+          yield* Effect.gen(function* () {
+            const service = yield* HermesKanbanService.HermesKanbanService;
+
+            // Sweep 1 verifies #5a (no replay), #5b (distinct same-second delivers), #7 (reassigned -> ONLY tReassignNew; null-key -> nobody)
+            yield* service.syncReviews;
+
+            expect(dispatched.filter((c) => c.threadId === tUpgradeSame)).toHaveLength(0);
+            expect(dispatched.filter((c) => c.threadId === tUpgradeDistinct)).toHaveLength(1);
+            expect(dispatched.filter((c) => c.threadId === tReassignOld)).toHaveLength(0);
+            expect(dispatched.filter((c) => c.threadId === tReassignNew)).toHaveLength(1);
+            expect(dispatched.filter((c) => c.threadId === tNullKey)).toHaveLength(0);
+
+            const persistedAfterUpgrade = JSON.parse(
+              NodeFS.readFileSync(bridgeStatePath, "utf8"),
+            ) as { version: number; threads: Record<string, { reviewBounceCount: number }> };
+            expect(persistedAfterUpgrade.version).toBe(2);
+            expect(persistedAfterUpgrade.threads[tUpgradeSame]?.reviewBounceCount).toBe(1);
+
+            // #6: Follow-up card B on tLegacyBudget must NOT inherit card A's exhausted scalar budget of 2
+            const cardB = yield* seedAskCard(
+              service,
+              tLegacyBudget,
+              "msg-r4-card-b",
+              "implement a brand new follow-up feature card B and verify it works end to end",
+            );
+            NodeFS.writeFileSync(
+              NodePath.join(reviewsDir, `${cardB}.json`),
+              JSON.stringify({
+                card: cardB,
+                board: "default",
+                verdict: "fail",
+                reviewer: "matt",
+                owner: "t3",
+                at: 1797874400,
+                body_sha: "sha-cardb",
+                problems: ["first failure on card B"],
+              }),
+            );
+            yield* service.syncReviews;
+            // Card B MUST bounce (NOT escalate immediately!)
+            expect(
+              dispatched.filter((c) => c.threadId === tLegacyBudget && c.text.includes(cardB)),
+            ).toHaveLength(1);
+            // Meanwhile card A's next failure MUST still escalate because its migrated count is 2!
+            NodeFS.writeFileSync(
+              NodePath.join(reviewsDir, "t_budcarda.json"),
+              JSON.stringify({
+                card: "t_budcarda",
+                board: "default",
+                verdict: "fail",
+                reviewer: "matt",
+                owner: "t3",
+                at: 1797874410,
+                body_sha: "sha-carda-esc",
+                problems: ["third failure on card A"],
+              }),
+            );
+            yield* service.syncReviews;
+            expect(
+              dispatched.filter(
+                (c) => c.threadId === tLegacyBudget && c.text.includes("t_budcarda"),
+              ),
+            ).toHaveLength(0);
+            const dbBudgetCheck = new NodeSqlite.DatabaseSync(env.dbPath, { readOnly: true });
+            const cardARow = dbBudgetCheck
+              .prepare("SELECT status FROM tasks WHERE id = ?")
+              .get("t_budcarda") as { status: string };
+            const cardBRow = dbBudgetCheck
+              .prepare("SELECT status FROM tasks WHERE id = ?")
+              .get(cardB) as { status: string };
+            dbBudgetCheck.close();
+            expect(cardARow.status).toBe("blocked");
+            expect(cardBRow.status).toBe("ready");
+
+            // #4a: Same-second receipts with identical run_id/body_sha/problems but DIFFERENT submission_id -> BOTH deliver with distinct IDs
+            const tSubDistinct = ThreadId.make("t-r4-sub-distinct");
+            registerThread(tSubDistinct);
+            const cardSubDist = yield* seedAskCard(
+              service,
+              tSubDistinct,
+              "msg-r4-sd",
+              "fix same-second receipt identity when run_id matches but submission_id differs",
+            );
+            NodeFS.writeFileSync(
+              NodePath.join(reviewsDir, `${cardSubDist}.json`),
+              JSON.stringify({
+                card: cardSubDist,
+                board: "default",
+                verdict: "fail",
+                reviewer: "matt",
+                owner: "t3",
+                submission_id: "sub-alpha",
+                run_id: "run-identical",
+                at: 1797874500,
+                body_sha: "sha-identical",
+                problems: ["same failure text"],
+              }),
+            );
+            yield* service.syncReviews;
+            NodeFS.writeFileSync(
+              NodePath.join(reviewsDir, `${cardSubDist}.json`),
+              JSON.stringify({
+                card: cardSubDist,
+                board: "default",
+                verdict: "fail",
+                reviewer: "matt",
+                owner: "t3",
+                submission_id: "sub-beta",
+                run_id: "run-identical",
+                at: 1797874500,
+                body_sha: "sha-identical",
+                problems: ["same failure text"],
+              }),
+            );
+            yield* service.syncReviews;
+            const subDistDispatches = dispatched.filter((c) => c.threadId === tSubDistinct);
+            expect(subDistDispatches).toHaveLength(2);
+            expect(subDistDispatches[0]!.commandId).not.toBe(subDistDispatches[1]!.commandId);
+            expect(subDistDispatches[0]!.messageId).not.toBe(subDistDispatches[1]!.messageId);
+
+            // #4b: Receipt with ONLY submission_id + native changes_requested with BOTH submission_id and run_id (>120s apart) -> pair & bounce ONCE
+            const tSubPair = ThreadId.make("t-r4-sub-pair");
+            registerThread(tSubPair);
+            const cardSubPair = yield* seedAskCard(
+              service,
+              tSubPair,
+              "msg-r4-sp",
+              "fix pairing when receipt has submission_id only and native event has both submission_id and run_id",
+            );
+            NodeFS.writeFileSync(
+              NodePath.join(reviewsDir, `${cardSubPair}.json`),
+              JSON.stringify({
+                card: cardSubPair,
+                board: "default",
+                verdict: "fail",
+                reviewer: "matt",
+                owner: "t3",
+                submission_id: "sub-shared-42",
+                at: 1797874600,
+                body_sha: "sha-sp",
+                problems: ["paired failure"],
+              }),
+            );
+            yield* service.syncReviews;
+            const dbSp = new NodeSqlite.DatabaseSync(env.dbPath);
+            dbSp
+              .prepare(
+                "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'changes_requested', ?, 1797874850)",
+              )
+              .run(
+                cardSubPair,
+                JSON.stringify({
+                  reason: "paired failure",
+                  reviewer: "matt",
+                  implementer: "t3",
+                  submission_id: "sub-shared-42",
+                  run_id: "run-extra-only-on-event",
+                }),
+              );
+            dbSp.close();
+            yield* service.syncReviews;
+            expect(dispatched.filter((c) => c.threadId === tSubPair)).toHaveLength(1);
+
+            // #8: 5 failed review dispatches persist exhausted state BEFORE escalation; failed block CLI retries escalation ONLY (zero 6th dispatch)
+            const tExhaust = ThreadId.make("t-r4-exhaust");
+            registerThread(tExhaust);
+            const cardExhaust = yield* seedAskCard(
+              service,
+              tExhaust,
+              "msg-r4-ex",
+              "fix bounded review dispatch retries when escalation block cli fails",
+            );
+            alwaysConfirmedRejectForPrefix.add(`hermes-kanban:review-fail:${cardExhaust}:`);
+            NodeFS.writeFileSync(
+              NodePath.join(reviewsDir, `${cardExhaust}.json`),
+              JSON.stringify({
+                card: cardExhaust,
+                board: "default",
+                verdict: "fail",
+                reviewer: "matt",
+                owner: "t3",
+                at: 1797874900,
+                body_sha: "sha-ex",
+                problems: ["fails dispatch 5 times"],
+              }),
+            );
+            setFakeHermesFailBlockEnv("1");
+            for (let i = 0; i < 6; i += 1) {
+              yield* service.syncReviews;
+            }
+            const exhaustAttemptsAfter6 = dispatchAttempts.filter((a) =>
+              a.messageId.startsWith(`hermes-kanban:review-fail:${cardExhaust}:`),
+            ).length;
+            expect(exhaustAttemptsAfter6).toBe(5);
+            // Repair block CLI: sweep 7 MUST escalate with ZERO additional dispatch attempts!
+            setFakeHermesFailBlockEnv(undefined);
+            yield* service.syncReviews;
+            const exhaustAttemptsAfter7 = dispatchAttempts.filter((a) =>
+              a.messageId.startsWith(`hermes-kanban:review-fail:${cardExhaust}:`),
+            ).length;
+            expect(exhaustAttemptsAfter7).toBe(5);
+            const dbExCheck = new NodeSqlite.DatabaseSync(env.dbPath, { readOnly: true });
+            const exRow = dbExCheck
+              .prepare("SELECT status FROM tasks WHERE id = ?")
+              .get(cardExhaust) as { status: string };
+            dbExCheck.close();
+            expect(exRow.status).toBe("blocked");
+
+            // #8b: Ambiguous 5th review dispatch reconciled via projection before sweep 6 does NOT escalate or dispatch a 6th time
+            const tAmbig5 = ThreadId.make("t-r4-ambig5");
+            registerThread(tAmbig5);
+            const cardAmbig5 = yield* seedAskCard(
+              service,
+              tAmbig5,
+              "msg-r4-a5",
+              "fix reconciling an ambiguous fifth review dispatch before retrying escalation",
+            );
+            const firstA5Before = dispatchAttempts.length;
+            setFakeHermesFailBlockEnv("1");
+            // Use native changes_requested event so the messageId is deterministic: hermes-kanban:review-fail:<card>:default:e-<id>
+            const dbA5 = new NodeSqlite.DatabaseSync(env.dbPath);
+            const a5Ev = dbA5
+              .prepare(
+                "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'changes_requested', ?, 1797874955)",
+              )
+              .run(
+                cardAmbig5,
+                JSON.stringify({
+                  reason: "ambiguous fifth attempt event",
+                  reviewer: "matt",
+                  implementer: "t3",
+                }),
+              );
+            dbA5.close();
+            const a5MsgId = `hermes-kanban:review-fail:${cardAmbig5}:default:e-${String(a5Ev.lastInsertRowid)}`;
+            scriptedQueueByMessageId.set(a5MsgId, [
+              "ambiguous_no_receipt",
+              "ambiguous_no_receipt",
+              "ambiguous_no_receipt",
+              "ambiguous_no_receipt",
+              "accept_receipt_and_ambiguous",
+            ]);
+            for (let i = 0; i < 5; i += 1) {
+              yield* service.syncReviews;
+            }
+            expect(
+              dispatchAttempts.slice(firstA5Before).filter((a) => a.messageId === a5MsgId),
+            ).toHaveLength(5);
+            // Now projection catches up with the accepted 5th message before sweep 6, and block CLI recovers:
+            messagesByThread.get(tAmbig5)!.push({
+              id: MessageId.make(a5MsgId),
+              threadId: tAmbig5,
+              role: "user",
+              createdBy: "agent",
+              text: "[Hermes Kanban review FAIL: reconciled]",
+            } as unknown as OrchestrationV2ConversationMessage);
+            setFakeHermesFailBlockEnv(undefined);
+            yield* service.syncReviews;
+            // Must reconcile as delivered (ZERO 6th dispatch, card stays ready — NOT blocked!)
+            expect(
+              dispatchAttempts.slice(firstA5Before).filter((a) => a.messageId === a5MsgId),
+            ).toHaveLength(5);
+            const dbA5Check = new NodeSqlite.DatabaseSync(env.dbPath, { readOnly: true });
+            const a5Row = dbA5Check
+              .prepare("SELECT status FROM tasks WHERE id = ?")
+              .get(cardAmbig5) as { status: string };
+            dbA5Check.close();
+            expect(a5Row.status).toBe("ready");
+
+            // #9a: Delayed older receipt from round 1 retires silently after round 2's native failure was already delivered
+            const tSuper = ThreadId.make("t-r4-superseded");
+            registerThread(tSuper);
+            const cardSuper = yield* seedAskCard(
+              service,
+              tSuper,
+              "msg-r4-sup",
+              "fix retiring delayed older receipt after newer round native failure already delivered",
+            );
+            const dbSup = new NodeSqlite.DatabaseSync(env.dbPath);
+            dbSup
+              .prepare(
+                "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'review_requested', ?, 1797875000)",
+              )
+              .run(cardSuper, JSON.stringify({ submitter: "t3", submission_id: "round-1" }));
+            dbSup
+              .prepare(
+                "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'review_requested', ?, 1797875100)",
+              )
+              .run(cardSuper, JSON.stringify({ submitter: "t3", submission_id: "round-2" }));
+            dbSup
+              .prepare(
+                "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'changes_requested', ?, 1797875110)",
+              )
+              .run(
+                cardSuper,
+                JSON.stringify({
+                  reason: "round 2 failure",
+                  reviewer: "matt",
+                  implementer: "t3",
+                  submission_id: "round-2",
+                }),
+              );
+            dbSup.close();
+            yield* service.syncReviews;
+            expect(dispatched.filter((c) => c.threadId === tSuper)).toHaveLength(1);
+            // Delayed round-1 receipt arrives on a later sweep -> MUST retire silently (still 1 dispatch!)
+            NodeFS.writeFileSync(
+              NodePath.join(reviewsDir, `${cardSuper}.json`),
+              JSON.stringify({
+                card: cardSuper,
+                board: "default",
+                verdict: "fail",
+                reviewer: "matt",
+                owner: "t3",
+                submission_id: "round-1",
+                at: 1797875010,
+                body_sha: "sha-sup-r1",
+                problems: ["obsolete round 1 failure"],
+              }),
+            );
+            yield* service.syncReviews;
+            expect(dispatched.filter((c) => c.threadId === tSuper)).toHaveLength(1);
+
+            // #9b: Review failure whose originating T3 run was rolled_back retires as stale without bouncing
+            const tRolled = ThreadId.make("t-r4-rolled-origin");
+            registerThread(tRolled);
+            const cardRolled = yield* seedAskCard(
+              service,
+              tRolled,
+              "msg-r4-ro",
+              "fix retiring review failure when originating T3 run was rolled back",
+            );
+            runsByThread.get(tRolled)!.push({
+              id: RunId.make("run-r4-rolled"),
+              threadId: tRolled,
+              ordinal: 1,
+              userMessageId: MessageId.make("msg-r4-ro"),
+              status: "rolled_back",
+            } as unknown as OrchestrationV2Run);
+            const dbRolled = new NodeSqlite.DatabaseSync(env.dbPath);
+            dbRolled
+              .prepare(
+                "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'review_requested', ?, 1797875200)",
+              )
+              .run(
+                cardRolled,
+                JSON.stringify({
+                  submitter: "t3",
+                  summary: "all 1 contract items verified in T3 run run-r4-rolled",
+                }),
+              );
+            dbRolled.close();
+            NodeFS.writeFileSync(
+              NodePath.join(reviewsDir, `${cardRolled}.json`),
+              JSON.stringify({
+                card: cardRolled,
+                board: "default",
+                verdict: "fail",
+                reviewer: "matt",
+                owner: "t3",
+                at: 1797875210,
+                body_sha: "sha-rolled",
+                problems: ["failure from rolled-back origin run"],
+              }),
+            );
+            yield* service.syncReviews;
+            expect(dispatched.filter((c) => c.threadId === tRolled)).toHaveLength(0);
+
+            // #10: Active run in `preparing` / `starting` / `waiting` blocks closeout, pending retry, AND review fail
+            const tBusy = ThreadId.make("t-r4-busy-active");
+            registerThread(tBusy);
+            const cardBusy = yield* seedAskCard(
+              service,
+              tBusy,
+              "msg-r4-busy",
+              "fix busy checks to honor preparing, starting, and waiting active runs",
+            );
+            const busyPrepRun = {
+              id: RunId.make("run-r4-prep"),
+              threadId: tBusy,
+              ordinal: 1,
+              userMessageId: MessageId.make("msg-r4-busy"),
+              status: "preparing",
+            } as unknown as OrchestrationV2Run;
+            runsByThread.get(tBusy)!.push(busyPrepRun);
+            NodeFS.writeFileSync(
+              NodePath.join(reviewsDir, `${cardBusy}.json`),
+              JSON.stringify({
+                card: cardBusy,
+                board: "default",
+                verdict: "fail",
+                reviewer: "matt",
+                owner: "t3",
+                at: 1797875300,
+                body_sha: "sha-busy",
+                problems: ["must wait while preparing"],
+              }),
+            );
+            yield* service.syncReviews;
+            expect(dispatched.filter((c) => c.threadId === tBusy)).toHaveLength(0);
+            runsByThread.set(tBusy, [{ ...busyPrepRun, status: "waiting" } as OrchestrationV2Run]);
+            yield* service.syncReviews;
+            expect(dispatched.filter((c) => c.threadId === tBusy)).toHaveLength(0);
+            runsByThread.set(tBusy, [
+              { ...busyPrepRun, status: "completed" } as OrchestrationV2Run,
+            ]);
+            yield* service.syncReviews;
+            expect(dispatched.filter((c) => c.threadId === tBusy)).toHaveLength(1);
+
+            // #11: Unavailable named-board directory preserves pending closeout bounce and delivers once restored
+            const tBoardUnavail = ThreadId.make("t-r4-board-unavail");
+            registerThread(tBoardUnavail);
+            const opsDir = NodePath.join(env.kanbanHome, "kanban", "boards", "ops");
+            NodeFS.mkdirSync(opsDir, { recursive: true });
+            const opsDbPath = NodePath.join(opsDir, "kanban.db");
+            const opsDb = new NodeSqlite.DatabaseSync(opsDbPath);
+            opsDb.exec(`
+              CREATE TABLE tasks (
+                id TEXT PRIMARY KEY,
+                status TEXT NOT NULL,
+                assignee TEXT,
+                idempotency_key TEXT,
+                workspace_path TEXT,
+                branch_name TEXT,
+                title TEXT NOT NULL,
+                body TEXT NOT NULL,
+                priority INTEGER NOT NULL DEFAULT 5,
+                created_at INTEGER NOT NULL,
+                started_at INTEGER,
+                completed_at INTEGER
+              );
+              CREATE TABLE task_comments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                task_id TEXT NOT NULL,
+                author TEXT NOT NULL,
+                body TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+              );
+              CREATE TABLE task_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                task_id TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                payload TEXT NOT NULL,
+                created_at INTEGER NOT NULL
+              );
+            `);
+            const opsQuote = "fix unavailable board storage dropping pending closeout bounce";
+            const opsBody = renderAskCardBody(
+              opsQuote,
+              {
+                threadId: tBoardUnavail,
+                messageId: "msg-r4-ops",
+                platform: "web",
+                key: `ask:t3:${tBoardUnavail}`,
+                tsMs: 1797875400000,
+              },
+              buildAskContract(opsQuote, "t_0f5ca001"),
+            );
+            opsDb
+              .prepare(
+                "INSERT INTO tasks (id, status, assignee, idempotency_key, workspace_path, branch_name, title, body, priority, created_at, started_at, completed_at) VALUES (?, 'ready', 't3', ?, NULL, NULL, ?, ?, 5, 1797875400, NULL, NULL)",
+              )
+              .run("t_0f5ca001", `ask:t3:${tBoardUnavail}`, `ask: ${opsQuote}`, opsBody);
+            opsDb.close();
+
+            const opsMsg = {
+              id: MessageId.make("msg-r4-ops"),
+              threadId: tBoardUnavail,
+              role: "user",
+              createdBy: "user",
+              creationSource: "web",
+              text: opsQuote,
+              attachments: [],
+              streaming: false,
+            } as unknown as OrchestrationV2ConversationMessage;
+            messagesByThread.get(tBoardUnavail)!.push(opsMsg);
+            const opsRun = {
+              id: RunId.make("run-r4-ops"),
+              threadId: tBoardUnavail,
+              ordinal: 1,
+              userMessageId: opsMsg.id,
+              status: "completed",
+            } as unknown as OrchestrationV2Run;
+            runsByThread.get(tBoardUnavail)!.push(opsRun);
+            itemsByThread.get(tBoardUnavail)!.push({
+              id: TurnItemId.make("ti-r4-ops"),
+              threadId: tBoardUnavail,
+              runId: opsRun.id,
+              nodeId: NodeId.make("n-r4-ops"),
+              ordinal: 1,
+              status: "completed",
+              type: "file_change",
+              files: [{ path: "src/ops.ts" }],
+            } as unknown as OrchestrationV2TurnItem);
+            const opsCloseoutMsgId = `hermes-kanban:closeout:${tBoardUnavail}:ops:t_0f5ca001`;
+            scriptedQueueByMessageId.set(opsCloseoutMsgId, ["ambiguous_no_receipt"]);
+            yield* service.handleEvent({
+              type: "run.updated",
+              threadId: tBoardUnavail,
+              payload: opsRun,
+            } as unknown as OrchestrationV2DomainEvent);
+            expect(dispatched.filter((c) => c.threadId === tBoardUnavail)).toHaveLength(0);
+
+            // Make `ops` board temporarily unavailable (replace directory with dangling symlink)
+            const opsBackup = NodePath.join(env.root, "ops-backup");
+            NodeFS.renameSync(opsDir, opsBackup);
+            NodeFS.symlinkSync(NodePath.join(env.root, "missing-ops-mount"), opsDir);
+
+            // Sweep while unavailable MUST preserve the pending bounce (neither deliver nor drop!)
+            yield* service.syncReviews;
+            expect(dispatched.filter((c) => c.threadId === tBoardUnavail)).toHaveLength(0);
+
+            // Restore `ops` board -> preserved pending bounce MUST now deliver!
+            NodeFS.unlinkSync(opsDir);
+            NodeFS.renameSync(opsBackup, opsDir);
+            yield* service.syncReviews;
+            expect(dispatched.filter((c) => c.threadId === tBoardUnavail)).toHaveLength(1);
+            expect(dispatched.filter((c) => c.threadId === tBoardUnavail)[0]!.messageId).toBe(
+              opsCloseoutMsgId,
+            );
+          }).pipe(Effect.provide(buildRuntimeLayer()));
+        } finally {
+          setFakeHermesFailBlockEnv(prevFailBlock);
           restoreBounceFlags();
           restoreEnv();
           NodeFS.rmSync(env.root, { recursive: true, force: true });

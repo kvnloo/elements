@@ -22,15 +22,22 @@ import {
   findOpenDuplicateAskCard,
   findUnverifiedContractItems,
   formatAskCardTitle,
+  hasLocalHermesKanbanStore,
   isHumanSurfaceUserMessage,
   isTrackableAsk,
   kanbanIdempotencyKeyForThread,
   priorityForAsk,
   readAskReviewReceipt,
+  readAskReviewReceiptResult,
   readHermesKanbanCardById,
+  readHermesKanbanCardByIdResult,
   readHermesKanbanCardsByPrefix,
+  readHermesKanbanCardsByPrefixResult,
   readHermesKanbanComments,
+  readHermesKanbanCommentsResult,
   readLatestChangesRequestedEvent,
+  readLatestChangesRequestedEventResult,
+  readReviewRequestedEventsResult,
   renderAskCardBody,
   sha256Hex,
   stripT3InlineCitations,
@@ -574,6 +581,183 @@ describe("hermesKanbanState", () => {
       expect(receipt?.problems).toEqual(["item 1: done-check failed (rc 1)"]);
       expect(readAskReviewReceipt(NodePath.join(root, "intake"), "t_missing")).toBeNull();
     } finally {
+      NodeFS.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("preserves separate review identity fields, extracts originRunId, and reports unavailable Kanban storage", () => {
+    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-kanban-state-r4-"));
+    const chmodTargets: string[] = [];
+    try {
+      const dbPath = NodePath.join(root, "kanban.db");
+      const db = new NodeSqlite.DatabaseSync(dbPath);
+      db.exec(`
+        CREATE TABLE tasks (
+          id TEXT PRIMARY KEY,
+          status TEXT,
+          assignee TEXT,
+          idempotency_key TEXT,
+          workspace_path TEXT,
+          branch_name TEXT,
+          title TEXT,
+          body TEXT,
+          created_at INTEGER,
+          started_at INTEGER,
+          completed_at INTEGER
+        );
+        CREATE TABLE task_comments (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          task_id TEXT,
+          author TEXT,
+          body TEXT,
+          created_at INTEGER
+        );
+        CREATE TABLE task_events (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          task_id TEXT,
+          kind TEXT,
+          payload TEXT,
+          created_at INTEGER
+        );
+      `);
+      db.prepare(
+        "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'review_requested', ?, ?)",
+      ).run(
+        "t_r4card01",
+        JSON.stringify({
+          submission_id: "sub-1",
+          run_id: "run-shared",
+          summary: "all 1 contract items verified in T3 run run-origin-summary",
+        }),
+        1_797_870_000,
+      );
+      db.prepare(
+        "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'review_requested', ?, ?)",
+      ).run(
+        "t_r4card01",
+        JSON.stringify({
+          submission_id: "sub-2",
+          t3_run_id: "run-origin-explicit",
+        }),
+        1_797_870_050,
+      );
+      db.prepare(
+        "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'changes_requested', ?, ?)",
+      ).run(
+        "t_r4card01",
+        JSON.stringify({
+          reason: "verify separate identifiers",
+          reviewer: "matt",
+          implementer: "t3",
+          submission_id: "sub-2",
+          run_id: "run-shared",
+          review_run_id: "rev-run-99",
+        }),
+        1_797_870_060,
+      );
+      db.close();
+
+      const reqEvents = readReviewRequestedEventsResult(root, "default", "t_r4card01");
+      expect(reqEvents.ok).toBe(true);
+      if (reqEvents.ok) {
+        expect(reqEvents.events).toHaveLength(2);
+        expect(reqEvents.events[0]?.submissionId).toBe("sub-1");
+        expect(reqEvents.events[0]?.runId).toBe("run-shared");
+        expect(reqEvents.events[0]?.originRunId).toBe("run-origin-summary");
+        expect(reqEvents.events[1]?.submissionId).toBe("sub-2");
+        expect(reqEvents.events[1]?.originRunId).toBe("run-origin-explicit");
+      }
+
+      const evRes = readLatestChangesRequestedEventResult(root, "default", "t_r4card01");
+      expect(evRes.ok).toBe(true);
+      if (evRes.ok) {
+        expect(evRes.event?.submissionId).toBe("sub-2");
+        expect(evRes.event?.runId).toBe("run-shared");
+        expect(evRes.event?.reviewRunId).toBe("rev-run-99");
+      }
+
+      const intakeDir = NodePath.join(root, "intake");
+      const reviewsDir = NodePath.join(intakeDir, "reviews");
+      NodeFS.mkdirSync(reviewsDir, { recursive: true });
+      NodeFS.writeFileSync(
+        NodePath.join(reviewsDir, "t_r4card01.json"),
+        JSON.stringify({
+          card: "t_r4card01",
+          board: "default",
+          verdict: "fail",
+          reviewer: "matt",
+          owner: "t3",
+          at: 1_797_870_065,
+          body_sha: "sha-r4",
+          submission_id: "sub-2",
+          run_id: "run-shared",
+          review_run_id: "rev-run-99",
+          problems: ["check failed"],
+        }),
+      );
+      const recRes = readAskReviewReceiptResult(intakeDir, "t_r4card01");
+      expect(recRes.ok).toBe(true);
+      if (recRes.ok) {
+        expect(recRes.receipt?.submissionId).toBe("sub-2");
+        expect(recRes.receipt?.runId).toBe("run-shared");
+        expect(recRes.receipt?.reviewRunId).toBe("rev-run-99");
+      }
+
+      // Corrupted JSON receipt and dangling receipt symlink report unavailable error instead of silent absence.
+      NodeFS.writeFileSync(NodePath.join(reviewsDir, "t_corrupt.json"), "{not-json");
+      expect(readAskReviewReceiptResult(intakeDir, "t_corrupt").ok).toBe(false);
+      NodeFS.symlinkSync(
+        NodePath.join(root, "missing-receipt-target.json"),
+        NodePath.join(reviewsDir, "t_dangling.json"),
+      );
+      expect(readAskReviewReceiptResult(intakeDir, "t_dangling").ok).toBe(false);
+
+      // Non-directory board entry & dangling board symlink propagate unavailable error (never silent absence).
+      const boardsDir = NodePath.join(root, "kanban", "boards");
+      NodeFS.mkdirSync(boardsDir, { recursive: true });
+      NodeFS.writeFileSync(NodePath.join(boardsDir, "notadir"), "file-instead-of-dir");
+      expect(readHermesKanbanCardByIdResult(root, "t_missing", "notadir").ok).toBe(false);
+      expect(readHermesKanbanCardByIdResult(root, "t_missing").ok).toBe(false);
+      expect(readHermesKanbanCardsByPrefixResult(root, "ask:t3:").ok).toBe(false);
+      expect(readHermesKanbanCommentsResult(root, "notadir", "t_missing").ok).toBe(false);
+      NodeFS.unlinkSync(NodePath.join(boardsDir, "notadir"));
+
+      NodeFS.symlinkSync(
+        NodePath.join(root, "nonexistent-board-dir"),
+        NodePath.join(boardsDir, "danglingboard"),
+      );
+      expect(readHermesKanbanCardByIdResult(root, "t_missing", "danglingboard").ok).toBe(false);
+      expect(readHermesKanbanCardsByPrefixResult(root, "ask:t3:").ok).toBe(false);
+      NodeFS.unlinkSync(NodePath.join(boardsDir, "danglingboard"));
+
+      // Unreadable board directory (when running non-root) reports unavailable error.
+      if (typeof process.getuid !== "function" || process.getuid() !== 0) {
+        const lockedBoard = NodePath.join(boardsDir, "locked");
+        NodeFS.mkdirSync(lockedBoard, { recursive: true });
+        NodeFS.chmodSync(lockedBoard, 0o000);
+        chmodTargets.push(lockedBoard);
+        expect(readHermesKanbanCardByIdResult(root, "t_missing", "locked").ok).toBe(false);
+        expect(readHermesKanbanCardsByPrefixResult(root, "ask:t3:").ok).toBe(false);
+        NodeFS.chmodSync(lockedBoard, 0o755);
+      }
+
+      // Dangling top-level `kanban` symlink still counts as a local store and fails closed on lookup.
+      const danglingHome = NodePath.join(root, "dangling-home");
+      NodeFS.mkdirSync(danglingHome, { recursive: true });
+      NodeFS.symlinkSync(
+        NodePath.join(root, "missing-kanban-root"),
+        NodePath.join(danglingHome, "kanban"),
+      );
+      expect(hasLocalHermesKanbanStore(danglingHome)).toBe(true);
+      expect(readHermesKanbanCardsByPrefixResult(danglingHome, "ask:t3:").ok).toBe(false);
+    } finally {
+      for (const dir of chmodTargets) {
+        try {
+          NodeFS.chmodSync(dir, 0o755);
+        } catch {
+          // Best-effort cleanup.
+        }
+      }
       NodeFS.rmSync(root, { recursive: true, force: true });
     }
   });

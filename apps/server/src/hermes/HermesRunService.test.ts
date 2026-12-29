@@ -1108,4 +1108,129 @@ describe("HermesRunService", () => {
       Effect.ensuring(Effect.sync(() => NodeFS.rmSync(tmpRoot, { recursive: true, force: true }))),
     );
   });
+
+  it.live(
+    "preserves live mirrors after restart when an individual profile is replaced by a regular file or symlink-to-file, and settles once repaired",
+    () => {
+      const hermes = makeHermesHome();
+      const aliceDir = NodePath.join(hermes.root, "profiles", "alice");
+      const savedAliceDir = NodePath.join(hermes.root, "alice-saved");
+      const bobDir = NodePath.join(hermes.root, "profiles", "bob");
+      const bobSymlinkTarget = NodePath.join(hermes.root, "not-a-dir.txt");
+      NodeFS.mkdirSync(savedAliceDir, { recursive: true });
+      NodeFS.mkdirSync(NodePath.join(hermes.root, "profiles"), { recursive: true });
+      NodeFS.writeFileSync(aliceDir, "regular file replacing alice profile", "utf8");
+      NodeFS.writeFileSync(bobSymlinkTarget, "regular file target", "utf8");
+      NodeFS.symlinkSync(bobSymlinkTarget, bobDir);
+
+      const aliceThread = {
+        id: ThreadId.make("hermes-run:alice:run-alice-file"),
+        projectId: PROJECT_ID,
+        providerInstanceId: ProviderInstanceId.make("hermes"),
+        deletedAt: null,
+        hermesRun: {
+          profile: "alice",
+          sourceKey: "webhook:alice",
+          sourceLabel: "webhook/alice",
+          sessionId: "run-alice-file",
+          latestSessionId: "run-alice-file",
+          live: true,
+        },
+      } as unknown as OrchestrationV2AppThread;
+      const bobThread = {
+        id: ThreadId.make("hermes-run:bob:run-bob-symlink-file"),
+        projectId: PROJECT_ID,
+        providerInstanceId: ProviderInstanceId.make("hermes"),
+        deletedAt: null,
+        hermesRun: {
+          profile: "bob",
+          sourceKey: "webhook:bob",
+          sourceLabel: "webhook/bob",
+          sessionId: "run-bob-symlink-file",
+          latestSessionId: "run-bob-symlink-file",
+          live: true,
+        },
+      } as unknown as OrchestrationV2AppThread;
+      const defaultThread = liveThread("run-default-healthy");
+
+      const { layer, dispatched, itemEvents } = makeLayer(hermes.root, {
+        liveThreads: [aliceThread, bobThread, defaultThread],
+      });
+      return Effect.gen(function* () {
+        const startedAt = (yield* nowSeconds) - 10;
+        hermes.withDb((db) => {
+          insertHermesSession(db, {
+            id: "run-default-healthy",
+            source: "webhook",
+            route: "upstream-sync",
+            startedAt,
+            endedAt: startedAt + 3,
+            endReason: "webhook_complete",
+            toolCallCount: 0,
+          });
+          insertHermesMessage(db, {
+            sessionId: "run-default-healthy",
+            role: "assistant",
+            content: "Default settled while alice and bob were non-directories.",
+            timestamp: startedAt + 1,
+          });
+        });
+
+        const service = yield* HermesRunService.HermesRunService;
+        yield* service.sync;
+
+        // Default settles, while alice (regular file) and bob (symlink to regular file) stay open.
+        expect(dispatched).toHaveLength(1);
+        expect(dispatched[0]).toMatchObject({
+          type: "thread.hermes-run.set",
+          threadId: defaultThread.id,
+          hermesRun: { live: false },
+        });
+
+        // Repair alice back to a real profile directory with its state.db.
+        NodeFS.unlinkSync(aliceDir);
+        NodeFS.renameSync(savedAliceDir, aliceDir);
+        const aliceDb = new NodeSqlite.DatabaseSync(NodePath.join(aliceDir, "state.db"));
+        try {
+          aliceDb.exec(HERMES_STATE_DDL);
+          insertHermesSession(aliceDb, {
+            id: "run-alice-file",
+            source: "webhook",
+            route: "alice",
+            startedAt,
+            endedAt: startedAt + 4,
+            endReason: "webhook_complete",
+            toolCallCount: 0,
+          });
+          insertHermesMessage(aliceDb, {
+            sessionId: "run-alice-file",
+            role: "assistant",
+            content: "Alice recovered after repair.",
+            timestamp: startedAt + 2,
+          });
+        } finally {
+          aliceDb.close();
+        }
+
+        yield* service.sync;
+        expect(itemEvents()).toContainEqual(
+          expect.objectContaining({
+            type: "assistant_message",
+            text: "Alice recovered after repair.",
+          }),
+        );
+        expect(dispatched).toHaveLength(2);
+        expect(dispatched[1]).toMatchObject({
+          type: "thread.hermes-run.set",
+          threadId: aliceThread.id,
+          hermesRun: { live: false },
+        });
+      }).pipe(
+        Effect.provide(layer),
+        Effect.ensuring(
+          Effect.sync(() => NodeFS.rmSync(hermes.root, { recursive: true, force: true })),
+        ),
+      );
+    },
+  );
 });

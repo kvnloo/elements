@@ -3,35 +3,148 @@ import { PermissionsAndroid, Platform } from "react-native";
 import type { VoicePeer } from "./continuous-voice";
 import { outboundAudioPackets } from "./mic-to-wire";
 
+function createAbortError(): Error {
+  return Object.assign(new Error("Voice call cancelled."), { name: "AbortError" });
+}
+
+interface MediaTrackLike {
+  enabled: boolean;
+  stop(): void;
+}
+
+interface MediaStreamLike {
+  getTracks(): Array<MediaTrackLike>;
+  release(): void;
+}
+
+function disposeStream(stream: MediaStreamLike): void {
+  let tracks: Array<MediaTrackLike> = [];
+  try {
+    tracks = stream.getTracks();
+  } catch {
+    /* Best-effort track enumeration during teardown. */
+  }
+  for (const track of tracks) {
+    try {
+      track.enabled = false;
+    } catch {
+      /* Best-effort track mute during teardown. */
+    }
+    try {
+      track.stop();
+    } catch {
+      /* Best-effort track teardown. */
+    }
+  }
+  try {
+    stream.release();
+  } catch {
+    /* Ignore release errors during cleanup. */
+  }
+}
+
+function raceWithAbort<T>(
+  promise: Promise<T>,
+  signal?: AbortSignal,
+  onLateResolve?: (value: T) => void,
+): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    void promise.then(
+      (value) => {
+        try {
+          onLateResolve?.(value);
+        } catch {
+          /* Best-effort late-resource disposal. */
+        }
+      },
+      () => undefined,
+    );
+    return Promise.reject(createAbortError());
+  }
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      reject(createAbortError());
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        if (settled || signal.aborted) {
+          try {
+            onLateResolve?.(value);
+          } catch {
+            /* Best-effort late-resource disposal. */
+          }
+          if (!settled) {
+            settled = true;
+            reject(createAbortError());
+          }
+          return;
+        }
+        settled = true;
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        if (settled) return;
+        settled = true;
+        reject(error);
+      },
+    );
+  });
+}
+
 /** Native WebRTC media. react-native-webrtc is required lazily so a flag-off build never loads it. */
 export async function createVoicePeer(
   event: (raw: string) => void,
   ready: () => void,
   lost: () => void,
+  signal?: AbortSignal,
 ): Promise<VoicePeer> {
+  if (signal?.aborted) throw createAbortError();
   if (Platform.OS !== "android" && Platform.OS !== "ios") {
     throw new Error("z0live calls require iOS or Android.");
   }
   if (Platform.OS === "android") {
-    const permission = await PermissionsAndroid.request(
-      PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
+    const permission = await raceWithAbort(
+      PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO),
+      signal,
     );
     if (permission !== PermissionsAndroid.RESULTS.GRANTED) {
       throw new Error("Microphone permission denied.");
     }
   } else {
-    const { requestRecordingPermissionsAsync } = await import("expo-audio");
-    const permission = await requestRecordingPermissionsAsync();
+    const { requestRecordingPermissionsAsync } = await raceWithAbort(import("expo-audio"), signal);
+    const permission = await raceWithAbort(requestRecordingPermissionsAsync(), signal);
     if (!permission.granted) {
       throw new Error("Microphone permission denied.");
     }
   }
-  const { RTCPeerConnection, mediaDevices } = await import("react-native-webrtc");
-  const peer = new RTCPeerConnection({ iceServers: [] });
+  const { RTCPeerConnection, mediaDevices } = await raceWithAbort(
+    import("react-native-webrtc"),
+    signal,
+  );
+  if (signal?.aborted) throw createAbortError();
+  // Acquire media before allocating the native peer so an unresolved or cancelled acquisition never strands a peer.
+  const stream = await raceWithAbort(
+    mediaDevices.getUserMedia({ audio: true, video: false }),
+    signal,
+    disposeStream,
+  );
+  if (signal?.aborted) {
+    disposeStream(stream);
+    throw createAbortError();
+  }
   let closed = false;
   let notified = false;
   let lostReported = false;
   let disconnectTimer: ReturnType<typeof setTimeout> | undefined;
+  let peer: InstanceType<typeof RTCPeerConnection> | undefined;
+  let channel: ReturnType<InstanceType<typeof RTCPeerConnection>["createDataChannel"]> | undefined;
   const clearDisconnect = (): void => {
     clearTimeout(disconnectTimer);
     disconnectTimer = undefined;
@@ -42,91 +155,61 @@ export async function createVoicePeer(
     clearDisconnect();
     lost();
   };
-  const stream = await mediaDevices
-    .getUserMedia({ audio: true, video: false })
-    .catch((error: unknown) => {
-      try {
-        peer.close();
-      } catch {
-        /* Best-effort peer teardown when media acquisition fails. */
-      }
-      throw error;
-    });
-  let channel: ReturnType<typeof peer.createDataChannel> | undefined;
   const cleanup = (): void => {
     if (closed) return;
     closed = true;
     clearDisconnect();
-    let tracks: ReturnType<typeof stream.getTracks> = [];
-    try {
-      tracks = stream.getTracks();
-    } catch {
-      /* Best-effort track enumeration during teardown. */
-    }
-    for (const track of tracks) {
-      try {
-        track.enabled = false;
-      } catch {
-        /* Best-effort track mute during teardown. */
-      }
-      try {
-        track.stop();
-      } catch {
-        /* Best-effort track teardown. */
-      }
-    }
+    disposeStream(stream);
     try {
       channel?.close();
     } catch {
       /* Ignore close errors during cleanup. */
     }
     try {
-      peer.close();
+      peer?.close();
     } catch {
       /* Ignore close errors during cleanup. */
     }
-    try {
-      stream.release();
-    } catch {
-      /* Ignore release errors during cleanup. */
-    }
   };
-  let activeChannel: ReturnType<typeof peer.createDataChannel>;
+  let activePeer: InstanceType<typeof RTCPeerConnection>;
+  let activeChannel: ReturnType<InstanceType<typeof RTCPeerConnection>["createDataChannel"]>;
   try {
+    activePeer = new RTCPeerConnection({ iceServers: [] });
+    peer = activePeer;
     // Muted until ICE AND the data channel are ready; native remote audio renders automatically.
     for (const track of stream.getAudioTracks()) {
       track.enabled = false;
-      peer.addTrack(track, stream);
+      activePeer.addTrack(track, stream);
     }
-    activeChannel = peer.createDataChannel("oai-events");
+    activeChannel = activePeer.createDataChannel("oai-events");
     channel = activeChannel;
     const check = () => {
       if (closed) return;
-      if (peer.connectionState === "disconnected") {
+      if (activePeer.connectionState === "disconnected") {
         // ICE can briefly flap between networks; a recovered peer keeps its call and microphone.
         if (!disconnectTimer) {
           disconnectTimer = setTimeout(() => {
             disconnectTimer = undefined;
-            if (!closed && peer.connectionState === "disconnected") notifyLost();
+            if (!closed && activePeer.connectionState === "disconnected") notifyLost();
           }, 5_000);
         }
         return;
       }
       clearDisconnect();
-      if (peer.connectionState === "failed" || peer.connectionState === "closed") {
+      if (activePeer.connectionState === "failed" || activePeer.connectionState === "closed") {
         notifyLost();
         return;
       }
       if (
         !notified &&
-        peer.connectionState === "connected" &&
+        activePeer.connectionState === "connected" &&
         activeChannel.readyState === "open"
       ) {
         notified = true;
         ready();
       }
     };
-    peer.addEventListener("connectionstatechange", check);
+    activePeer.addEventListener("connectionstatechange", check);
     activeChannel.addEventListener("open", check);
     activeChannel.addEventListener("close", notifyLost);
     activeChannel.addEventListener("message", (message) => {
@@ -134,13 +217,16 @@ export async function createVoicePeer(
         event(message.data);
     });
     activeChannel.addEventListener("error", notifyLost);
+    if (signal?.aborted) {
+      throw createAbortError();
+    }
   } catch (error) {
     cleanup();
     throw error;
   }
   return {
     async offer() {
-      const description: unknown = await peer.createOffer({ offerToReceiveAudio: true });
+      const description: unknown = await activePeer.createOffer({ offerToReceiveAudio: true });
       if (
         typeof description !== "object" ||
         description === null ||
@@ -149,30 +235,32 @@ export async function createVoicePeer(
       ) {
         throw new Error("No SDP offer");
       }
-      await peer.setLocalDescription({ type: "offer", sdp: description.sdp });
+      await activePeer.setLocalDescription({ type: "offer", sdp: description.sdp });
       // Provider signaling accepts the initial SDP; ICE candidates gather during the HTTP exchange.
-      return peer.localDescription?.sdp ?? description.sdp;
+      return activePeer.localDescription?.sdp ?? description.sdp;
     },
     async answer(sdp) {
-      if (!closed) await peer.setRemoteDescription({ type: "answer", sdp });
+      if (!closed) await activePeer.setRemoteDescription({ type: "answer", sdp });
     },
     async outboundPackets() {
-      if (closed || typeof peer.getStats !== "function") return undefined;
-      return outboundAudioPackets(await peer.getStats());
+      if (closed || typeof activePeer.getStats !== "function") return undefined;
+      return outboundAudioPackets(await activePeer.getStats());
     },
     mute(value) {
-      let tracks: ReturnType<typeof stream.getAudioTracks> = [];
-      try {
-        tracks = stream.getAudioTracks();
-      } catch {
-        return;
-      }
+      if (closed) return;
+      const tracks = stream.getAudioTracks();
+      const failures: string[] = [];
       for (const track of tracks) {
         try {
           track.enabled = !value && !closed;
-        } catch {
-          /* Ignore native track mute failures. */
+        } catch (error) {
+          failures.push(error instanceof Error ? error.message : String(error));
         }
+      }
+      if (failures.length > 0) {
+        throw new Error(
+          `Failed to ${value ? "mute" : "unmute"} ${failures.length} audio track(s): ${failures.join("; ")}`,
+        );
       }
     },
     send(value) {

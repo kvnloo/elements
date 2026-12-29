@@ -41,7 +41,12 @@ export interface VoiceState {
 export interface VoiceIO {
   /** `body === undefined` is a GET. The special path `provider:answer` posts the SDP to the provider. */
   request(path: string, body?: unknown): Promise<unknown>;
-  peer(event: (raw: string) => void, ready: () => void, lost: () => void): Promise<VoicePeer>;
+  peer(
+    event: (raw: string) => void,
+    ready: () => void,
+    lost: () => void,
+    signal?: AbortSignal,
+  ): Promise<VoicePeer>;
   changed(state: VoiceState): void;
   cursor?: { read(): Promise<number | null>; write(value: number): Promise<void> };
   /** Local tracks and any in-flight acquisition are closed; another capture may start. */
@@ -105,6 +110,7 @@ export class ContinuousVoice {
   private generation = 0;
   private peer?: VoicePeer;
   private acquiring?: Promise<VoicePeer>;
+  private acquireAbort?: AbortController;
   private cancelConnect?: () => void;
   private readonly disposedPeers = new WeakSet<VoicePeer>();
   private sid?: string;
@@ -237,6 +243,8 @@ export class ContinuousVoice {
         } while (object(page) && page.has_more === true && this.live(generation));
         await this.io.cursor?.write(this.cursor);
         if (!this.live(generation)) return;
+        const acquireAbort = new AbortController();
+        this.acquireAbort = acquireAbort;
         const acquiring = this.io.peer(
           (raw) => {
             if (!this.live(generation)) return;
@@ -270,10 +278,28 @@ export class ContinuousVoice {
               },
             });
             if (!this.live(generation)) return; // A closed/backpressured channel can synchronously signal loss.
+            const targetMuted = this.state.muted;
             try {
-              this.peer?.mute(this.state.muted);
+              this.peer?.mute(targetMuted);
             } catch {
-              /* Best-effort initial mute sync; teardown and toggle remain guarded. */
+              if (targetMuted) {
+                void this.stop("Microphone mute failed. Call ended to stop audio capture.");
+                return;
+              }
+              try {
+                this.peer?.mute(true);
+                clearTimeout(this.timeout);
+                this.update({
+                  phase: "listening",
+                  muted: true,
+                  note: "Could not unmute microphone.",
+                });
+                this.drain();
+                return;
+              } catch {
+                void this.stop("Microphone control failed. Call ended to stop audio capture.");
+                return;
+              }
             }
             clearTimeout(this.timeout);
             this.update({ phase: "listening" });
@@ -283,10 +309,16 @@ export class ContinuousVoice {
             if (this.live(generation))
               void this.stop("Voice disconnected. Mic stopped; tap Call to reconnect.");
           },
+          acquireAbort.signal,
         );
         this.acquiring = acquiring;
-        const peer = await acquiring;
-        if (this.acquiring === acquiring) this.acquiring = undefined;
+        let peer: VoicePeer;
+        try {
+          peer = await acquiring;
+        } finally {
+          if (this.acquiring === acquiring) this.acquiring = undefined;
+          if (this.acquireAbort === acquireAbort) this.acquireAbort = undefined;
+        }
         if (!this.live(generation)) {
           this.closePeerSafely(peer);
           return;
@@ -580,10 +612,27 @@ export class ContinuousVoice {
   }
 
   mute(muted: boolean): void {
+    const targetMuted = muted || this.state.phase === "connecting";
     try {
-      this.peer?.mute(muted || this.state.phase === "connecting");
+      this.peer?.mute(targetMuted);
     } catch {
-      /* Ignore native mute failures so local call state stays consistent. */
+      if (targetMuted) {
+        // Fail closed: never report muted=true when native audio capture may still be live.
+        void this.stop("Microphone mute failed. Call ended to stop audio capture.");
+        return;
+      }
+      try {
+        this.peer?.mute(true);
+      } catch {
+        void this.stop("Microphone control failed. Call ended to stop audio capture.");
+        return;
+      }
+      this.user = false;
+      this.clearTranscriptWatchdog();
+      if (this.state.phase !== "connecting") this.send({ type: "input_audio_buffer.clear" });
+      this.update({ muted: true, note: "Could not unmute microphone." });
+      this.floor(this.response ? "assistant" : "quiet");
+      return;
     }
     this.user = false;
     if (muted) this.clearTranscriptWatchdog();
@@ -750,6 +799,9 @@ export class ContinuousVoice {
     cancelConnect?.();
     const peer = this.peer;
     this.peer = undefined;
+    const acquireAbort = this.acquireAbort;
+    this.acquireAbort = undefined;
+    acquireAbort?.abort();
     const acquiring = this.acquiring;
     this.acquiring = undefined;
     const sid = this.sid;

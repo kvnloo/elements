@@ -171,11 +171,36 @@ export function createBiometricGate(
     }
   };
 
+  const parseApprovalRequest = (value: unknown): ApprovalRequest | null => {
+    if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+    const item = value as Record<string, unknown>;
+    if (
+      typeof item.id !== "string" ||
+      item.id.length === 0 ||
+      typeof item.kind !== "string" ||
+      typeof item.title !== "string" ||
+      typeof item.detail !== "string" ||
+      typeof item.challenge !== "string" ||
+      typeof item.expires_at !== "number" ||
+      !Number.isFinite(item.expires_at)
+    ) {
+      return null;
+    }
+    return {
+      id: item.id,
+      kind: item.kind,
+      title: item.title,
+      detail: item.detail,
+      challenge: item.challenge,
+      expires_at: item.expires_at,
+    };
+  };
+
   const call = async (
     enrolment: Pick<Enrolment, "origin"> & { token?: string },
     path: string,
     body?: unknown,
-  ) => {
+  ): Promise<Record<string, unknown>> => {
     const response = await fetcher(`${enrolment.origin}${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers: {
@@ -186,13 +211,27 @@ export function createBiometricGate(
       signal: AbortSignal.timeout(15_000),
       redirect: "error",
     });
-    const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-    if (!response.ok)
-      throw createBrokerHttpError(
-        typeof data.error === "string" ? data.error : `z0live refused (${response.status})`,
-        response.status,
-      );
-    return data;
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => null);
+      const detail =
+        errorData !== null &&
+        typeof errorData === "object" &&
+        !Array.isArray(errorData) &&
+        typeof (errorData as Record<string, unknown>).error === "string"
+          ? ((errorData as Record<string, unknown>).error as string)
+          : `z0live refused (${response.status})`;
+      throw createBrokerHttpError(detail, response.status);
+    }
+    let parsed: unknown;
+    try {
+      parsed = await response.json();
+    } catch {
+      throw new Error("Invalid response from z0live broker.");
+    }
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("Invalid response from z0live broker.");
+    }
+    return parsed as Record<string, unknown>;
   };
 
   const decide = async (enrolment: Enrolment, id: string, body: Record<string, string>) =>
@@ -213,6 +252,26 @@ export function createBiometricGate(
     const nowMs = now();
     for (const [id, expiresAt] of uncertainSubmissions) {
       if (nowMs >= expiresAt * 1000) uncertainSubmissions.delete(id);
+    }
+  };
+
+  const submitDecision = async (
+    enrolment: Enrolment,
+    request: ApprovalRequest,
+    body: Record<string, string>,
+  ): Promise<void> => {
+    try {
+      await decide(enrolment, request.id, body);
+    } catch (error) {
+      if (!isDefiniteBrokerRejection(error)) {
+        uncertainSubmissions.set(request.id, request.expires_at);
+        throw createApprovalSubmissionUncertainError(
+          body.decision === "approve"
+            ? undefined
+            : "Denial sent, but confirmation was lost. Dismiss and check broker status before retrying.",
+        );
+      }
+      throw error;
     }
   };
 
@@ -288,7 +347,17 @@ export function createBiometricGate(
       const enrolment = await load();
       if (!enrolment) return [];
       const data = await call(enrolment, "/v1/approvals/pending");
-      const approvals = Array.isArray(data.approvals) ? (data.approvals as ApprovalRequest[]) : [];
+      if (!Array.isArray(data.approvals)) {
+        throw new Error("Invalid pending approvals response from z0live broker.");
+      }
+      const approvals: ApprovalRequest[] = [];
+      for (const raw of data.approvals) {
+        const parsed = parseApprovalRequest(raw);
+        if (!parsed) {
+          throw new Error("Invalid pending approval entry from z0live broker.");
+        }
+        approvals.push(parsed);
+      }
       const liveIds = new Set(approvals.map((item) => item.id));
       for (const id of uncertainSubmissions.keys()) {
         if (!liveIds.has(id)) uncertainSubmissions.delete(id);
@@ -316,7 +385,7 @@ export function createBiometricGate(
       const settled = (async (): Promise<ApprovalOutcome> => {
         const enrolment = await load();
         if (entry.cancelled) {
-          await entry.denyPromise?.catch(() => undefined);
+          if (entry.denyPromise) return await entry.denyPromise;
           return { status: "denied", reason: entry.cancelReason ?? "denied" };
         }
         if (!enrolment) throw new Error("This phone is not enrolled for approvals.");
@@ -328,21 +397,21 @@ export function createBiometricGate(
           });
         } catch {
           if (entry.cancelled) {
-            await entry.denyPromise?.catch(() => undefined);
+            if (entry.denyPromise) return await entry.denyPromise;
             return { status: "denied", reason: entry.cancelReason ?? "denied" };
           }
           // Synchronously claim submission ownership before notifying listeners or awaiting I/O.
           entry.phase = "submitting";
           options?.onPhaseChange?.("submitting");
-          await decide(enrolment, request.id, {
+          await submitDecision(enrolment, request, {
             decision: "deny",
             reason: "biometric_cancelled",
-          }).catch(() => undefined);
+          });
           return { status: "denied", reason: "biometric_cancelled" };
         }
         // Synchronous cancellation check and atomic ownership transition (no await gap).
         if (entry.cancelled) {
-          await entry.denyPromise?.catch(() => undefined);
+          if (entry.denyPromise) return await entry.denyPromise;
           return { status: "denied", reason: entry.cancelReason ?? "denied" };
         }
         if (now() >= request.expires_at * 1000) return { status: "expired" };
@@ -354,19 +423,11 @@ export function createBiometricGate(
           const signature = p256
             .sign(sha256(new TextEncoder().encode(request.challenge)), secret)
             .toCompactRawBytes();
-          try {
-            await decide(enrolment, request.id, {
-              decision: "approve",
-              key_id: enrolment.keyId,
-              signature: b64(signature),
-            });
-          } catch (error) {
-            if (!isDefiniteBrokerRejection(error)) {
-              uncertainSubmissions.set(request.id, request.expires_at);
-              throw createApprovalSubmissionUncertainError();
-            }
-            throw error;
-          }
+          await submitDecision(enrolment, request, {
+            decision: "approve",
+            key_id: enrolment.keyId,
+            signature: b64(signature),
+          });
           return { status: "approved" };
         } finally {
           secret.fill(0);
@@ -400,7 +461,7 @@ export function createBiometricGate(
           existing.denyPromise = (async (): Promise<ApprovalOutcome> => {
             const enrolment = await load();
             if (!enrolment) throw new Error("This phone is not enrolled for approvals.");
-            await decide(enrolment, request.id, { decision: "deny", reason: cancelReason });
+            await submitDecision(enrolment, request, { decision: "deny", reason: cancelReason });
             return { status: "denied", reason: cancelReason };
           })();
         }
@@ -418,7 +479,7 @@ export function createBiometricGate(
       const settled = (async (): Promise<ApprovalOutcome> => {
         const enrolment = await load();
         if (!enrolment) throw new Error("This phone is not enrolled for approvals.");
-        await decide(enrolment, request.id, { decision: "deny", reason });
+        await submitDecision(enrolment, request, { decision: "deny", reason });
         return { status: "denied", reason };
       })().finally(() => {
         if (inFlight.get(request.id) === entry) {

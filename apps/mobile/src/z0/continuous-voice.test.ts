@@ -15,8 +15,8 @@ function harness(
     request?: (path: string, body?: unknown) => Promise<unknown> | undefined;
     captureReleased?: () => void;
     acquireStopTimeoutMs?: number;
-    peerFactory?: (defaultPeer: VoicePeer) => Promise<VoicePeer>;
-    muteThrows?: boolean;
+    peerFactory?: (defaultPeer: VoicePeer, signal?: AbortSignal) => Promise<VoicePeer>;
+    muteThrows?: boolean | ((value: boolean) => boolean);
     changedThrows?: () => boolean;
   } = {},
 ) {
@@ -30,8 +30,12 @@ function harness(
   const peer: VoicePeer = {
     offer: async () => "v=0 offer",
     answer: async () => {},
-    mute: () => {
-      if (overrides.muteThrows) throw new Error("native mute failed");
+    mute: (value) => {
+      const shouldThrow =
+        typeof overrides.muteThrows === "function"
+          ? overrides.muteThrows(value)
+          : overrides.muteThrows === true;
+      if (shouldThrow) throw new Error("native mute failed");
     },
     send: (event) => void sent.push(event as Record<string, unknown>),
     close: () => {
@@ -59,11 +63,11 @@ function harness(
         return { ok: true, id: "d1", status: "working", say: "", speech: "silent" };
       return { ok: true };
     },
-    peer: async (event, onReady, onLost) => {
+    peer: async (event, onReady, onLost, signal) => {
       emit = event;
       ready = onReady;
       lost = onLost;
-      return overrides.peerFactory ? overrides.peerFactory(peer) : peer;
+      return overrides.peerFactory ? overrides.peerFactory(peer, signal) : peer;
     },
     changed: (state) => {
       states.push(state);
@@ -385,25 +389,92 @@ describe("ContinuousVoice", () => {
     await h.voice.stop();
   });
 
-  it("completes peer close and capture release even when native mute() and subscriber throw", async () => {
+  it("fails closed and stops the call when live mute(true) throws instead of falsely reporting muted", async () => {
     const captureReleased = vi.fn();
+    let failMute = false;
+    const h = harness({
+      captureReleased,
+      muteThrows: (val) => failMute && val,
+    });
+
+    await h.voice.start();
+    h.ready();
+    expect(h.voice.state.phase).toBe("listening");
+    expect(h.voice.state.muted).toBe(false);
+
+    failMute = true;
+    expect(() => h.voice.mute(true)).not.toThrow();
+    await flush();
+
+    // Never publishes muted: true when native mute could not be confirmed; immediately closes peer.
+    expect(h.states.some((st) => st.muted)).toBe(false);
+    expect(h.isClosed()).toBe(true);
+    expect(h.voice.state.phase).toBe("error");
+    expect(h.voice.state.note).toMatch(/mute failed/i);
+    expect(captureReleased).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails closed on ready() if pre-connect muted state cannot be enforced natively", async () => {
+    const captureReleased = vi.fn();
+    let failOnReadyMute = false;
+    const h = harness({
+      captureReleased,
+      muteThrows: (val) => failOnReadyMute && val,
+    });
+
+    await h.voice.start();
+    // User toggles mute while connecting (peer is already muted on acquisition).
+    h.voice.mute(true);
+    expect(h.voice.state.muted).toBe(true);
+    failOnReadyMute = true;
+    h.ready();
+    await flush();
+
+    expect(h.isClosed()).toBe(true);
+    expect(h.voice.state.phase).toBe("error");
+    expect(h.voice.state.muted).toBe(false);
+    expect(captureReleased).toHaveBeenCalledTimes(1);
+  });
+
+  it("completes peer close and capture release even when native mute() and subscriber throw during teardown", async () => {
+    const captureReleased = vi.fn();
+    let throwOnMute = false;
     let throwOnChanged = false;
     const h = harness({
       captureReleased,
-      muteThrows: true,
+      muteThrows: () => throwOnMute,
       changedThrows: () => throwOnChanged,
     });
 
     await h.voice.start();
     h.ready();
 
-    // Runtime mute() must not throw when native mute fails.
-    expect(() => h.voice.mute(true)).not.toThrow();
-
     // Teardown must still close the peer and notify captureReleased even if mute and changed throw.
+    throwOnMute = true;
     throwOnChanged = true;
     await expect(h.voice.stop(undefined, { waitForRemote: false })).resolves.toBeUndefined();
     expect(h.isClosed()).toBe(true);
     expect(captureReleased).toHaveBeenCalledTimes(1);
+  });
+
+  it("aborts the AbortSignal passed to io.peer() immediately when stop() runs during acquisition", async () => {
+    let observedSignal: AbortSignal | undefined;
+    const h = harness({
+      peerFactory: (_defaultPeer, signal) => {
+        observedSignal = signal;
+        return new Promise<VoicePeer>((_resolve, reject) => {
+          signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+        });
+      },
+    });
+
+    const startP = h.voice.start();
+    await flush();
+    expect(observedSignal).toBeDefined();
+    expect(observedSignal?.aborted).toBe(false);
+
+    await h.voice.stop(undefined, { waitForRemote: false });
+    await startP;
+    expect(observedSignal?.aborted).toBe(true);
   });
 });

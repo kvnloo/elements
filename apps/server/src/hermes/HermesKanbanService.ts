@@ -38,6 +38,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
+import { isActiveRun } from "../orchestration-v2/CommandPolicy.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import { forkParked } from "../serverActivation.ts";
@@ -68,11 +69,10 @@ import {
   parseAskContractQuoteSha,
   priorityForAsk,
   quoteBlock,
-  readAskReviewReceipt,
+  readAskReviewReceiptResult,
   readHermesKanbanCardByIdResult,
   readHermesKanbanCardByKeyResult,
   readHermesKanbanCardsByPrefixResult,
-  readHermesKanbanComments,
   readHermesKanbanCommentsResult,
   readLatestChangesRequestedEventResult,
   readReviewRequestedEventsResult,
@@ -87,7 +87,10 @@ import {
   threadIdFromAskKey,
   validateAskReviewScript,
   type HermesAskClause,
+  type HermesAskReviewReceipt,
+  type HermesChangesRequestedEvent,
   type HermesKanbanCardRow,
+  type HermesReviewIdentityFields,
   type HermesReviewRequestedEvent,
 } from "./hermesKanbanState.ts";
 
@@ -115,14 +118,26 @@ const PendingBridgeBounce = Schema.Struct({
   runId: Schema.String,
   userMessageId: Schema.optional(Schema.String),
   cardId: Schema.optional(Schema.String),
+  board: Schema.optional(Schema.String),
 });
 type PendingBridgeBounce = typeof PendingBridgeBounce.Type;
 
 const ReviewDispatchRetryState = Schema.Struct({
   retryAttempt: Schema.Finite,
   attempts: Schema.Finite,
+  baseCommandId: Schema.optional(Schema.String),
+  exhausted: Schema.optional(Schema.Boolean),
+  ambiguousFinal: Schema.optional(Schema.Boolean),
+  originRunId: Schema.optional(Schema.String),
+  escalationReason: Schema.optional(Schema.String),
 });
 type ReviewDispatchRetryState = typeof ReviewDispatchRetryState.Type;
+
+const SubmittedOriginState = Schema.Struct({
+  runId: Schema.String,
+  submissionEventId: Schema.Finite,
+});
+type SubmittedOriginState = typeof SubmittedOriginState.Type;
 
 const ThreadBridgeRecord = Schema.Struct({
   cardId: Schema.String,
@@ -140,13 +155,15 @@ const ThreadBridgeRecord = Schema.Struct({
   deliveredReviewReceipts: Schema.Array(Schema.String),
   reviewSubmissionByKey: Schema.optional(Schema.Record(Schema.String, Schema.Finite)),
   reviewRetryByKey: Schema.optional(Schema.Record(Schema.String, ReviewDispatchRetryState)),
+  reviewWatermarkByCard: Schema.optional(Schema.Record(Schema.String, Schema.Finite)),
+  lastSubmittedOriginByCard: Schema.optional(Schema.Record(Schema.String, SubmittedOriginState)),
   reviewBounceCount: Schema.Finite,
   reviewBounceCountByCard: Schema.optional(Schema.Record(Schema.String, Schema.Finite)),
 });
 type ThreadBridgeRecord = typeof ThreadBridgeRecord.Type;
 
 const PersistedBridgeState = Schema.Struct({
-  version: Schema.Literal(1),
+  version: Schema.Literals([1, 2]),
   threads: Schema.Record(Schema.String, ThreadBridgeRecord),
 });
 type PersistedBridgeState = typeof PersistedBridgeState.Type;
@@ -161,17 +178,64 @@ class HermesKanbanCliError extends Schema.TaggedError<
   detail: Schema.String,
 }) {}
 
-const EMPTY_STATE: PersistedBridgeState = { version: 1, threads: {} };
+const EMPTY_STATE: PersistedBridgeState = { version: 2, threads: {} };
+
+function isBusyRun(run: OrchestrationV2Run): boolean {
+  return isActiveRun(run) || run.status === "queued";
+}
+
+function cardScopeKey(board: string, cardId: string): string {
+  return `${encodeURIComponent(board)}:${encodeURIComponent(cardId)}`;
+}
+
+function isCardOwnedByThread(
+  card: HermesKanbanCardRow,
+  threadId: string,
+  options?: {
+    readonly expectedBoard?: string;
+    readonly requireT3Assignee?: boolean;
+  },
+): boolean {
+  if (options?.expectedBoard !== undefined && card.board !== options.expectedBoard) return false;
+  if (options?.requireT3Assignee !== false && card.assignee !== HERMES_KANBAN_T3_ASSIGNEE) {
+    return false;
+  }
+  return threadIdFromAskKey(card.idempotencyKey) === threadId;
+}
+
+function hasCardScopedEntry(
+  list: ReadonlyArray<string> | undefined,
+  recordBoard: string,
+  board: string,
+  cardId: string,
+): boolean {
+  if (!list || list.length === 0) return false;
+  if (list.includes(cardScopeKey(board, cardId))) return true;
+  return (board === recordBoard || board === "default") && list.includes(cardId);
+}
 
 function sealDeliveredReviewKeysForCard(
   deliveredReceipts: ReadonlyArray<string>,
+  recordBoard: string,
+  board: string,
   cardId: string,
 ): ReadonlyArray<string> {
-  const receiptPrefix = `receipt:${cardId}:`;
-  const eventPrefix = `event:${cardId}:`;
+  const encBoard = encodeURIComponent(board);
+  const encCard = encodeURIComponent(cardId);
+  const v2ReceiptPrefix = `receipt:v2:${encBoard}:${encCard}:`;
+  const v2EventPrefix = `event:v2:${encBoard}:${encCard}:`;
+  const matchLegacy = board === recordBoard || board === "default";
+  const legacyReceiptPrefix = `receipt:${cardId}:`;
+  const legacyEventPrefix = `event:${cardId}:`;
   let next = deliveredReceipts;
   for (const key of deliveredReceipts) {
-    if (!key.startsWith(receiptPrefix) && !key.startsWith(eventPrefix)) continue;
+    const matchesV2 = key.startsWith(v2ReceiptPrefix) || key.startsWith(v2EventPrefix);
+    const matchesLegacy =
+      matchLegacy &&
+      !key.startsWith("receipt:v2:") &&
+      !key.startsWith("event:v2:") &&
+      (key.startsWith(legacyReceiptPrefix) || key.startsWith(legacyEventPrefix));
+    if (!matchesV2 && !matchesLegacy) continue;
     next = appendBounded(next, `paired:${key}`, MAX_RECEIPT_IDS);
   }
   return next;
@@ -191,30 +255,211 @@ function pruneReviewSubmissionMap(
 
 function submissionIdForEvent(
   events: ReadonlyArray<HermesReviewRequestedEvent>,
-  eventId: number,
+  event: HermesChangesRequestedEvent,
 ): number {
+  if (event.submissionId !== null) {
+    for (let i = events.length - 1; i >= 0; i -= 1) {
+      const candidate = events[i]!;
+      if (candidate.eventId < event.eventId && candidate.submissionId === event.submissionId) {
+        return candidate.eventId;
+      }
+    }
+  }
+  if (event.runId !== null) {
+    for (let i = events.length - 1; i >= 0; i -= 1) {
+      const candidate = events[i]!;
+      if (candidate.eventId < event.eventId && candidate.runId === event.runId) {
+        return candidate.eventId;
+      }
+    }
+  }
   let latest = 0;
-  for (const event of events) {
-    if (event.eventId < eventId) latest = event.eventId;
-    else break;
+  for (const candidate of events) {
+    if (candidate.eventId >= event.eventId) break;
+    if (
+      event.submissionId !== null &&
+      candidate.submissionId !== null &&
+      event.submissionId !== candidate.submissionId
+    ) {
+      continue;
+    }
+    if (event.runId !== null && candidate.runId !== null && event.runId !== candidate.runId) {
+      continue;
+    }
+    latest = candidate.eventId;
   }
   return latest;
 }
 
 function submissionIdForReceipt(
   events: ReadonlyArray<HermesReviewRequestedEvent>,
-  receiptAt: number,
+  receipt: HermesAskReviewReceipt,
 ): number {
+  if (receipt.submissionId !== null) {
+    for (let i = events.length - 1; i >= 0; i -= 1) {
+      if (events[i]!.submissionId === receipt.submissionId) {
+        return events[i]!.eventId;
+      }
+    }
+  }
+  if (receipt.runId !== null) {
+    for (let i = events.length - 1; i >= 0; i -= 1) {
+      if (events[i]!.runId === receipt.runId) {
+        return events[i]!.eventId;
+      }
+    }
+  }
   let latest = 0;
-  for (const event of events) {
-    if (event.createdAt <= receiptAt) latest = event.eventId;
-    else break;
+  for (const candidate of events) {
+    if (candidate.createdAt > receipt.at) break;
+    if (
+      receipt.submissionId !== null &&
+      candidate.submissionId !== null &&
+      receipt.submissionId !== candidate.submissionId
+    ) {
+      continue;
+    }
+    if (receipt.runId !== null && candidate.runId !== null && receipt.runId !== candidate.runId) {
+      continue;
+    }
+    latest = candidate.eventId;
   }
   return latest;
 }
 
-function runIdsCompatible(left: string | null, right: string | null): boolean {
-  return left === null || right === null || left === right;
+function reviewIdentitiesCompatible(
+  left: HermesReviewIdentityFields,
+  right: HermesReviewIdentityFields,
+): boolean {
+  if (
+    left.submissionId !== null &&
+    right.submissionId !== null &&
+    left.submissionId !== right.submissionId
+  ) {
+    return false;
+  }
+  if (left.runId !== null && right.runId !== null && left.runId !== right.runId) {
+    return false;
+  }
+  if (
+    left.reviewRunId !== null &&
+    right.reviewRunId !== null &&
+    left.reviewRunId !== right.reviewRunId
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function reviewIdentitiesShareAuthoritativeMatch(
+  left: HermesReviewIdentityFields,
+  right: HermesReviewIdentityFields,
+): boolean {
+  return (
+    (left.submissionId !== null && left.submissionId === right.submissionId) ||
+    (left.runId !== null && left.runId === right.runId) ||
+    (left.reviewRunId !== null && left.reviewRunId === right.reviewRunId)
+  );
+}
+
+function formatReviewFailBulletLines(problems: ReadonlyArray<string>): string {
+  return problems.length > 0
+    ? problems.map((problem) => `- ${problem}`).join("\n")
+    : "- Reviewer recorded failure without itemized problem strings; inspect the card comments.";
+}
+
+function doesProjectedMessageMatchReceipt(
+  message: OrchestrationV2ConversationMessage,
+  cardId: string,
+  reviewer: string,
+  problems: ReadonlyArray<string>,
+): boolean {
+  const header = `[Hermes Kanban review FAIL: ${cardId} by ${reviewer}]`;
+  const itemsBlock = `Independent verification failed on these contract items:\n${formatReviewFailBulletLines(problems)}`;
+  return message.text.includes(header) && message.text.includes(itemsBlock);
+}
+
+function computeReceiptContentHashV2(receipt: HermesAskReviewReceipt): string {
+  return sha256Hex(
+    [
+      receipt.board,
+      receipt.card,
+      String(receipt.at),
+      receipt.body_sha,
+      receipt.submissionId ?? "",
+      receipt.runId ?? "",
+      receipt.reviewRunId ?? "",
+      receipt.reviewer,
+      receipt.owner ?? "",
+      String(receipt.problems.length),
+      ...receipt.problems,
+    ]
+      .map((part) => `${part.length}:${part}`)
+      .join("|"),
+  ).slice(0, 16);
+}
+
+function computeLegacyReceiptIdentity(receipt: HermesAskReviewReceipt): {
+  readonly hashC: string;
+  readonly keyC: string;
+  readonly keyB: string | null;
+  readonly keyA: string;
+  readonly msgIdC: string;
+  readonly msgIdTimestamp: string;
+} {
+  const legacyRunId = receipt.runId ?? receipt.submissionId ?? receipt.reviewRunId;
+  const hashC = sha256Hex(
+    [
+      receipt.card,
+      String(receipt.at),
+      receipt.body_sha,
+      legacyRunId ?? "",
+      receipt.reviewer,
+      String(receipt.problems.length),
+      ...receipt.problems,
+    ]
+      .map((part) => `${part.length}:${part}`)
+      .join("|"),
+  ).slice(0, 16);
+  const keyA = `receipt:${receipt.card}:${receipt.at}:${receipt.body_sha}`;
+  const keyB =
+    legacyRunId !== null
+      ? `receipt:${receipt.card}:${receipt.at}:${receipt.body_sha}:${legacyRunId}`
+      : null;
+  const keyC = `receipt:${receipt.card}:${receipt.at}:${hashC}`;
+  return {
+    hashC,
+    keyC,
+    keyB,
+    keyA,
+    msgIdC: `${REVIEW_FAIL_BOUNCE_PREFIX}${receipt.card}:r-${receipt.at}-${hashC}`,
+    msgIdTimestamp: `${REVIEW_FAIL_BOUNCE_PREFIX}${receipt.card}:r-${receipt.at}`,
+  };
+}
+
+function migrateLegacyDeliveredKey(
+  deliveredReceipts: ReadonlyArray<string>,
+  reviewSubmissionByKey: Record<string, number>,
+  legacyKey: string,
+  canonicalKey: string,
+): ReadonlyArray<string> {
+  const legacyPairedKey = `paired:${legacyKey}`;
+  const canonicalPairedKey = `paired:${canonicalKey}`;
+  const hadPaired = deliveredReceipts.includes(legacyPairedKey);
+  let next: ReadonlyArray<string> = deliveredReceipts.filter(
+    (k) => k !== legacyKey && k !== legacyPairedKey,
+  );
+  next = appendBounded(next, canonicalKey, MAX_RECEIPT_IDS);
+  if (hadPaired) {
+    next = appendBounded(next, canonicalPairedKey, MAX_RECEIPT_IDS);
+  }
+  if (reviewSubmissionByKey[legacyKey] !== undefined) {
+    if (reviewSubmissionByKey[canonicalKey] === undefined) {
+      reviewSubmissionByKey[canonicalKey] = reviewSubmissionByKey[legacyKey]!;
+    }
+    delete reviewSubmissionByKey[legacyKey];
+  }
+  return next;
 }
 
 type DispatchOutcome =
@@ -300,9 +545,47 @@ function markBounceDelivered(
         : record.shallowBouncedMessageIds,
     closeoutBouncedCardIds:
       bounce.kind === "closeout" && bounce.cardId
-        ? appendBounded(record.closeoutBouncedCardIds ?? [], bounce.cardId, MAX_HISTORY_IDS)
+        ? appendBounded(
+            record.closeoutBouncedCardIds ?? [],
+            cardScopeKey(bounce.board ?? record.board, bounce.cardId),
+            MAX_HISTORY_IDS,
+          )
         : (record.closeoutBouncedCardIds ?? []),
   };
+}
+
+function switchRecordCardBounceState(
+  existing: ThreadBridgeRecord | undefined,
+  nextBoard: string,
+  nextCardId: string,
+): {
+  readonly reviewBounceCount: number;
+  readonly reviewBounceCountByCard: Record<string, number>;
+} {
+  const byCard: Record<string, number> = { ...existing?.reviewBounceCountByCard };
+  if (existing && existing.cardId) {
+    const existingScope = cardScopeKey(existing.board, existing.cardId);
+    if (typeof byCard[existingScope] !== "number") {
+      byCard[existingScope] = bounceCountForCard(existing, existing.board, existing.cardId, byCard);
+    }
+  }
+  if (!nextCardId) {
+    return { reviewBounceCount: 0, reviewBounceCountByCard: byCard };
+  }
+  const nextScope = cardScopeKey(nextBoard, nextCardId);
+  let nextCount = 0;
+  if (typeof byCard[nextScope] === "number") {
+    nextCount = byCard[nextScope]!;
+  } else if (
+    existing &&
+    (nextBoard === existing.board || nextBoard === "default") &&
+    typeof byCard[nextCardId] === "number"
+  ) {
+    nextCount = byCard[nextCardId]!;
+  } else if (existing && existing.cardId === nextCardId && existing.board === nextBoard) {
+    nextCount = existing.reviewBounceCount;
+  }
+  return { reviewBounceCount: nextCount, reviewBounceCountByCard: byCard };
 }
 
 function mergeThreadBridgeRecord(
@@ -319,6 +602,11 @@ function mergeThreadBridgeRecord(
   const ingestedMessageIds = next.ingestedMessageId
     ? appendBounded(existing?.ingestedMessageIds ?? [], next.ingestedMessageId, MAX_HISTORY_IDS)
     : (existing?.ingestedMessageIds ?? []);
+  const { reviewBounceCount, reviewBounceCountByCard } = switchRecordCardBounceState(
+    existing,
+    next.board,
+    next.cardId,
+  );
   return {
     ...existing,
     cardId: next.cardId,
@@ -336,8 +624,10 @@ function mergeThreadBridgeRecord(
     deliveredReviewReceipts: existing?.deliveredReviewReceipts ?? [],
     reviewSubmissionByKey: existing?.reviewSubmissionByKey ?? {},
     reviewRetryByKey: existing?.reviewRetryByKey ?? {},
-    reviewBounceCount: existing?.reviewBounceCount ?? 0,
-    reviewBounceCountByCard: existing?.reviewBounceCountByCard ?? {},
+    reviewWatermarkByCard: existing?.reviewWatermarkByCard ?? {},
+    lastSubmittedOriginByCard: existing?.lastSubmittedOriginByCard ?? {},
+    reviewBounceCount,
+    reviewBounceCountByCard,
   };
 }
 
@@ -440,10 +730,20 @@ function recordFromBoardCard(card: HermesKanbanCardRow, threadId: string): Threa
   });
 }
 
-function bounceCountForCard(record: ThreadBridgeRecord, cardId: string): number {
-  const byCard = record.reviewBounceCountByCard?.[cardId];
-  if (typeof byCard === "number") return byCard;
-  return record.cardId === cardId ? record.reviewBounceCount : 0;
+function bounceCountForCard(
+  record: ThreadBridgeRecord,
+  board: string,
+  cardId: string,
+  bounceMapOverride?: Readonly<Record<string, number>>,
+): number {
+  const map = bounceMapOverride ?? record.reviewBounceCountByCard;
+  const scoped = map?.[cardScopeKey(board, cardId)];
+  if (typeof scoped === "number") return scoped;
+  if (board === record.board || board === "default") {
+    const legacy = map?.[cardId];
+    if (typeof legacy === "number") return legacy;
+  }
+  return record.cardId === cardId && record.board === board ? record.reviewBounceCount : 0;
 }
 
 interface HermesKanbanServiceShape {
@@ -490,8 +790,9 @@ const make = Effect.gen(function* () {
   const persistState = Effect.fn("HermesKanbanService.persistState")(function* (
     next: PersistedBridgeState,
   ) {
-    yield* Ref.set(stateRef, next);
-    yield* encodeBridgeState(next).pipe(
+    const normalized: PersistedBridgeState = { version: 2, threads: next.threads };
+    yield* Ref.set(stateRef, normalized);
+    yield* encodeBridgeState(normalized).pipe(
       Effect.flatMap((contents) =>
         writeFileStringAtomically({
           filePath: statePath,
@@ -602,7 +903,7 @@ const make = Effect.gen(function* () {
         readonly cards: ReadonlyArray<HermesKanbanCardRow>;
       }
     | { readonly ok: false; readonly error: string } => {
-    const cardsById = new Map<string, HermesKanbanCardRow>();
+    const cardsByScope = new Map<string, HermesKanbanCardRow>();
     const prefix = kanbanIdempotencyKeyForThread(threadId);
     const prefixResult = readHermesKanbanCardsByPrefixResult(kanbanHome, prefix);
     if (!prefixResult.ok) {
@@ -611,41 +912,59 @@ const make = Effect.gen(function* () {
     for (const candidate of prefixResult.cards) {
       if (
         !isTerminalKanbanStatus(candidate.status) &&
-        candidate.assignee === HERMES_KANBAN_T3_ASSIGNEE &&
-        threadIdFromAskKey(candidate.idempotencyKey) === threadId
+        isCardOwnedByThread(candidate, threadId, {
+          requireT3Assignee: candidate.status !== "review",
+        })
       ) {
-        cardsById.set(candidate.id, candidate);
+        cardsByScope.set(cardScopeKey(candidate.board, candidate.id), candidate);
       }
     }
-    if (existing?.cardId && !cardsById.has(existing.cardId)) {
-      const byId = readHermesKanbanCardByIdResult(kanbanHome, existing.cardId);
+    const existingScope = existing?.cardId
+      ? cardScopeKey(existing.board, existing.cardId)
+      : undefined;
+    if (existing?.cardId && existingScope && !cardsByScope.has(existingScope)) {
+      const byId = readHermesKanbanCardByIdResult(kanbanHome, existing.cardId, existing.board);
       if (!byId.ok) {
         return { ok: false, error: byId.error };
       }
       if (
         byId.card !== null &&
         !isTerminalKanbanStatus(byId.card.status) &&
-        byId.card.assignee === HERMES_KANBAN_T3_ASSIGNEE &&
-        threadIdFromAskKey(byId.card.idempotencyKey) === threadId
+        isCardOwnedByThread(byId.card, threadId, {
+          expectedBoard: existing.board,
+          requireT3Assignee: byId.card.status !== "review",
+        })
       ) {
-        cardsById.set(byId.card.id, byId.card);
+        cardsByScope.set(cardScopeKey(byId.card.board, byId.card.id), byId.card);
       }
     }
-    const cards = [...cardsById.values()].sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0));
+    const cards = [...cardsByScope.values()].sort(
+      (a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0),
+    );
     const newest = cards[0];
     if (!newest) {
       return { ok: true, record: existing, cards: [] };
     }
-    const nextRecord: ThreadBridgeRecord = existing
-      ? {
-          ...existing,
-          cardId: cardsById.has(existing.cardId) ? existing.cardId : newest.id,
-          board: cardsById.has(existing.cardId) ? existing.board : newest.board,
-          idempotencyKey: cardsById.has(existing.cardId)
-            ? existing.idempotencyKey
-            : (newest.idempotencyKey ?? prefix),
-        }
-      : recordFromBoardCard(newest, threadId);
+    if (!existing) {
+      return { ok: true, record: recordFromBoardCard(newest, threadId), cards };
+    }
+    const keepExistingCard = existingScope !== undefined && cardsByScope.has(existingScope);
+    if (keepExistingCard) {
+      return { ok: true, record: existing, cards };
+    }
+    const { reviewBounceCount, reviewBounceCountByCard } = switchRecordCardBounceState(
+      existing,
+      newest.board,
+      newest.id,
+    );
+    const nextRecord: ThreadBridgeRecord = {
+      ...existing,
+      cardId: newest.id,
+      board: newest.board,
+      idempotencyKey: newest.idempotencyKey ?? prefix,
+      reviewBounceCount,
+      reviewBounceCountByCard,
+    };
     return { ok: true, record: nextRecord, cards };
   };
 
@@ -836,7 +1155,11 @@ const make = Effect.gen(function* () {
       if (created === null) return;
 
       const cardId = created.id;
-      const liveAfterCreateRes = readHermesKanbanCardByIdResult(runtime.kanbanHome, cardId);
+      const liveAfterCreateRes = readHermesKanbanCardByIdResult(
+        runtime.kanbanHome,
+        cardId,
+        "default",
+      );
       const liveAfterCreate = liveAfterCreateRes.ok ? liveAfterCreateRes.card : null;
       // Real `hermes kanban create --json` never emits `reused: true`; detect reuse from actual SQLite state.
       const actuallyReused =
@@ -1050,7 +1373,7 @@ const make = Effect.gen(function* () {
                   ...active,
                   droppedCardIds: appendBounded(
                     active.droppedCardIds ?? [],
-                    dropTarget.id,
+                    cardScopeKey(dropTarget.board, dropTarget.id),
                     MAX_HISTORY_IDS,
                   ),
                   ingestedMessageIds: appendBounded(
@@ -1273,9 +1596,7 @@ const make = Effect.gen(function* () {
         if (!isHuman && !isShallowBounce && !isCloseoutBounce && !isReviewFailBounce) return;
 
         const hasQueuedRuns = runs.some(
-          (candidate) =>
-            candidate.id !== run.id &&
-            (candidate.status === "queued" || candidate.status === "running"),
+          (candidate) => candidate.id !== run.id && isBusyRun(candidate),
         );
         const hasPendingRuntimeRequest = runtimeRequests.some((req) => req.status === "pending");
         if (hasQueuedRuns || hasPendingRuntimeRequest) return;
@@ -1319,7 +1640,8 @@ const make = Effect.gen(function* () {
           if (decision.triggered) {
             const openLookup = findLiveOpenCardsForThread(runtime.kanbanHome, run.threadId, record);
             const openCard = openLookup.ok ? openLookup.cards[0] : undefined;
-            const activeCardId = openCard?.id ?? record?.cardId ?? "";
+            const activeCardId = openLookup.ok ? (openCard?.id ?? "") : (record?.cardId ?? "");
+            const activeCardBoard = openLookup.ok ? openCard?.board : record?.board;
             const cardNote = activeCardId ? ` (Hermes Kanban card ${activeCardId})` : "";
             const submitHint = activeCardId
               ? ` Record \`ITEM <n> DONE: <evidence>\` comments on ${activeCardId} and submit with \`python3 ${runtime.askReviewScript ?? "/Users/kvn/workspace/repos/home/tools/ask_review.py"} submit ${activeCardId}\`.`
@@ -1342,7 +1664,12 @@ const make = Effect.gen(function* () {
               text: bounceText,
               runId: run.id,
               userMessageId: run.userMessageId,
-              ...(activeCardId ? { cardId: activeCardId } : {}),
+              ...(activeCardId
+                ? {
+                    cardId: activeCardId,
+                    ...(activeCardBoard ? { board: activeCardBoard } : {}),
+                  }
+                : {}),
             };
             const baseRecord: ThreadBridgeRecord =
               record ??
@@ -1405,10 +1732,23 @@ const make = Effect.gen(function* () {
         let deliveredReviewReceipts = baseRecord.deliveredReviewReceipts;
         let reviewSubmissionByKey: Readonly<Record<string, number>> =
           baseRecord.reviewSubmissionByKey ?? {};
+        const reviewWatermarkByCard: Record<string, number> = {
+          ...baseRecord.reviewWatermarkByCard,
+        };
+        const lastSubmittedOriginByCard: Record<string, SubmittedOriginState> = {
+          ...baseRecord.lastSubmittedOriginByCard,
+        };
         let anySubmitted = false;
-        const droppedIds = new Set(baseRecord.droppedCardIds ?? []);
         const readyCards = openLookup.cards.filter(
-          (candidate) => candidate.status === "ready" && !droppedIds.has(candidate.id),
+          (candidate) =>
+            candidate.status === "ready" &&
+            candidate.assignee === HERMES_KANBAN_T3_ASSIGNEE &&
+            !hasCardScopedEntry(
+              baseRecord.droppedCardIds,
+              baseRecord.board,
+              candidate.board,
+              candidate.id,
+            ),
         );
         if (readyCards.length === 0) return;
 
@@ -1431,19 +1771,24 @@ const make = Effect.gen(function* () {
                 key: liveCard.idempotencyKey ?? baseRecord.idempotencyKey,
                 tsMs: (liveCard.createdAt ?? Math.floor(nowMs / 1000)) * 1000,
               });
-              const refreshed = readHermesKanbanCardByIdResult(runtime.kanbanHome, liveCard.id);
+              const refreshed = readHermesKanbanCardByIdResult(
+                runtime.kanbanHome,
+                liveCard.id,
+                liveCard.board,
+              );
               if (refreshed.ok && refreshed.card !== null) liveCard = refreshed.card;
             }
           }
 
-          const comments = readHermesKanbanComments(
+          const commentsRes = readHermesKanbanCommentsResult(
             runtime.kanbanHome,
             liveCard.board,
             liveCard.id,
           );
+          if (!commentsRes.ok) continue;
           const { total, unverifiedItems } = findUnverifiedContractItems(
             liveCard.body,
-            comments,
+            commentsRes.comments,
             HERMES_KANBAN_T3_ASSIGNEE,
           );
           if (total === 0) continue;
@@ -1480,23 +1825,52 @@ const make = Effect.gen(function* () {
               );
               deliveredReviewReceipts = sealDeliveredReviewKeysForCard(
                 deliveredReviewReceipts,
+                baseRecord.board,
+                liveCard.board,
                 liveCard.id,
               );
               reviewSubmissionByKey = pruneReviewSubmissionMap(
                 reviewSubmissionByKey,
                 deliveredReviewReceipts,
               );
+              const submittedReqRes = readReviewRequestedEventsResult(
+                runtime.kanbanHome,
+                liveCard.board,
+                liveCard.id,
+              );
+              const submittedEventId = submittedReqRes.ok
+                ? (submittedReqRes.events.at(-1)?.eventId ?? 0)
+                : 0;
+              const submittedScope = cardScopeKey(liveCard.board, liveCard.id);
+              lastSubmittedOriginByCard[submittedScope] = {
+                runId: run.id,
+                submissionEventId: submittedEventId,
+              };
+              if (submittedEventId > 0) {
+                reviewWatermarkByCard[submittedScope] = Math.max(
+                  reviewWatermarkByCard[submittedScope] ?? 0,
+                  submittedEventId,
+                );
+              }
               anySubmitted = true;
             }
             continue;
           }
 
           const hasPendingCloseoutForCard = (baseRecord.pendingBounces ?? []).some(
-            (bounce) => bounce.kind === "closeout" && bounce.cardId === liveCard.id,
+            (bounce) =>
+              bounce.kind === "closeout" &&
+              bounce.cardId === liveCard.id &&
+              (bounce.board === undefined || bounce.board === liveCard.board),
           );
           if (
             unverifiedTarget === null &&
-            !(baseRecord.closeoutBouncedCardIds ?? []).includes(liveCard.id) &&
+            !hasCardScopedEntry(
+              baseRecord.closeoutBouncedCardIds,
+              baseRecord.board,
+              liveCard.board,
+              liveCard.id,
+            ) &&
             !hasPendingCloseoutForCard
           ) {
             unverifiedTarget = { card: liveCard, total, unverifiedItems };
@@ -1508,6 +1882,8 @@ const make = Effect.gen(function* () {
               ...baseRecord,
               deliveredReviewReceipts,
               reviewSubmissionByKey,
+              reviewWatermarkByCard,
+              lastSubmittedOriginByCard,
             }
           : baseRecord;
 
@@ -1568,7 +1944,10 @@ const make = Effect.gen(function* () {
           "If any clause is genuinely blocked on Kevin, stop and state the exact blocker.",
         ].join("\n");
 
-        const closeoutBaseCommandId = `${CLOSEOUT_BOUNCE_PREFIX}${run.threadId}:${liveCard.id}`;
+        const closeoutBaseCommandId =
+          liveCard.board === "default"
+            ? `${CLOSEOUT_BOUNCE_PREFIX}${run.threadId}:${liveCard.id}`
+            : `${CLOSEOUT_BOUNCE_PREFIX}${run.threadId}:${encodeURIComponent(liveCard.board)}:${encodeURIComponent(liveCard.id)}`;
         const pendingCloseout: PendingBridgeBounce = {
           kind: "closeout",
           commandId: closeoutBaseCommandId,
@@ -1579,6 +1958,7 @@ const make = Effect.gen(function* () {
           text: closeoutText,
           runId: run.id,
           cardId: liveCard.id,
+          board: liveCard.board,
         };
         const queuedRecord: ThreadBridgeRecord = {
           ...activeRecord,
@@ -1767,6 +2147,8 @@ const make = Effect.gen(function* () {
       readonly problems: ReadonlyArray<string>;
       readonly uniqueTag: string;
       readonly alternateMessageIds?: ReadonlyArray<string>;
+      readonly legacyContentMatchMessageIds?: ReadonlyArray<string>;
+      readonly originRunId?: string | null;
       readonly reviewScript: string | null;
       readonly retryState?: ReviewDispatchRetryState;
     },
@@ -1778,9 +2160,58 @@ const make = Effect.gen(function* () {
           ProjectionStoreThreadNotFoundError: () => Effect.succeed(null),
         }),
       );
-    if (loaded === null) return { kind: "unreachable" as const };
+    const reviewMessageId = `${REVIEW_FAIL_BOUNCE_PREFIX}${encodeURIComponent(input.card)}:${input.uniqueTag}`;
+    const baseCommandId = input.retryState?.baseCommandId ?? reviewMessageId;
+    const effectiveOriginRunId = input.originRunId ?? input.retryState?.originRunId ?? null;
+    const currentAttempts = input.retryState?.attempts ?? 0;
+    const currentRetryAttempt = input.retryState?.retryAttempt ?? 0;
+
+    if (loaded === null) {
+      return {
+        kind: "unreachable" as const,
+        ...(input.retryState
+          ? {
+              retryState: {
+                ...input.retryState,
+                baseCommandId,
+                exhausted: true,
+                ...(effectiveOriginRunId ? { originRunId: effectiveOriginRunId } : {}),
+              },
+            }
+          : {}),
+      };
+    }
 
     const { thread, messages, runs, runtimeRequests } = loaded;
+    const altMessageIds = input.alternateMessageIds ?? [];
+    const legacyContentIds = input.legacyContentMatchMessageIds ?? [];
+    const matchesProjectedReviewMessage = (
+      candidateMessages: ReadonlyArray<OrchestrationV2ConversationMessage>,
+    ): boolean =>
+      candidateMessages.some(
+        (message) =>
+          message.id === reviewMessageId ||
+          message.id === baseCommandId ||
+          altMessageIds.includes(message.id) ||
+          (legacyContentIds.includes(message.id) &&
+            doesProjectedMessageMatchReceipt(message, input.card, input.reviewer, input.problems)),
+      );
+
+    if (matchesProjectedReviewMessage(messages)) {
+      return { kind: "delivered" as const };
+    }
+
+    if (effectiveOriginRunId !== null) {
+      const originRun = runs.find((candidate) => candidate.id === effectiveOriginRunId);
+      if (
+        originRun === undefined ||
+        originRun.status === "cancelled" ||
+        originRun.status === "rolled_back"
+      ) {
+        return { kind: "stale" as const };
+      }
+    }
+
     if (
       thread.deletedAt !== null ||
       thread.archivedAt !== null ||
@@ -1788,35 +2219,46 @@ const make = Effect.gen(function* () {
       thread.hermesRun != null ||
       isDelegatedAppThread(thread)
     ) {
-      return { kind: "unreachable" as const };
+      return {
+        kind: "unreachable" as const,
+        ...(input.retryState
+          ? {
+              retryState: {
+                ...input.retryState,
+                baseCommandId,
+                exhausted: true,
+                ...(effectiveOriginRunId ? { originRunId: effectiveOriginRunId } : {}),
+              },
+            }
+          : {}),
+      };
     }
 
-    const baseCommandId = `${REVIEW_FAIL_BOUNCE_PREFIX}${input.card}:${input.uniqueTag}`;
-    const reviewMessageId = baseCommandId;
-    const altMessageIds = input.alternateMessageIds ?? [];
-    if (
-      messages.some(
-        (message) => message.id === reviewMessageId || altMessageIds.includes(message.id),
-      )
-    ) {
-      return { kind: "delivered" as const };
+    if (input.retryState?.exhausted === true || currentAttempts >= MAX_PENDING_BOUNCE_ATTEMPTS) {
+      return {
+        kind: "unreachable" as const,
+        retryState: {
+          retryAttempt: currentRetryAttempt,
+          attempts: Math.max(currentAttempts, MAX_PENDING_BOUNCE_ATTEMPTS),
+          baseCommandId,
+          exhausted: true,
+          ...(input.retryState?.ambiguousFinal !== undefined
+            ? { ambiguousFinal: input.retryState.ambiguousFinal }
+            : {}),
+          ...(effectiveOriginRunId ? { originRunId: effectiveOriginRunId } : {}),
+          ...(input.retryState?.escalationReason
+            ? { escalationReason: input.retryState.escalationReason }
+            : {}),
+        },
+      };
     }
-    if (runs.some((run) => run.status === "running" || run.status === "queued")) {
+
+    if (runs.some(isBusyRun)) {
       return { kind: "busy" as const };
     }
     if (runtimeRequests.some((req) => req.status === "pending")) return { kind: "busy" as const };
 
-    const currentAttempts = input.retryState?.attempts ?? 0;
-    const currentRetryAttempt = input.retryState?.retryAttempt ?? 0;
-    if (currentAttempts >= MAX_PENDING_BOUNCE_ATTEMPTS) {
-      return { kind: "unreachable" as const };
-    }
-
-    const bulletLines =
-      input.problems.length > 0
-        ? input.problems.map((problem) => `- ${problem}`).join("\n")
-        : "- Reviewer recorded failure without itemized problem strings; inspect the card comments.";
-
+    const bulletLines = formatReviewFailBulletLines(input.problems);
     const reviewScript =
       input.reviewScript ?? "/Users/kvn/workspace/repos/home/tools/ask_review.py";
     const bounceText = [
@@ -1851,7 +2293,18 @@ const make = Effect.gen(function* () {
         commandId: commandIdForRetry(baseCommandId, activeRetryAttempt),
         error: outcome.error,
       });
-      return { kind: "unreachable" as const };
+      return {
+        kind: "unreachable" as const,
+        retryState: {
+          retryAttempt: activeRetryAttempt,
+          attempts: MAX_PENDING_BOUNCE_ATTEMPTS,
+          baseCommandId,
+          exhausted: true,
+          ambiguousFinal: false,
+          ...(effectiveOriginRunId ? { originRunId: effectiveOriginRunId } : {}),
+          escalationReason: `Review FAIL dispatch from ${input.reviewer} was permanently rejected by T3 thread ${threadId}.`,
+        },
+      };
     }
     const nextAttempts = currentAttempts + 1;
     const nextRetryAttempt =
@@ -1865,11 +2318,37 @@ const make = Effect.gen(function* () {
       error: outcome.error,
     });
     if (nextAttempts >= MAX_PENDING_BOUNCE_ATTEMPTS) {
-      return { kind: "unreachable" as const };
+      if (outcome.kind === "ambiguous") {
+        const rechecked = yield* projections
+          .getThreadRecords(threadId, ["messages"])
+          .pipe(Effect.orElseSucceed(() => null));
+        if (rechecked !== null && matchesProjectedReviewMessage(rechecked.messages)) {
+          return { kind: "delivered" as const };
+        }
+      }
+      return {
+        kind: "unreachable" as const,
+        retryState: {
+          retryAttempt: nextRetryAttempt,
+          attempts: nextAttempts,
+          baseCommandId,
+          exhausted: true,
+          ambiguousFinal: outcome.kind === "ambiguous",
+          ...(effectiveOriginRunId ? { originRunId: effectiveOriginRunId } : {}),
+          escalationReason: `Review FAIL dispatch from ${input.reviewer} failed after ${nextAttempts} attempt(s) on T3 thread ${threadId}.`,
+        },
+      };
     }
     return {
       kind: "retry" as const,
-      retryState: { retryAttempt: nextRetryAttempt, attempts: nextAttempts },
+      retryState: {
+        retryAttempt: nextRetryAttempt,
+        attempts: nextAttempts,
+        baseCommandId,
+        exhausted: false,
+        ambiguousFinal: false,
+        ...(effectiveOriginRunId ? { originRunId: effectiveOriginRunId } : {}),
+      },
     };
   });
 
@@ -1895,7 +2374,12 @@ const make = Effect.gen(function* () {
     if (
       pending.kind === "closeout" &&
       pending.cardId &&
-      (record.closeoutBouncedCardIds ?? []).includes(pending.cardId)
+      hasCardScopedEntry(
+        record.closeoutBouncedCardIds,
+        record.board,
+        pending.board ?? record.board,
+        pending.cardId,
+      )
     ) {
       return "already_delivered" as const;
     }
@@ -1903,24 +2387,41 @@ const make = Effect.gen(function* () {
       return "drop" as const;
     }
     if (pending.cardId) {
-      if ((record.droppedCardIds ?? []).includes(pending.cardId)) {
+      const cardBoard =
+        pending.board ?? (pending.cardId === record.cardId ? record.board : undefined);
+      if (
+        cardBoard !== undefined &&
+        hasCardScopedEntry(record.droppedCardIds, record.board, cardBoard, pending.cardId)
+      ) {
         return "drop" as const;
       }
-      const cardRes = readHermesKanbanCardByIdResult(runtime.kanbanHome, pending.cardId);
+      const cardRes = readHermesKanbanCardByIdResult(runtime.kanbanHome, pending.cardId, cardBoard);
       if (!cardRes.ok) return "busy" as const;
       if (
         cardRes.card === null ||
         cardRes.card.status !== "ready" ||
-        cardRes.card.assignee !== HERMES_KANBAN_T3_ASSIGNEE
+        !isCardOwnedByThread(cardRes.card, threadId, {
+          ...(cardBoard !== undefined ? { expectedBoard: cardBoard } : {}),
+          requireT3Assignee: true,
+        })
       ) {
         return "drop" as const;
       }
-      const keyThreadId = threadIdFromAskKey(cardRes.card.idempotencyKey);
       if (
-        (keyThreadId !== null && keyThreadId !== threadId) ||
-        (keyThreadId === null && record.cardId !== cardRes.card.id)
+        hasCardScopedEntry(record.droppedCardIds, record.board, cardRes.card.board, cardRes.card.id)
       ) {
         return "drop" as const;
+      }
+      if (
+        pending.kind === "closeout" &&
+        hasCardScopedEntry(
+          record.closeoutBouncedCardIds,
+          record.board,
+          cardRes.card.board,
+          cardRes.card.id,
+        )
+      ) {
+        return "already_delivered" as const;
       }
       if (pending.kind === "closeout") {
         const commentsRes = readHermesKanbanCommentsResult(
@@ -1962,7 +2463,7 @@ const make = Effect.gen(function* () {
     if (messages.some((message) => message.id === pending.messageId)) {
       return "already_delivered" as const;
     }
-    if (runs.some((run) => run.status === "running" || run.status === "queued")) {
+    if (runs.some(isBusyRun)) {
       return "busy" as const;
     }
     if (runtimeRequests.some((req) => req.status === "pending")) return "busy" as const;
@@ -2037,6 +2538,14 @@ const make = Effect.gen(function* () {
       error: outcome.error,
     });
     if (nextAttempts >= MAX_PENDING_BOUNCE_ATTEMPTS) {
+      if (outcome.kind === "ambiguous") {
+        const rechecked = yield* projections
+          .getThreadRecords(threadId, ["messages"])
+          .pipe(Effect.orElseSucceed(() => null));
+        if (rechecked !== null && rechecked.messages.some((m) => m.id === pending.messageId)) {
+          return "already_delivered" as const;
+        }
+      }
       return "drop" as const;
     }
     return {
@@ -2126,7 +2635,7 @@ const make = Effect.gen(function* () {
       );
       if (!boardRes.ok) {
         if (dirty) {
-          state = { version: 1, threads };
+          state = { version: 2, threads };
           yield* persistState(state);
         }
         yield* Effect.logWarning("Hermes Kanban review sweep skipped due to DB read error", {
@@ -2140,6 +2649,7 @@ const make = Effect.gen(function* () {
         if (isTerminalKanbanStatus(card.status)) continue;
         const resolvedTid = threadIdFromAskKey(card.idempotencyKey);
         if (!resolvedTid) continue;
+        if (card.status !== "review" && card.assignee !== HERMES_KANBAN_T3_ASSIGNEE) continue;
         if (!threads[resolvedTid]) {
           threads[resolvedTid] = recordFromBoardCard(card, resolvedTid);
           dirty = true;
@@ -2151,9 +2661,24 @@ const make = Effect.gen(function* () {
 
       for (const [threadIdRaw, record] of Object.entries(threads)) {
         const candidateCards = [...(openCardsByThread.get(threadIdRaw) ?? [])];
-        if (record.cardId && !candidateCards.some((c) => c.id === record.cardId)) {
-          const singleRes = readHermesKanbanCardByIdResult(runtime.kanbanHome, record.cardId);
-          if (singleRes.ok && singleRes.card && !isTerminalKanbanStatus(singleRes.card.status)) {
+        if (
+          record.cardId &&
+          !candidateCards.some((c) => c.board === record.board && c.id === record.cardId)
+        ) {
+          const singleRes = readHermesKanbanCardByIdResult(
+            runtime.kanbanHome,
+            record.cardId,
+            record.board,
+          );
+          if (
+            singleRes.ok &&
+            singleRes.card &&
+            !isTerminalKanbanStatus(singleRes.card.status) &&
+            isCardOwnedByThread(singleRes.card, threadIdRaw, {
+              expectedBoard: record.board,
+              requireT3Assignee: singleRes.card.status !== "review",
+            })
+          ) {
             candidateCards.push(singleRes.card);
           }
         }
@@ -2165,19 +2690,58 @@ const make = Effect.gen(function* () {
         const reviewRetryByKey: Record<string, ReviewDispatchRetryState> = {
           ...record.reviewRetryByKey,
         };
+        const reviewWatermarkByCard: Record<string, number> = {
+          ...record.reviewWatermarkByCard,
+        };
+        const lastSubmittedOriginByCard: Record<string, SubmittedOriginState> = {
+          ...record.lastSubmittedOriginByCard,
+        };
         let escalatedIds = record.escalatedCardIds ?? [];
         let reviewBounceCount = record.reviewBounceCount;
         const bounceByCard: Record<string, number> = { ...record.reviewBounceCountByCard };
         let recordDirty = false;
 
+        const buildUpdatedRecord = (): ThreadBridgeRecord => ({
+          ...record,
+          deliveredReviewReceipts: deliveredReceipts,
+          reviewSubmissionByKey: pruneReviewSubmissionMap(reviewSubmissionByKey, deliveredReceipts),
+          reviewRetryByKey,
+          reviewWatermarkByCard,
+          lastSubmittedOriginByCard,
+          escalatedCardIds: escalatedIds,
+          reviewBounceCount,
+          reviewBounceCountByCard: bounceByCard,
+        });
+
         for (const card of candidateCards) {
-          if ((record.droppedCardIds ?? []).includes(card.id)) continue;
-          // Observing a card back in review seals any prior round's keys against cross-round pairing.
+          if (hasCardScopedEntry(record.droppedCardIds, record.board, card.board, card.id)) {
+            continue;
+          }
+          const cardScope = cardScopeKey(card.board, card.id);
+          // Observing a card back in review seals any prior round's keys against cross-round pairing
+          // and advances the persisted submission watermark.
           if (card.status === "review") {
-            const sealed = sealDeliveredReviewKeysForCard(deliveredReceipts, card.id);
+            const sealed = sealDeliveredReviewKeysForCard(
+              deliveredReceipts,
+              record.board,
+              card.board,
+              card.id,
+            );
             if (sealed !== deliveredReceipts) {
               deliveredReceipts = sealed;
               recordDirty = true;
+            }
+            const reviewReqInReview = readReviewRequestedEventsResult(
+              runtime.kanbanHome,
+              card.board,
+              card.id,
+            );
+            if (reviewReqInReview.ok) {
+              const latestReqId = reviewReqInReview.events.at(-1)?.eventId ?? 0;
+              if (latestReqId > (reviewWatermarkByCard[cardScope] ?? 0)) {
+                reviewWatermarkByCard[cardScope] = latestReqId;
+                recordDirty = true;
+              }
             }
             continue;
           }
@@ -2190,8 +2754,7 @@ const make = Effect.gen(function* () {
           }
           if (dispatchedThreadIds.has(threadIdRaw)) continue;
 
-          const receipt = readAskReviewReceipt(runtime.intakeStateDir, card.id);
-          const failReceipt = receipt !== null && receipt.verdict === "fail" ? receipt : null;
+          const receiptRes = readAskReviewReceiptResult(runtime.intakeStateDir, card.id);
           const changeEventRes = readLatestChangesRequestedEventResult(
             runtime.kanbanHome,
             card.board,
@@ -2202,60 +2765,285 @@ const make = Effect.gen(function* () {
             card.board,
             card.id,
           );
-          if (!changeEventRes.ok || !reviewReqRes.ok) continue;
+          if (!receiptRes.ok || !changeEventRes.ok || !reviewReqRes.ok) {
+            if (!receiptRes.ok) {
+              yield* Effect.logWarning(
+                "Hermes Kanban review receipt read failed; retrying next sweep",
+                {
+                  threadId: threadIdRaw,
+                  cardId: card.id,
+                  error: receiptRes.error,
+                },
+              );
+            }
+            continue;
+          }
+          const rawReceipt = receiptRes.receipt;
+          const failReceipt =
+            rawReceipt !== null &&
+            rawReceipt.verdict === "fail" &&
+            rawReceipt.card === card.id &&
+            rawReceipt.board === card.board
+              ? rawReceipt
+              : null;
           const changeEvent = changeEventRes.event;
           const reviewReqEvents = reviewReqRes.events;
 
-          const receiptContentHash = failReceipt
-            ? sha256Hex(
-                [
-                  failReceipt.card,
-                  String(failReceipt.at),
-                  failReceipt.body_sha ?? "",
-                  failReceipt.runId ?? "",
-                  failReceipt.reviewer ?? "",
-                  String(failReceipt.problems.length),
-                  ...failReceipt.problems,
-                ]
-                  .map((part) => `${part.length}:${part}`)
-                  .join("|"),
-              ).slice(0, 16)
-            : null;
+          const encBoard = encodeURIComponent(card.board);
+          const encCard = encodeURIComponent(card.id);
+          const receiptContentHash = failReceipt ? computeReceiptContentHashV2(failReceipt) : null;
           const receiptKey =
             failReceipt && receiptContentHash
-              ? `receipt:${failReceipt.card}:${failReceipt.at}:${receiptContentHash}`
+              ? `receipt:v2:${encBoard}:${encCard}:${failReceipt.at}:${receiptContentHash}`
               : null;
-          const eventKey = changeEvent ? `event:${changeEvent.card}:${changeEvent.eventId}` : null;
+          const eventKey = changeEvent
+            ? `event:v2:${encBoard}:${encCard}:${changeEvent.eventId}`
+            : null;
           const receiptPairedKey = receiptKey ? `paired:${receiptKey}` : null;
           const eventPairedKey = eventKey ? `paired:${eventKey}` : null;
+          const receiptUniqueTag =
+            failReceipt && receiptContentHash
+              ? `${encBoard}:r-${failReceipt.at}-${receiptContentHash}`
+              : null;
+          const eventUniqueTag = changeEvent ? `${encBoard}:e-${changeEvent.eventId}` : null;
+          const receiptRetryKey = receiptUniqueTag
+            ? `${REVIEW_FAIL_BOUNCE_PREFIX}${encCard}:${receiptUniqueTag}`
+            : null;
+          const eventRetryKey = eventUniqueTag
+            ? `${REVIEW_FAIL_BOUNCE_PREFIX}${encCard}:${eventUniqueTag}`
+            : null;
 
-          const hasNewReceipt = receiptKey !== null && !deliveredReceipts.includes(receiptKey);
-          const hasNewEvent = eventKey !== null && !deliveredReceipts.includes(eventKey);
+          // Migrate legacy v1 delivered/paired/submission/retry records cleanly without replaying
+          // already-delivered receipts or blindly suppressing distinct same-second receipts.
+          const allowLegacyBoardMatch = card.board === record.board || card.board === "default";
+          const legacyEventKey = changeEvent
+            ? `event:${changeEvent.card}:${changeEvent.eventId}`
+            : null;
+          const legacyEventMsgId = changeEvent
+            ? `${REVIEW_FAIL_BOUNCE_PREFIX}${changeEvent.card}:e-${changeEvent.eventId}`
+            : null;
+          if (
+            allowLegacyBoardMatch &&
+            eventKey !== null &&
+            legacyEventKey !== null &&
+            !deliveredReceipts.includes(eventKey) &&
+            deliveredReceipts.includes(legacyEventKey)
+          ) {
+            deliveredReceipts = migrateLegacyDeliveredKey(
+              deliveredReceipts,
+              reviewSubmissionByKey,
+              legacyEventKey,
+              eventKey,
+            );
+            recordDirty = true;
+          }
+          if (
+            allowLegacyBoardMatch &&
+            eventRetryKey !== null &&
+            legacyEventMsgId !== null &&
+            reviewRetryByKey[eventRetryKey] === undefined &&
+            reviewRetryByKey[legacyEventMsgId] !== undefined
+          ) {
+            const legacyRetry = reviewRetryByKey[legacyEventMsgId]!;
+            reviewRetryByKey[eventRetryKey] = {
+              ...legacyRetry,
+              baseCommandId: legacyRetry.baseCommandId ?? legacyEventMsgId,
+            };
+            delete reviewRetryByKey[legacyEventMsgId];
+            recordDirty = true;
+          }
+
+          const legacyReceipt = failReceipt ? computeLegacyReceiptIdentity(failReceipt) : null;
+          const hasExistingV2ReceiptAtSameSecond =
+            failReceipt !== null &&
+            deliveredReceipts.some((k) =>
+              k.startsWith(`receipt:v2:${encBoard}:${encCard}:${failReceipt.at}:`),
+            );
+          if (
+            allowLegacyBoardMatch &&
+            failReceipt !== null &&
+            receiptKey !== null &&
+            legacyReceipt !== null &&
+            !deliveredReceipts.includes(receiptKey)
+          ) {
+            const matchedLegacyKeys = [
+              legacyReceipt.keyC,
+              ...(legacyReceipt.keyB ? [legacyReceipt.keyB] : []),
+              legacyReceipt.keyA,
+            ].filter((k) => deliveredReceipts.includes(k));
+            if (matchedLegacyKeys.length > 0) {
+              const projectedCheck = yield* projections
+                .getThreadRecords(ThreadId.make(threadIdRaw), ["messages"])
+                .pipe(
+                  Effect.map((loaded) => ({ ok: true as const, messages: loaded.messages })),
+                  Effect.catchTags({
+                    ProjectionStoreThreadNotFoundError: () =>
+                      Effect.succeed({
+                        ok: true as const,
+                        messages: [] as ReadonlyArray<OrchestrationV2ConversationMessage>,
+                      }),
+                  }),
+                  Effect.catchCause(() =>
+                    Effect.succeed({
+                      ok: false as const,
+                      messages: [] as ReadonlyArray<OrchestrationV2ConversationMessage>,
+                    }),
+                  ),
+                );
+              if (!projectedCheck.ok) continue;
+              const legacyMsgC = projectedCheck.messages.find((m) => m.id === legacyReceipt.msgIdC);
+              const legacyMsgTs = projectedCheck.messages.find(
+                (m) => m.id === legacyReceipt.msgIdTimestamp,
+              );
+              const hasLegacyCKey = matchedLegacyKeys.includes(legacyReceipt.keyC);
+              const canMigrate = (() => {
+                if (hasLegacyCKey) {
+                  if (legacyMsgC !== undefined) {
+                    return doesProjectedMessageMatchReceipt(
+                      legacyMsgC,
+                      failReceipt.card,
+                      failReceipt.reviewer,
+                      failReceipt.problems,
+                    );
+                  }
+                  return !hasExistingV2ReceiptAtSameSecond;
+                }
+                if (legacyMsgTs !== undefined) {
+                  return doesProjectedMessageMatchReceipt(
+                    legacyMsgTs,
+                    failReceipt.card,
+                    failReceipt.reviewer,
+                    failReceipt.problems,
+                  );
+                }
+                return !hasExistingV2ReceiptAtSameSecond;
+              })();
+              if (canMigrate) {
+                for (const legacyKey of matchedLegacyKeys) {
+                  deliveredReceipts = migrateLegacyDeliveredKey(
+                    deliveredReceipts,
+                    reviewSubmissionByKey,
+                    legacyKey,
+                    receiptKey,
+                  );
+                }
+                recordDirty = true;
+              }
+            }
+          }
+          if (
+            allowLegacyBoardMatch &&
+            receiptRetryKey !== null &&
+            legacyReceipt !== null &&
+            reviewRetryByKey[receiptRetryKey] === undefined &&
+            reviewRetryByKey[legacyReceipt.msgIdC] !== undefined
+          ) {
+            const legacyRetry = reviewRetryByKey[legacyReceipt.msgIdC]!;
+            reviewRetryByKey[receiptRetryKey] = {
+              ...legacyRetry,
+              baseCommandId: legacyRetry.baseCommandId ?? legacyReceipt.msgIdC,
+            };
+            delete reviewRetryByKey[legacyReceipt.msgIdC];
+            recordDirty = true;
+          }
+
+          let hasNewReceipt = receiptKey !== null && !deliveredReceipts.includes(receiptKey);
+          let hasNewEvent = eventKey !== null && !deliveredReceipts.includes(eventKey);
           if (!hasNewReceipt && !hasNewEvent) continue;
 
-          const latestReviewReqId = reviewReqEvents.at(-1)?.eventId ?? 0;
+          const latestReviewReq = reviewReqEvents.at(-1);
+          const latestReviewReqId = latestReviewReq?.eventId ?? 0;
           const receiptSubmissionId = failReceipt
-            ? submissionIdForReceipt(reviewReqEvents, failReceipt.at)
+            ? submissionIdForReceipt(reviewReqEvents, failReceipt)
             : 0;
           const eventSubmissionId = changeEvent
-            ? submissionIdForEvent(reviewReqEvents, changeEvent.eventId)
+            ? submissionIdForEvent(reviewReqEvents, changeEvent)
             : 0;
+          const persistedWatermark = reviewWatermarkByCard[cardScope] ?? 0;
+          const maxKnownSubmissionId = Math.max(
+            persistedWatermark,
+            latestReviewReqId,
+            receiptSubmissionId,
+            eventSubmissionId,
+          );
+
           const hasAuthoritativeSubmission =
             receiptSubmissionId > 0 && receiptSubmissionId === eventSubmissionId;
-          const hasMatchingRunId =
+          const hasAuthoritativeIdentityMatch =
             failReceipt !== null &&
             changeEvent !== null &&
-            failReceipt.runId !== null &&
-            changeEvent.runId !== null &&
-            failReceipt.runId === changeEvent.runId;
+            reviewIdentitiesShareAuthoritativeMatch(failReceipt, changeEvent);
           const sameRoundPair =
             failReceipt !== null &&
             changeEvent !== null &&
             receiptSubmissionId === eventSubmissionId &&
-            runIdsCompatible(failReceipt.runId, changeEvent.runId) &&
+            reviewIdentitiesCompatible(failReceipt, changeEvent) &&
             (hasAuthoritativeSubmission ||
-              hasMatchingRunId ||
+              hasAuthoritativeIdentityMatch ||
               Math.abs(changeEvent.createdAt - failReceipt.at) <= SAME_REVIEW_ROUND_WINDOW_S);
+
+          // Retire superseded artifacts independently of whether the newer round was already acked.
+          const receiptSupersededBySubmission =
+            failReceipt !== null &&
+            ((receiptSubmissionId > 0 && receiptSubmissionId < maxKnownSubmissionId) ||
+              (receiptSubmissionId === 0 &&
+                maxKnownSubmissionId > 0 &&
+                (latestReviewReq === undefined || failReceipt.at < latestReviewReq.createdAt)));
+          const receiptSupersededByEvent =
+            failReceipt !== null &&
+            changeEvent !== null &&
+            !sameRoundPair &&
+            (eventSubmissionId > receiptSubmissionId ||
+              (eventSubmissionId === receiptSubmissionId &&
+                changeEvent.createdAt > failReceipt.at));
+          if (
+            hasNewReceipt &&
+            receiptKey !== null &&
+            (receiptSupersededBySubmission || receiptSupersededByEvent)
+          ) {
+            deliveredReceipts = appendBounded(deliveredReceipts, receiptKey, MAX_RECEIPT_IDS);
+            if (receiptPairedKey) {
+              deliveredReceipts = appendBounded(
+                deliveredReceipts,
+                receiptPairedKey,
+                MAX_RECEIPT_IDS,
+              );
+            }
+            reviewSubmissionByKey[receiptKey] = receiptSubmissionId;
+            if (receiptRetryKey) delete reviewRetryByKey[receiptRetryKey];
+            hasNewReceipt = false;
+            recordDirty = true;
+          }
+
+          const eventSupersededBySubmission =
+            changeEvent !== null &&
+            ((eventSubmissionId > 0 && eventSubmissionId < maxKnownSubmissionId) ||
+              (eventSubmissionId === 0 &&
+                maxKnownSubmissionId > 0 &&
+                (latestReviewReq === undefined || changeEvent.eventId < latestReviewReq.eventId)));
+          const eventSupersededByReceipt =
+            changeEvent !== null &&
+            failReceipt !== null &&
+            !sameRoundPair &&
+            (receiptSubmissionId > eventSubmissionId ||
+              (receiptSubmissionId === eventSubmissionId &&
+                failReceipt.at > changeEvent.createdAt));
+          if (
+            hasNewEvent &&
+            eventKey !== null &&
+            (eventSupersededBySubmission || eventSupersededByReceipt)
+          ) {
+            deliveredReceipts = appendBounded(deliveredReceipts, eventKey, MAX_RECEIPT_IDS);
+            if (eventPairedKey) {
+              deliveredReceipts = appendBounded(deliveredReceipts, eventPairedKey, MAX_RECEIPT_IDS);
+            }
+            reviewSubmissionByKey[eventKey] = eventSubmissionId;
+            if (eventRetryKey) delete reviewRetryByKey[eventRetryKey];
+            hasNewEvent = false;
+            recordDirty = true;
+          }
+
+          if (!hasNewReceipt && !hasNewEvent) continue;
 
           // Match late-arriving counterparts across sweeps ONLY within the exact same submission
           // round (no intervening resubmission / review_requested boundary).
@@ -2273,8 +3061,8 @@ const make = Effect.gen(function* () {
             const savedSub = reviewSubmissionByKey[receiptKey];
             const sameSubmissionBoundary =
               savedSub !== undefined
-                ? latestReviewReqId <= savedSub && eventSubmissionId === savedSub
-                : latestReviewReqId === 0 && receiptSubmissionId === eventSubmissionId;
+                ? maxKnownSubmissionId <= savedSub && eventSubmissionId === savedSub
+                : maxKnownSubmissionId === 0 && receiptSubmissionId === eventSubmissionId;
             if (sameSubmissionBoundary) {
               deliveredReceipts = appendBounded(deliveredReceipts, eventKey, MAX_RECEIPT_IDS);
               deliveredReceipts = appendBounded(
@@ -2302,8 +3090,8 @@ const make = Effect.gen(function* () {
             const savedSub = reviewSubmissionByKey[eventKey];
             const sameSubmissionBoundary =
               savedSub !== undefined
-                ? latestReviewReqId <= savedSub && receiptSubmissionId === savedSub
-                : latestReviewReqId === 0 && receiptSubmissionId === eventSubmissionId;
+                ? maxKnownSubmissionId <= savedSub && receiptSubmissionId === savedSub
+                : maxKnownSubmissionId === 0 && receiptSubmissionId === eventSubmissionId;
             if (sameSubmissionBoundary) {
               deliveredReceipts = appendBounded(deliveredReceipts, receiptKey, MAX_RECEIPT_IDS);
               deliveredReceipts = appendBounded(deliveredReceipts, eventPairedKey, MAX_RECEIPT_IDS);
@@ -2319,26 +3107,21 @@ const make = Effect.gen(function* () {
           }
 
           // Collect all keys belonging to this review round so a FAIL that writes BOTH a receipt
-          // and a native `changes_requested` event bounces ONCE, while distinct un-swept rounds
-          // deliver the newer round and retire the superseded older key.
+          // and a native `changes_requested` event bounces ONCE.
           const keysToAck: string[] = [];
+          const staleRetireKeys: string[] = [];
           const submissionEntries: Array<readonly [string, number]> = [];
           const retryKeysToClear: string[] = [];
+          let chosenKind: "receipt" | "event";
           let failurePayload: {
             readonly card: string;
             readonly reviewer: string;
             readonly problems: ReadonlyArray<string>;
             readonly uniqueTag: string;
             readonly alternateMessageIds?: ReadonlyArray<string>;
+            readonly legacyContentMatchMessageIds?: ReadonlyArray<string>;
           };
 
-          const receiptRetryKey =
-            failReceipt && receiptContentHash
-              ? `${REVIEW_FAIL_BOUNCE_PREFIX}${failReceipt.card}:r-${failReceipt.at}-${receiptContentHash}`
-              : null;
-          const eventRetryKey = changeEvent
-            ? `${REVIEW_FAIL_BOUNCE_PREFIX}${changeEvent.card}:e-${changeEvent.eventId}`
-            : null;
           const preferInFlightEventRetry =
             hasNewReceipt &&
             hasNewEvent &&
@@ -2347,85 +3130,142 @@ const make = Effect.gen(function* () {
             reviewRetryByKey[eventRetryKey] !== undefined &&
             (receiptRetryKey === null || reviewRetryByKey[receiptRetryKey] === undefined);
 
-          const eventSupersedesReceipt =
-            hasNewReceipt &&
-            hasNewEvent &&
-            !sameRoundPair &&
-            failReceipt !== null &&
-            changeEvent !== null &&
-            (eventSubmissionId > receiptSubmissionId ||
-              (eventSubmissionId === receiptSubmissionId &&
-                changeEvent.createdAt > failReceipt.at));
-
           if (
             hasNewReceipt &&
             failReceipt &&
             receiptKey &&
-            !eventSupersedesReceipt &&
+            receiptUniqueTag &&
             !preferInFlightEventRetry
           ) {
+            chosenKind = "receipt";
             keysToAck.push(receiptKey);
+            if (receiptPairedKey) staleRetireKeys.push(receiptPairedKey);
             submissionEntries.push([receiptKey, receiptSubmissionId]);
             const altIds: string[] = [];
-            if (hasNewEvent && changeEvent && eventKey && receiptPairedKey && eventPairedKey) {
-              if (sameRoundPair) {
-                keysToAck.push(eventKey, receiptPairedKey, eventPairedKey);
-                submissionEntries.push([eventKey, eventSubmissionId]);
-                if (eventRetryKey) {
-                  altIds.push(eventRetryKey);
-                  retryKeysToClear.push(eventRetryKey);
-                }
-              } else {
-                // Retire superseded older native event from a prior round.
-                keysToAck.push(eventKey, eventPairedKey);
-                submissionEntries.push([eventKey, eventSubmissionId]);
-                if (eventRetryKey) retryKeysToClear.push(eventRetryKey);
+            if (
+              hasNewEvent &&
+              changeEvent &&
+              eventKey &&
+              receiptPairedKey &&
+              eventPairedKey &&
+              sameRoundPair
+            ) {
+              keysToAck.push(eventKey, receiptPairedKey, eventPairedKey);
+              submissionEntries.push([eventKey, eventSubmissionId]);
+              if (eventRetryKey) {
+                altIds.push(eventRetryKey);
+                retryKeysToClear.push(eventRetryKey);
+              }
+              if (allowLegacyBoardMatch && legacyEventMsgId) {
+                altIds.push(legacyEventMsgId);
               }
             }
+            const legacyContentIds =
+              allowLegacyBoardMatch && !hasExistingV2ReceiptAtSameSecond && legacyReceipt
+                ? [legacyReceipt.msgIdC, legacyReceipt.msgIdTimestamp]
+                : [];
             failurePayload = {
               card: failReceipt.card,
               reviewer: failReceipt.reviewer,
               problems: failReceipt.problems,
-              uniqueTag: `r-${failReceipt.at}-${receiptContentHash}`,
+              uniqueTag: receiptUniqueTag,
               ...(altIds.length > 0 ? { alternateMessageIds: altIds } : {}),
+              ...(legacyContentIds.length > 0
+                ? { legacyContentMatchMessageIds: legacyContentIds }
+                : {}),
             };
-          } else if (hasNewEvent && changeEvent && eventKey) {
+          } else if (hasNewEvent && changeEvent && eventKey && eventUniqueTag) {
+            chosenKind = "event";
             keysToAck.push(eventKey);
+            if (eventPairedKey) staleRetireKeys.push(eventPairedKey);
             submissionEntries.push([eventKey, eventSubmissionId]);
             const altIds: string[] = [];
-            if (hasNewReceipt && receiptKey && receiptPairedKey) {
-              if (sameRoundPair) {
-                keysToAck.push(receiptKey, receiptPairedKey);
-                if (eventPairedKey) keysToAck.push(eventPairedKey);
-                submissionEntries.push([receiptKey, receiptSubmissionId]);
-                if (receiptRetryKey) {
-                  altIds.push(receiptRetryKey);
-                  retryKeysToClear.push(receiptRetryKey);
-                }
-              } else {
-                // Retire superseded older receipt from a prior round.
-                keysToAck.push(receiptKey, receiptPairedKey);
-                submissionEntries.push([receiptKey, receiptSubmissionId]);
-                if (receiptRetryKey) retryKeysToClear.push(receiptRetryKey);
+            if (allowLegacyBoardMatch && legacyEventMsgId) {
+              altIds.push(legacyEventMsgId);
+            }
+            const legacyContentIds: string[] = [];
+            if (hasNewReceipt && receiptKey && receiptPairedKey && sameRoundPair) {
+              keysToAck.push(receiptKey, receiptPairedKey);
+              if (eventPairedKey) keysToAck.push(eventPairedKey);
+              submissionEntries.push([receiptKey, receiptSubmissionId]);
+              if (receiptRetryKey) {
+                altIds.push(receiptRetryKey);
+                retryKeysToClear.push(receiptRetryKey);
+              }
+              if (allowLegacyBoardMatch && !hasExistingV2ReceiptAtSameSecond && legacyReceipt) {
+                legacyContentIds.push(legacyReceipt.msgIdC, legacyReceipt.msgIdTimestamp);
               }
             }
             failurePayload = {
               card: changeEvent.card,
               reviewer: changeEvent.reviewer,
               problems: [changeEvent.reason],
-              uniqueTag: `e-${changeEvent.eventId}`,
+              uniqueTag: eventUniqueTag,
               ...(altIds.length > 0 ? { alternateMessageIds: altIds } : {}),
+              ...(legacyContentIds.length > 0
+                ? { legacyContentMatchMessageIds: legacyContentIds }
+                : {}),
             };
           } else {
             continue;
           }
 
-          const currentBounces =
-            typeof bounceByCard[card.id] === "number"
-              ? bounceByCard[card.id]!
-              : bounceCountForCard(record, card.id);
+          const targetSubmissionId =
+            chosenKind === "receipt" ? receiptSubmissionId : eventSubmissionId;
+          const reviewRetryKey = `${REVIEW_FAIL_BOUNCE_PREFIX}${encCard}:${failurePayload.uniqueTag}`;
+          const existingRetryState = reviewRetryByKey[reviewRetryKey];
+          const matchingReviewReq =
+            targetSubmissionId > 0
+              ? reviewReqEvents.find((ev) => ev.eventId === targetSubmissionId)
+              : undefined;
+          const savedOrigin = lastSubmittedOriginByCard[cardScope];
+          const resolvedOriginRunId =
+            matchingReviewReq?.originRunId ??
+            existingRetryState?.originRunId ??
+            (savedOrigin !== undefined && savedOrigin.submissionEventId === targetSubmissionId
+              ? savedOrigin.runId
+              : null);
+
+          const currentBounces = bounceCountForCard(record, card.board, card.id, bounceByCard);
           if (currentBounces >= MAX_REVIEW_BOUNCES_PER_CARD) {
-            if (!escalatedIds.includes(card.id)) {
+            if (resolvedOriginRunId !== null) {
+              const originCheck = yield* projections
+                .getThreadRecords(ThreadId.make(threadIdRaw), ["runs"])
+                .pipe(
+                  Effect.map((loaded) => ({ ok: true as const, runs: loaded.runs })),
+                  Effect.catchTags({
+                    ProjectionStoreThreadNotFoundError: () =>
+                      Effect.succeed({ ok: true as const, runs: null }),
+                  }),
+                  Effect.catchCause(() => Effect.succeed({ ok: false as const, runs: null })),
+                );
+              if (!originCheck.ok) continue;
+              if (originCheck.runs !== null) {
+                const originRun = originCheck.runs.find(
+                  (candidate) => candidate.id === resolvedOriginRunId,
+                );
+                if (
+                  originRun === undefined ||
+                  originRun.status === "cancelled" ||
+                  originRun.status === "rolled_back"
+                ) {
+                  delete reviewRetryByKey[reviewRetryKey];
+                  for (const rk of retryKeysToClear) delete reviewRetryByKey[rk];
+                  for (const k of keysToAck) {
+                    deliveredReceipts = appendBounded(deliveredReceipts, k, MAX_RECEIPT_IDS);
+                  }
+                  for (const k of staleRetireKeys) {
+                    deliveredReceipts = appendBounded(deliveredReceipts, k, MAX_RECEIPT_IDS);
+                  }
+                  for (const [k, sub] of submissionEntries) {
+                    reviewSubmissionByKey[k] = sub;
+                  }
+                  recordDirty = true;
+                  continue;
+                }
+              }
+            }
+            if (!hasCardScopedEntry(escalatedIds, record.board, card.board, card.id)) {
               const escalated = yield* escalateStuckCard(
                 runtime,
                 card,
@@ -2433,26 +3273,32 @@ const make = Effect.gen(function* () {
                 `T3 review bounce cap (${MAX_REVIEW_BOUNCES_PER_CARD}) reached after repeated FAIL from ${failurePayload.reviewer}: ${failurePayload.problems.join("; ").slice(0, 300)}`,
               );
               if (escalated) {
+                delete reviewRetryByKey[reviewRetryKey];
+                for (const rk of retryKeysToClear) delete reviewRetryByKey[rk];
                 for (const k of keysToAck) {
                   deliveredReceipts = appendBounded(deliveredReceipts, k, MAX_RECEIPT_IDS);
                 }
                 for (const [k, sub] of submissionEntries) {
                   reviewSubmissionByKey[k] = sub;
                 }
-                escalatedIds = appendBounded(escalatedIds, card.id, MAX_HISTORY_IDS);
+                if (targetSubmissionId > 0) {
+                  reviewWatermarkByCard[cardScope] = Math.max(
+                    reviewWatermarkByCard[cardScope] ?? 0,
+                    targetSubmissionId,
+                  );
+                }
+                escalatedIds = appendBounded(escalatedIds, cardScope, MAX_HISTORY_IDS);
                 recordDirty = true;
               }
             }
             continue;
           }
 
-          const reviewRetryKey = `${REVIEW_FAIL_BOUNCE_PREFIX}${failurePayload.card}:${failurePayload.uniqueTag}`;
           const delivery = yield* deliverReviewFailure(ThreadId.make(threadIdRaw), {
             ...failurePayload,
+            originRunId: resolvedOriginRunId,
             reviewScript: runtime.askReviewScript,
-            ...(reviewRetryByKey[reviewRetryKey]
-              ? { retryState: reviewRetryByKey[reviewRetryKey] }
-              : {}),
+            ...(existingRetryState ? { retryState: existingRetryState } : {}),
           }).pipe(
             Effect.catchCause((cause) =>
               Effect.logWarning("Failed to dispatch Hermes Kanban review-fail bounce", {
@@ -2472,57 +3318,82 @@ const make = Effect.gen(function* () {
             for (const [k, sub] of submissionEntries) {
               reviewSubmissionByKey[k] = sub;
             }
+            if (targetSubmissionId > 0) {
+              reviewWatermarkByCard[cardScope] = Math.max(
+                reviewWatermarkByCard[cardScope] ?? 0,
+                targetSubmissionId,
+              );
+            }
             const nextBounceCount = currentBounces + 1;
-            if (record.cardId === card.id) {
+            if (record.cardId === card.id && record.board === card.board) {
               reviewBounceCount = nextBounceCount;
             }
-            bounceByCard[card.id] = nextBounceCount;
+            bounceByCard[cardScope] = nextBounceCount;
             dispatchedThreadIds.add(threadIdRaw);
+            recordDirty = true;
+          } else if (delivery.kind === "stale") {
+            delete reviewRetryByKey[reviewRetryKey];
+            for (const rk of retryKeysToClear) delete reviewRetryByKey[rk];
+            for (const k of keysToAck) {
+              deliveredReceipts = appendBounded(deliveredReceipts, k, MAX_RECEIPT_IDS);
+            }
+            for (const k of staleRetireKeys) {
+              deliveredReceipts = appendBounded(deliveredReceipts, k, MAX_RECEIPT_IDS);
+            }
+            for (const [k, sub] of submissionEntries) {
+              reviewSubmissionByKey[k] = sub;
+            }
             recordDirty = true;
           } else if (delivery.kind === "retry") {
             reviewRetryByKey[reviewRetryKey] = delivery.retryState;
             recordDirty = true;
-          } else if (delivery.kind === "unreachable" && !escalatedIds.includes(card.id)) {
-            const escalated = yield* escalateStuckCard(
-              runtime,
-              card,
-              threadIdRaw,
-              `Cannot deliver review FAIL from ${failurePayload.reviewer}: T3 thread ${threadIdRaw} is archived, settled, or unavailable.`,
-            );
-            if (escalated) {
-              delete reviewRetryByKey[reviewRetryKey];
-              for (const rk of retryKeysToClear) delete reviewRetryByKey[rk];
-              for (const k of keysToAck) {
-                deliveredReceipts = appendBounded(deliveredReceipts, k, MAX_RECEIPT_IDS);
-              }
-              for (const [k, sub] of submissionEntries) {
-                reviewSubmissionByKey[k] = sub;
-              }
-              escalatedIds = appendBounded(escalatedIds, card.id, MAX_HISTORY_IDS);
+          } else if (delivery.kind === "unreachable") {
+            if (delivery.retryState) {
+              reviewRetryByKey[reviewRetryKey] = delivery.retryState;
               recordDirty = true;
+              threads[threadIdRaw] = buildUpdatedRecord();
+              dirty = true;
+              state = { version: 2, threads };
+              yield* persistState(state);
+            }
+            if (!hasCardScopedEntry(escalatedIds, record.board, card.board, card.id)) {
+              const escalated = yield* escalateStuckCard(
+                runtime,
+                card,
+                threadIdRaw,
+                delivery.retryState?.escalationReason ??
+                  `Cannot deliver review FAIL from ${failurePayload.reviewer}: T3 thread ${threadIdRaw} is archived, settled, or unavailable.`,
+              );
+              if (escalated) {
+                delete reviewRetryByKey[reviewRetryKey];
+                for (const rk of retryKeysToClear) delete reviewRetryByKey[rk];
+                for (const k of keysToAck) {
+                  deliveredReceipts = appendBounded(deliveredReceipts, k, MAX_RECEIPT_IDS);
+                }
+                for (const [k, sub] of submissionEntries) {
+                  reviewSubmissionByKey[k] = sub;
+                }
+                if (targetSubmissionId > 0) {
+                  reviewWatermarkByCard[cardScope] = Math.max(
+                    reviewWatermarkByCard[cardScope] ?? 0,
+                    targetSubmissionId,
+                  );
+                }
+                escalatedIds = appendBounded(escalatedIds, cardScope, MAX_HISTORY_IDS);
+                recordDirty = true;
+              }
             }
           }
         }
 
         if (recordDirty) {
-          threads[threadIdRaw] = {
-            ...record,
-            deliveredReviewReceipts: deliveredReceipts,
-            reviewSubmissionByKey: pruneReviewSubmissionMap(
-              reviewSubmissionByKey,
-              deliveredReceipts,
-            ),
-            reviewRetryByKey,
-            escalatedCardIds: escalatedIds,
-            reviewBounceCount,
-            reviewBounceCountByCard: bounceByCard,
-          };
+          threads[threadIdRaw] = buildUpdatedRecord();
           dirty = true;
         }
       }
 
       if (dirty) {
-        state = { version: 1, threads };
+        state = { version: 2, threads };
         yield* persistState(state);
       }
     }).pipe(

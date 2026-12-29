@@ -454,4 +454,164 @@ describe("biometric gate", () => {
     await expect(gate.approve(approval)).rejects.toThrow("bad_signature");
     expect(gate.isSubmissionUncertain(approval.id)).toBe(false);
   });
+
+  it("preserves uncertainty when pending() returns HTTP 200 with a failing or malformed JSON body", async () => {
+    const base = device();
+    const b = broker();
+    let pendingMode: "body_timeout" | "malformed_shape" | "bad_entry" | "list" | "empty" = "list";
+    let decideFails = true;
+    const flakyFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.endsWith("/decide") && decideFails) {
+        throw new TypeError("connection reset after POST");
+      }
+      if (url.endsWith("/v1/approvals/pending")) {
+        if (pendingMode === "body_timeout") {
+          return {
+            ok: true,
+            status: 200,
+            json: async () => {
+              throw new Error("body read timed out");
+            },
+          } as unknown as Response;
+        }
+        if (pendingMode === "malformed_shape") {
+          return Response.json({});
+        }
+        if (pendingMode === "bad_entry") {
+          return Response.json({ approvals: [{ id: 123 }] });
+        }
+        return Response.json({ approvals: pendingMode === "list" ? [approval] : [] });
+      }
+      return b.fetcher(url, init);
+    };
+
+    const gate = createBiometricGate(base.dev, flakyFetch, now);
+    await gate.enroll(enrollLink);
+
+    expect(
+      isApprovalSubmissionUncertainError(await gate.approve(approval).catch((e: unknown) => e)),
+    ).toBe(true);
+    expect(gate.isSubmissionUncertain(approval.id)).toBe(true);
+
+    // Body read timeout on HTTP 200 must throw and preserve uncertainty.
+    pendingMode = "body_timeout";
+    await expect(gate.pending()).rejects.toThrow(/invalid response/i);
+    expect(gate.isSubmissionUncertain(approval.id)).toBe(true);
+
+    // Malformed top-level JSON (missing approvals array) must throw and preserve uncertainty.
+    pendingMode = "malformed_shape";
+    await expect(gate.pending()).rejects.toThrow(/invalid pending approvals/i);
+    expect(gate.isSubmissionUncertain(approval.id)).toBe(true);
+
+    // Malformed approval entry must throw and preserve uncertainty.
+    pendingMode = "bad_entry";
+    await expect(gate.pending()).rejects.toThrow(/invalid pending approval/i);
+    expect(gate.isSubmissionUncertain(approval.id)).toBe(true);
+
+    // Decisions remain blocked until a valid response confirms absence.
+    decideFails = false;
+    expect(
+      isApprovalSubmissionUncertainError(
+        await gate.deny(approval, "dismissed").catch((e: unknown) => e),
+      ),
+    ).toBe(true);
+
+    pendingMode = "empty";
+    expect(await gate.pending()).toEqual([]);
+    expect(gate.isSubmissionUncertain(approval.id)).toBe(false);
+  });
+
+  it("tracks uncertainty for ambiguous biometric_cancelled, explicit deny, and authenticating-cancel denials", async () => {
+    // 1. Automatic biometric_cancelled denial with timed-out POST becomes uncertain instead of falsely succeeding.
+    {
+      const base = device(() => false);
+      const b = broker();
+      const flakyFetch: typeof fetch = async (input, init) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.endsWith("/decide")) throw new TypeError("timeout");
+        return b.fetcher(url, init);
+      };
+      const gate = createBiometricGate(base.dev, flakyFetch, now);
+      await gate.enroll(enrollLink);
+
+      expect(
+        isApprovalSubmissionUncertainError(await gate.approve(approval).catch((e: unknown) => e)),
+      ).toBe(true);
+      expect(gate.isSubmissionUncertain(approval.id)).toBe(true);
+      expect(
+        isApprovalSubmissionUncertainError(await gate.deny(approval).catch((e: unknown) => e)),
+      ).toBe(true);
+    }
+
+    // 2. Standalone explicit deny() with 500 or network loss tracks uncertainty and blocks re-decision.
+    {
+      const base = device();
+      const b = broker();
+      const flakyFetch: typeof fetch = async (input, init) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.endsWith("/decide")) return Response.json({ error: "gateway" }, { status: 502 });
+        return b.fetcher(url, init);
+      };
+      const gate = createBiometricGate(base.dev, flakyFetch, now);
+      await gate.enroll(enrollLink);
+
+      expect(
+        isApprovalSubmissionUncertainError(
+          await gate.deny(approval, "dismissed").catch((e: unknown) => e),
+        ),
+      ).toBe(true);
+      expect(gate.isSubmissionUncertain(approval.id)).toBe(true);
+      expect(
+        isApprovalSubmissionUncertainError(await gate.approve(approval).catch((e: unknown) => e)),
+      ).toBe(true);
+    }
+
+    // 3. Deny cancelling an authenticating approve() whose POST times out marks uncertain for both callers.
+    {
+      const base = device();
+      let releasePrompt!: () => void;
+      let promptEnteredResolve!: () => void;
+      const promptEntered = new Promise<void>((resolve) => {
+        promptEnteredResolve = resolve;
+      });
+      const gatedDev: BiometricDevice = {
+        capability: base.dev.capability,
+        vault: {
+          ...base.dev.vault,
+          get: async (key, opts) => {
+            const val = await base.dev.vault.get(key, opts);
+            if (opts?.prompt) {
+              promptEnteredResolve();
+              await new Promise<void>((resolve) => {
+                releasePrompt = resolve;
+              });
+            }
+            return val;
+          },
+        },
+      };
+      const b = broker();
+      const flakyFetch: typeof fetch = async (input, init) => {
+        const url = typeof input === "string" ? input : input.toString();
+        if (url.endsWith("/decide")) throw new TypeError("socket closed");
+        return b.fetcher(url, init);
+      };
+      const gate = createBiometricGate(gatedDev, flakyFetch, now);
+      await gate.enroll(enrollLink);
+
+      const approveP = gate.approve(approval);
+      await promptEntered;
+      const denyErr = await gate.deny(approval, "dismissed").catch((e: unknown) => e);
+      expect(isApprovalSubmissionUncertainError(denyErr)).toBe(true);
+      expect(gate.isSubmissionUncertain(approval.id)).toBe(true);
+
+      releasePrompt();
+      const approveErr = await approveP.catch((e: unknown) => e);
+      expect(isApprovalSubmissionUncertainError(approveErr)).toBe(true);
+      expect(
+        isApprovalSubmissionUncertainError(await gate.approve(approval).catch((e: unknown) => e)),
+      ).toBe(true);
+    }
+  });
 });
