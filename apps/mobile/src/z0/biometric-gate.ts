@@ -32,6 +32,12 @@ export type ApprovalOutcome =
   | { readonly status: "denied"; readonly reason: string }
   | { readonly status: "expired" };
 
+export type ApprovalPhase = "authenticating" | "submitting";
+
+export interface ApproveOptions {
+  readonly onPhaseChange?: (phase: ApprovalPhase) => void;
+}
+
 /** The two native seams: capability probe (expo-local-authentication) and the gated vault (SecureStore). */
 export interface BiometricDevice {
   capability(): Promise<{ hasHardware: boolean; isEnrolled: boolean; level: number }>;
@@ -133,6 +139,16 @@ export function createBiometricGate(
   const decide = async (enrolment: Enrolment, id: string, body: Record<string, string>) =>
     call(enrolment, `/v1/approvals/${encodeURIComponent(id)}/decide`, body);
 
+  interface InFlightDecision {
+    phase: ApprovalPhase;
+    cancelled: boolean;
+    cancelReason: string | null;
+    denyPromise: Promise<ApprovalOutcome> | null;
+    settled: Promise<ApprovalOutcome>;
+  }
+
+  const inFlight = new Map<string, InFlightDecision>();
+
   return {
     async isEnrolled() {
       return (await load()) !== null;
@@ -202,44 +218,120 @@ export function createBiometricGate(
     },
 
     /** One tap: the fingerprint releases the key, the key signs the challenge, the broker verifies. */
-    async approve(request: ApprovalRequest): Promise<ApprovalOutcome> {
-      const enrolment = await load();
-      if (!enrolment) throw new Error("This phone is not enrolled for approvals.");
-      if (now() >= request.expires_at * 1000) return { status: "expired" };
-      let stored: string | null;
-      try {
-        stored = await device.vault.get(enrolment.keyAlias ?? PRIVATE_KEY, {
-          prompt: `Approve: ${request.title}`,
-        });
-      } catch {
-        await decide(enrolment, request.id, {
-          decision: "deny",
-          reason: "biometric_cancelled",
-        }).catch(() => undefined);
-        return { status: "denied", reason: "biometric_cancelled" };
-      }
-      if (!stored) throw new Error("Approval key missing; enrol again.");
-      const secret = unhex(stored);
-      try {
-        const signature = p256
-          .sign(sha256(new TextEncoder().encode(request.challenge)), secret)
-          .toCompactRawBytes();
-        await decide(enrolment, request.id, {
-          decision: "approve",
-          key_id: enrolment.keyId,
-          signature: b64(signature),
-        });
-        return { status: "approved" };
-      } finally {
-        secret.fill(0);
-      }
+    approve(request: ApprovalRequest, options?: ApproveOptions): Promise<ApprovalOutcome> {
+      const existing = inFlight.get(request.id);
+      if (existing) return existing.settled;
+
+      const entry: InFlightDecision = {
+        phase: "authenticating",
+        cancelled: false,
+        cancelReason: null,
+        denyPromise: null,
+        settled: Promise.resolve({ status: "denied", reason: "cancelled" }),
+      };
+
+      const finishIfCancelled = async (): Promise<ApprovalOutcome | null> => {
+        if (!entry.cancelled) return null;
+        await entry.denyPromise?.catch(() => undefined);
+        return { status: "denied", reason: entry.cancelReason ?? "denied" };
+      };
+
+      const settled = (async (): Promise<ApprovalOutcome> => {
+        const enrolment = await load();
+        const cancelledBeforePrompt = await finishIfCancelled();
+        if (cancelledBeforePrompt) return cancelledBeforePrompt;
+        if (!enrolment) throw new Error("This phone is not enrolled for approvals.");
+        if (now() >= request.expires_at * 1000) return { status: "expired" };
+        let stored: string | null;
+        try {
+          stored = await device.vault.get(enrolment.keyAlias ?? PRIVATE_KEY, {
+            prompt: `Approve: ${request.title}`,
+          });
+        } catch {
+          const cancelledInPrompt = await finishIfCancelled();
+          if (cancelledInPrompt) return cancelledInPrompt;
+          entry.phase = "submitting";
+          options?.onPhaseChange?.("submitting");
+          await decide(enrolment, request.id, {
+            decision: "deny",
+            reason: "biometric_cancelled",
+          }).catch(() => undefined);
+          return { status: "denied", reason: "biometric_cancelled" };
+        }
+        const cancelledAfterPrompt = await finishIfCancelled();
+        if (cancelledAfterPrompt) return cancelledAfterPrompt;
+        if (now() >= request.expires_at * 1000) return { status: "expired" };
+        if (!stored) throw new Error("Approval key missing; enrol again.");
+        entry.phase = "submitting";
+        options?.onPhaseChange?.("submitting");
+        const secret = unhex(stored);
+        try {
+          const signature = p256
+            .sign(sha256(new TextEncoder().encode(request.challenge)), secret)
+            .toCompactRawBytes();
+          await decide(enrolment, request.id, {
+            decision: "approve",
+            key_id: enrolment.keyId,
+            signature: b64(signature),
+          });
+          return { status: "approved" };
+        } finally {
+          secret.fill(0);
+        }
+      })().finally(() => {
+        if (inFlight.get(request.id) === entry) {
+          inFlight.delete(request.id);
+        }
+      });
+
+      entry.settled = settled;
+      inFlight.set(request.id, entry);
+      options?.onPhaseChange?.("authenticating");
+      return settled;
     },
 
-    async deny(request: ApprovalRequest, reason = "denied"): Promise<ApprovalOutcome> {
-      const enrolment = await load();
-      if (!enrolment) throw new Error("This phone is not enrolled for approvals.");
-      await decide(enrolment, request.id, { decision: "deny", reason });
-      return { status: "denied", reason };
+    deny(request: ApprovalRequest, reason = "denied"): Promise<ApprovalOutcome> {
+      const existing = inFlight.get(request.id);
+      if (existing) {
+        if (existing.phase === "submitting") {
+          return existing.settled;
+        }
+        existing.cancelled = true;
+        existing.cancelReason ??= reason;
+        if (!existing.denyPromise) {
+          const cancelReason = existing.cancelReason;
+          existing.denyPromise = (async (): Promise<ApprovalOutcome> => {
+            const enrolment = await load();
+            if (!enrolment) throw new Error("This phone is not enrolled for approvals.");
+            await decide(enrolment, request.id, { decision: "deny", reason: cancelReason });
+            return { status: "denied", reason: cancelReason };
+          })();
+        }
+        return existing.denyPromise;
+      }
+
+      const entry: InFlightDecision = {
+        phase: "submitting",
+        cancelled: true,
+        cancelReason: reason,
+        denyPromise: null,
+        settled: Promise.resolve({ status: "denied", reason }),
+      };
+
+      const settled = (async (): Promise<ApprovalOutcome> => {
+        const enrolment = await load();
+        if (!enrolment) throw new Error("This phone is not enrolled for approvals.");
+        await decide(enrolment, request.id, { decision: "deny", reason });
+        return { status: "denied", reason };
+      })().finally(() => {
+        if (inFlight.get(request.id) === entry) {
+          inFlight.delete(request.id);
+        }
+      });
+
+      entry.settled = settled;
+      inFlight.set(request.id, entry);
+      return settled;
     },
   };
 }

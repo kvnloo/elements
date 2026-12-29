@@ -124,11 +124,14 @@ function BiometricApprovalSheet({
   readonly request: ApprovalRequest;
   readonly onDone: (id: string, expiresAt: number) => void;
 }) {
-  const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState<"idle" | "authenticating" | "submitting">("idle");
+  const [settled, setSettled] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [left, setLeft] = useState(() => secondsLeft(request));
   const mountedRef = useRef(true);
   const dismissedRef = useRef(false);
+  const phaseRef = useRef<"idle" | "authenticating" | "submitting">("idle");
+  const settledRef = useRef(false);
   const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tracks mount lifetime for async settlement timers.
   useEffect(() => {
@@ -153,43 +156,62 @@ function BiometricApprovalSheet({
     const timer = setInterval(check, 1_000);
     return () => clearInterval(timer);
   }, [onDone, request]);
-  const settle = async (run: () => Promise<{ status: string }>) => {
-    if (busy || dismissedRef.current) return;
-    setBusy(true);
-    const resultNote = await run().then(
-      (out) => {
-        dismissTimerRef.current = setTimeout(() => {
+  const approve = async () => {
+    if (phaseRef.current !== "idle" || settledRef.current || dismissedRef.current) return;
+    phaseRef.current = "authenticating";
+    setPhase("authenticating");
+    const resultNote = await approvals
+      .approve(request, {
+        onPhaseChange: (nextPhase) => {
+          phaseRef.current = nextPhase;
           if (mountedRef.current && !dismissedRef.current) {
-            dismissedRef.current = true;
-            onDone(request.id, request.expires_at);
+            setPhase(nextPhase);
           }
-        }, 600);
-        return out.status === "approved"
-          ? "Approved"
-          : out.status === "expired"
-            ? "Expired"
-            : "Denied";
-      },
-      (error: unknown) => (error instanceof Error ? error.message : "Approval failed"),
-    );
+        },
+      })
+      .then(
+        (out) => {
+          settledRef.current = true;
+          if (mountedRef.current && !dismissedRef.current) {
+            setSettled(true);
+          }
+          dismissTimerRef.current = setTimeout(() => {
+            if (mountedRef.current && !dismissedRef.current) {
+              dismissedRef.current = true;
+              onDone(request.id, request.expires_at);
+            }
+          }, 600);
+          return out.status === "approved"
+            ? "Approved"
+            : out.status === "expired"
+              ? "Expired"
+              : "Denied";
+        },
+        (error: unknown) => (error instanceof Error ? error.message : "Approval failed"),
+      );
+    phaseRef.current = "idle";
     if (!mountedRef.current || dismissedRef.current) return;
     setNote(resultNote);
-    setBusy(false);
+    setPhase("idle");
   };
-  // Backdrop tap / back / Deny always dismiss locally even if the broker is unreachable; never approves.
-  const deny = () => {
+  // Before submission, Deny cancels any in-flight biometric prompt and notifies the broker.
+  // Once submitted or settled, offer local dismissal only so Deny never races an active approval.
+  const dismissOnly = phase === "submitting" || settled;
+  const denyOrDismiss = () => {
     if (dismissedRef.current) return;
     dismissedRef.current = true;
     clearTimeout(dismissTimerRef.current);
-    void approvals.deny(request, "dismissed").catch(() => undefined);
+    if (phaseRef.current !== "submitting" && !settledRef.current) {
+      void approvals.deny(request, "dismissed").catch(() => undefined);
+    }
     onDone(request.id, request.expires_at);
   };
   return (
-    <Modal transparent animationType="slide" statusBarTranslucent onRequestClose={deny}>
+    <Modal transparent animationType="slide" statusBarTranslucent onRequestClose={denyOrDismiss}>
       <Pressable
         className="flex-1 justify-end bg-black/30"
-        onPress={deny}
-        accessibilityLabel="Deny"
+        onPress={denyOrDismiss}
+        accessibilityLabel={dismissOnly ? "Dismiss" : "Deny"}
       >
         <Pressable
           className="m-3 gap-3 rounded-[24px] border border-border bg-card-alt p-5"
@@ -209,11 +231,15 @@ function BiometricApprovalSheet({
             <Button
               label="Approve with fingerprint"
               tone="primary"
-              loading={busy}
-              disabled={left <= 0}
-              onPress={() => void settle(() => approvals.approve(request))}
+              loading={phase !== "idle"}
+              disabled={left <= 0 || phase !== "idle" || settled}
+              onPress={() => void approve()}
             />
-            <Button label="Deny" tone="secondary" onPress={deny} />
+            <Button
+              label={dismissOnly ? "Dismiss" : "Deny"}
+              tone="secondary"
+              onPress={denyOrDismiss}
+            />
           </View>
         </Pressable>
       </Pressable>

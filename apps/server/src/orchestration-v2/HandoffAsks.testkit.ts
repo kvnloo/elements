@@ -557,10 +557,11 @@ const appendUnitemizedMessage = (input: {
   readonly runId: RunId | null;
   readonly messageId: MessageId;
   readonly text: string;
+  readonly createdAt?: DateTime.Utc;
 }) =>
   Effect.gen(function* () {
     const sink = yield* EventSink.EventSinkV2;
-    const now = yield* DateTime.now;
+    const now = input.createdAt ?? (yield* DateTime.now);
     const msg: OrchestrationV2ConversationMessage = {
       id: input.messageId,
       threadId: input.threadId,
@@ -619,6 +620,7 @@ function world(
     holdCodex?: ReadonlyArray<number>;
     holdClaude?: ReadonlyArray<number>;
     failStartClaude?: boolean;
+    failCodex?: ReadonlyArray<number>;
     dropCodex?: ReadonlyArray<number>;
     rollbackMode?: "truncates" | "replaces_native_thread";
   } = {},
@@ -654,6 +656,7 @@ function world(
         holdsByOrdinal: mk(opts.holdCodex ?? [], "cx"),
         rollback: opts.rollbackMode ?? "truncates",
         failResumeOnce,
+        failedRunOrdinals: new Set(opts.failCodex ?? []),
         promptDroppedRunOrdinals: new Set(opts.dropCodex ?? []),
       }),
       // Real Claude has no injectHistory: history is rendered inline into the prompt.
@@ -767,6 +770,14 @@ const api = (w: World) =>
           }),
         ),
       );
+    const runless = (text: string, createdAt?: DateTime.Utc) =>
+      appendUnitemizedMessage({
+        threadId: t,
+        runId: null,
+        messageId: MessageId.make(`m:rl:${++seq}`),
+        text,
+        ...(createdAt === undefined ? {} : { createdAt }),
+      });
     return {
       o,
       worker,
@@ -782,6 +793,7 @@ const api = (w: World) =>
       promote,
       rollback,
       unitemized,
+      runless,
       proj,
     };
   });

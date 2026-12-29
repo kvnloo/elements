@@ -73,6 +73,7 @@ export interface HermesAskReviewReceipt {
   readonly at: number;
   readonly body_sha: string;
   readonly problems: ReadonlyArray<string>;
+  readonly runId: string | null;
 }
 
 export interface HermesChangesRequestedEvent {
@@ -82,6 +83,12 @@ export interface HermesChangesRequestedEvent {
   readonly reviewer: string;
   readonly implementer: string | null;
   readonly reason: string;
+  readonly createdAt: number;
+  readonly runId: string | null;
+}
+
+export interface HermesReviewRequestedEvent {
+  readonly eventId: number;
   readonly createdAt: number;
 }
 
@@ -1154,14 +1161,56 @@ export function findOpenDuplicateAskCard(
   return null;
 }
 
-/** Reads the newest native Hermes `changes_requested` event (`sdlc-review` / `kanban_request_changes`). */
-export function readLatestChangesRequestedEvent(
+function extractSubmissionRunId(rec: Record<string, unknown>): string | null {
+  for (const key of ["run_id", "submission_id", "review_run_id"]) {
+    const val = rec[key];
+    if (typeof val === "string" && val.trim() !== "") return val.trim();
+  }
+  return null;
+}
+
+/** Reads `review_requested` submission markers for a card in ascending event-ID order. */
+export function readReviewRequestedEventsResult(
   kanbanHome: string,
   board: string,
   cardId: string,
-): HermesChangesRequestedEvent | null {
+):
+  | { readonly ok: true; readonly events: ReadonlyArray<HermesReviewRequestedEvent> }
+  | { readonly ok: false; readonly error: string } {
   const dbPath = boardDbPath(kanbanHome, board);
-  if (!NodeFS.existsSync(dbPath)) return null;
+  if (!NodeFS.existsSync(dbPath)) return { ok: true, events: [] };
+  let db: NodeSqlite.DatabaseSync | null = null;
+  try {
+    db = openReadOnlyDb(dbPath);
+    const rows = db
+      .prepare(
+        "SELECT id, created_at FROM task_events WHERE task_id = ? AND kind = 'review_requested' ORDER BY id ASC",
+      )
+      .all(cardId) as Array<Record<string, unknown>>;
+    const events: HermesReviewRequestedEvent[] = [];
+    for (const row of rows) {
+      const eventId = typeof row["id"] === "number" ? row["id"] : 0;
+      const createdAt = typeof row["created_at"] === "number" ? row["created_at"] : 0;
+      if (eventId > 0) events.push({ eventId, createdAt });
+    }
+    return { ok: true, events };
+  } catch (err) {
+    return { ok: false, error: String(err) };
+  } finally {
+    db?.close();
+  }
+}
+
+/** Reads the newest native Hermes `changes_requested` event (`sdlc-review` / `kanban_request_changes`). */
+export function readLatestChangesRequestedEventResult(
+  kanbanHome: string,
+  board: string,
+  cardId: string,
+):
+  | { readonly ok: true; readonly event: HermesChangesRequestedEvent | null }
+  | { readonly ok: false; readonly error: string } {
+  const dbPath = boardDbPath(kanbanHome, board);
+  if (!NodeFS.existsSync(dbPath)) return { ok: true, event: null };
   let db: NodeSqlite.DatabaseSync | null = null;
   try {
     db = openReadOnlyDb(dbPath);
@@ -1170,29 +1219,44 @@ export function readLatestChangesRequestedEvent(
         "SELECT id, payload, created_at FROM task_events WHERE task_id = ? AND kind = 'changes_requested' ORDER BY id DESC LIMIT 1",
       )
       .get(cardId) as Record<string, unknown> | undefined;
-    if (!row) return null;
+    if (!row) return { ok: true, event: null };
     const eventId = typeof row["id"] === "number" ? row["id"] : 0;
     const createdAt = typeof row["created_at"] === "number" ? row["created_at"] : 0;
     const rawPayload = typeof row["payload"] === "string" ? row["payload"] : "{}";
     const parsed: unknown = JSON.parse(rawPayload);
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      return { ok: true, event: null };
+    }
     const rec = parsed as Record<string, unknown>;
     const reason = typeof rec["reason"] === "string" ? rec["reason"].trim() : "";
-    if (!reason || eventId <= 0) return null;
+    if (!reason || eventId <= 0) return { ok: true, event: null };
     return {
-      eventId,
-      card: cardId,
-      board,
-      reviewer: typeof rec["reviewer"] === "string" && rec["reviewer"] ? rec["reviewer"] : "matt",
-      implementer: typeof rec["implementer"] === "string" ? rec["implementer"] : null,
-      reason,
-      createdAt,
+      ok: true,
+      event: {
+        eventId,
+        card: cardId,
+        board,
+        reviewer: typeof rec["reviewer"] === "string" && rec["reviewer"] ? rec["reviewer"] : "matt",
+        implementer: typeof rec["implementer"] === "string" ? rec["implementer"] : null,
+        reason,
+        createdAt,
+        runId: extractSubmissionRunId(rec),
+      },
     };
-  } catch {
-    return null;
+  } catch (err) {
+    return { ok: false, error: String(err) };
   } finally {
     db?.close();
   }
+}
+
+export function readLatestChangesRequestedEvent(
+  kanbanHome: string,
+  board: string,
+  cardId: string,
+): HermesChangesRequestedEvent | null {
+  const res = readLatestChangesRequestedEventResult(kanbanHome, board, cardId);
+  return res.ok ? res.event : null;
 }
 
 export function readAskReviewReceipt(
@@ -1218,7 +1282,17 @@ export function readAskReviewReceipt(
         )
       : [];
     if (!card) return null;
-    return { card, board, verdict, reviewer, owner, at, body_sha: bodySha, problems };
+    return {
+      card,
+      board,
+      verdict,
+      reviewer,
+      owner,
+      at,
+      body_sha: bodySha,
+      problems,
+      runId: extractSubmissionRunId(rec),
+    };
   } catch {
     return null;
   }

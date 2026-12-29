@@ -24,6 +24,32 @@ let callGeneration = 0;
 let releaseCapture: Promise<void> = Promise.resolve();
 let serviceBound = false;
 
+function safeSet<T>(store: { set(value: T): void }, value: T): void {
+  try {
+    store.set(value);
+  } catch {
+    // Subscriber exceptions (e.g. native foreground-service errors) must never abort call teardown.
+  }
+}
+
+function chainStop(voice: ContinuousVoice): Promise<void> {
+  let rawStop: Promise<void>;
+  try {
+    rawStop = Promise.resolve(voice.stop(undefined, { waitForRemote: false }));
+  } catch {
+    rawStop = Promise.resolve();
+  }
+  const settledStop = rawStop.then(
+    () => undefined,
+    () => undefined,
+  );
+  releaseCapture = releaseCapture.then(
+    () => settledStop,
+    () => settledStop,
+  );
+  return releaseCapture;
+}
+
 /** Keeps the call alive in the background (Android foreground service); a no-op where the module is absent. */
 function bindServiceOnce(): void {
   if (serviceBound) return;
@@ -41,18 +67,18 @@ export async function startCall(
   const gen = ++callGeneration;
   startingGeneration = gen;
   try {
-    await releaseCapture;
+    await releaseCapture.catch(() => undefined);
     if (gen !== callGeneration) return;
-    callCaption.set(null);
+    safeSet(callCaption, null);
     const micGranted = await requestCallPermissions();
     if (gen !== callGeneration) return;
     if (!micGranted) {
-      callState.set({
+      safeSet(callState, {
         ...IDLE,
         phase: "error",
         note: "Microphone permission is required for z0live calls.",
       });
-      voicePhase.set("error");
+      safeSet(voicePhase, "error");
       return;
     }
     bindServiceOnce();
@@ -60,21 +86,41 @@ export async function startCall(
       createBrokerIO(pairing, {
         changed: (next) => {
           if (active !== voice) return;
-          callState.set(next);
-          voicePhase.set(next.phase);
+          safeSet(callState, next);
+          safeSet(voicePhase, next.phase);
         },
         caption: (role, text, final) => {
           if (active !== voice) return;
-          if (!text.trim())
-            callCaption.set((previous) =>
-              previous?.role === role && !previous.final ? null : previous,
-            );
-          else callCaption.set({ role, text, final });
+          if (!text.trim()) {
+            try {
+              callCaption.set((previous) =>
+                previous?.role === role && !previous.final ? null : previous,
+              );
+            } catch {
+              // Ignore subscriber failures.
+            }
+          } else {
+            safeSet(callCaption, { role, text, final });
+          }
         },
       }),
     );
     active = voice;
-    await voice.start(context);
+    try {
+      await voice.start(context);
+    } catch (error) {
+      if (active === voice) {
+        active = null;
+        await chainStop(voice);
+        if (gen === callGeneration) {
+          safeSet(drivingMode, false);
+          safeSet(callState, IDLE);
+          safeSet(voicePhase, "idle");
+          safeSet(callCaption, null);
+        }
+      }
+      throw error;
+    }
   } finally {
     if (startingGeneration === gen) startingGeneration = null;
   }
@@ -85,22 +131,22 @@ export function setMuted(muted: boolean): void {
 }
 
 export async function hangUp(): Promise<void> {
-  callGeneration += 1;
+  const hangGen = ++callGeneration;
   startingGeneration = null;
-  drivingMode.set(false);
   const voice = active;
   active = null;
-  callState.set(IDLE);
-  voicePhase.set("idle");
-  callCaption.set(null);
-  if (!voice) {
-    await releaseCapture;
-    return;
+
+  if (voice) {
+    await chainStop(voice);
+  } else {
+    await releaseCapture.catch(() => undefined);
   }
-  const stopPromise = voice.stop(undefined, { waitForRemote: false });
-  releaseCapture = releaseCapture.then(
-    () => stopPromise,
-    () => stopPromise,
-  );
-  await stopPromise;
+
+  // Only reset stores to idle if no newer startCall raced in after capture released.
+  if (hangGen === callGeneration) {
+    safeSet(drivingMode, false);
+    safeSet(callState, IDLE);
+    safeSet(voicePhase, "idle");
+    safeSet(callCaption, null);
+  }
 }

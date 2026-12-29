@@ -224,4 +224,126 @@ describe("biometric gate", () => {
     expect(await gate.approve(approval)).toEqual({ status: "approved" });
     expect(b.calls.at(-1)?.body).toMatchObject({ decision: "approve", key_id: "k_2" });
   });
+
+  it("cancels an in-flight approval when deny is called during biometric authentication", async () => {
+    const base = device();
+    let releasePrompt!: (value: string | null) => void;
+    let promptEnteredResolve!: () => void;
+    const promptEntered = new Promise<void>((resolve) => {
+      promptEnteredResolve = resolve;
+    });
+    const gatedDev: BiometricDevice = {
+      capability: base.dev.capability,
+      vault: {
+        ...base.dev.vault,
+        get: async (key, opts) => {
+          const val = await base.dev.vault.get(key, opts);
+          if (opts?.prompt) {
+            return await new Promise<string | null>((resolve) => {
+              releasePrompt = resolve;
+              promptEnteredResolve();
+            }).then(() => val);
+          }
+          return val;
+        },
+      },
+    };
+    const b = broker();
+    const gate = createBiometricGate(gatedDev, b.fetcher, now);
+    await gate.enroll(enrollLink);
+
+    const phases: string[] = [];
+    const approveP = gate.approve(approval, { onPhaseChange: (p) => phases.push(p) });
+    await promptEntered;
+
+    const denyOutcome = await gate.deny(approval, "dismissed");
+    expect(denyOutcome).toEqual({ status: "denied", reason: "dismissed" });
+
+    releasePrompt(null);
+    const approveOutcome = await approveP;
+    expect(approveOutcome).toEqual({ status: "denied", reason: "dismissed" });
+
+    const decideCalls = b.calls.filter((c) => c.path.endsWith("/decide"));
+    expect(decideCalls).toHaveLength(1);
+    expect(decideCalls[0]?.body).toEqual({ decision: "deny", reason: "dismissed" });
+    expect(phases).toEqual(["authenticating"]);
+  });
+
+  it("serializes deny after submission has already started and does not send a second decision", async () => {
+    const base = device();
+    const b = broker();
+    let releaseDecide!: () => void;
+    const heldFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.endsWith("/decide")) {
+        await new Promise<void>((resolve) => {
+          releaseDecide = resolve;
+        });
+      }
+      return b.fetcher(url, init);
+    };
+    const gate = createBiometricGate(base.dev, heldFetch, now);
+    await gate.enroll(enrollLink);
+
+    const phases: string[] = [];
+    let markSubmitting!: () => void;
+    const submittingReached = new Promise<void>((resolve) => {
+      markSubmitting = resolve;
+    });
+    const approveP = gate.approve(approval, {
+      onPhaseChange: (p) => {
+        phases.push(p);
+        if (p === "submitting") markSubmitting();
+      },
+    });
+    await submittingReached;
+
+    const denyP = gate.deny(approval, "dismissed");
+    releaseDecide();
+
+    expect(await approveP).toEqual({ status: "approved" });
+    expect(await denyP).toEqual({ status: "approved" });
+    const decideCalls = b.calls.filter((c) => c.path.endsWith("/decide"));
+    expect(decideCalls).toHaveLength(1);
+    expect(decideCalls[0]?.body).toMatchObject({ decision: "approve" });
+  });
+
+  it("does not allow a second deny while biometric_cancelled denial is submitting", async () => {
+    const base = device(() => false);
+    const b = broker();
+    let releaseDecide!: () => void;
+    const heldFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.endsWith("/decide")) {
+        await new Promise<void>((resolve) => {
+          releaseDecide = resolve;
+        });
+      }
+      return b.fetcher(url, init);
+    };
+    const gate = createBiometricGate(base.dev, heldFetch, now);
+    await gate.enroll(enrollLink);
+
+    const phases: string[] = [];
+    let markSubmitting!: () => void;
+    const submittingReached = new Promise<void>((resolve) => {
+      markSubmitting = resolve;
+    });
+    const approveP = gate.approve(approval, {
+      onPhaseChange: (p) => {
+        phases.push(p);
+        if (p === "submitting") markSubmitting();
+      },
+    });
+    await submittingReached;
+
+    const denyP = gate.deny(approval, "dismissed");
+    releaseDecide();
+
+    expect(await approveP).toEqual({ status: "denied", reason: "biometric_cancelled" });
+    expect(await denyP).toEqual({ status: "denied", reason: "biometric_cancelled" });
+    const decideCalls = b.calls.filter((c) => c.path.endsWith("/decide"));
+    expect(decideCalls).toHaveLength(1);
+    expect(decideCalls[0]?.body).toEqual({ decision: "deny", reason: "biometric_cancelled" });
+  });
 });

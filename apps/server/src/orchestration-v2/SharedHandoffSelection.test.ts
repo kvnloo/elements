@@ -107,6 +107,7 @@ const makeAsk = (input: {
 const makeThread = (input: {
   readonly id: ThreadId;
   readonly forkedFrom?: OrchestrationV2AppThread["forkedFrom"];
+  readonly createdAt?: DateTime.Utc;
 }): OrchestrationV2AppThread => ({
   id: input.id,
   projectId: ProjectId.make("project:test"),
@@ -122,8 +123,8 @@ const makeThread = (input: {
   creationSource: "web",
   lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: input.id },
   forkedFrom: input.forkedFrom ?? null,
-  createdAt: NOW,
-  updatedAt: NOW,
+  createdAt: input.createdAt ?? NOW,
+  updatedAt: input.createdAt ?? NOW,
   archivedAt: null,
   settledOverride: null,
   settledAt: null,
@@ -538,6 +539,7 @@ describe("Shared handoff selection rule", () => {
         const childThread = makeThread({
           id: threadId,
           forkedFrom: { type: "run", threadId: parentId, runId: p1.id },
+          createdAt: t(30),
         });
         const forkStore = {
           getForkSourceRunIds: () => Effect.succeed([p1.id]),
@@ -589,6 +591,224 @@ describe("Shared handoff selection rule", () => {
         assert.deepEqual(
           forked.asks.map((ask) => ask.text),
           ["PARENT_BEFORE_FORK"],
+        );
+      }),
+  );
+
+  it.effect(
+    "bounds fork runless asks by immutable cutoffAt and fork.createdAt even after parent rollback rewrites completedAt",
+    () =>
+      Effect.gen(function* () {
+        const parentId = ThreadId.make("thread:parent-rb-fork");
+        const childId = ThreadId.make("thread:child-rb-fork");
+        const t = (sec: number) =>
+          DateTime.makeUnsafe(`2026-01-01T00:00:${String(sec).padStart(2, "0")}.000Z`);
+        // Parent run 1 originally finished at t(20), forked at t(30), then parent rolled back at t(59).
+        const rolledBackParentRun = makeRun({
+          id: "p1-rb",
+          threadId: parentId,
+          ordinal: 1,
+          status: "rolled_back",
+          requestedAt: t(10),
+          startedAt: t(10),
+          completedAt: t(59),
+        });
+        const parentThread = makeThread({ id: parentId, createdAt: t(5) });
+        const childWithCutoff = makeThread({
+          id: childId,
+          forkedFrom: {
+            type: "run",
+            threadId: parentId,
+            runId: rolledBackParentRun.id,
+            cutoffAt: t(20),
+          },
+          createdAt: t(30),
+        });
+        const legacyChildWithoutCutoff = makeThread({
+          id: childId,
+          forkedFrom: {
+            type: "run",
+            threadId: parentId,
+            runId: rolledBackParentRun.id,
+          },
+          createdAt: t(30),
+        });
+        const store = {
+          getForkSourceRunIds: () => Effect.succeed([rolledBackParentRun.id]),
+          getThreadRecords: (tid: ThreadId) =>
+            Effect.succeed(
+              tid === parentId
+                ? {
+                    thread: parentThread,
+                    runs: [rolledBackParentRun],
+                    attempts: [],
+                    turnItems: [],
+                  }
+                : { thread: childWithCutoff, runs: [], attempts: [], turnItems: [] },
+            ) as never,
+          getThreadUserAsks: (tid: ThreadId) =>
+            Effect.succeed(
+              tid === parentId
+                ? [
+                    makeAsk({
+                      id: "rb-before-run-end",
+                      threadId: parentId,
+                      runId: null,
+                      text: "BEFORE_RUN_END",
+                      createdAt: t(15),
+                    }),
+                    makeAsk({
+                      id: "rb-between-run-and-fork",
+                      threadId: parentId,
+                      runId: null,
+                      text: "BETWEEN_RUN_AND_FORK",
+                      createdAt: t(25),
+                    }),
+                    makeAsk({
+                      id: "rb-after-fork-before-rollback",
+                      threadId: parentId,
+                      runId: null,
+                      text: "AFTER_FORK_BEFORE_ROLLBACK",
+                      createdAt: t(45),
+                    }),
+                  ]
+                : [],
+            ),
+        };
+
+        const withCutoff = yield* ContextHandoffService.readInheritedHandoffHistory(
+          store,
+          childWithCutoff,
+        );
+        assert.deepEqual(
+          withCutoff.asks.map((ask) => ask.text),
+          ["BEFORE_RUN_END"],
+        );
+
+        const legacyWithoutCutoff = yield* ContextHandoffService.readInheritedHandoffHistory(
+          store,
+          legacyChildWithoutCutoff,
+        );
+        assert.deepEqual(
+          legacyWithoutCutoff.asks.map((ask) => ask.text),
+          ["BEFORE_RUN_END", "BETWEEN_RUN_AND_FORK"],
+        );
+      }),
+  );
+
+  it.effect(
+    "applies cut-attempt delivery timestamp when switching back during run 1 (ordinal 0)",
+    () =>
+      Effect.gen(function* () {
+        const threadId = ThreadId.make("thread:run1-cut");
+        const ptA = ProviderThreadId.make("pt:a-run1");
+        const ptB = ProviderThreadId.make("pt:b-run1");
+        const t = (sec: number) =>
+          DateTime.makeUnsafe(`2026-01-01T00:00:${String(sec).padStart(2, "0")}.000Z`);
+        const r1 = makeRun({
+          id: "r1-cut",
+          threadId,
+          ordinal: 1,
+          status: "completed",
+          providerThreadId: ptB,
+          requestedAt: t(10),
+          startedAt: t(10),
+          completedAt: t(22),
+        });
+        const turnAId = ProviderTurnId.make("turn:a1");
+        const attemptA = {
+          id: RunAttemptId.make("att:a1"),
+          runId: r1.id,
+          attemptOrdinal: 1,
+          providerInstanceId: PROVIDER_A,
+          providerThreadId: ptA,
+          providerTurnId: turnAId,
+          reason: "initial" as const,
+          rootNodeId: NodeId.make("node:a1"),
+          status: "superseded" as const,
+          startedAt: t(10),
+          completedAt: t(15),
+        };
+        const attemptB = {
+          id: RunAttemptId.make("att:b1"),
+          runId: r1.id,
+          attemptOrdinal: 2,
+          providerInstanceId: PROVIDER_A,
+          providerThreadId: ptB,
+          providerTurnId: null,
+          reason: "steering_restart" as const,
+          rootNodeId: NodeId.make("node:b1"),
+          status: "completed" as const,
+          startedAt: t(16),
+          completedAt: t(22),
+        };
+        const turnA = {
+          id: turnAId,
+          providerThreadId: ptA,
+          nodeId: NodeId.make("node:a1"),
+          runAttemptId: attemptA.id,
+          nativeTurnRef: null,
+          ordinal: 1,
+          status: "interrupted" as const,
+          startedAt: t(10),
+          completedAt: t(15),
+        };
+        const history = ContextHandoffService.providerThreadHistory(
+          { runs: [r1], attempts: [attemptA, attemptB], providerTurns: [turnA] },
+          ptA,
+          undefined,
+          true,
+        );
+        assert.equal(history?.targetLastDeliveredOrdinal, 0);
+        assert.isDefined(history?.cutRun);
+        assert.equal(
+          history?.targetLastDeliveredAt
+            ? DateTime.toEpochMillis(history.targetLastDeliveredAt)
+            : 0,
+          DateTime.toEpochMillis(t(10)),
+        );
+
+        const thread = makeThread({ id: threadId });
+        const store = {
+          getForkSourceRunIds: () => Effect.succeed([]),
+          getThreadRecords: () =>
+            Effect.succeed({
+              thread,
+              runs: [r1],
+              attempts: [attemptA, attemptB],
+              turnItems: [],
+            }) as never,
+          getProviderSwitchHistory: () => Effect.succeed([]),
+          getThreadUserAsks: () =>
+            Effect.succeed([
+              makeAsk({
+                id: "pre-cut",
+                threadId,
+                runId: null,
+                text: "ALREADY_DELIVERED_BEFORE_CUT",
+                createdAt: t(5),
+              }),
+              makeAsk({
+                id: "post-cut",
+                threadId,
+                runId: null,
+                text: "NEW_AFTER_CUT",
+                createdAt: t(25),
+              }),
+            ]),
+        };
+
+        const delta = yield* ContextHandoffService.selectThreadHandoffHistory(store, {
+          thread,
+          runs: [r1],
+          contextBoundary: 0,
+          needsFullContext: false,
+          ...history,
+          throughOrdinal: 1,
+        });
+        assert.deepEqual(
+          delta.asks.map((ask) => ask.text),
+          ["NEW_AFTER_CUT"],
         );
       }),
   );

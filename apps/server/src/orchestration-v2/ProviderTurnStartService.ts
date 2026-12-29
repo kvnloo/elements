@@ -2448,6 +2448,7 @@ export const layer: Layer.Layer<
         return {
           sameNativeThread,
           handoffUsage,
+          settledHandoffs,
           deliveredItemIds,
           coveredItemIds,
           isCovered,
@@ -2478,9 +2479,34 @@ export const layer: Layer.Layer<
           }),
         };
       };
+      const handoffRuns = yield* Effect.cached(
+        projection.omittedCompletedRuns
+          ? projectionStore
+              .getThreadRecords(threadId, ["runs"])
+              .pipe(Effect.map((records) => records.runs))
+          : Effect.succeed(projection.runs),
+      );
+      const handoffBoundary = yield* Effect.cached(
+        Effect.gen(function* () {
+          const runs = yield* handoffRuns;
+          const { turnItems: prompts } = yield* projectionStore.getThreadRecords(
+            input.threadId,
+            ["turnItems"],
+            { turnItemTypes: ["user_message"] },
+          );
+          return contextBoundaryOrdinal({ runs, turnItems: prompts });
+        }),
+      );
       const prepareRetryHandoff = Effect.fn("ProviderTurnStartService.prepareRetryHandoff")(
         function* (context: ReturnType<typeof handoffContextForThread>) {
-          const { missedRunIds, isCovered, coveredItemIds, missedRuns, acceptedAttempts } = context;
+          const {
+            missedRunIds,
+            isCovered,
+            coveredItemIds,
+            missedRuns,
+            acceptedAttempts,
+            settledHandoffs,
+          } = context;
           const missedHistory =
             missedRunIds.size === 0
               ? []
@@ -2497,19 +2523,80 @@ export const layer: Layer.Layer<
                 : [],
             ),
           );
-          const missedAsks =
-            missedRuns.length === 0 || (resumeFellBack && rewoundHandoff === undefined)
-              ? []
-              : (yield* ContextHandoffService.readUserAsks(projectionStore, {
-                  threadId: projection.thread.id,
-                  runs: missedRuns,
-                  fromOrdinal: missedRuns[0]!.ordinal,
-                  throughOrdinal: missedRuns.at(-1)!.ordinal,
-                })).filter(
-                  (ask) =>
-                    !coveredMessageIds.has(ask.id) &&
-                    !coveredItemIds.has(idAllocator.derive.userTurnItem({ messageId: ask.id })),
+          let retryMissedRuns: ReadonlyArray<OrchestrationV2Run> = [];
+          let missedAsks: ReadonlyArray<ContextHandoffService.HandoffAsk> = [];
+          if (missedRuns.length > 0 && !(resumeFellBack && rewoundHandoff === undefined)) {
+            const runs = yield* handoffRuns;
+            const boundary = yield* handoffBoundary;
+            retryMissedRuns = missedRuns.filter((source) => source.ordinal >= boundary);
+            if (retryMissedRuns.length > 0) {
+              const pendingHandoffItemIds = new Set(
+                effectiveHandoffs.flatMap((handoff) => [
+                  ...(handoff.history?.messages.map((message) => message.itemId) ?? []),
+                  ...(handoff.history?.omittedItemIds ?? []),
+                ]),
+              );
+              const pendingHandoffMessageIds = new Set(
+                effectiveHandoffs.flatMap((handoff) =>
+                  (handoff.history?.messages ?? []).flatMap((message) =>
+                    message.messageId === undefined ? [] : [message.messageId],
+                  ),
+                ),
+              );
+              const runOrdinalById = new Map(runs.map((source) => [source.id, source.ordinal]));
+              const attemptRunById = new Map(
+                projection.attempts.map((attempt) => [attempt.id, attempt.runId]),
+              );
+              const lastDeliveredBeforeRetry = ContextHandoffService.latestTimestamp(
+                ...projection.providerTurns.map((turn) => {
+                  if (
+                    turn.providerThreadId !== providerThread.id ||
+                    !isDeliveredProviderTurn(turn)
+                  ) {
+                    return null;
+                  }
+                  const turnRunId =
+                    turn.runAttemptId === null ? undefined : attemptRunById.get(turn.runAttemptId);
+                  const ordinal =
+                    turnRunId === undefined ? undefined : runOrdinalById.get(turnRunId);
+                  return ordinal !== undefined && ordinal < run.ordinal
+                    ? (turn.completedAt ?? turn.startedAt)
+                    : null;
+                }),
+                ...runs.map((source) =>
+                  source.providerThreadId === providerThread.id &&
+                  source.ordinal < run.ordinal &&
+                  !missedRunIds.has(source.id) &&
+                  source.status === "completed"
+                    ? (source.completedAt ?? source.startedAt ?? source.requestedAt)
+                    : null,
+                ),
+                ...settledHandoffs.map((handoff) =>
+                  handoff.targetRunId !== run.id ? handoff.createdAt : null,
+                ),
+                rewoundHandoff !== undefined ? rewoundHandoff.createdAt : null,
+              );
+              missedAsks = (yield* ContextHandoffService.readUserAsks(projectionStore, {
+                threadId: projection.thread.id,
+                runs: retryMissedRuns,
+                fromOrdinal: retryMissedRuns[0]!.ordinal,
+                throughOrdinal: retryMissedRuns.at(-1)!.ordinal,
+                runlessAsks: ContextHandoffService.narrowRunlessFilterAfter(
+                  ContextHandoffService.contextBoundaryRunlessFilter(runs, boundary),
+                  lastDeliveredBeforeRetry,
+                ),
+              })).filter((ask) => {
+                const askItemId = idAllocator.derive.userTurnItem({ messageId: ask.id });
+                return (
+                  !coveredMessageIds.has(ask.id) &&
+                  !pendingHandoffMessageIds.has(ask.id) &&
+                  !coveredItemIds.has(askItemId) &&
+                  !pendingHandoffItemIds.has(askItemId)
                 );
+              });
+            }
+          }
+          const coveredMissedRuns = retryMissedRuns.length > 0 ? retryMissedRuns : missedRuns;
           // The resume fallback summary already covers every earlier run in order. A
           // retry copy after it would rank older missed requests as the newest history.
           // A reused rewound handoff ends at the failed predecessor, so later runs still need it.
@@ -2527,8 +2614,8 @@ export const layer: Layer.Layer<
                     fromProviderInstanceId: run.providerInstanceId,
                     toProviderInstanceId: run.providerInstanceId,
                     coveredRunOrdinals: {
-                      from: missedRuns[0]!.ordinal,
-                      to: missedRuns.at(-1)!.ordinal,
+                      from: coveredMissedRuns[0]!.ordinal,
+                      to: coveredMissedRuns.at(-1)!.ordinal,
                     },
                     strategy: "delta_since_target_last_seen",
                     items: historyWithPromptReference(missedItems),
@@ -2560,22 +2647,10 @@ export const layer: Layer.Layer<
           return { handoffs, attachments };
         },
       );
-      const handoffRuns = yield* Effect.cached(
-        projection.omittedCompletedRuns
-          ? projectionStore
-              .getThreadRecords(threadId, ["runs"])
-              .pipe(Effect.map((records) => records.runs))
-          : Effect.succeed(projection.runs),
-      );
       const prepareRecoveryHandoff = Effect.fn("ProviderTurnStartService.prepareRecoveryHandoff")(
         function* () {
           const runs = yield* handoffRuns;
-          const { turnItems: prompts } = yield* projectionStore.getThreadRecords(
-            input.threadId,
-            ["turnItems"],
-            { turnItemTypes: ["user_message"] },
-          );
-          const boundary = contextBoundaryOrdinal({ runs, turnItems: prompts });
+          const boundary = yield* handoffBoundary;
           const from = Math.max(1, boundary);
           // One kept-run predicate feeds both the stored range and the item filter below, so
           // coverage cannot claim a run the filter excludes. Seeding at `from` preserves
@@ -2614,10 +2689,7 @@ export const layer: Layer.Layer<
             runs: includedRuns,
             fromOrdinal: boundary,
             throughOrdinal: run.ordinal - 1,
-            runlessAsks: ContextHandoffService.contextBoundaryRunlessFilter(
-              projection.runs,
-              boundary,
-            ),
+            runlessAsks: ContextHandoffService.contextBoundaryRunlessFilter(runs, boundary),
           });
           const asks = [...(inherited?.asks ?? []), ...localAsks];
           // Rolling back every earlier run (editing the only message) leaves nothing to carry

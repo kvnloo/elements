@@ -114,6 +114,34 @@ describe("bindCallService", () => {
     unbind();
     expect(calls).toEqual(["start:Speaking:false", "unlisten", "stop"]);
   });
+
+  it("swallows native stop errors and still resets running state for later calls", () => {
+    const state = createStore<VoiceState>(idle);
+    const events: string[] = [];
+    let stopThrows = true;
+    const port: CallServicePort = {
+      start: (_t, text) => events.push(`start:${text}`),
+      update: (_t, text) => events.push(`update:${text}`),
+      stop: () => {
+        events.push("stop");
+        if (stopThrows) throw new Error("native stop failed");
+      },
+      onAction: () => () => {},
+    };
+    const unbind = bindCallService(port, state, { hangUp: vi.fn(), setMuted: vi.fn() });
+    const sibling = vi.fn();
+    state.subscribe(sibling);
+
+    state.set({ ...idle, phase: "listening" });
+    expect(() => state.set({ ...idle, phase: "idle" })).not.toThrow();
+    expect(sibling).toHaveBeenCalledTimes(2);
+
+    stopThrows = false;
+    state.set({ ...idle, phase: "listening" });
+    state.set({ ...idle, phase: "idle" });
+    expect(events).toEqual(["start:Listening", "stop", "start:Listening", "stop"]);
+    unbind();
+  });
 });
 
 describe("requestCallPermissions", () => {

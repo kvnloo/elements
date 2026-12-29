@@ -234,8 +234,40 @@ it.effect("resets a fork's pin, snooze, settle and delegation state but keeps it
       type: "run",
       threadId: sourceThreadId,
       runId: sourceRunId,
+      cutoffAt: snoozedAt,
     });
   }),
+);
+
+it.effect(
+  "caps forkedFrom.cutoffAt at fork creation when source run completedAt is missing or later",
+  () =>
+    Effect.gen(function* () {
+      const waitingRun: OrchestrationV2Run = {
+        ...makeSourceRun("waiting"),
+        completedAt: null,
+      };
+      const waitingPlan = yield* planFork(waitingRun);
+      assert.deepEqual(waitingPlan.targetThread.forkedFrom, {
+        type: "run",
+        threadId: sourceThreadId,
+        runId: sourceRunId,
+        cutoffAt: forkCreatedAt,
+      });
+
+      const laterCompletedAt = DateTime.makeUnsafe("2026-07-24T09:30:00.000Z");
+      const laterCompletedRun: OrchestrationV2Run = {
+        ...makeSourceRun("completed"),
+        completedAt: laterCompletedAt,
+      };
+      const laterPlan = yield* planFork(laterCompletedRun);
+      assert.deepEqual(laterPlan.targetThread.forkedFrom, {
+        type: "run",
+        threadId: sourceThreadId,
+        runId: sourceRunId,
+        cutoffAt: forkCreatedAt,
+      });
+    }),
 );
 
 it.effect("does not carry the source's rollback, limit recovery, move or title job state", () =>

@@ -104,20 +104,37 @@ export function bindCallService(
   const sync = (): void => {
     const next = state.get();
     if (!isLive(next)) {
-      if (running) port.stop();
+      const wasRunning = running;
       running = false;
       shown = "";
+      if (wasRunning) {
+        try {
+          port.stop();
+        } catch {
+          // Native foreground-service teardown must never abort call-state subscribers.
+        }
+      }
       return;
     }
     const text = next.muted ? "Muted" : TEXT[next.phase];
     const key = `${text}|${next.muted}`;
     if (!running) {
-      port.start(TITLE, text, next.muted);
-      running = true;
+      try {
+        port.start(TITLE, text, next.muted);
+        running = true;
+        shown = key;
+      } catch {
+        running = false;
+        shown = "";
+      }
     } else if (key !== shown) {
-      port.update(TITLE, text, next.muted);
+      try {
+        port.update(TITLE, text, next.muted);
+        shown = key;
+      } catch {
+        // Ignore transient notification update failures while keeping the call live.
+      }
     }
-    shown = key;
   };
   const stopListening = port.onAction((action) => {
     if (action === "hangup") controls.hangUp();
@@ -129,7 +146,16 @@ export function bindCallService(
   return () => {
     unsubscribe();
     stopListening();
-    if (running) port.stop();
+    const wasRunning = running;
+    running = false;
+    shown = "";
+    if (wasRunning) {
+      try {
+        port.stop();
+      } catch {
+        // Ignore native foreground-service teardown errors on unbind.
+      }
+    }
   };
 }
 

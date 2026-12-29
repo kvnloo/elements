@@ -855,4 +855,82 @@ describe("HermesRunService", () => {
       ]);
     }).pipe(Effect.provide(layer));
   });
+
+  it.live(
+    "isolates an unreadable profile (symlink loop / dangling symlink) while healthy profiles advance",
+    () => {
+      const hermes = makeHermesHome();
+      const brokenProfileDir = NodePath.join(hermes.root, "profiles", "broken-loop");
+      const danglingProfileDir = NodePath.join(hermes.root, "profiles", "dangling-link");
+      NodeFS.symlinkSync(brokenProfileDir, brokenProfileDir);
+      NodeFS.symlinkSync(NodePath.join(hermes.root, "does-not-exist-target"), danglingProfileDir);
+      const brokenThread = {
+        id: ThreadId.make("hermes-run:broken-loop:run-broken"),
+        projectId: PROJECT_ID,
+        providerInstanceId: ProviderInstanceId.make("hermes"),
+        deletedAt: null,
+        hermesRun: {
+          profile: "broken-loop",
+          sourceKey: "webhook:broken-loop",
+          sourceLabel: "webhook/broken-loop",
+          sessionId: "run-broken",
+          latestSessionId: "run-broken",
+          live: true,
+        },
+      } as unknown as OrchestrationV2AppThread;
+      const danglingThread = {
+        id: ThreadId.make("hermes-run:dangling-link:run-dangling"),
+        projectId: PROJECT_ID,
+        providerInstanceId: ProviderInstanceId.make("hermes"),
+        deletedAt: null,
+        hermesRun: {
+          profile: "dangling-link",
+          sourceKey: "webhook:dangling-link",
+          sourceLabel: "webhook/dangling-link",
+          sessionId: "run-dangling",
+          latestSessionId: "run-dangling",
+          live: true,
+        },
+      } as unknown as OrchestrationV2AppThread;
+      const { layer, dispatched, itemEvents } = makeLayer(hermes.root, {
+        liveThreads: [brokenThread, danglingThread, liveThread("run-healthy")],
+      });
+      return Effect.gen(function* () {
+        const service = yield* HermesRunService.HermesRunService;
+        const startedAt = (yield* nowSeconds) - 10;
+        hermes.withDb((db) => {
+          insertHermesSession(db, {
+            id: "run-healthy",
+            source: "webhook",
+            route: "upstream-sync",
+            startedAt,
+            endedAt: startedAt + 4,
+            endReason: "webhook_complete",
+            toolCallCount: 0,
+          });
+          insertHermesMessage(db, {
+            sessionId: "run-healthy",
+            role: "assistant",
+            content: "Healthy profile finished while sibling profile failed.",
+            timestamp: startedAt + 2,
+          });
+        });
+
+        yield* service.sync;
+        // Healthy profile mirrored and settled; unreadable profiles were preserved (NOT falsely closed).
+        expect(itemEvents()).toMatchObject([
+          {
+            type: "assistant_message",
+            text: "Healthy profile finished while sibling profile failed.",
+          },
+        ]);
+        expect(dispatched).toHaveLength(1);
+        expect(dispatched[0]).toMatchObject({
+          type: "thread.hermes-run.set",
+          threadId: ThreadId.make("hermes-run:upstream-sync:run-healthy"),
+          hermesRun: { live: false },
+        });
+      }).pipe(Effect.provide(layer));
+    },
+  );
 });

@@ -1,5 +1,6 @@
 import { MessageId } from "@t3tools/contracts/baseSchemas";
 import { claudeDroppedSteers, claudeResumeSessionAt } from "./Adapters/ClaudeAdapter.ts";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import { assert, describe } from "@effect/vitest";
@@ -410,5 +411,30 @@ describe("handoff asks, adversarial", () => {
       assert.equal(gotSince(mark, "ASK-R2-native"), 0);
       checkNative(["ASK-R2-native"]);
     }),
+  );
+
+  scenario(
+    "D3 retry handoff carries runless feedback submitted after prior delivery and skips earlier runless asks",
+    { failCodex: [2], dropCodex: [2] },
+    (a) =>
+      Effect.gen(function* () {
+        yield* a.turn("ASK-R1");
+        const p1 = yield* a.proj();
+        const r1At = p1.runs.find((r) => r.ordinal === 1)!.completedAt!;
+        const deliveredAt = p1.providerTurns.reduce((latest, turn) => {
+          const ts = turn.completedAt ?? turn.startedAt;
+          return ts !== null && DateTime.toEpochMillis(ts) > DateTime.toEpochMillis(latest)
+            ? ts
+            : latest;
+        }, r1At);
+        yield* a.runless("FB-PRE", DateTime.subtract(deliveredAt, { seconds: 10 }));
+        yield* a.runless("FB-POST", DateTime.add(deliveredAt, { milliseconds: 1 }));
+        yield* a.turn("ASK-R2-dropped");
+        const mark = WIRE.length;
+        yield* a.turn("ASK-R3-retry");
+        assert.equal(gotSince(mark, "ASK-R2-dropped"), 1);
+        assert.equal(gotSince(mark, "FB-POST"), 1);
+        assert.equal(gotSince(mark, "FB-PRE"), 0);
+      }),
   );
 });

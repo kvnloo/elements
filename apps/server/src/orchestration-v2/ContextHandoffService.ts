@@ -191,16 +191,18 @@ const readOwnHistoryItems = Effect.fn("orchestrationV2.contextHandoff.readOwnHis
     includeAsks = false,
   ) {
     const inheritedRunIds = new Set(yield* projectionStore.getForkSourceRunIds(fork.id));
-    const throughRuns = source.runs
-      .filter((run) => run.ordinal <= throughRun.ordinal && inheritedRunIds.has(run.id))
-      .map((run) =>
-        run.status === "rolled_back"
-          ? {
-              ...run,
-              status: run.startedAt === null ? ("cancelled" as const) : ("completed" as const),
-            }
-          : run,
-      );
+    const rawThroughRuns = source.runs.filter(
+      (run) => run.ordinal <= throughRun.ordinal && inheritedRunIds.has(run.id),
+    );
+    const rawForkEndRun = rawThroughRuns.find((run) => run.ordinal === throughRun.ordinal);
+    const throughRuns = rawThroughRuns.map((run) =>
+      run.status === "rolled_back"
+        ? {
+            ...run,
+            status: run.startedAt === null ? ("cancelled" as const) : ("completed" as const),
+          }
+        : run,
+    );
     const runIds = [
       ...throughRuns.map((run) => run.id),
       ...(source.thread.historyOrigin === "v1_import" ? [null] : []),
@@ -216,10 +218,26 @@ const readOwnHistoryItems = Effect.fn("orchestrationV2.contextHandoff.readOwnHis
       turnItems: items.flatMap((item) => ("unread" in item ? [] : [item])),
     });
     const baseRunlessFilter = contextBoundaryRunlessFilter(throughRuns, boundary);
-    const forkEndRun = throughRuns.find((run) => run.ordinal === throughRun.ordinal);
+    const explicitForkCutoffAt =
+      fork.forkedFrom?.type === "run" &&
+      fork.forkedFrom.threadId === source.thread.id &&
+      (rawForkEndRun === undefined || fork.forkedFrom.runId === rawForkEndRun.id)
+        ? fork.forkedFrom.cutoffAt
+        : undefined;
+    const forkCutoffAt =
+      explicitForkCutoffAt !== undefined
+        ? earliestTimestamp(explicitForkCutoffAt, fork.createdAt)
+        : rawForkEndRun !== undefined &&
+            rawForkEndRun.status !== "rolled_back" &&
+            rawForkEndRun.completedAt !== null
+          ? earliestTimestamp(rawForkEndRun.completedAt, fork.createdAt)
+          : fork.createdAt;
     const runlessAsks: RunlessAskFilter =
-      baseRunlessFilter.kind === "window" && forkEndRun?.completedAt != null
-        ? { ...baseRunlessFilter, atOrBefore: forkEndRun.completedAt }
+      baseRunlessFilter.kind === "window"
+        ? {
+            ...baseRunlessFilter,
+            atOrBefore: earliestTimestamp(baseRunlessFilter.atOrBefore, forkCutoffAt),
+          }
         : baseRunlessFilter;
     const asks =
       includeAsks && projectionStore.getThreadUserAsks !== undefined
@@ -749,7 +767,7 @@ export function selectHandoffRuns<TRun extends HandoffRunCandidate>(
   );
 }
 
-function latestTimestamp(
+export function latestTimestamp(
   ...values: ReadonlyArray<DateTime.Utc | null | undefined>
 ): DateTime.Utc | null {
   let latest: DateTime.Utc | null = null;
@@ -763,6 +781,33 @@ function latestTimestamp(
     }
   }
   return latest;
+}
+
+function earliestTimestamp(
+  ...values: ReadonlyArray<DateTime.Utc | null | undefined>
+): DateTime.Utc | null {
+  let earliest: DateTime.Utc | null = null;
+  let earliestMs = Number.POSITIVE_INFINITY;
+  for (const value of values) {
+    if (value == null) continue;
+    const ms = DateTime.toEpochMillis(value);
+    if (ms < earliestMs) {
+      earliest = value;
+      earliestMs = ms;
+    }
+  }
+  return earliest;
+}
+
+export function narrowRunlessFilterAfter(
+  filter: RunlessAskFilter,
+  after: DateTime.Utc | null | undefined,
+): RunlessAskFilter {
+  if (filter.kind === "none" || after == null) return filter;
+  return {
+    ...filter,
+    after: latestTimestamp(filter.after, after),
+  };
 }
 
 export type RunlessAskFilter =
@@ -877,7 +922,10 @@ export function providerThreadHistory(
     .filter((attempt) => attempt.runId === cutRun.id)
     .toSorted((left, right) => left.attemptOrdinal - right.attemptOrdinal);
   const lastCut = attempts.findLastIndex((attempt) => delivered.has(attempt.id));
-  const cutAttemptStartedAt = attempts[lastCut]!.startedAt;
+  const cutAttempt = attempts[lastCut]!;
+  const cutTurn = deliveredTurns.findLast((turn) => turn.runAttemptId === cutAttempt.id);
+  const cutAttemptStartedAt =
+    cutAttempt.startedAt ?? cutTurn?.startedAt ?? cutTurn?.completedAt ?? null;
   return {
     targetLastDeliveredOrdinal: cutRun.ordinal - 1,
     targetLastDeliveredAt: latestTimestamp(
@@ -996,8 +1044,13 @@ export const selectThreadHandoffHistory = Effect.fn(
     coveredRuns.length > 0 ? coveredRuns.at(-1)!.ordinal : input.throughOrdinal;
   const boundaryRunless = contextBoundaryRunlessFilter(input.runs, input.contextBoundary);
   let runlessAsks: RunlessAskFilter = boundaryRunless;
-  if (!input.needsFullContext && afterOrdinal > 0 && boundaryRunless.kind === "window") {
-    const lastSeenRun = input.runs.findLast((run) => run.ordinal <= afterOrdinal);
+  if (
+    !input.needsFullContext &&
+    (afterOrdinal > 0 || cutRun !== undefined || input.targetLastDeliveredAt != null) &&
+    boundaryRunless.kind === "window"
+  ) {
+    const lastSeenRun =
+      afterOrdinal > 0 ? input.runs.findLast((run) => run.ordinal <= afterOrdinal) : undefined;
     const deltaAfter = latestTimestamp(
       input.targetLastDeliveredAt,
       cutRun?.lastAttemptStartedAt,
@@ -1008,13 +1061,7 @@ export const selectThreadHandoffHistory = Effect.fn(
     runlessAsks =
       deltaAfter === null
         ? { kind: "none" }
-        : {
-            kind: "window",
-            ...(boundaryRunless.atOrAfter === undefined
-              ? {}
-              : { atOrAfter: boundaryRunless.atOrAfter }),
-            after: latestTimestamp(boundaryRunless.after, deltaAfter),
-          };
+        : narrowRunlessFilterAfter(boundaryRunless, deltaAfter);
   }
   const ownAsks =
     coveredRuns.length === 0 && input.preloadedTurnItems === undefined

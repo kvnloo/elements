@@ -225,6 +225,17 @@ const make = Effect.gen(function* () {
   const readText = (filePath: string) =>
     fs.readFileString(filePath).pipe(Effect.orElseSucceed(() => null as string | null));
 
+  interface HermesContext {
+    readonly instanceId: ProviderInstanceId;
+    readonly profiles: ReadonlyArray<HermesProfileHome>;
+    readonly unreadableProfiles: ReadonlySet<string>;
+    readonly profilesDirUnreadable: boolean;
+  }
+
+  const isProfileUnreadable = (context: HermesContext, profile: string): boolean =>
+    context.unreadableProfiles.has(profile) ||
+    (context.profilesDirUnreadable && profile !== DEFAULT_HERMES_PROFILE);
+
   /** The enabled Hermes instance and every profile under its home, or null when Hermes is off. */
   const hermesContext = Effect.gen(function* () {
     const settings = yield* settingsService.getSettings;
@@ -232,26 +243,50 @@ const make = Effect.gen(function* () {
     if (instance === null) return null;
     const root = resolveHermesHome(yield* mergeProviderInstanceEnvironment(instance.environment));
     const profiles: HermesProfileHome[] = [{ profile: DEFAULT_HERMES_PROFILE, home: root }];
+    const unreadableProfiles = new Set<string>();
+    let profilesDirUnreadable = false;
     const profilesDir = path.join(root, "profiles");
     const names = yield* fs.readDirectory(profilesDir).pipe(
-      Effect.catchIf(
-        (error) => error.reason._tag === "NotFound",
-        () => Effect.succeed([] as string[]),
-      ),
+      Effect.catch((error) => {
+        if (error.reason._tag === "NotFound") {
+          return Effect.succeed([] as string[]);
+        }
+        profilesDirUnreadable = true;
+        return Effect.logWarning("Could not list Hermes profiles directory").pipe(
+          Effect.annotateLogs({ profilesDir, error }),
+          Effect.as([] as string[]),
+        );
+      }),
     );
     for (const name of names.toSorted()) {
       const home = path.join(profilesDir, name);
-      const info = yield* fs.stat(home).pipe(
-        Effect.asSome,
-        Effect.catchIf(
-          (error) => error.reason._tag === "NotFound",
-          () => Effect.succeedNone,
-        ),
+      const statOutcome = yield* fs.stat(home).pipe(
+        Effect.map((info) => ({ kind: "ok" as const, info })),
+        Effect.catch((error) => {
+          if (error.reason._tag === "NotFound") {
+            return fs.readLink(home).pipe(
+              Effect.as({ kind: "unreadable" as const, error }),
+              Effect.orElseSucceed(() => ({ kind: "missing" as const })),
+            );
+          }
+          return Effect.succeed({ kind: "unreadable" as const, error });
+        }),
       );
-      if (Option.isSome(info) && info.value.type === "Directory")
+      if (statOutcome.kind === "unreadable") {
+        unreadableProfiles.add(name);
+        yield* Effect.logWarning("Skipping unreadable Hermes profile directory").pipe(
+          Effect.annotateLogs({ profile: name, home, error: statOutcome.error }),
+        );
+      } else if (statOutcome.kind === "ok" && statOutcome.info.type === "Directory") {
         profiles.push({ profile: name, home });
+      }
     }
-    return { instanceId: instance.instanceId, profiles };
+    return {
+      instanceId: instance.instanceId,
+      profiles,
+      unreadableProfiles,
+      profilesDirUnreadable,
+    };
   });
 
   const readHermesContext = hermesContext.pipe(
@@ -795,16 +830,18 @@ const make = Effect.gen(function* () {
   let resumedLiveRuns = false;
   let closedWhileOff = false;
   const resumeLiveRuns = Effect.fn("HermesRunService.resumeLiveRuns")(function* (
-    context: {
-      readonly instanceId: ProviderInstanceId;
-      readonly profiles: ReadonlyArray<HermesProfileHome>;
-    } | null,
+    context: HermesContext | null,
   ) {
+    let deferredUnreadable = false;
     for (const thread of yield* projections.getLiveHermesRunThreads()) {
       const hermesRun = thread.hermesRun;
       if (hermesRun?.live !== true) continue;
       const prefix = hermesRunIdPrefix(hermesRun);
       if (runs.has(prefix)) continue;
+      if (context !== null && isProfileUnreadable(context, hermesRun.profile)) {
+        deferredUnreadable = true;
+        continue;
+      }
       const profile = context?.profiles.find((entry) => entry.profile === hermesRun.profile);
       const run: TrackedRun = {
         ids: { threadId: thread.id, prefix },
@@ -836,7 +873,7 @@ const make = Effect.gen(function* () {
       }
       runs.set(prefix, run);
     }
-    resumedLiveRuns = true;
+    resumedLiveRuns = !deferredUnreadable;
   });
 
   /** One pass. Returns whether any followed run is still live. */
@@ -860,7 +897,12 @@ const make = Effect.gen(function* () {
     if (!resumedLiveRuns) yield* resumeLiveRuns(context);
     if ((yield* Ref.get(enabledRef)).length > 0) yield* discover(context);
     const nowSeconds = (yield* Clock.currentTimeMillis) / 1000;
+    let hasDeferredUnreadableRun = false;
     for (const [prefix, run] of runs) {
+      if (isProfileUnreadable(context, run.profile.profile)) {
+        hasDeferredUnreadableRun = true;
+        continue;
+      }
       const done = yield* advance(run, nowSeconds).pipe(
         Effect.catchCause((cause) =>
           Effect.gen(function* () {
@@ -883,7 +925,9 @@ const make = Effect.gen(function* () {
         settledRoots.add(prefix);
       }
     }
-    return [...runs.values()].some((run) => run.created);
+    return (
+      !resumedLiveRuns || hasDeferredUnreadableRun || [...runs.values()].some((run) => run.created)
+    );
   });
 
   const tickMutex = yield* Semaphore.make(1);

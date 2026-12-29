@@ -1337,20 +1337,23 @@ describe("HermesKanbanService", () => {
             } as unknown as OrchestrationV2DomainEvent);
             expect(dispatched.length).toBe(0);
 
-            yield* service.handleEvent({
-              type: "run.updated",
-              threadId: threadDispatch,
-              payload: shallowRun,
-            } as unknown as OrchestrationV2DomainEvent);
+            // Production recovery: single completion event failed dispatch; next syncReviews drains it.
+            yield* service.syncReviews;
             expect(dispatched.length).toBe(1);
-            expect(
-              (dispatched[0] as Extract<OrchestrationV2ServerCommand, { type: "message.dispatch" }>)
-                .text,
-            ).toContain("[Hermes Kanban shallow-exit check");
+            const shallowCmd = dispatched[0] as Extract<
+              OrchestrationV2ServerCommand,
+              { type: "message.dispatch" }
+            >;
+            expect(shallowCmd.text).toContain("[Hermes Kanban shallow-exit check");
+            expect(shallowCmd.commandId).toBe(
+              `hermes-kanban:shallow-bounce:${threadDispatch}:${shallowRun.id}`,
+            );
+            expect(shallowCmd.messageId).toBe(shallowCmd.commandId);
+            // Subsequent sweep must NOT duplicate the already-delivered bounce.
+            yield* service.syncReviews;
+            expect(dispatched.length).toBe(1);
 
-            const shallowBounceMsgId = (
-              dispatched[0] as Extract<OrchestrationV2ServerCommand, { type: "message.dispatch" }>
-            ).messageId;
+            const shallowBounceMsgId = shallowCmd.messageId;
             const closeoutRun = {
               id: RunId.make("run-closeout-retry"),
               threadId: threadDispatch,
@@ -1378,16 +1381,17 @@ describe("HermesKanbanService", () => {
             } as unknown as OrchestrationV2DomainEvent);
             expect(dispatched.length).toBe(1);
 
-            yield* service.handleEvent({
-              type: "run.updated",
-              threadId: threadDispatch,
-              payload: closeoutRun,
-            } as unknown as OrchestrationV2DomainEvent);
+            // Single closeout completion event failed dispatch; next syncReviews drains it once.
+            yield* service.syncReviews;
             expect(dispatched.length).toBe(2);
-            expect(
-              (dispatched[1] as Extract<OrchestrationV2ServerCommand, { type: "message.dispatch" }>)
-                .text,
-            ).toContain("[Hermes Kanban contract closeout:");
+            const closeoutCmd = dispatched[1] as Extract<
+              OrchestrationV2ServerCommand,
+              { type: "message.dispatch" }
+            >;
+            expect(closeoutCmd.text).toContain("[Hermes Kanban contract closeout:");
+            expect(closeoutCmd.commandId).toBe(closeoutCmd.messageId);
+            yield* service.syncReviews;
+            expect(dispatched.length).toBe(2);
 
             // 2. Cross-sweep review deduplication (receipt->event, event->receipt, and rapid Round 2).
             const seedAskCard = (tid: ThreadId, msgId: string, text: string) =>
@@ -1601,6 +1605,140 @@ describe("HermesKanbanService", () => {
               ).status,
             ).toBe("blocked");
             dbCheckBlockOk.close();
+
+            // 5. Distinct rapid review round (<120s) separated by `review_requested` MUST NOT merge
+            //    with an earlier receipt-only failure that was never paired.
+            const threadRapidResubmit = ThreadId.make("t-audit-rapid-resubmit");
+            threads.set(threadRapidResubmit, makeThread(threadRapidResubmit));
+            messagesByThread.set(threadRapidResubmit, []);
+            itemsByThread.set(threadRapidResubmit, []);
+            runsByThread.set(threadRapidResubmit, []);
+            const cardRapidResubmit = yield* seedAskCard(
+              threadRapidResubmit,
+              "msg-rr-1",
+              "fix rapid review round resubmission boundary detection and verify",
+            );
+            NodeFS.writeFileSync(
+              NodePath.join(reviewsDir, `${cardRapidResubmit}.json`),
+              JSON.stringify({
+                card: cardRapidResubmit,
+                board: "default",
+                verdict: "fail",
+                reviewer: "matt",
+                owner: "t3",
+                at: 1797870300,
+                body_sha: "sha-rr-round1",
+                problems: ["round 1 receipt-only failure"],
+              }),
+            );
+            const dispatchedBeforeRapid = dispatched.length;
+            yield* service.syncReviews;
+            expect(dispatched.length).toBe(dispatchedBeforeRapid + 1);
+            expect(
+              (
+                dispatched.at(-1) as Extract<
+                  OrchestrationV2ServerCommand,
+                  { type: "message.dispatch" }
+                >
+              ).text,
+            ).toContain("round 1 receipt-only failure");
+
+            const dbRapid = new NodeSqlite.DatabaseSync(env.dbPath);
+            dbRapid
+              .prepare(
+                "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'review_requested', ?, 1797870310)",
+              )
+              .run(cardRapidResubmit, JSON.stringify({ submitter: "t3", reviewer: "matt" }));
+            dbRapid
+              .prepare(
+                "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'changes_requested', ?, 1797870325)",
+              )
+              .run(
+                cardRapidResubmit,
+                JSON.stringify({
+                  reason: "round 2 native rejection within 120s",
+                  implementer: "t3",
+                  reviewer: "matt",
+                  status: "ready",
+                }),
+              );
+            dbRapid.close();
+            yield* service.syncReviews;
+            expect(dispatched.length).toBe(dispatchedBeforeRapid + 2);
+            expect(
+              (
+                dispatched.at(-1) as Extract<
+                  OrchestrationV2ServerCommand,
+                  { type: "message.dispatch" }
+                >
+              ).text,
+            ).toContain("round 2 native rejection within 120s");
+
+            // 6. Observing card status="review" seals prior round's receipt even without a
+            //    `review_requested` row so a rapid native rejection after re-review is still delivered.
+            const threadReviewSeal = ThreadId.make("t-audit-review-seal");
+            threads.set(threadReviewSeal, makeThread(threadReviewSeal));
+            messagesByThread.set(threadReviewSeal, []);
+            itemsByThread.set(threadReviewSeal, []);
+            runsByThread.set(threadReviewSeal, []);
+            const cardReviewSeal = yield* seedAskCard(
+              threadReviewSeal,
+              "msg-rs-1",
+              "fix review status sealing across rapid rounds and verify",
+            );
+            NodeFS.writeFileSync(
+              NodePath.join(reviewsDir, `${cardReviewSeal}.json`),
+              JSON.stringify({
+                card: cardReviewSeal,
+                board: "default",
+                verdict: "fail",
+                reviewer: "matt",
+                owner: "t3",
+                at: 1797870400,
+                body_sha: "sha-rs-round1",
+                problems: ["round 1 sealed by review status"],
+              }),
+            );
+            const dispatchedBeforeSeal = dispatched.length;
+            yield* service.syncReviews;
+            expect(dispatched.length).toBe(dispatchedBeforeSeal + 1);
+
+            const dbSealReview = new NodeSqlite.DatabaseSync(env.dbPath);
+            dbSealReview
+              .prepare("UPDATE tasks SET status = 'review', assignee = 'matt' WHERE id = ?")
+              .run(cardReviewSeal);
+            dbSealReview.close();
+            yield* service.syncReviews;
+            expect(dispatched.length).toBe(dispatchedBeforeSeal + 1);
+
+            const dbSealReopen = new NodeSqlite.DatabaseSync(env.dbPath);
+            dbSealReopen
+              .prepare("UPDATE tasks SET status = 'ready', assignee = 't3' WHERE id = ?")
+              .run(cardReviewSeal);
+            dbSealReopen
+              .prepare(
+                "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'changes_requested', ?, 1797870420)",
+              )
+              .run(
+                cardReviewSeal,
+                JSON.stringify({
+                  reason: "round 2 rejection after review status seal",
+                  implementer: "t3",
+                  reviewer: "matt",
+                  status: "ready",
+                }),
+              );
+            dbSealReopen.close();
+            yield* service.syncReviews;
+            expect(dispatched.length).toBe(dispatchedBeforeSeal + 2);
+            expect(
+              (
+                dispatched.at(-1) as Extract<
+                  OrchestrationV2ServerCommand,
+                  { type: "message.dispatch" }
+                >
+              ).text,
+            ).toContain("round 2 rejection after review status seal");
           }).pipe(Effect.provide(testLayer));
         } finally {
           setFakeHermesFailBlockEnv(prevFailBlock);
