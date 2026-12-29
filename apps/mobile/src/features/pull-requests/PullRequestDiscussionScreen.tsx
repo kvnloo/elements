@@ -28,6 +28,7 @@ import { composerPullRequests } from "../../state/pull-requests";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useEnvironmentQuery } from "../../state/query";
 import { PullRequestMarkdown, PullRequestMarkdownRepository } from "./PullRequestMarkdown";
+import { CollaboratorTrigger } from "../social/CollaboratorAvatarButton";
 import { PullRequestAvatar } from "./PullRequestPresentation";
 import { PullRequestCommentFooter } from "./PullRequestReactions";
 import { pullRequestTarget, type PullRequestParams } from "./usePullRequestDiff";
@@ -263,7 +264,9 @@ function Discussion({ params }: { params: PullRequestParams & { readonly discuss
                 }
               >
                 <View className="flex-row items-center gap-2">
-                  <PullRequestAvatar actor={comment.author} size={28} />
+                  <CollaboratorTrigger actor={comment.author}>
+                    <PullRequestAvatar actor={comment.author} size={28} />
+                  </CollaboratorTrigger>
                   <Text className="min-w-0 flex-1 text-sm font-t3-medium">
                     {comment.author?.login ?? gt`Unknown author`}
                   </Text>

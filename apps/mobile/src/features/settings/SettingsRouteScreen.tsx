@@ -345,6 +345,7 @@ function useSettingsIndexSections(): SettingsListSection[] {
           gt`Projects`,
           selectedProjectKey !== null ? { value: projectLabel } : undefined,
         ),
+        page("SettingsWavelength", "person.crop.circle", gt`Wavelength`),
         ...serverPages(
           serverPage(
             "SettingsEnvironmentSourceControl",

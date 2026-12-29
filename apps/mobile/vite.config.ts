@@ -46,6 +46,7 @@ const reactTests = [
   "src/features/pull-requests/guide/useReviewGuide.test.tsx",
   "src/features/settings/SettingsServerControlsRouteScreen.test.tsx",
   "src/features/settings/SettingsScheduledTasksRouteScreen.test.tsx",
+  "src/features/social/WavelengthRouteScreen.test.tsx",
   "src/features/settings/SettingsLabsRouteScreen.test.tsx",
   "src/features/settings/useSettingsBottomPadding.test.tsx",
   "src/features/settings/components/BranchNamingSettings.test.tsx",

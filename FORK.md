@@ -18,6 +18,8 @@ Fork of [pingdotgg/t3code](https://github.com/pingdotgg/t3code).
   - Panels and cron-as-thread: Hermes Skills, Tasks (cron), and Memory (Hermes's own MEMORY.md and USER.md) panels on web (`/hermes`, Settings → Hermes) and mobile (`SettingsHermes`); `HermesSkillsService`, `HermesCronService`, `HermesMemoryService`, `HermesRunService`; the `hermesRun` field and `thread.hermes-run.set` command on the V2 thread. Everything is inert until an environment enables the `hermes` driver. The panels are English-only and exempt from the i18n lint rule (see `vite.config.ts`).
   - Not yet ported: the Hermes patch bundle (`hermesPatchFiles.generated.ts` is an empty stub), GitHub-release update lookup, Hindsight memory, gateway chat hubs, Kanban, cron notifications, and the legacy V1 `hermes_run_json` importer.
 - z0live call mode for Android, behind `EXPO_PUBLIC_Z0LIVE=1` (port from kvnloo/dash, MIT). See [z0live call mode](#z0live-call-mode).
+- Social Wave 1: GitHub social accounts, a tappable Collaborator Card on pull request and issue surfaces (web and mobile), a draft-only Draft DM, Pair in Guest Thread, and an optional Wavelength bridge. See [Social](#social).
+- Social Wave 2 adds Settings → Wavelength on web and mobile, with an inbox for owed replies, Pulse for active builders, Radar for new repositories, and expandable playbooks on GitHub pull requests.
 
 ## Differences from upstream that aren't features
 
@@ -51,6 +53,21 @@ A call survives switching apps and locking the screen. `apps/mobile/modules/z0-c
 `pnpm-lock.yaml` also changes. On a conflict take ours, then `pnpm install --lockfile-only --ignore-scripts`. Check the budget with `git diff origin/main...HEAD --stat -- . ':!apps/mobile/src/z0' ':!pnpm-lock.yaml' ':!FORK.md'` (at most 6 files).
 
 Provenance and licenses for the Dash port are in `apps/mobile/src/z0/vendor/`.
+
+## Social
+
+Fork-owned code lives in `apps/server/src/social/`, `apps/web/src/components/social/`, `apps/mobile/src/features/social/`, `packages/contracts/src/social.ts` and `packages/client-runtime/src/state/social*.ts`. The social RPCs require `orchestration:operate` because profiles, drafts, feeds and playbooks can include private Wavelength data.
+
+- Profiles come from the GitHub `user(login)` GraphQL query (cached about 5 minutes), normalized and deduped into `SocialAccountLink[]`. Drivers without `readUserSocialProfile` return no profile.
+- Draft DM is human-in-the-loop. It generates, edits, copies, opens a deep link or hands off to Beeper. It never sends a DM, email or GitHub write.
+- Open replies appear on the collaborator card on web and mobile. Selecting a reply opens the original conversation without marking it resolved.
+- Open Wavelength from Settings → Code or the command palette and select the machine that runs the service. Inbox opens the original conversation, Pulse opens a collaborator card for a GitHub handle, and Radar opens the repository on GitHub. Refresh retries all three feeds independently. Each device can disable playbook lookups.
+- Wavelength is optional. `WAVELENGTH_API_URL` (default `http://127.0.0.1:7742`) is called by the Elements server with a 1 s timeout. Background lookups pause for 30 s after a connection failure. Opening or refreshing the feeds retries immediately.
+- Set `WAVELENGTH_RIPPLE_URL` and `WAVELENGTH_HERMES_MEETINGS_URL` on the Elements server to offer one-tap HTTPS room links to operators. A Wavelength profile can override them with `ripple_url` and `hermes_meetings_url`. Use operator-safe landing pages, never owner tokens. Opening a room does not invite anyone or include draft text. Stopped or paused contacts have no draft, room or guest pairing action.
+- Pair in Guest Thread reuses the existing guest share. On web it needs a thread in scope. On mobile the PR and issue routes have no thread, so the button stays hidden until a surface passes `threadId`.
+- Social paths are exempt from the i18n lint rule (see `vite.config.ts`).
+
+Upstream touch points: `pullRequestPresentation.tsx`, `PullRequestDetailPanel.tsx`, `PullRequestTimelineTab.tsx`, `IssueDetailPanel.tsx` (web); `PullRequestRouteScreen.tsx`, `PullRequestTimeline.tsx`, `PullRequestDiscussionScreen.tsx`, `IssueRouteScreen.tsx` (mobile); the RPC wiring in `rpc.ts`, `ws.ts`, `server.ts`, `RpcAuthorization.ts`, `RpcInstrumentation.ts`; and the GitHub driver.
 
 ## History bridge
 

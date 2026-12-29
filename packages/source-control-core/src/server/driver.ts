@@ -1,4 +1,5 @@
 import type {
+  GitHubSocialProfile,
   SourceControlAppAccess,
   SourceControlProviderKind,
   SourceControlSignInError,
@@ -73,6 +74,11 @@ export interface SourceControlDriverInstance {
   readonly isRepositoryStarred?: (host: string, repository: string) => Effect.Effect<boolean>;
   /** Stars `repository` as the server's account on `host`; false when the forge refused. */
   readonly starRepository?: (host: string, repository: string) => Effect.Effect<boolean>;
+  /** Fork: a user's public profile for the Collaborator Card; null when unknown or unreadable. */
+  readonly readUserSocialProfile?: (
+    host: string,
+    login: string,
+  ) => Effect.Effect<GitHubSocialProfile | null>;
 }
 
 /** What the server gives every driver. A driver builds anything else it needs itself. */

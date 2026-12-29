@@ -33,6 +33,7 @@ export type SettingsPath =
   | "/settings/devices"
   | "/settings/scheduled-tasks"
   | "/settings/hermes"
+  | "/settings/wavelength"
   | "/settings/source-control"
   | "/settings/worktrees"
   | "/settings/connections"
@@ -112,6 +113,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/devices": msg("Devices"),
   "/settings/scheduled-tasks": msg("Scheduled tasks"),
   "/settings/hermes": msg("Hermes"),
+  "/settings/wavelength": msg("Wavelength"),
   "/settings/source-control": msg("Source control & issues"),
   "/settings/worktrees": msg("Worktrees"),
   "/settings/connections": msg("Environments"),
@@ -165,7 +167,12 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   },
   {
     heading: msg("Code"),
-    paths: ["/settings/projects", "/settings/source-control", "/settings/worktrees"],
+    paths: [
+      "/settings/projects",
+      "/settings/source-control",
+      "/settings/wavelength",
+      "/settings/worktrees",
+    ],
   },
   {
     heading: msg("Connections"),
@@ -969,6 +976,15 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: ["ask before delete stop process shell console history"],
   },
   {
+    id: "wavelength",
+    title: msg("Wavelength"),
+    to: "/settings/wavelength",
+    scope: "environment-defaults",
+    searchTerms: [
+      msg("owed replies inbox hot builders pulse day zero repo radar playbooks collaboration"),
+    ],
+  },
+  {
     id: "hermes-runs",
     title: msg("Hermes runs"),
     to: "/settings/hermes",
@@ -1597,6 +1613,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/secrets": null,
   "/settings/scheduled-tasks": null,
   "/settings/hermes": "environment-defaults",
+  "/settings/wavelength": "environment-defaults",
   "/settings/maintenance": null,
   "/settings/labs": null,
   "/settings/about": null,

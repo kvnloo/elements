@@ -11,6 +11,9 @@ import {
   resolvePullRequestAnchorRange,
   resolvePullRequestReviewAnchor,
 } from "@t3tools/shared/pullRequestAnchor";
+import { RepoPlaybook } from "../social/RepoPlaybook";
+import { CollaboratorContext } from "../social/CollaboratorContext";
+import { CollaboratorTrigger } from "../social/CollaboratorAvatarButton";
 import { T, useGT, useMessages, Var, plural, part, select } from "gt-react-native";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { Chip } from "../../components/ui/Chip";
@@ -262,7 +265,9 @@ function PullRequestIdentity(props: {
         {pr.title}
       </Text>
       <View className="flex-row items-center gap-2">
-        <PullRequestAvatar actor={pr.author ?? null} size={20} />
+        <CollaboratorTrigger actor={pr.author ?? null}>
+          <PullRequestAvatar actor={pr.author ?? null} size={20} />
+        </CollaboratorTrigger>
         <Text className="min-w-0 flex-1 text-xs font-t3-medium" numberOfLines={1}>
           {pr.author?.login ?? gt`Unknown author`}
         </Text>
@@ -418,7 +423,24 @@ function usePullRequestToolbarHeight(bottomInset: number) {
   return useState(() => (Platform.OS === "android" ? bottomInset + buttonSize + 40 : 0));
 }
 
-export function PullRequestRouteScreen({ route }: StaticScreenProps<PullRequestParams>) {
+export function PullRequestRouteScreen(props: StaticScreenProps<PullRequestParams>) {
+  const { environmentId, repository, number } = props.route.params;
+  const value = useMemo(
+    () => ({
+      environmentId: EnvironmentId.make(environmentId),
+      subject: { repositoryFullName: repository, pullRequest: { number, title: "" } },
+      threadId: null,
+    }),
+    [environmentId, repository, number],
+  );
+  return (
+    <CollaboratorContext.Provider value={value}>
+      <PullRequestRouteBody {...props} />
+    </CollaboratorContext.Provider>
+  );
+}
+
+function PullRequestRouteBody({ route }: StaticScreenProps<PullRequestParams>) {
   const returnToList = useAndroidWorkspaceBack();
   const { layout } = useAdaptiveWorkspaceLayout();
   const navigation = useNavigation();
@@ -965,6 +987,12 @@ export function PullRequestRouteScreen({ route }: StaticScreenProps<PullRequestP
                           }}
                         >
                           <PullRequestIdentity pr={identity} params={params} />
+                          {identity.provider === "github" && (
+                            <RepoPlaybook
+                              environmentId={EnvironmentId.make(params.environmentId)}
+                              repo={params.repository}
+                            />
+                          )}
                           {/* UIKit draws the tapped control's glass lens outside the hidden
                               tab's opacity, so only the visible tab mounts the control. */}
                           {Platform.OS !== "ios" || section === tab ? (

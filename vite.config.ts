@@ -625,6 +625,12 @@ export default defineConfig({
           "apps/mobile/src/features/hermes/**",
           "apps/mobile/src/state/hermes*.ts",
           "packages/client-runtime/src/state/hermes*.ts",
+          // Fork: the social Collaborator Card is English-only, like the Hermes panels.
+          "apps/web/src/components/social/**",
+          "apps/web/src/state/social*.ts",
+          "apps/mobile/src/features/social/**",
+          "apps/mobile/src/state/social*.ts",
+          "packages/client-runtime/src/state/social*.ts",
         ],
         rules: { "t3code/no-untranslated-copy": "error" },
       },

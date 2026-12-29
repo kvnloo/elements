@@ -88,3 +88,4 @@ export * from "./hermesSkills.ts";
 export * from "./hermesMemory.ts";
 export * from "./hermesRuns.ts";
 export * from "./hermesPatches.ts";
+export * from "./social.ts";
