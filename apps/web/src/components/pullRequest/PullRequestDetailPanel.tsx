@@ -47,7 +47,10 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ComponentProps,
 } from "react";
+import { RepoPlaybook } from "../social/RepoPlaybook";
+import { CollaboratorContextProvider } from "../social/CollaboratorContext";
 import { msg, T, useGT, useMessages, Var, select, plural, part, type Msg } from "gt-react";
 
 import { m } from "~/i18n/messages";
@@ -377,7 +380,25 @@ function linkedTab(anchor: PullRequestAnchor | null): PullRequestDetailTab | nul
 // restored position and its scroll compensation would move the view.
 const summaryCondensedByScopeKey = new Map<string, boolean>();
 
-export function PullRequestDetailPanel({
+export function PullRequestDetailPanel(props: ComponentProps<typeof PullRequestDetailPanelBody>) {
+  const { environmentId, threadRef = null, reference, listEntry = null } = props;
+  const title = listEntry?.title ?? "";
+  const value = {
+    environmentId,
+    threadRef,
+    subject: {
+      repositoryFullName: reference.repository,
+      pullRequest: { number: reference.number, title },
+    },
+  };
+  return (
+    <CollaboratorContextProvider value={value}>
+      <PullRequestDetailPanelBody {...props} />
+    </CollaboratorContextProvider>
+  );
+}
+
+function PullRequestDetailPanelBody({
   environmentId,
   shortcutsEnabled,
   getShortcutContext,
@@ -2019,6 +2040,9 @@ export function PullRequestDetailPanel({
                 }
               />
             ) : null}
+            {detail?.provider === "github" && (
+              <RepoPlaybook environmentId={environmentId} repo={detail.repository} />
+            )}
           </div>
         </div>
 

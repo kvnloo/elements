@@ -129,6 +129,18 @@ describe("storage cleanup settings", () => {
   });
 });
 
+describe("Wavelength playbooks", () => {
+  it("defaults on, round-trips an opt-out and leaves unrelated patches alone", () => {
+    expect(decodeClientSettings({}).showWavelengthPlaybooks).toBe(true);
+    const patch = decodeClientSettingsPatch({ showWavelengthPlaybooks: false });
+    expect(
+      decodeClientSettings(encodeClientSettings(decodeClientSettings(patch)))
+        .showWavelengthPlaybooks,
+    ).toBe(false);
+    expect(decodeClientSettingsPatch({})).not.toHaveProperty("showWavelengthPlaybooks");
+  });
+});
+
 describe("ClientSettings terminal close confirmation", () => {
   it("keeps confirmation enabled for settings without a saved preference", () => {
     expect(decodeClientSettings({}).confirmTerminalClose).toBe(true);

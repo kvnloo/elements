@@ -224,6 +224,7 @@ import * as ThreadIntelService from "./z0/threadIntel/ThreadIntelService.ts";
 import * as HermesCronService from "./hermes/HermesCronService.ts";
 import * as HermesSkillsService from "./hermes/HermesSkillsService.ts";
 import * as HermesMemoryService from "./hermes/HermesMemoryService.ts";
+import * as SocialService from "./social/SocialService.ts";
 import * as HermesRunService from "./hermes/HermesRunService.ts";
 import * as ServerBrowser from "./preview/ServerBrowser.ts";
 import * as DeviceService from "./device/DeviceService.ts";
@@ -1682,6 +1683,7 @@ export const layerWsRpc = (
       const hermesCron = yield* HermesCronService.HermesCronService;
       const hermesSkills = yield* HermesSkillsService.HermesSkillsService;
       const hermesMemory = yield* HermesMemoryService.HermesMemoryService;
+      const social = yield* SocialService.SocialService;
       const hermesRuns = yield* HermesRunService.HermesRunService;
       const relayClient = yield* RelayClient.RelayClient;
       // Webhook URLs start agents; expose them only to operate-scoped sessions while keeping tasks readable.
@@ -3178,6 +3180,10 @@ export const layerWsRpc = (
         [WS_METHODS.sourceControlAppAccess]: (input) => sourceControlSignIn.access(input),
         [WS_METHODS.sourceControlStarred]: (input) => sourceControlSignIn.starred(input),
         [WS_METHODS.sourceControlStar]: (input) => sourceControlSignIn.star(input),
+        [WS_METHODS.socialGetCollaboratorProfile]: (input) => social.getCollaboratorProfile(input),
+        [WS_METHODS.socialGetFeed]: () => social.getFeed(),
+        [WS_METHODS.socialGetPlaybook]: ({ repo }) => social.getPlaybook(repo),
+        [WS_METHODS.socialDraftDm]: (input) => social.draftDm(input),
         [WS_METHODS.projectCloneStart]: (input) =>
           projectCloneTracker.start(input, {
             createProject: (project) =>

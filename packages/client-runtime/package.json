@@ -703,6 +703,14 @@
       "types": "./src/state/hermesCronSeen.ts",
       "default": "./src/state/hermesCronSeen.ts"
     },
+    "./state/social": {
+      "types": "./src/state/social.ts",
+      "default": "./src/state/social.ts"
+    },
+    "./state/social-logic": {
+      "types": "./src/state/socialLogic.ts",
+      "default": "./src/state/socialLogic.ts"
+    },
     "./state/hermes-memory": {
       "types": "./src/state/hermesMemory.ts",
       "default": "./src/state/hermesMemory.ts"
