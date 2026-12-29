@@ -2547,16 +2547,29 @@ export const layer: Layer.Layer<
               const attemptRunById = new Map(
                 projection.attempts.map((attempt) => [attempt.id, attempt.runId]),
               );
+              const deferredRunIds = new Set<RunId>(
+                runs
+                  .filter(
+                    (source) =>
+                      commandMessageIds.has(source.userMessageId) ||
+                      deferredAttemptIds.has(source.activeAttemptId),
+                  )
+                  .map((source) => source.id),
+              );
               const lastDeliveredBeforeRetry = ContextHandoffService.latestTimestamp(
                 ...projection.providerTurns.map((turn) => {
                   if (
                     turn.providerThreadId !== providerThread.id ||
-                    !isDeliveredProviderTurn(turn)
+                    !isDeliveredProviderTurn(turn) ||
+                    turn.contextDeferred === true
                   ) {
                     return null;
                   }
                   const turnRunId =
                     turn.runAttemptId === null ? undefined : attemptRunById.get(turn.runAttemptId);
+                  if (turnRunId !== undefined && deferredRunIds.has(turnRunId)) {
+                    return null;
+                  }
                   const ordinal =
                     turnRunId === undefined ? undefined : runOrdinalById.get(turnRunId);
                   return ordinal !== undefined && ordinal < run.ordinal
@@ -2567,12 +2580,16 @@ export const layer: Layer.Layer<
                   source.providerThreadId === providerThread.id &&
                   source.ordinal < run.ordinal &&
                   !missedRunIds.has(source.id) &&
+                  !deferredRunIds.has(source.id) &&
                   source.status === "completed"
                     ? (source.completedAt ?? source.startedAt ?? source.requestedAt)
                     : null,
                 ),
                 ...settledHandoffs.map((handoff) =>
-                  handoff.targetRunId !== run.id ? handoff.createdAt : null,
+                  handoff.targetRunId !== run.id &&
+                  (handoff.delivery?.status === "injected" || handoff.delivery?.status === "inline")
+                    ? handoff.createdAt
+                    : null,
                 ),
                 rewoundHandoff !== undefined ? rewoundHandoff.createdAt : null,
               );

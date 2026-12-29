@@ -437,4 +437,54 @@ describe("handoff asks, adversarial", () => {
         assert.equal(gotSince(mark, "FB-PRE"), 0);
       }),
   );
+
+  scenario(
+    "D4 inline-only deferred slash command does not discard runless feedback before retry handoff",
+    { failClaude: [2], dropClaude: [2] },
+    (a) =>
+      Effect.gen(function* () {
+        yield* a.turn("ASK-R1", CL);
+        const p1 = yield* a.proj();
+        const r1At = p1.runs.find((r) => r.ordinal === 1)!.completedAt!;
+        const deliveredAt = p1.providerTurns.reduce((latest, turn) => {
+          const ts = turn.completedAt ?? turn.startedAt;
+          return ts !== null && DateTime.toEpochMillis(ts) > DateTime.toEpochMillis(latest)
+            ? ts
+            : latest;
+        }, r1At);
+        yield* a.runless("FB-PRE", DateTime.subtract(deliveredAt, { seconds: 10 }));
+        yield* a.runless("FB-POST", DateTime.add(deliveredAt, { milliseconds: 1 }));
+        yield* a.turn("ASK-R2-dropped", CL);
+        // Deferred slash command runs on inline-only Claude without persisting inline history.
+        yield* a.turn("/status", CL);
+        const mark = WIRE.length;
+        yield* a.turn("ASK-R4-ordinary", CL);
+        assert.equal(gotSince(mark, "ASK-R2-dropped"), 1);
+        assert.equal(gotSince(mark, "FB-POST"), 1);
+        assert.equal(gotSince(mark, "FB-PRE"), 0);
+      }),
+  );
+
+  scenario(
+    "D5 deferred slash command on inline-only provider does not advance switch-back runless watermark",
+    {},
+    (a) =>
+      Effect.gen(function* () {
+        yield* a.turn("ASK-R1", CL);
+        yield* a.turn("ASK-R2", CX);
+        const p2 = yield* a.proj();
+        const r2At = p2.runs.find((r) => r.ordinal === 2)!.completedAt!;
+        yield* a.runless("FB-BETWEEN", DateTime.add(r2At, { milliseconds: 1 }));
+        // Switch back to inline-only Claude with a deferred slash command (handoff stays pending).
+        yield* a.turn("/status", CL);
+        yield* a.turn("ASK-R4", CX);
+        const p4 = yield* a.proj();
+        const r4At = p4.runs.find((r) => r.ordinal === 4)!.completedAt!;
+        yield* a.runless("FB-AFTER-SLASH", DateTime.add(r4At, { milliseconds: 1 }));
+        const mark = WIRE.length;
+        yield* a.turn("ASK-R5-back", CL);
+        assert.equal(gotSince(mark, "FB-BETWEEN"), 1);
+        assert.equal(gotSince(mark, "FB-AFTER-SLASH"), 1);
+      }),
+  );
 });

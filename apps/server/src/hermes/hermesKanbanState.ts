@@ -1092,13 +1092,15 @@ export function readHermesKanbanCardsByPrefix(
   return res.ok ? res.cards : [];
 }
 
-export function readHermesKanbanComments(
+export function readHermesKanbanCommentsResult(
   kanbanHome: string,
   board: string,
   cardId: string,
-): ReadonlyArray<HermesKanbanCommentRow> {
+):
+  | { readonly ok: true; readonly comments: ReadonlyArray<HermesKanbanCommentRow> }
+  | { readonly ok: false; readonly error: string } {
   const dbPath = boardDbPath(kanbanHome, board);
-  if (!NodeFS.existsSync(dbPath)) return [];
+  if (!NodeFS.existsSync(dbPath)) return { ok: true, comments: [] };
   let db: NodeSqlite.DatabaseSync | null = null;
   try {
     db = openReadOnlyDb(dbPath);
@@ -1107,17 +1109,29 @@ export function readHermesKanbanComments(
         "SELECT id, author, body, created_at FROM task_comments WHERE task_id = ? ORDER BY id ASC",
       )
       .all(cardId) as Array<Record<string, unknown>>;
-    return rows.map((row) => ({
-      id: typeof row["id"] === "number" ? row["id"] : 0,
-      author: typeof row["author"] === "string" ? row["author"] : "",
-      body: typeof row["body"] === "string" ? row["body"] : "",
-      createdAt: typeof row["created_at"] === "number" ? row["created_at"] : null,
-    }));
-  } catch {
-    return [];
+    return {
+      ok: true,
+      comments: rows.map((row) => ({
+        id: typeof row["id"] === "number" ? row["id"] : 0,
+        author: typeof row["author"] === "string" ? row["author"] : "",
+        body: typeof row["body"] === "string" ? row["body"] : "",
+        createdAt: typeof row["created_at"] === "number" ? row["created_at"] : null,
+      })),
+    };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
   } finally {
     db?.close();
   }
+}
+
+export function readHermesKanbanComments(
+  kanbanHome: string,
+  board: string,
+  cardId: string,
+): ReadonlyArray<HermesKanbanCommentRow> {
+  const res = readHermesKanbanCommentsResult(kanbanHome, board, cardId);
+  return res.ok ? res.comments : [];
 }
 
 /**

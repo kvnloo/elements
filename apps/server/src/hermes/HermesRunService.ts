@@ -232,6 +232,30 @@ const make = Effect.gen(function* () {
     readonly profilesDirUnreadable: boolean;
   }
 
+  type PathAccess =
+    | { readonly kind: "ok"; readonly info: FileSystem.File.Info }
+    | { readonly kind: "missing" }
+    | { readonly kind: "unreadable"; readonly error: unknown };
+
+  const probePathAccess = (targetPath: string): Effect.Effect<PathAccess> =>
+    fs.stat(targetPath).pipe(
+      Effect.map((info): PathAccess => ({ kind: "ok", info })),
+      Effect.catch((error) => {
+        if (error.reason._tag === "NotFound") {
+          return fs.readLink(targetPath).pipe(
+            Effect.as<PathAccess>({ kind: "unreadable", error }),
+            Effect.catch((linkError) => {
+              if (linkError.reason._tag === "NotFound" || linkError.reason._tag === "BadArgument") {
+                return Effect.succeed<PathAccess>({ kind: "missing" });
+              }
+              return Effect.succeed<PathAccess>({ kind: "unreadable", error: linkError });
+            }),
+          );
+        }
+        return Effect.succeed<PathAccess>({ kind: "unreadable", error });
+      }),
+    );
+
   const isProfileUnreadable = (context: HermesContext, profile: string): boolean =>
     context.unreadableProfiles.has(profile) ||
     (context.profilesDirUnreadable && profile !== DEFAULT_HERMES_PROFILE);
@@ -242,14 +266,60 @@ const make = Effect.gen(function* () {
     const instance = resolveEnabledHermesInstance(settings);
     if (instance === null) return null;
     const root = resolveHermesHome(yield* mergeProviderInstanceEnvironment(instance.environment));
-    const profiles: HermesProfileHome[] = [{ profile: DEFAULT_HERMES_PROFILE, home: root }];
+    const profiles: HermesProfileHome[] = [];
     const unreadableProfiles = new Set<string>();
     let profilesDirUnreadable = false;
+    const rootAccess = yield* probePathAccess(root);
+    if (rootAccess.kind === "unreadable") {
+      unreadableProfiles.add(DEFAULT_HERMES_PROFILE);
+      profilesDirUnreadable = true;
+      yield* Effect.logWarning("Hermes home directory is unreadable; preserving live mirrors").pipe(
+        Effect.annotateLogs({ root, error: rootAccess.error }),
+      );
+      return {
+        instanceId: instance.instanceId,
+        profiles,
+        unreadableProfiles,
+        profilesDirUnreadable,
+      };
+    }
+    if (rootAccess.kind === "ok" && rootAccess.info.type === "Directory") {
+      profiles.push({ profile: DEFAULT_HERMES_PROFILE, home: root });
+    } else if (rootAccess.kind === "ok") {
+      unreadableProfiles.add(DEFAULT_HERMES_PROFILE);
+      profilesDirUnreadable = true;
+      yield* Effect.logWarning("Hermes home path is not a directory; preserving live mirrors").pipe(
+        Effect.annotateLogs({ root, type: rootAccess.info.type }),
+      );
+      return {
+        instanceId: instance.instanceId,
+        profiles,
+        unreadableProfiles,
+        profilesDirUnreadable,
+      };
+    } else {
+      return {
+        instanceId: instance.instanceId,
+        profiles,
+        unreadableProfiles,
+        profilesDirUnreadable,
+      };
+    }
     const profilesDir = path.join(root, "profiles");
     const names = yield* fs.readDirectory(profilesDir).pipe(
       Effect.catch((error) => {
         if (error.reason._tag === "NotFound") {
-          return Effect.succeed([] as string[]);
+          return probePathAccess(profilesDir).pipe(
+            Effect.flatMap((access) => {
+              if (access.kind === "missing") {
+                return Effect.succeed([] as string[]);
+              }
+              profilesDirUnreadable = true;
+              return Effect.logWarning(
+                "Hermes profiles path is unreadable (e.g. dangling symlink); preserving live mirrors",
+              ).pipe(Effect.annotateLogs({ profilesDir, error }), Effect.as([] as string[]));
+            }),
+          );
         }
         profilesDirUnreadable = true;
         return Effect.logWarning("Could not list Hermes profiles directory").pipe(
@@ -260,18 +330,7 @@ const make = Effect.gen(function* () {
     );
     for (const name of names.toSorted()) {
       const home = path.join(profilesDir, name);
-      const statOutcome = yield* fs.stat(home).pipe(
-        Effect.map((info) => ({ kind: "ok" as const, info })),
-        Effect.catch((error) => {
-          if (error.reason._tag === "NotFound") {
-            return fs.readLink(home).pipe(
-              Effect.as({ kind: "unreadable" as const, error }),
-              Effect.orElseSucceed(() => ({ kind: "missing" as const })),
-            );
-          }
-          return Effect.succeed({ kind: "unreadable" as const, error });
-        }),
-      );
+      const statOutcome = yield* probePathAccess(home);
       if (statOutcome.kind === "unreadable") {
         unreadableProfiles.add(name);
         yield* Effect.logWarning("Skipping unreadable Hermes profile directory").pipe(
@@ -661,9 +720,38 @@ const make = Effect.gen(function* () {
     const dbPath = path.join(run.profile.home, "state.db");
     const chain = yield* Effect.sync(() => readHermesRunChain(dbPath, run.rootSessionId));
     if (chain === null) {
-      // Unreadable is usually a lock and passes; a missing store never will.
-      const exists = yield* fs.exists(dbPath).pipe(Effect.orElseSucceed(() => true));
-      if (exists) return false;
+      // Unreadable is usually a lock or broken symlink and passes; only a confirmed missing store
+      // closes the live mirror.
+      if (run.profile.profile !== DEFAULT_HERMES_PROFILE) {
+        const profilesDir = path.dirname(run.profile.home);
+        const profilesAccess = yield* probePathAccess(profilesDir);
+        if (
+          profilesAccess.kind === "unreadable" ||
+          (profilesAccess.kind === "ok" && profilesAccess.info.type !== "Directory")
+        ) {
+          return false;
+        }
+        if (profilesAccess.kind === "missing") {
+          const rootAccess = yield* probePathAccess(path.dirname(profilesDir));
+          if (
+            rootAccess.kind === "unreadable" ||
+            (rootAccess.kind === "ok" && rootAccess.info.type !== "Directory")
+          ) {
+            return false;
+          }
+        }
+      }
+      const homeAccess = yield* probePathAccess(run.profile.home);
+      if (
+        homeAccess.kind === "unreadable" ||
+        (homeAccess.kind === "ok" && homeAccess.info.type !== "Directory")
+      ) {
+        return false;
+      }
+      if (homeAccess.kind === "ok") {
+        const dbAccess = yield* probePathAccess(dbPath);
+        if (dbAccess.kind !== "missing") return false;
+      }
       if (run.created) yield* closeRun(run, "Its Hermes profile no longer exists.");
       return true;
     }

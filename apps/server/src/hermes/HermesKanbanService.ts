@@ -73,6 +73,7 @@ import {
   readHermesKanbanCardByKeyResult,
   readHermesKanbanCardsByPrefixResult,
   readHermesKanbanComments,
+  readHermesKanbanCommentsResult,
   readLatestChangesRequestedEventResult,
   readReviewRequestedEventsResult,
   renderAskCardBody,
@@ -98,6 +99,7 @@ const REVIEW_SWEEP_INTERVAL = Duration.seconds(15);
 const SAME_REVIEW_ROUND_WINDOW_S = 120;
 const MAX_HISTORY_IDS = 50;
 const MAX_RECEIPT_IDS = 80;
+const MAX_PENDING_BOUNCE_ATTEMPTS = 5;
 const SHALLOW_BOUNCE_PREFIX = "hermes-kanban:shallow-bounce:";
 const CLOSEOUT_BOUNCE_PREFIX = "hermes-kanban:closeout:";
 const REVIEW_FAIL_BOUNCE_PREFIX = "hermes-kanban:review-fail:";
@@ -105,6 +107,9 @@ const REVIEW_FAIL_BOUNCE_PREFIX = "hermes-kanban:review-fail:";
 const PendingBridgeBounce = Schema.Struct({
   kind: Schema.Literals(["shallow", "closeout"]),
   commandId: Schema.String,
+  baseCommandId: Schema.optional(Schema.String),
+  retryAttempt: Schema.optional(Schema.Finite),
+  attempts: Schema.optional(Schema.Finite),
   messageId: Schema.String,
   text: Schema.String,
   runId: Schema.String,
@@ -112,6 +117,12 @@ const PendingBridgeBounce = Schema.Struct({
   cardId: Schema.optional(Schema.String),
 });
 type PendingBridgeBounce = typeof PendingBridgeBounce.Type;
+
+const ReviewDispatchRetryState = Schema.Struct({
+  retryAttempt: Schema.Finite,
+  attempts: Schema.Finite,
+});
+type ReviewDispatchRetryState = typeof ReviewDispatchRetryState.Type;
 
 const ThreadBridgeRecord = Schema.Struct({
   cardId: Schema.String,
@@ -128,6 +139,7 @@ const ThreadBridgeRecord = Schema.Struct({
   escalatedCardIds: Schema.optional(Schema.Array(Schema.String)),
   deliveredReviewReceipts: Schema.Array(Schema.String),
   reviewSubmissionByKey: Schema.optional(Schema.Record(Schema.String, Schema.Finite)),
+  reviewRetryByKey: Schema.optional(Schema.Record(Schema.String, ReviewDispatchRetryState)),
   reviewBounceCount: Schema.Finite,
   reviewBounceCountByCard: Schema.optional(Schema.Record(Schema.String, Schema.Finite)),
 });
@@ -205,22 +217,79 @@ function runIdsCompatible(left: string | null, right: string | null): boolean {
   return left === null || right === null || left === right;
 }
 
+type DispatchOutcome =
+  | { readonly kind: "delivered" }
+  | { readonly kind: "permanent_reject"; readonly error: unknown }
+  | {
+      readonly kind: "confirmed_reject";
+      readonly previouslyRejected: boolean;
+      readonly error: unknown;
+    }
+  | { readonly kind: "ambiguous"; readonly error: unknown };
+
+function classifyOrchestratorDispatchError(
+  error: Orchestrator.OrchestratorV2Error,
+): DispatchOutcome {
+  switch (error._tag) {
+    case "OrchestratorSubagentThreadReadOnlyError":
+    case "OrchestratorThreadMovedError":
+    case "OrchestratorCommandIdConflictError":
+      return { kind: "permanent_reject", error };
+    case "OrchestratorCommandPreviouslyRejectedError":
+      return { kind: "confirmed_reject", previouslyRejected: true, error };
+    case "OrchestratorCommandRejectedError":
+    case "OrchestratorProviderSelectionBusyError":
+    case "OrchestratorSteerBlockedByQuestionError":
+    case "OrchestratorThreadAboveModeLimitError":
+    case "OrchestratorRuntimeModeAboveCeilingError":
+    case "OrchestratorThreadAlreadyExistsError":
+      return { kind: "confirmed_reject", previouslyRejected: false, error };
+    case "OrchestratorDispatchError":
+    case "OrchestratorProjectionError":
+    case "OrchestratorDomainEventStreamError":
+    case "OrchestratorProviderAdapterError":
+      return { kind: "ambiguous", error };
+  }
+}
+
+function commandIdForRetry(baseCommandId: string, retryAttempt: number): string {
+  return retryAttempt <= 0 ? baseCommandId : `${baseCommandId}:r${retryAttempt}`;
+}
+
 function appendPendingBounce(
   list: ReadonlyArray<PendingBridgeBounce>,
   bounce: PendingBridgeBounce,
 ): ReadonlyArray<PendingBridgeBounce> {
-  if (list.some((item) => item.commandId === bounce.commandId)) return list;
+  if (list.some((item) => item.messageId === bounce.messageId)) return list;
   const next = [...list, bounce];
   return next.length <= MAX_HISTORY_IDS ? next : next.slice(next.length - MAX_HISTORY_IDS);
+}
+
+function replacePendingBounce(
+  list: ReadonlyArray<PendingBridgeBounce>,
+  bounce: PendingBridgeBounce,
+): ReadonlyArray<PendingBridgeBounce> {
+  let replaced = false;
+  const next = list.map((item) => {
+    if (item.messageId !== bounce.messageId) return item;
+    replaced = true;
+    return bounce;
+  });
+  return replaced ? next : appendPendingBounce(list, bounce);
+}
+
+function removePendingBounce(
+  list: ReadonlyArray<PendingBridgeBounce>,
+  messageId: string,
+): ReadonlyArray<PendingBridgeBounce> {
+  return list.filter((item) => item.messageId !== messageId);
 }
 
 function markBounceDelivered(
   record: ThreadBridgeRecord,
   bounce: PendingBridgeBounce,
 ): ThreadBridgeRecord {
-  const remaining = (record.pendingBounces ?? []).filter(
-    (item) => item.commandId !== bounce.commandId,
-  );
+  const remaining = removePendingBounce(record.pendingBounces ?? [], bounce.messageId);
   return {
     ...record,
     pendingBounces: remaining,
@@ -233,6 +302,42 @@ function markBounceDelivered(
       bounce.kind === "closeout" && bounce.cardId
         ? appendBounded(record.closeoutBouncedCardIds ?? [], bounce.cardId, MAX_HISTORY_IDS)
         : (record.closeoutBouncedCardIds ?? []),
+  };
+}
+
+function mergeThreadBridgeRecord(
+  existing: ThreadBridgeRecord | undefined,
+  next: {
+    readonly cardId: string;
+    readonly board: string;
+    readonly idempotencyKey: string;
+    readonly lastAskText: string;
+    readonly lastAskAtMs: number;
+    readonly ingestedMessageId?: string;
+  },
+): ThreadBridgeRecord {
+  const ingestedMessageIds = next.ingestedMessageId
+    ? appendBounded(existing?.ingestedMessageIds ?? [], next.ingestedMessageId, MAX_HISTORY_IDS)
+    : (existing?.ingestedMessageIds ?? []);
+  return {
+    ...existing,
+    cardId: next.cardId,
+    board: next.board,
+    idempotencyKey: next.idempotencyKey,
+    lastAskText: next.lastAskText,
+    lastAskAtMs: next.lastAskAtMs,
+    ingestedMessageIds,
+    processedRunIds: existing?.processedRunIds ?? [],
+    shallowBouncedMessageIds: existing?.shallowBouncedMessageIds ?? [],
+    closeoutBouncedCardIds: existing?.closeoutBouncedCardIds ?? [],
+    pendingBounces: existing?.pendingBounces ?? [],
+    droppedCardIds: existing?.droppedCardIds ?? [],
+    escalatedCardIds: existing?.escalatedCardIds ?? [],
+    deliveredReviewReceipts: existing?.deliveredReviewReceipts ?? [],
+    reviewSubmissionByKey: existing?.reviewSubmissionByKey ?? {},
+    reviewRetryByKey: existing?.reviewRetryByKey ?? {},
+    reviewBounceCount: existing?.reviewBounceCount ?? 0,
+    reviewBounceCountByCard: existing?.reviewBounceCountByCard ?? {},
   };
 }
 
@@ -326,22 +431,13 @@ function summarizeRunWorkForComment(
 }
 
 function recordFromBoardCard(card: HermesKanbanCardRow, threadId: string): ThreadBridgeRecord {
-  return {
+  return mergeThreadBridgeRecord(undefined, {
     cardId: card.id,
     board: card.board,
     idempotencyKey: card.idempotencyKey ?? kanbanIdempotencyKeyForThread(threadId),
     lastAskText: extractAskQuoteFromBody(card.body) ?? card.title,
     lastAskAtMs: (card.createdAt ?? 0) * 1000,
-    ingestedMessageIds: [],
-    processedRunIds: [],
-    shallowBouncedMessageIds: [],
-    closeoutBouncedCardIds: [],
-    droppedCardIds: [],
-    escalatedCardIds: [],
-    deliveredReviewReceipts: [],
-    reviewBounceCount: 0,
-    reviewBounceCountByCard: {},
-  };
+  });
 }
 
 function bounceCountForCard(record: ThreadBridgeRecord, cardId: string): number {
@@ -644,27 +740,15 @@ const make = Effect.gen(function* () {
           ...state,
           threads: {
             ...state.threads,
-            [message.threadId]: {
+            [message.threadId]: mergeThreadBridgeRecord(existing, {
               cardId: dupCard.id,
               board: dupCard.board,
               idempotencyKey:
                 dupCard.idempotencyKey ?? kanbanIdempotencyKeyForThread(message.threadId),
               lastAskText: text,
               lastAskAtMs: nowMs,
-              ingestedMessageIds: appendBounded(
-                existing?.ingestedMessageIds ?? [],
-                message.id,
-                MAX_HISTORY_IDS,
-              ),
-              processedRunIds: existing?.processedRunIds ?? [],
-              shallowBouncedMessageIds: existing?.shallowBouncedMessageIds ?? [],
-              closeoutBouncedCardIds: existing?.closeoutBouncedCardIds ?? [],
-              droppedCardIds: existing?.droppedCardIds ?? [],
-              escalatedCardIds: existing?.escalatedCardIds ?? [],
-              deliveredReviewReceipts: existing?.deliveredReviewReceipts ?? [],
-              reviewBounceCount: existing?.reviewBounceCount ?? 0,
-              reviewBounceCountByCard: existing?.reviewBounceCountByCard ?? {},
-            },
+              ingestedMessageId: message.id,
+            }),
           },
         });
         return;
@@ -692,17 +776,20 @@ const make = Effect.gen(function* () {
             ...state,
             threads: {
               ...state.threads,
-              [message.threadId]: {
-                ...(existing ?? recordFromBoardCard(preExisting.card, message.threadId)),
-                cardId: preExisting.card.id,
-                board: preExisting.card.board,
-                idempotencyKey,
-                ingestedMessageIds: appendBounded(
-                  existing?.ingestedMessageIds ?? [],
-                  message.id,
-                  MAX_HISTORY_IDS,
-                ),
-              },
+              [message.threadId]: mergeThreadBridgeRecord(
+                existing ?? recordFromBoardCard(preExisting.card, message.threadId),
+                {
+                  cardId: preExisting.card.id,
+                  board: preExisting.card.board,
+                  idempotencyKey,
+                  lastAskText:
+                    existing?.lastAskText ??
+                    extractAskQuoteFromBody(preExisting.card.body) ??
+                    preExisting.card.title,
+                  lastAskAtMs: existing?.lastAskAtMs ?? (preExisting.card.createdAt ?? 0) * 1000,
+                  ingestedMessageId: message.id,
+                },
+              ),
             },
           });
           return;
@@ -823,26 +910,14 @@ const make = Effect.gen(function* () {
         ...state,
         threads: {
           ...state.threads,
-          [message.threadId]: {
+          [message.threadId]: mergeThreadBridgeRecord(existing, {
             cardId,
             board: "default",
             idempotencyKey,
             lastAskText: text,
             lastAskAtMs: nowMs,
-            ingestedMessageIds: appendBounded(
-              existing?.ingestedMessageIds ?? [],
-              message.id,
-              MAX_HISTORY_IDS,
-            ),
-            processedRunIds: existing?.processedRunIds ?? [],
-            shallowBouncedMessageIds: existing?.shallowBouncedMessageIds ?? [],
-            closeoutBouncedCardIds: existing?.closeoutBouncedCardIds ?? [],
-            droppedCardIds: existing?.droppedCardIds ?? [],
-            escalatedCardIds: existing?.escalatedCardIds ?? [],
-            deliveredReviewReceipts: existing?.deliveredReviewReceipts ?? [],
-            reviewBounceCount: existing?.reviewBounceCount ?? 0,
-            reviewBounceCountByCard: existing?.reviewBounceCountByCard ?? {},
-          },
+            ingestedMessageId: message.id,
+          }),
         },
       });
     },
@@ -1256,33 +1331,30 @@ const make = Effect.gen(function* () {
             ].join("\n");
 
             const nowMs = yield* Clock.currentTimeMillis;
+            const shallowBaseCommandId = `${SHALLOW_BOUNCE_PREFIX}${run.threadId}:${run.id}`;
             const pendingBounce: PendingBridgeBounce = {
               kind: "shallow",
-              commandId: `${SHALLOW_BOUNCE_PREFIX}${run.threadId}:${run.id}`,
-              messageId: `${SHALLOW_BOUNCE_PREFIX}${run.threadId}:${run.id}`,
+              commandId: shallowBaseCommandId,
+              baseCommandId: shallowBaseCommandId,
+              retryAttempt: 0,
+              attempts: 0,
+              messageId: shallowBaseCommandId,
               text: bounceText,
               runId: run.id,
               userMessageId: run.userMessageId,
               ...(activeCardId ? { cardId: activeCardId } : {}),
             };
-            const baseRecord: ThreadBridgeRecord = record ?? {
-              cardId: activeCardId,
-              board: openCard?.board ?? "default",
-              idempotencyKey:
-                openCard?.idempotencyKey ?? kanbanIdempotencyKeyForThread(run.threadId),
-              lastAskText: stripT3InlineCitations(userMessage.text),
-              lastAskAtMs: nowMs,
-              ingestedMessageIds: [run.userMessageId],
-              processedRunIds: [],
-              shallowBouncedMessageIds: [],
-              closeoutBouncedCardIds: [],
-              pendingBounces: [],
-              droppedCardIds: [],
-              escalatedCardIds: [],
-              deliveredReviewReceipts: [],
-              reviewBounceCount: 0,
-              reviewBounceCountByCard: {},
-            };
+            const baseRecord: ThreadBridgeRecord =
+              record ??
+              mergeThreadBridgeRecord(undefined, {
+                cardId: activeCardId,
+                board: openCard?.board ?? "default",
+                idempotencyKey:
+                  openCard?.idempotencyKey ?? kanbanIdempotencyKeyForThread(run.threadId),
+                lastAskText: stripT3InlineCitations(userMessage.text),
+                lastAskAtMs: nowMs,
+                ingestedMessageId: run.userMessageId,
+              });
             const queuedRecord: ThreadBridgeRecord = {
               ...baseRecord,
               pendingBounces: appendPendingBounce(baseRecord.pendingBounces ?? [], pendingBounce),
@@ -1295,25 +1367,18 @@ const make = Effect.gen(function* () {
               },
             });
 
-            yield* orchestrator.dispatch({
-              type: "message.dispatch",
-              commandId: CommandId.make(pendingBounce.commandId),
-              messageId: MessageId.make(pendingBounce.messageId),
-              threadId: run.threadId,
+            const outcome = yield* dispatchBounceMessage(run.threadId, {
+              commandId: pendingBounce.commandId,
+              messageId: pendingBounce.messageId,
               text: pendingBounce.text,
-              attachments: [],
-              dispatchMode: { type: "start_immediately" },
-              createdBy: "agent",
-              creationSource: "server",
             });
-
-            yield* persistState({
-              ...state,
-              threads: {
-                ...state.threads,
-                [run.threadId]: markBounceDelivered(queuedRecord, pendingBounce),
-              },
-            });
+            yield* applyInitialPendingOutcome(
+              state,
+              run.threadId,
+              queuedRecord,
+              pendingBounce,
+              outcome,
+            );
             return;
           }
         }
@@ -1503,10 +1568,14 @@ const make = Effect.gen(function* () {
           "If any clause is genuinely blocked on Kevin, stop and state the exact blocker.",
         ].join("\n");
 
+        const closeoutBaseCommandId = `${CLOSEOUT_BOUNCE_PREFIX}${run.threadId}:${liveCard.id}`;
         const pendingCloseout: PendingBridgeBounce = {
           kind: "closeout",
-          commandId: `${CLOSEOUT_BOUNCE_PREFIX}${run.threadId}:${liveCard.id}`,
-          messageId: `${CLOSEOUT_BOUNCE_PREFIX}${run.threadId}:${liveCard.id}`,
+          commandId: closeoutBaseCommandId,
+          baseCommandId: closeoutBaseCommandId,
+          retryAttempt: 0,
+          attempts: 0,
+          messageId: closeoutBaseCommandId,
           text: closeoutText,
           runId: run.id,
           cardId: liveCard.id,
@@ -1523,25 +1592,18 @@ const make = Effect.gen(function* () {
           },
         });
 
-        yield* orchestrator.dispatch({
-          type: "message.dispatch",
-          commandId: CommandId.make(pendingCloseout.commandId),
-          messageId: MessageId.make(pendingCloseout.messageId),
-          threadId: run.threadId,
+        const outcome = yield* dispatchBounceMessage(run.threadId, {
+          commandId: pendingCloseout.commandId,
+          messageId: pendingCloseout.messageId,
           text: pendingCloseout.text,
-          attachments: [],
-          dispatchMode: { type: "start_immediately" },
-          createdBy: "agent",
-          creationSource: "server",
         });
-
-        yield* persistState({
-          ...state,
-          threads: {
-            ...state.threads,
-            [run.threadId]: markBounceDelivered(queuedRecord, pendingCloseout),
-          },
-        });
+        yield* applyInitialPendingOutcome(
+          state,
+          run.threadId,
+          queuedRecord,
+          pendingCloseout,
+          outcome,
+        );
       }).pipe(
         Effect.catchCause((cause) =>
           Effect.logWarning("Hermes Kanban run-completion check failed", {
@@ -1595,6 +1657,108 @@ const make = Effect.gen(function* () {
     return true;
   });
 
+  const dispatchBounceMessage = Effect.fn("HermesKanbanService.dispatchBounceMessage")(function* (
+    threadId: ThreadId,
+    input: {
+      readonly commandId: string;
+      readonly messageId: string;
+      readonly text: string;
+    },
+  ) {
+    return yield* orchestrator
+      .dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make(input.commandId),
+        messageId: MessageId.make(input.messageId),
+        threadId,
+        text: input.text,
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+        createdBy: "agent",
+        creationSource: "server",
+      })
+      .pipe(
+        Effect.as<DispatchOutcome>({ kind: "delivered" }),
+        Effect.catch((error) => Effect.succeed(classifyOrchestratorDispatchError(error))),
+        Effect.catchCause((cause) =>
+          Effect.succeed<DispatchOutcome>({ kind: "ambiguous", error: cause }),
+        ),
+      );
+  });
+
+  const applyInitialPendingOutcome = Effect.fn("HermesKanbanService.applyInitialPendingOutcome")(
+    function* (
+      state: PersistedBridgeState,
+      threadId: ThreadId,
+      queuedRecord: ThreadBridgeRecord,
+      pending: PendingBridgeBounce,
+      outcome: DispatchOutcome,
+    ) {
+      if (outcome.kind === "delivered") {
+        yield* persistState({
+          ...state,
+          threads: {
+            ...state.threads,
+            [threadId]: markBounceDelivered(queuedRecord, pending),
+          },
+        });
+        return;
+      }
+      if (outcome.kind === "permanent_reject") {
+        yield* Effect.logWarning("Dropping permanently rejected Hermes Kanban bounce dispatch", {
+          threadId,
+          kind: pending.kind,
+          commandId: pending.commandId,
+          error: outcome.error,
+        });
+        yield* persistState({
+          ...state,
+          threads: {
+            ...state.threads,
+            [threadId]: {
+              ...queuedRecord,
+              pendingBounces: removePendingBounce(
+                queuedRecord.pendingBounces ?? [],
+                pending.messageId,
+              ),
+            },
+          },
+        });
+        return;
+      }
+      const baseCommandId = pending.baseCommandId ?? pending.commandId;
+      const nextRetryAttempt =
+        outcome.kind === "confirmed_reject"
+          ? (pending.retryAttempt ?? 0) + 1
+          : (pending.retryAttempt ?? 0);
+      const updatedPending: PendingBridgeBounce = {
+        ...pending,
+        baseCommandId,
+        retryAttempt: nextRetryAttempt,
+        commandId: commandIdForRetry(baseCommandId, nextRetryAttempt),
+        attempts: (pending.attempts ?? 0) + 1,
+      };
+      yield* Effect.logWarning("Hermes Kanban bounce dispatch failed; queued for bounded retry", {
+        threadId,
+        kind: pending.kind,
+        outcome: outcome.kind,
+        commandId: updatedPending.commandId,
+        attempts: updatedPending.attempts,
+        error: outcome.error,
+      });
+      yield* persistState({
+        ...state,
+        threads: {
+          ...state.threads,
+          [threadId]: {
+            ...queuedRecord,
+            pendingBounces: replacePendingBounce(queuedRecord.pendingBounces ?? [], updatedPending),
+          },
+        },
+      });
+    },
+  );
+
   const deliverReviewFailure = Effect.fn("HermesKanbanService.deliverReviewFailure")(function* (
     threadId: ThreadId,
     input: {
@@ -1602,17 +1766,21 @@ const make = Effect.gen(function* () {
       readonly reviewer: string;
       readonly problems: ReadonlyArray<string>;
       readonly uniqueTag: string;
+      readonly alternateMessageIds?: ReadonlyArray<string>;
       readonly reviewScript: string | null;
+      readonly retryState?: ReviewDispatchRetryState;
     },
   ) {
-    const loaded = yield* projections.getThreadRecords(threadId, ["runs", "runtimeRequests"]).pipe(
-      Effect.catchTags({
-        ProjectionStoreThreadNotFoundError: () => Effect.succeed(null),
-      }),
-    );
-    if (loaded === null) return "unreachable" as const;
+    const loaded = yield* projections
+      .getThreadRecords(threadId, ["messages", "runs", "runtimeRequests"])
+      .pipe(
+        Effect.catchTags({
+          ProjectionStoreThreadNotFoundError: () => Effect.succeed(null),
+        }),
+      );
+    if (loaded === null) return { kind: "unreachable" as const };
 
-    const { thread, runs, runtimeRequests } = loaded;
+    const { thread, messages, runs, runtimeRequests } = loaded;
     if (
       thread.deletedAt !== null ||
       thread.archivedAt !== null ||
@@ -1620,12 +1788,29 @@ const make = Effect.gen(function* () {
       thread.hermesRun != null ||
       isDelegatedAppThread(thread)
     ) {
-      return "unreachable" as const;
+      return { kind: "unreachable" as const };
+    }
+
+    const baseCommandId = `${REVIEW_FAIL_BOUNCE_PREFIX}${input.card}:${input.uniqueTag}`;
+    const reviewMessageId = baseCommandId;
+    const altMessageIds = input.alternateMessageIds ?? [];
+    if (
+      messages.some(
+        (message) => message.id === reviewMessageId || altMessageIds.includes(message.id),
+      )
+    ) {
+      return { kind: "delivered" as const };
     }
     if (runs.some((run) => run.status === "running" || run.status === "queued")) {
-      return "busy" as const;
+      return { kind: "busy" as const };
     }
-    if (runtimeRequests.some((req) => req.status === "pending")) return "busy" as const;
+    if (runtimeRequests.some((req) => req.status === "pending")) return { kind: "busy" as const };
+
+    const currentAttempts = input.retryState?.attempts ?? 0;
+    const currentRetryAttempt = input.retryState?.retryAttempt ?? 0;
+    if (currentAttempts >= MAX_PENDING_BOUNCE_ATTEMPTS) {
+      return { kind: "unreachable" as const };
+    }
 
     const bulletLines =
       input.problems.length > 0
@@ -1642,18 +1827,50 @@ const make = Effect.gen(function* () {
       `Fix the failing items, verify them against real output, record \`ITEM <n> DONE: <evidence>\`, and re-submit with \`python3 ${reviewScript} submit ${input.card}\`.`,
     ].join("\n");
 
-    yield* orchestrator.dispatch({
-      type: "message.dispatch",
-      commandId: CommandId.make(`${REVIEW_FAIL_BOUNCE_PREFIX}${input.card}:${input.uniqueTag}`),
-      messageId: MessageId.make(`${REVIEW_FAIL_BOUNCE_PREFIX}${input.card}:${input.uniqueTag}`),
-      threadId,
+    let activeRetryAttempt = currentRetryAttempt;
+    let outcome = yield* dispatchBounceMessage(threadId, {
+      commandId: commandIdForRetry(baseCommandId, activeRetryAttempt),
+      messageId: reviewMessageId,
       text: bounceText,
-      attachments: [],
-      dispatchMode: { type: "start_immediately" },
-      createdBy: "agent",
-      creationSource: "server",
     });
-    return "delivered" as const;
+    if (outcome.kind === "confirmed_reject" && outcome.previouslyRejected) {
+      activeRetryAttempt += 1;
+      outcome = yield* dispatchBounceMessage(threadId, {
+        commandId: commandIdForRetry(baseCommandId, activeRetryAttempt),
+        messageId: reviewMessageId,
+        text: bounceText,
+      });
+    }
+    if (outcome.kind === "delivered") {
+      return { kind: "delivered" as const };
+    }
+    if (outcome.kind === "permanent_reject") {
+      yield* Effect.logWarning("Hermes Kanban review-fail dispatch permanently rejected", {
+        threadId,
+        cardId: input.card,
+        commandId: commandIdForRetry(baseCommandId, activeRetryAttempt),
+        error: outcome.error,
+      });
+      return { kind: "unreachable" as const };
+    }
+    const nextAttempts = currentAttempts + 1;
+    const nextRetryAttempt =
+      outcome.kind === "confirmed_reject" ? activeRetryAttempt + 1 : activeRetryAttempt;
+    yield* Effect.logWarning("Hermes Kanban review-fail dispatch failed", {
+      threadId,
+      cardId: input.card,
+      outcome: outcome.kind,
+      commandId: commandIdForRetry(baseCommandId, nextRetryAttempt),
+      attempts: nextAttempts,
+      error: outcome.error,
+    });
+    if (nextAttempts >= MAX_PENDING_BOUNCE_ATTEMPTS) {
+      return { kind: "unreachable" as const };
+    }
+    return {
+      kind: "retry" as const,
+      retryState: { retryAttempt: nextRetryAttempt, attempts: nextAttempts },
+    };
   });
 
   const deliverPendingBounce = Effect.fn("HermesKanbanService.deliverPendingBounce")(function* (
@@ -1662,6 +1879,12 @@ const make = Effect.gen(function* () {
     record: ThreadBridgeRecord,
     pending: PendingBridgeBounce,
   ) {
+    if (pending.kind === "shallow" && !runtime.shallowBounceEnabled) {
+      return "drop" as const;
+    }
+    if (pending.kind === "closeout" && !runtime.closeoutBounceEnabled) {
+      return "drop" as const;
+    }
     if (
       pending.kind === "shallow" &&
       pending.userMessageId &&
@@ -1669,17 +1892,51 @@ const make = Effect.gen(function* () {
     ) {
       return "already_delivered" as const;
     }
-    if (pending.kind === "closeout" && pending.cardId) {
-      if ((record.closeoutBouncedCardIds ?? []).includes(pending.cardId)) {
-        return "already_delivered" as const;
-      }
+    if (
+      pending.kind === "closeout" &&
+      pending.cardId &&
+      (record.closeoutBouncedCardIds ?? []).includes(pending.cardId)
+    ) {
+      return "already_delivered" as const;
+    }
+    if (pending.kind === "closeout" && !pending.cardId) {
+      return "drop" as const;
+    }
+    if (pending.cardId) {
       if ((record.droppedCardIds ?? []).includes(pending.cardId)) {
         return "drop" as const;
       }
       const cardRes = readHermesKanbanCardByIdResult(runtime.kanbanHome, pending.cardId);
       if (!cardRes.ok) return "busy" as const;
-      if (cardRes.card === null || cardRes.card.status !== "ready") {
+      if (
+        cardRes.card === null ||
+        cardRes.card.status !== "ready" ||
+        cardRes.card.assignee !== HERMES_KANBAN_T3_ASSIGNEE
+      ) {
         return "drop" as const;
+      }
+      const keyThreadId = threadIdFromAskKey(cardRes.card.idempotencyKey);
+      if (
+        (keyThreadId !== null && keyThreadId !== threadId) ||
+        (keyThreadId === null && record.cardId !== cardRes.card.id)
+      ) {
+        return "drop" as const;
+      }
+      if (pending.kind === "closeout") {
+        const commentsRes = readHermesKanbanCommentsResult(
+          runtime.kanbanHome,
+          cardRes.card.board,
+          cardRes.card.id,
+        );
+        if (!commentsRes.ok) return "busy" as const;
+        const { total, unverifiedItems } = findUnverifiedContractItems(
+          cardRes.card.body,
+          commentsRes.comments,
+          HERMES_KANBAN_T3_ASSIGNEE,
+        );
+        if (total === 0 || unverifiedItems.length === 0) {
+          return "drop" as const;
+        }
       }
     }
 
@@ -1709,33 +1966,89 @@ const make = Effect.gen(function* () {
       return "busy" as const;
     }
     if (runtimeRequests.some((req) => req.status === "pending")) return "busy" as const;
-    if (pending.kind === "shallow") {
-      const originRun = runs.find((candidate) => candidate.id === pending.runId);
-      if (
-        originRun !== undefined &&
-        runs.some(
-          (candidate) =>
-            candidate.ordinal > originRun.ordinal &&
-            candidate.status !== "cancelled" &&
-            candidate.status !== "rolled_back",
-        )
-      ) {
-        return "drop" as const;
-      }
+
+    const originRun = runs.find((candidate) => candidate.id === pending.runId);
+    if (
+      originRun === undefined ||
+      originRun.status === "cancelled" ||
+      originRun.status === "rolled_back"
+    ) {
+      return "drop" as const;
+    }
+    if (
+      pending.kind === "shallow" &&
+      runs.some(
+        (candidate) =>
+          candidate.ordinal > originRun.ordinal &&
+          candidate.status !== "cancelled" &&
+          candidate.status !== "rolled_back",
+      )
+    ) {
+      return "drop" as const;
     }
 
-    yield* orchestrator.dispatch({
-      type: "message.dispatch",
-      commandId: CommandId.make(pending.commandId),
-      messageId: MessageId.make(pending.messageId),
-      threadId,
+    const currentAttempts = pending.attempts ?? 0;
+    if (currentAttempts >= MAX_PENDING_BOUNCE_ATTEMPTS) {
+      return "drop" as const;
+    }
+    const baseCommandId = pending.baseCommandId ?? pending.commandId;
+    let activeRetryAttempt = pending.retryAttempt ?? 0;
+    let activeCommandId =
+      activeRetryAttempt > 0
+        ? commandIdForRetry(baseCommandId, activeRetryAttempt)
+        : pending.commandId;
+
+    let outcome = yield* dispatchBounceMessage(threadId, {
+      commandId: activeCommandId,
+      messageId: pending.messageId,
       text: pending.text,
-      attachments: [],
-      dispatchMode: { type: "start_immediately" },
-      createdBy: "agent",
-      creationSource: "server",
     });
-    return "delivered" as const;
+    if (outcome.kind === "confirmed_reject" && outcome.previouslyRejected) {
+      activeRetryAttempt += 1;
+      activeCommandId = commandIdForRetry(baseCommandId, activeRetryAttempt);
+      outcome = yield* dispatchBounceMessage(threadId, {
+        commandId: activeCommandId,
+        messageId: pending.messageId,
+        text: pending.text,
+      });
+    }
+    if (outcome.kind === "delivered") {
+      return "delivered" as const;
+    }
+    if (outcome.kind === "permanent_reject") {
+      yield* Effect.logWarning("Dropping permanently rejected pending Hermes Kanban bounce", {
+        threadId,
+        kind: pending.kind,
+        commandId: activeCommandId,
+        error: outcome.error,
+      });
+      return "drop" as const;
+    }
+    const nextAttempts = currentAttempts + 1;
+    const nextRetryAttempt =
+      outcome.kind === "confirmed_reject" ? activeRetryAttempt + 1 : activeRetryAttempt;
+    const nextCommandId = commandIdForRetry(baseCommandId, nextRetryAttempt);
+    yield* Effect.logWarning("Pending Hermes Kanban bounce dispatch retry failed", {
+      threadId,
+      kind: pending.kind,
+      outcome: outcome.kind,
+      commandId: nextCommandId,
+      attempts: nextAttempts,
+      error: outcome.error,
+    });
+    if (nextAttempts >= MAX_PENDING_BOUNCE_ATTEMPTS) {
+      return "drop" as const;
+    }
+    return {
+      kind: "retry" as const,
+      pending: {
+        ...pending,
+        baseCommandId,
+        retryAttempt: nextRetryAttempt,
+        commandId: nextCommandId,
+        attempts: nextAttempts,
+      },
+    };
   });
 
   const syncReviews = mutex.withPermits(1)(
@@ -1780,11 +2093,22 @@ const make = Effect.gen(function* () {
           } else if (outcome === "drop") {
             currentRecord = {
               ...currentRecord,
-              pendingBounces: (currentRecord.pendingBounces ?? []).filter(
-                (item) => item.commandId !== pending.commandId,
+              pendingBounces: removePendingBounce(
+                currentRecord.pendingBounces ?? [],
+                pending.messageId,
               ),
             };
             recordDirty = true;
+          } else if (typeof outcome === "object" && outcome.kind === "retry") {
+            currentRecord = {
+              ...currentRecord,
+              pendingBounces: replacePendingBounce(
+                currentRecord.pendingBounces ?? [],
+                outcome.pending,
+              ),
+            };
+            recordDirty = true;
+            break;
           } else {
             break;
           }
@@ -1838,6 +2162,9 @@ const make = Effect.gen(function* () {
         const reviewSubmissionByKey: Record<string, number> = {
           ...record.reviewSubmissionByKey,
         };
+        const reviewRetryByKey: Record<string, ReviewDispatchRetryState> = {
+          ...record.reviewRetryByKey,
+        };
         let escalatedIds = record.escalatedCardIds ?? [];
         let reviewBounceCount = record.reviewBounceCount;
         const bounceByCard: Record<string, number> = { ...record.reviewBounceCountByCard };
@@ -1879,9 +2206,25 @@ const make = Effect.gen(function* () {
           const changeEvent = changeEventRes.event;
           const reviewReqEvents = reviewReqRes.events;
 
-          const receiptKey = failReceipt
-            ? `receipt:${failReceipt.card}:${failReceipt.at}:${failReceipt.body_sha}${failReceipt.runId ? `:${failReceipt.runId}` : ""}`
+          const receiptContentHash = failReceipt
+            ? sha256Hex(
+                [
+                  failReceipt.card,
+                  String(failReceipt.at),
+                  failReceipt.body_sha ?? "",
+                  failReceipt.runId ?? "",
+                  failReceipt.reviewer ?? "",
+                  String(failReceipt.problems.length),
+                  ...failReceipt.problems,
+                ]
+                  .map((part) => `${part.length}:${part}`)
+                  .join("|"),
+              ).slice(0, 16)
             : null;
+          const receiptKey =
+            failReceipt && receiptContentHash
+              ? `receipt:${failReceipt.card}:${failReceipt.at}:${receiptContentHash}`
+              : null;
           const eventKey = changeEvent ? `event:${changeEvent.card}:${changeEvent.eventId}` : null;
           const receiptPairedKey = receiptKey ? `paired:${receiptKey}` : null;
           const eventPairedKey = eventKey ? `paired:${eventKey}` : null;
@@ -1897,12 +2240,22 @@ const make = Effect.gen(function* () {
           const eventSubmissionId = changeEvent
             ? submissionIdForEvent(reviewReqEvents, changeEvent.eventId)
             : 0;
+          const hasAuthoritativeSubmission =
+            receiptSubmissionId > 0 && receiptSubmissionId === eventSubmissionId;
+          const hasMatchingRunId =
+            failReceipt !== null &&
+            changeEvent !== null &&
+            failReceipt.runId !== null &&
+            changeEvent.runId !== null &&
+            failReceipt.runId === changeEvent.runId;
           const sameRoundPair =
             failReceipt !== null &&
             changeEvent !== null &&
-            Math.abs(changeEvent.createdAt - failReceipt.at) <= SAME_REVIEW_ROUND_WINDOW_S &&
             receiptSubmissionId === eventSubmissionId &&
-            runIdsCompatible(failReceipt.runId, changeEvent.runId);
+            runIdsCompatible(failReceipt.runId, changeEvent.runId) &&
+            (hasAuthoritativeSubmission ||
+              hasMatchingRunId ||
+              Math.abs(changeEvent.createdAt - failReceipt.at) <= SAME_REVIEW_ROUND_WINDOW_S);
 
           // Match late-arriving counterparts across sweeps ONLY within the exact same submission
           // round (no intervening resubmission / review_requested boundary).
@@ -1970,12 +2323,29 @@ const make = Effect.gen(function* () {
           // deliver the newer round and retire the superseded older key.
           const keysToAck: string[] = [];
           const submissionEntries: Array<readonly [string, number]> = [];
+          const retryKeysToClear: string[] = [];
           let failurePayload: {
             readonly card: string;
             readonly reviewer: string;
             readonly problems: ReadonlyArray<string>;
             readonly uniqueTag: string;
+            readonly alternateMessageIds?: ReadonlyArray<string>;
           };
+
+          const receiptRetryKey =
+            failReceipt && receiptContentHash
+              ? `${REVIEW_FAIL_BOUNCE_PREFIX}${failReceipt.card}:r-${failReceipt.at}-${receiptContentHash}`
+              : null;
+          const eventRetryKey = changeEvent
+            ? `${REVIEW_FAIL_BOUNCE_PREFIX}${changeEvent.card}:e-${changeEvent.eventId}`
+            : null;
+          const preferInFlightEventRetry =
+            hasNewReceipt &&
+            hasNewEvent &&
+            sameRoundPair &&
+            eventRetryKey !== null &&
+            reviewRetryByKey[eventRetryKey] !== undefined &&
+            (receiptRetryKey === null || reviewRetryByKey[receiptRetryKey] === undefined);
 
           const eventSupersedesReceipt =
             hasNewReceipt &&
@@ -1987,38 +2357,64 @@ const make = Effect.gen(function* () {
               (eventSubmissionId === receiptSubmissionId &&
                 changeEvent.createdAt > failReceipt.at));
 
-          if (hasNewReceipt && failReceipt && receiptKey && !eventSupersedesReceipt) {
+          if (
+            hasNewReceipt &&
+            failReceipt &&
+            receiptKey &&
+            !eventSupersedesReceipt &&
+            !preferInFlightEventRetry
+          ) {
             keysToAck.push(receiptKey);
             submissionEntries.push([receiptKey, receiptSubmissionId]);
+            const altIds: string[] = [];
             if (hasNewEvent && changeEvent && eventKey && receiptPairedKey && eventPairedKey) {
               if (sameRoundPair) {
                 keysToAck.push(eventKey, receiptPairedKey, eventPairedKey);
                 submissionEntries.push([eventKey, eventSubmissionId]);
+                if (eventRetryKey) {
+                  altIds.push(eventRetryKey);
+                  retryKeysToClear.push(eventRetryKey);
+                }
               } else {
                 // Retire superseded older native event from a prior round.
                 keysToAck.push(eventKey, eventPairedKey);
                 submissionEntries.push([eventKey, eventSubmissionId]);
+                if (eventRetryKey) retryKeysToClear.push(eventRetryKey);
               }
             }
             failurePayload = {
               card: failReceipt.card,
               reviewer: failReceipt.reviewer,
               problems: failReceipt.problems,
-              uniqueTag: `r-${failReceipt.at}`,
+              uniqueTag: `r-${failReceipt.at}-${receiptContentHash}`,
+              ...(altIds.length > 0 ? { alternateMessageIds: altIds } : {}),
             };
           } else if (hasNewEvent && changeEvent && eventKey) {
             keysToAck.push(eventKey);
             submissionEntries.push([eventKey, eventSubmissionId]);
-            if (hasNewReceipt && receiptKey && receiptPairedKey && !sameRoundPair) {
-              // Retire superseded older receipt from a prior round.
-              keysToAck.push(receiptKey, receiptPairedKey);
-              submissionEntries.push([receiptKey, receiptSubmissionId]);
+            const altIds: string[] = [];
+            if (hasNewReceipt && receiptKey && receiptPairedKey) {
+              if (sameRoundPair) {
+                keysToAck.push(receiptKey, receiptPairedKey);
+                if (eventPairedKey) keysToAck.push(eventPairedKey);
+                submissionEntries.push([receiptKey, receiptSubmissionId]);
+                if (receiptRetryKey) {
+                  altIds.push(receiptRetryKey);
+                  retryKeysToClear.push(receiptRetryKey);
+                }
+              } else {
+                // Retire superseded older receipt from a prior round.
+                keysToAck.push(receiptKey, receiptPairedKey);
+                submissionEntries.push([receiptKey, receiptSubmissionId]);
+                if (receiptRetryKey) retryKeysToClear.push(receiptRetryKey);
+              }
             }
             failurePayload = {
               card: changeEvent.card,
               reviewer: changeEvent.reviewer,
               problems: [changeEvent.reason],
               uniqueTag: `e-${changeEvent.eventId}`,
+              ...(altIds.length > 0 ? { alternateMessageIds: altIds } : {}),
             };
           } else {
             continue;
@@ -2050,20 +2446,26 @@ const make = Effect.gen(function* () {
             continue;
           }
 
+          const reviewRetryKey = `${REVIEW_FAIL_BOUNCE_PREFIX}${failurePayload.card}:${failurePayload.uniqueTag}`;
           const delivery = yield* deliverReviewFailure(ThreadId.make(threadIdRaw), {
             ...failurePayload,
             reviewScript: runtime.askReviewScript,
+            ...(reviewRetryByKey[reviewRetryKey]
+              ? { retryState: reviewRetryByKey[reviewRetryKey] }
+              : {}),
           }).pipe(
             Effect.catchCause((cause) =>
               Effect.logWarning("Failed to dispatch Hermes Kanban review-fail bounce", {
                 threadId: threadIdRaw,
                 cardId: card.id,
                 cause,
-              }).pipe(Effect.as("busy" as const)),
+              }).pipe(Effect.as({ kind: "busy" as const })),
             ),
           );
 
-          if (delivery === "delivered") {
+          if (delivery.kind === "delivered") {
+            delete reviewRetryByKey[reviewRetryKey];
+            for (const rk of retryKeysToClear) delete reviewRetryByKey[rk];
             for (const k of keysToAck) {
               deliveredReceipts = appendBounded(deliveredReceipts, k, MAX_RECEIPT_IDS);
             }
@@ -2077,7 +2479,10 @@ const make = Effect.gen(function* () {
             bounceByCard[card.id] = nextBounceCount;
             dispatchedThreadIds.add(threadIdRaw);
             recordDirty = true;
-          } else if (delivery === "unreachable" && !escalatedIds.includes(card.id)) {
+          } else if (delivery.kind === "retry") {
+            reviewRetryByKey[reviewRetryKey] = delivery.retryState;
+            recordDirty = true;
+          } else if (delivery.kind === "unreachable" && !escalatedIds.includes(card.id)) {
             const escalated = yield* escalateStuckCard(
               runtime,
               card,
@@ -2085,6 +2490,8 @@ const make = Effect.gen(function* () {
               `Cannot deliver review FAIL from ${failurePayload.reviewer}: T3 thread ${threadIdRaw} is archived, settled, or unavailable.`,
             );
             if (escalated) {
+              delete reviewRetryByKey[reviewRetryKey];
+              for (const rk of retryKeysToClear) delete reviewRetryByKey[rk];
               for (const k of keysToAck) {
                 deliveredReceipts = appendBounded(deliveredReceipts, k, MAX_RECEIPT_IDS);
               }
@@ -2105,6 +2512,7 @@ const make = Effect.gen(function* () {
               reviewSubmissionByKey,
               deliveredReceipts,
             ),
+            reviewRetryByKey,
             escalatedCardIds: escalatedIds,
             reviewBounceCount,
             reviewBounceCountByCard: bounceByCard,

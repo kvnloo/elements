@@ -31,6 +31,7 @@ import * as Schema from "effect/Schema";
 import { resolveAttachmentPath } from "../attachmentStore.ts";
 import * as ServerConfig from "../config.ts";
 import * as HistoryReads from "../diagnostics/HistoryReads.ts";
+import { isSlashCommandMessage } from "./ContextHandoffDelivery.ts";
 
 import {
   DEFAULT_HANDOFF_TOKEN_CAP,
@@ -867,7 +868,14 @@ export interface ProviderThreadHistory {
  * lose a stopped request; resending may repeat an ask there, skipping it could lose one.
  */
 export function providerThreadHistory(
-  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "attempts" | "providerTurns">,
+  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "attempts" | "providerTurns"> & {
+    readonly messages?: ReadonlyArray<
+      Pick<OrchestrationV2ConversationMessage, "id" | "role" | "text">
+    >;
+    readonly contextHandoffs?: ReadonlyArray<
+      Pick<OrchestrationV2ContextHandoff, "toProviderThreadId" | "createdAt" | "delivery">
+    >;
+  },
   providerThreadId: ProviderThreadId,
   lastRun: Pick<OrchestrationV2Run, "ordinal"> | undefined,
   keepsCutTurns: boolean,
@@ -876,28 +884,77 @@ export function providerThreadHistory(
     (turn) => turn.providerThreadId === providerThreadId && isDeliveredProviderTurn(turn),
   );
   const delivered = new Set(deliveredTurns.map((turn) => turn.runAttemptId));
-  const runOrdinalById = new Map(projection.runs.map((run) => [run.id, run.ordinal]));
-  const attemptRunOrdinal = new Map(
-    projection.attempts.map((attempt) => [attempt.id, runOrdinalById.get(attempt.runId)]),
+  const deferredAttemptIds = new Set(
+    projection.providerTurns
+      .filter((turn) => turn.contextDeferred === true)
+      .map((turn) => turn.runAttemptId),
   );
+  const commandMessageIds = new Set(
+    (projection.messages ?? []).filter(isSlashCommandMessage).map((message) => message.id),
+  );
+  if (deferredAttemptIds.size > 0) {
+    for (const run of projection.runs) {
+      if (deferredAttemptIds.has(run.activeAttemptId)) commandMessageIds.add(run.userMessageId);
+    }
+  }
+  const deferredRunIds = new Set(
+    projection.runs
+      .filter(
+        (run) =>
+          commandMessageIds.has(run.userMessageId) || deferredAttemptIds.has(run.activeAttemptId),
+      )
+      .map((run) => run.id),
+  );
+  const runOrdinalById = new Map(projection.runs.map((run) => [run.id, run.ordinal]));
+  const attemptRunById = new Map(projection.attempts.map((attempt) => [attempt.id, attempt.runId]));
+  const settledHandoffsThrough = (maxOrdinal: number) =>
+    (projection.contextHandoffs ?? []).map((handoff) => {
+      if (
+        handoff.toProviderThreadId !== providerThreadId ||
+        (handoff.delivery?.status !== "injected" && handoff.delivery?.status !== "inline")
+      ) {
+        return null;
+      }
+      const deliveryOrdinal =
+        handoff.delivery.runId === undefined
+          ? undefined
+          : runOrdinalById.get(handoff.delivery.runId);
+      return deliveryOrdinal !== undefined && deliveryOrdinal <= maxOrdinal
+        ? handoff.createdAt
+        : null;
+    });
   const latestDeliveredTurnAtThrough = (maxOrdinal: number) =>
     latestTimestamp(
       ...deliveredTurns.map((turn) => {
-        const ordinal =
-          turn.runAttemptId === null ? undefined : attemptRunOrdinal.get(turn.runAttemptId);
+        if (turn.contextDeferred === true) return null;
+        const turnRunId =
+          turn.runAttemptId === null ? undefined : attemptRunById.get(turn.runAttemptId);
+        if (turnRunId !== undefined && deferredRunIds.has(turnRunId)) return null;
+        const ordinal = turnRunId === undefined ? undefined : runOrdinalById.get(turnRunId);
         return ordinal !== undefined && ordinal <= maxOrdinal
           ? (turn.completedAt ?? turn.startedAt)
           : null;
       }),
+      ...settledHandoffsThrough(maxOrdinal),
     );
-  const lastRunRecord =
+  const lastConsumingRun =
     lastRun === undefined
       ? undefined
-      : projection.runs.find((run) => run.ordinal === lastRun.ordinal);
+      : projection.runs.findLast(
+          (run) =>
+            run.providerThreadId === providerThreadId &&
+            run.ordinal <= lastRun.ordinal &&
+            !deferredRunIds.has(run.id) &&
+            (run.status === "completed" ||
+              run.status === "waiting" ||
+              delivered.has(run.activeAttemptId)),
+        );
   const lastRunTimestamp =
-    lastRunRecord === undefined
+    lastConsumingRun === undefined
       ? null
-      : (lastRunRecord.completedAt ?? lastRunRecord.startedAt ?? lastRunRecord.requestedAt);
+      : (lastConsumingRun.completedAt ??
+        lastConsumingRun.startedAt ??
+        lastConsumingRun.requestedAt);
   const cutRun = keepsCutTurns
     ? projection.runs.findLast(
         (run) =>
@@ -926,18 +983,19 @@ export function providerThreadHistory(
   const cutTurn = deliveredTurns.findLast((turn) => turn.runAttemptId === cutAttempt.id);
   const cutAttemptStartedAt =
     cutAttempt.startedAt ?? cutTurn?.startedAt ?? cutTurn?.completedAt ?? null;
+  const cutTurnDeferred = cutTurn?.contextDeferred === true || deferredRunIds.has(cutRun.id);
   return {
     targetLastDeliveredOrdinal: cutRun.ordinal - 1,
     targetLastDeliveredAt: latestTimestamp(
       latestDeliveredTurnAtThrough(cutRun.ordinal - 1),
       lastRunTimestamp,
-      cutAttemptStartedAt,
+      cutTurnDeferred ? null : cutAttemptStartedAt,
     ),
     cutRun: {
       runId: cutRun.id,
       // Earlier attempts on other providers reached this thread in the cut turn's handoff.
       rootNodeIds: new Set(attempts.slice(0, lastCut + 1).map((attempt) => attempt.rootNodeId)),
-      lastAttemptStartedAt: cutAttemptStartedAt,
+      lastAttemptStartedAt: cutTurnDeferred ? null : cutAttemptStartedAt,
     },
   };
 }

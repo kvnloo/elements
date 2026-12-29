@@ -38,6 +38,64 @@ export interface ApproveOptions {
   readonly onPhaseChange?: (phase: ApprovalPhase) => void;
 }
 
+const BROKER_HTTP_ERROR_TAG = "BrokerHttpError" as const;
+const APPROVAL_SUBMISSION_UNCERTAIN_TAG = "ApprovalSubmissionUncertainError" as const;
+
+type BrokerHttpError = Error & {
+  readonly _tag: typeof BROKER_HTTP_ERROR_TAG;
+  readonly status: number;
+};
+
+export type ApprovalSubmissionUncertainError = Error & {
+  readonly _tag: typeof APPROVAL_SUBMISSION_UNCERTAIN_TAG;
+};
+
+function createBrokerHttpError(detail: string, status: number): BrokerHttpError {
+  return Object.assign(new Error(detail), {
+    name: BROKER_HTTP_ERROR_TAG,
+    _tag: BROKER_HTTP_ERROR_TAG,
+    status,
+  });
+}
+
+function isBrokerHttpError(error: unknown): error is BrokerHttpError {
+  return (
+    error instanceof Error &&
+    (error as Partial<BrokerHttpError>)._tag === BROKER_HTTP_ERROR_TAG &&
+    typeof (error as Partial<BrokerHttpError>).status === "number"
+  );
+}
+
+export function createApprovalSubmissionUncertainError(
+  detail?: string,
+): ApprovalSubmissionUncertainError {
+  return Object.assign(
+    new Error(
+      detail ??
+        "Approval sent, but confirmation was lost. Dismiss and check broker status before retrying.",
+    ),
+    {
+      name: APPROVAL_SUBMISSION_UNCERTAIN_TAG,
+      _tag: APPROVAL_SUBMISSION_UNCERTAIN_TAG,
+    },
+  );
+}
+
+export function isApprovalSubmissionUncertainError(
+  error: unknown,
+): error is ApprovalSubmissionUncertainError {
+  return (
+    error instanceof Error &&
+    (error as Partial<ApprovalSubmissionUncertainError>)._tag === APPROVAL_SUBMISSION_UNCERTAIN_TAG
+  );
+}
+
+function isDefiniteBrokerRejection(error: unknown): boolean {
+  return (
+    isBrokerHttpError(error) && error.status >= 400 && error.status < 500 && error.status !== 408
+  );
+}
+
 /** The two native seams: capability probe (expo-local-authentication) and the gated vault (SecureStore). */
 export interface BiometricDevice {
   capability(): Promise<{ hasHardware: boolean; isEnrolled: boolean; level: number }>;
@@ -130,8 +188,9 @@ export function createBiometricGate(
     });
     const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;
     if (!response.ok)
-      throw new Error(
+      throw createBrokerHttpError(
         typeof data.error === "string" ? data.error : `z0live refused (${response.status})`,
+        response.status,
       );
     return data;
   };
@@ -148,13 +207,27 @@ export function createBiometricGate(
   }
 
   const inFlight = new Map<string, InFlightDecision>();
+  const uncertainSubmissions = new Map<string, number>();
+
+  const pruneUncertain = () => {
+    const nowMs = now();
+    for (const [id, expiresAt] of uncertainSubmissions) {
+      if (nowMs >= expiresAt * 1000) uncertainSubmissions.delete(id);
+    }
+  };
 
   return {
+    isSubmissionUncertain(requestId: string): boolean {
+      pruneUncertain();
+      return uncertainSubmissions.has(requestId);
+    },
+
     async isEnrolled() {
       return (await load()) !== null;
     },
 
     async unenroll(): Promise<void> {
+      uncertainSubmissions.clear();
       const current = await load();
       const keys = new Set<string>([RECORD_KEY, PRIVATE_KEY]);
       if (current?.keyAlias) keys.add(current.keyAlias);
@@ -211,14 +284,24 @@ export function createBiometricGate(
     },
 
     async pending(): Promise<ApprovalRequest[]> {
+      pruneUncertain();
       const enrolment = await load();
       if (!enrolment) return [];
       const data = await call(enrolment, "/v1/approvals/pending");
-      return Array.isArray(data.approvals) ? (data.approvals as ApprovalRequest[]) : [];
+      const approvals = Array.isArray(data.approvals) ? (data.approvals as ApprovalRequest[]) : [];
+      const liveIds = new Set(approvals.map((item) => item.id));
+      for (const id of uncertainSubmissions.keys()) {
+        if (!liveIds.has(id)) uncertainSubmissions.delete(id);
+      }
+      return approvals;
     },
 
     /** One tap: the fingerprint releases the key, the key signs the challenge, the broker verifies. */
     approve(request: ApprovalRequest, options?: ApproveOptions): Promise<ApprovalOutcome> {
+      pruneUncertain();
+      if (uncertainSubmissions.has(request.id)) {
+        return Promise.reject(createApprovalSubmissionUncertainError());
+      }
       const existing = inFlight.get(request.id);
       if (existing) return existing.settled;
 
@@ -230,16 +313,12 @@ export function createBiometricGate(
         settled: Promise.resolve({ status: "denied", reason: "cancelled" }),
       };
 
-      const finishIfCancelled = async (): Promise<ApprovalOutcome | null> => {
-        if (!entry.cancelled) return null;
-        await entry.denyPromise?.catch(() => undefined);
-        return { status: "denied", reason: entry.cancelReason ?? "denied" };
-      };
-
       const settled = (async (): Promise<ApprovalOutcome> => {
         const enrolment = await load();
-        const cancelledBeforePrompt = await finishIfCancelled();
-        if (cancelledBeforePrompt) return cancelledBeforePrompt;
+        if (entry.cancelled) {
+          await entry.denyPromise?.catch(() => undefined);
+          return { status: "denied", reason: entry.cancelReason ?? "denied" };
+        }
         if (!enrolment) throw new Error("This phone is not enrolled for approvals.");
         if (now() >= request.expires_at * 1000) return { status: "expired" };
         let stored: string | null;
@@ -248,8 +327,11 @@ export function createBiometricGate(
             prompt: `Approve: ${request.title}`,
           });
         } catch {
-          const cancelledInPrompt = await finishIfCancelled();
-          if (cancelledInPrompt) return cancelledInPrompt;
+          if (entry.cancelled) {
+            await entry.denyPromise?.catch(() => undefined);
+            return { status: "denied", reason: entry.cancelReason ?? "denied" };
+          }
+          // Synchronously claim submission ownership before notifying listeners or awaiting I/O.
           entry.phase = "submitting";
           options?.onPhaseChange?.("submitting");
           await decide(enrolment, request.id, {
@@ -258,8 +340,11 @@ export function createBiometricGate(
           }).catch(() => undefined);
           return { status: "denied", reason: "biometric_cancelled" };
         }
-        const cancelledAfterPrompt = await finishIfCancelled();
-        if (cancelledAfterPrompt) return cancelledAfterPrompt;
+        // Synchronous cancellation check and atomic ownership transition (no await gap).
+        if (entry.cancelled) {
+          await entry.denyPromise?.catch(() => undefined);
+          return { status: "denied", reason: entry.cancelReason ?? "denied" };
+        }
         if (now() >= request.expires_at * 1000) return { status: "expired" };
         if (!stored) throw new Error("Approval key missing; enrol again.");
         entry.phase = "submitting";
@@ -269,11 +354,19 @@ export function createBiometricGate(
           const signature = p256
             .sign(sha256(new TextEncoder().encode(request.challenge)), secret)
             .toCompactRawBytes();
-          await decide(enrolment, request.id, {
-            decision: "approve",
-            key_id: enrolment.keyId,
-            signature: b64(signature),
-          });
+          try {
+            await decide(enrolment, request.id, {
+              decision: "approve",
+              key_id: enrolment.keyId,
+              signature: b64(signature),
+            });
+          } catch (error) {
+            if (!isDefiniteBrokerRejection(error)) {
+              uncertainSubmissions.set(request.id, request.expires_at);
+              throw createApprovalSubmissionUncertainError();
+            }
+            throw error;
+          }
           return { status: "approved" };
         } finally {
           secret.fill(0);
@@ -291,6 +384,10 @@ export function createBiometricGate(
     },
 
     deny(request: ApprovalRequest, reason = "denied"): Promise<ApprovalOutcome> {
+      pruneUncertain();
+      if (uncertainSubmissions.has(request.id)) {
+        return Promise.reject(createApprovalSubmissionUncertainError());
+      }
       const existing = inFlight.get(request.id);
       if (existing) {
         if (existing.phase === "submitting") {

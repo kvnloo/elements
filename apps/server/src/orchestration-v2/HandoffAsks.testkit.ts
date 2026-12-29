@@ -622,6 +622,8 @@ function world(
     failStartClaude?: boolean;
     failCodex?: ReadonlyArray<number>;
     dropCodex?: ReadonlyArray<number>;
+    failClaude?: ReadonlyArray<number>;
+    dropClaude?: ReadonlyArray<number>;
     rollbackMode?: "truncates" | "replaces_native_thread";
   } = {},
 ) {
@@ -669,6 +671,8 @@ function world(
         holdsByOrdinal: mk(opts.holdClaude ?? [], "cl"),
         failStartOnce,
         rollback: "truncates",
+        failedRunOrdinals: new Set(opts.failClaude ?? []),
+        promptDroppedRunOrdinals: new Set(opts.dropClaude ?? []),
       }),
     });
     return { cwd, threadId, holds, layer, failStartOnce, failResumeOnce };

@@ -812,4 +812,157 @@ describe("Shared handoff selection rule", () => {
         );
       }),
   );
+
+  it.effect(
+    "providerThreadHistory does not advance targetLastDeliveredAt past a contextDeferred slash-command turn",
+    () =>
+      Effect.gen(function* () {
+        const threadId = ThreadId.make("thread:deferred-turn");
+        const ptA = ProviderThreadId.make("pt:a-deferred");
+        const t = (sec: number) => DateTime.makeUnsafe(DateTime.toEpochMillis(NOW) + sec * 1000);
+
+        const r1 = makeRun({
+          id: "r1-delivered",
+          threadId,
+          ordinal: 1,
+          status: "completed",
+          providerThreadId: ptA,
+          requestedAt: t(10),
+          startedAt: t(10),
+          completedAt: t(20),
+        });
+        const r2Deferred = makeRun({
+          id: "r2-deferred-slash",
+          threadId,
+          ordinal: 2,
+          status: "completed",
+          providerThreadId: ptA,
+          requestedAt: t(40),
+          startedAt: t(40),
+          completedAt: t(50),
+        });
+        const attempt1 = {
+          id: RunAttemptId.make("attempt:r1-delivered"),
+          runId: r1.id,
+          threadId,
+          attemptOrdinal: 1,
+          providerInstanceId: PROVIDER_A,
+          providerThreadId: ptA,
+          providerTurnId: ProviderTurnId.make("pturn:1"),
+          reason: "initial" as const,
+          rootNodeId: NodeId.make("node:r1"),
+          status: "completed" as const,
+          startedAt: t(10),
+          completedAt: t(20),
+        };
+        const attempt2 = {
+          id: RunAttemptId.make("attempt:r2-deferred-slash"),
+          runId: r2Deferred.id,
+          threadId,
+          attemptOrdinal: 1,
+          providerInstanceId: PROVIDER_A,
+          providerThreadId: ptA,
+          providerTurnId: ProviderTurnId.make("pturn:2"),
+          reason: "initial" as const,
+          rootNodeId: NodeId.make("node:r2"),
+          status: "completed" as const,
+          startedAt: t(40),
+          completedAt: t(50),
+        };
+        const turn1 = {
+          id: ProviderTurnId.make("pturn:1"),
+          providerThreadId: ptA,
+          nodeId: NodeId.make("node:r1"),
+          runAttemptId: attempt1.id,
+          nativeTurnRef: null,
+          ordinal: 1,
+          status: "completed" as const,
+          startedAt: t(10),
+          completedAt: t(20),
+        };
+        const turn2Deferred = {
+          id: ProviderTurnId.make("pturn:2"),
+          providerThreadId: ptA,
+          nodeId: NodeId.make("node:r2"),
+          runAttemptId: attempt2.id,
+          nativeTurnRef: null,
+          ordinal: 2,
+          status: "completed" as const,
+          contextDeferred: true,
+          startedAt: t(40),
+          completedAt: t(50),
+        };
+
+        const history = ContextHandoffService.providerThreadHistory(
+          {
+            runs: [r1, r2Deferred],
+            attempts: [attempt1, attempt2],
+            providerTurns: [turn1, turn2Deferred],
+          },
+          ptA,
+          r2Deferred,
+          true,
+        );
+        assert.equal(history?.targetLastDeliveredOrdinal, 2);
+        assert.equal(
+          history?.targetLastDeliveredAt
+            ? DateTime.toEpochMillis(history.targetLastDeliveredAt)
+            : 0,
+          DateTime.toEpochMillis(t(20)),
+        );
+
+        const r3Other = makeRun({
+          id: "r3-other-provider",
+          threadId,
+          ordinal: 3,
+          status: "completed",
+          providerThreadId: ProviderThreadId.make("pt:b-other"),
+          requestedAt: t(55),
+          startedAt: t(55),
+          completedAt: t(60),
+        });
+        const thread = makeThread({ id: threadId });
+        const store = {
+          getForkSourceRunIds: () => Effect.succeed([]),
+          getThreadRecords: () =>
+            Effect.succeed({
+              thread,
+              runs: [r1, r2Deferred, r3Other],
+              attempts: [attempt1, attempt2],
+              turnItems: [],
+            }) as never,
+          getProviderSwitchHistory: () => Effect.succeed([]),
+          getThreadUserAsks: () =>
+            Effect.succeed([
+              makeAsk({
+                id: "pre-r1",
+                threadId,
+                runId: null,
+                text: "BEFORE_R1",
+                createdAt: t(15),
+              }),
+              makeAsk({
+                id: "between-r1-and-slash",
+                threadId,
+                runId: null,
+                text: "PRESERVED_ACROSS_DEFERRED_SLASH",
+                createdAt: t(30),
+              }),
+            ]),
+        };
+
+        const delta = yield* ContextHandoffService.selectThreadHandoffHistory(store, {
+          thread,
+          runs: [r1, r2Deferred, r3Other],
+          contextBoundary: 0,
+          needsFullContext: false,
+          ...history,
+          throughOrdinal: 3,
+        });
+        assert.deepEqual(
+          delta.asks.map((ask) => ask.text),
+          ["PRESERVED_ACROSS_DEFERRED_SLASH"],
+        );
+      }),
+  );
 });

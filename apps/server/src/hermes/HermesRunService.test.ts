@@ -933,4 +933,179 @@ describe("HermesRunService", () => {
       }).pipe(Effect.provide(layer));
     },
   );
+
+  it.live(
+    "preserves non-default live mirrors when profiles dir is a dangling symlink while healthy default settles",
+    () => {
+      const hermes = makeHermesHome();
+      NodeFS.writeFileSync(
+        NodePath.join(hermes.root, "config.yaml"),
+        `platforms:
+  webhook:
+    extra:
+      routes:
+        default-sync:
+          events: [issues]
+          prompt: "Default route"
+`,
+      );
+      const defaultDbPath = NodePath.join(hermes.root, "state.db");
+      const initDb = new NodeSqlite.DatabaseSync(defaultDbPath);
+      initDb.exec(HERMES_STATE_DDL);
+      initDb.close();
+      const profilesDir = NodePath.join(hermes.root, "profiles");
+      NodeFS.rmSync(profilesDir, { recursive: true, force: true });
+      NodeFS.symlinkSync(NodePath.join(hermes.root, "unmounted-profiles-target"), profilesDir);
+      const nonDefaultThread = {
+        id: ThreadId.make("hermes-run:worker-a:run-worker-a"),
+        projectId: PROJECT_ID,
+        providerInstanceId: ProviderInstanceId.make("hermes"),
+        deletedAt: null,
+        hermesRun: {
+          profile: "worker-a",
+          sourceKey: "webhook:worker-a",
+          sourceLabel: "webhook/worker-a",
+          sessionId: "run-worker-a",
+          latestSessionId: "run-worker-a",
+          live: true,
+        },
+      } as unknown as OrchestrationV2AppThread;
+      const defaultThread = {
+        id: ThreadId.make("hermes-run:default:run-default-ok"),
+        projectId: PROJECT_ID,
+        providerInstanceId: ProviderInstanceId.make("hermes"),
+        deletedAt: null,
+        hermesRun: {
+          profile: "default",
+          sourceKey: "webhook:default-sync",
+          sourceLabel: "webhook/default-sync",
+          sessionId: "run-default-ok",
+          latestSessionId: "run-default-ok",
+          live: true,
+        },
+      } as unknown as OrchestrationV2AppThread;
+      const { layer, dispatched, itemEvents } = makeLayer(hermes.root, {
+        liveThreads: [nonDefaultThread, defaultThread],
+      });
+      return Effect.gen(function* () {
+        const service = yield* HermesRunService.HermesRunService;
+        const startedAt = (yield* nowSeconds) - 10;
+        const handle = new NodeSqlite.DatabaseSync(defaultDbPath);
+        try {
+          insertHermesSession(handle, {
+            id: "run-default-ok",
+            source: "webhook",
+            route: "default-sync",
+            startedAt,
+            endedAt: startedAt + 3,
+            endReason: "webhook_complete",
+            toolCallCount: 0,
+          });
+          insertHermesMessage(handle, {
+            sessionId: "run-default-ok",
+            role: "assistant",
+            content: "Default finished while profiles symlink dangled.",
+            timestamp: startedAt + 1,
+          });
+        } finally {
+          handle.close();
+        }
+
+        yield* service.sync;
+        expect(itemEvents()).toMatchObject([
+          { type: "assistant_message", text: "Default finished while profiles symlink dangled." },
+        ]);
+        expect(dispatched).toHaveLength(1);
+        expect(dispatched[0]).toMatchObject({
+          type: "thread.hermes-run.set",
+          threadId: defaultThread.id,
+          hermesRun: { live: false },
+        });
+      }).pipe(Effect.provide(layer));
+    },
+  );
+
+  it.live(
+    "preserves live mirrors across a dangling state.db symlink and settles once repaired",
+    () => {
+      const hermes = makeHermesHome();
+      const dbPath = NodePath.join(hermes.home, "state.db");
+      const savedDbPath = NodePath.join(hermes.home, "state.db.saved");
+      NodeFS.renameSync(dbPath, savedDbPath);
+      NodeFS.symlinkSync(NodePath.join(hermes.root, "missing-state.db"), dbPath);
+      const { layer, dispatched, itemEvents } = makeLayer(hermes.root, {
+        liveThreads: [liveThread("run-dangling-db")],
+      });
+      return Effect.gen(function* () {
+        const service = yield* HermesRunService.HermesRunService;
+        yield* service.sync;
+        // Dangling state.db must NOT close the live mirror.
+        expect(dispatched).toHaveLength(0);
+
+        // Repair the symlink back to the real database and verify the run settles cleanly.
+        NodeFS.unlinkSync(dbPath);
+        NodeFS.renameSync(savedDbPath, dbPath);
+        const startedAt = (yield* nowSeconds) - 10;
+        hermes.withDb((db) => {
+          insertHermesSession(db, {
+            id: "run-dangling-db",
+            source: "webhook",
+            route: "upstream-sync",
+            startedAt,
+            endedAt: startedAt + 4,
+            endReason: "webhook_complete",
+            toolCallCount: 0,
+          });
+          insertHermesMessage(db, {
+            sessionId: "run-dangling-db",
+            role: "assistant",
+            content: "Recovered after state.db symlink returned.",
+            timestamp: startedAt + 2,
+          });
+        });
+
+        yield* service.sync;
+        expect(itemEvents()).toMatchObject([
+          { type: "assistant_message", text: "Recovered after state.db symlink returned." },
+        ]);
+        expect(dispatched).toHaveLength(1);
+        expect(dispatched[0]).toMatchObject({
+          type: "thread.hermes-run.set",
+          threadId: ThreadId.make("hermes-run:upstream-sync:run-dangling-db"),
+          hermesRun: { live: false },
+        });
+      }).pipe(Effect.provide(layer));
+    },
+  );
+
+  it.live("preserves all live mirrors when HERMES_HOME root is a dangling symlink", () => {
+    const tmpRoot = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-hermes-dangling-root-"));
+    const danglingHome = NodePath.join(tmpRoot, "hermes-link");
+    NodeFS.symlinkSync(NodePath.join(tmpRoot, "unmounted-home"), danglingHome);
+    const nonDefaultThread = {
+      id: ThreadId.make("hermes-run:worker-b:run-worker-b"),
+      projectId: PROJECT_ID,
+      providerInstanceId: ProviderInstanceId.make("hermes"),
+      deletedAt: null,
+      hermesRun: {
+        profile: "worker-b",
+        sourceKey: "webhook:worker-b",
+        sourceLabel: "webhook/worker-b",
+        sessionId: "run-worker-b",
+        latestSessionId: "run-worker-b",
+        live: true,
+      },
+    } as unknown as OrchestrationV2AppThread;
+    const { layer, dispatched } = makeLayer(danglingHome, {
+      liveThreads: [liveThread("run-root-default"), nonDefaultThread],
+    });
+    return Effect.gen(function* () {
+      const service = yield* HermesRunService.HermesRunService;
+      yield* service.sync;
+      expect(dispatched).toHaveLength(0);
+    }).pipe(
+      Effect.provide(layer),
+      Effect.ensuring(Effect.sync(() => NodeFS.rmSync(tmpRoot, { recursive: true, force: true }))),
+    );
+  });
 });

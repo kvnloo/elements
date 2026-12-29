@@ -25,13 +25,17 @@ import type {
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
 import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
+import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as HermesKanbanService from "./HermesKanbanService.ts";
 import { buildAskContract, renderAskCardBody, sha256Hex } from "./hermesKanbanState.ts";
@@ -241,6 +245,28 @@ function makeThread(
     lineage: { relationshipToParent: "root", parentThreadId: null, rootThreadId: threadId },
     ...overrides,
   } as unknown as OrchestrationV2AppThread;
+}
+
+function setKanbanBounceFlags(flags: {
+  readonly shallow?: string | undefined;
+  readonly closeout?: string | undefined;
+}): () => void {
+  const prevShallow = process.env["T3_HERMES_KANBAN_SHALLOW_BOUNCE"];
+  const prevCloseout = process.env["T3_HERMES_KANBAN_CLOSEOUT_BOUNCE"];
+  if ("shallow" in flags) {
+    if (flags.shallow === undefined) delete process.env["T3_HERMES_KANBAN_SHALLOW_BOUNCE"];
+    else process.env["T3_HERMES_KANBAN_SHALLOW_BOUNCE"] = flags.shallow;
+  }
+  if ("closeout" in flags) {
+    if (flags.closeout === undefined) delete process.env["T3_HERMES_KANBAN_CLOSEOUT_BOUNCE"];
+    else process.env["T3_HERMES_KANBAN_CLOSEOUT_BOUNCE"] = flags.closeout;
+  }
+  return () => {
+    if (prevShallow === undefined) delete process.env["T3_HERMES_KANBAN_SHALLOW_BOUNCE"];
+    else process.env["T3_HERMES_KANBAN_SHALLOW_BOUNCE"] = prevShallow;
+    if (prevCloseout === undefined) delete process.env["T3_HERMES_KANBAN_CLOSEOUT_BOUNCE"];
+    else process.env["T3_HERMES_KANBAN_CLOSEOUT_BOUNCE"] = prevCloseout;
+  };
 }
 
 function setFakeHermesFailBlockEnv(value: string | undefined): string | undefined {
@@ -1742,6 +1768,908 @@ describe("HermesKanbanService", () => {
           }).pipe(Effect.provide(testLayer));
         } finally {
           setFakeHermesFailBlockEnv(prevFailBlock);
+          restoreEnv();
+          NodeFS.rmSync(env.root, { recursive: true, force: true });
+        }
+      }),
+  );
+
+  it.live(
+    "audit round 3 regressions: real receipt-store rotation/idempotency, bounded retry unblocking, follow-up/duplicate restart durability, authoritative review identity >120s & identical-second receipts, cross-sweep ambiguous event->receipt dedup, and pending retry revalidation",
+    () =>
+      Effect.gen(function* () {
+        const env = makeFakeHermesEnv();
+        const restoreEnv = overrideKanbanEnv(env);
+        const restoreBounceFlags = setKanbanBounceFlags({});
+        const stateDir = NodePath.join(env.root, "state-r3");
+        NodeFS.mkdirSync(stateDir, { recursive: true });
+        const reviewsDir = NodePath.join(env.intakeState, "reviews");
+        NodeFS.mkdirSync(reviewsDir, { recursive: true });
+
+        try {
+          const threads = new Map<ThreadId, OrchestrationV2AppThread>();
+          const messagesByThread = new Map<ThreadId, OrchestrationV2ConversationMessage[]>();
+          const itemsByThread = new Map<ThreadId, OrchestrationV2TurnItem[]>();
+          const runsByThread = new Map<ThreadId, OrchestrationV2Run[]>();
+          const dispatched: Extract<OrchestrationV2ServerCommand, { type: "message.dispatch" }>[] =
+            [];
+          const dispatchAttempts: Array<{
+            readonly commandId: string;
+            readonly messageId: string;
+          }> = [];
+
+          // Per-commandId scripted dispatch behavior on top of the REAL SQLite CommandReceiptStoreV2.
+          type ScriptedAction =
+            | "reject_receipt_and_ambiguous"
+            | "accept_receipt_and_ambiguous"
+            | "confirmed_reject"
+            | "ambiguous_no_receipt";
+          const scriptedQueueByMessageId = new Map<string, ScriptedAction[]>();
+          const alwaysConfirmedRejectForMessageId = new Set<string>();
+          let recordMessageInProjection = true;
+
+          const registerThread = (tid: ThreadId) => {
+            threads.set(tid, makeThread(tid));
+            messagesByThread.set(tid, []);
+            itemsByThread.set(tid, []);
+            runsByThread.set(tid, []);
+          };
+
+          const seedAskCard = (
+            service: HermesKanbanService.HermesKanbanService["Service"],
+            tid: ThreadId,
+            msgId: string,
+            text: string,
+          ) =>
+            Effect.gen(function* () {
+              const askMsg = {
+                id: MessageId.make(msgId),
+                threadId: tid,
+                role: "user",
+                createdBy: "user",
+                creationSource: "web",
+                text,
+                attachments: [],
+                streaming: false,
+              } as unknown as OrchestrationV2ConversationMessage;
+              messagesByThread.get(tid)!.push(askMsg);
+              yield* service.handleEvent({
+                type: "message.updated",
+                threadId: tid,
+                payload: askMsg,
+              } as unknown as OrchestrationV2DomainEvent);
+              const db = new NodeSqlite.DatabaseSync(env.dbPath, { readOnly: true });
+              const row = db
+                .prepare(
+                  "SELECT id FROM tasks WHERE idempotency_key LIKE ? ORDER BY created_at DESC LIMIT 1",
+                )
+                .get(`ask:t3:${tid}%`) as { id: string };
+              db.close();
+              return row.id;
+            });
+
+          const buildRuntimeLayer = () => {
+            const dbLayer = SqlitePersistence.layerMemory;
+            const receiptLayer = CommandReceiptStore.layer.pipe(Layer.provide(dbLayer));
+            const orchestratorLayer = Layer.effect(
+              Orchestrator.OrchestratorV2,
+              Effect.gen(function* () {
+                const receipts = yield* CommandReceiptStore.CommandReceiptStoreV2;
+                let seq = 0;
+                return {
+                  dispatch: (command: OrchestrationV2ServerCommand) =>
+                    Effect.gen(function* () {
+                      if (command.type !== "message.dispatch") {
+                        return { sequence: ++seq, storedEvents: [] };
+                      }
+                      dispatchAttempts.push({
+                        commandId: command.commandId,
+                        messageId: command.messageId,
+                      });
+                      const existing = yield* receipts.getByCommandId(command.commandId);
+                      if (Option.isSome(existing)) {
+                        if (existing.value.status === "rejected") {
+                          return yield* new Orchestrator.OrchestratorCommandPreviouslyRejectedError(
+                            {
+                              commandId: command.commandId,
+                              commandType: command.type,
+                              detail: existing.value.error ?? "transient planning failure",
+                            },
+                          );
+                        }
+                        // Real Orchestrator idempotent replay of an accepted receipt:
+                        return { sequence: existing.value.resultSequence, storedEvents: [] };
+                      }
+
+                      if (alwaysConfirmedRejectForMessageId.has(command.messageId)) {
+                        return yield* new Orchestrator.OrchestratorCommandRejectedError({
+                          commandId: command.commandId,
+                          commandType: command.type,
+                        });
+                      }
+
+                      const queue = scriptedQueueByMessageId.get(command.messageId);
+                      const action = queue?.shift();
+                      if (action === "confirmed_reject") {
+                        return yield* new Orchestrator.OrchestratorCommandRejectedError({
+                          commandId: command.commandId,
+                          commandType: command.type,
+                        });
+                      }
+                      if (action === "ambiguous_no_receipt") {
+                        return yield* new Orchestrator.OrchestratorDispatchError({
+                          commandId: command.commandId,
+                          commandType: command.type,
+                        });
+                      }
+                      if (action === "reject_receipt_and_ambiguous") {
+                        yield* receipts.upsert({
+                          commandId: command.commandId,
+                          threadId: command.threadId,
+                          commandType: command.type,
+                          acceptedAt: DateTime.makeUnsafe(1_797_870_000_000 + seq * 1_000),
+                          resultSequence: seq,
+                          status: "rejected",
+                          error: "transient planner failure",
+                        });
+                        return yield* new Orchestrator.OrchestratorDispatchError({
+                          commandId: command.commandId,
+                          commandType: command.type,
+                        });
+                      }
+                      if (action === "accept_receipt_and_ambiguous") {
+                        seq += 1;
+                        yield* receipts.upsert({
+                          commandId: command.commandId,
+                          threadId: command.threadId,
+                          commandType: command.type,
+                          acceptedAt: DateTime.makeUnsafe(1_797_870_000_000 + seq * 1_000),
+                          resultSequence: seq,
+                          status: "accepted",
+                          error: null,
+                        });
+                        dispatched.push(command);
+                        // Intentionally omit adding to messagesByThread here to prove CommandReceiptStore
+                        // deduplicates the stable commandId even before projection catches up.
+                        return yield* new Orchestrator.OrchestratorDispatchError({
+                          commandId: command.commandId,
+                          commandType: command.type,
+                        });
+                      }
+
+                      seq += 1;
+                      yield* receipts.upsert({
+                        commandId: command.commandId,
+                        threadId: command.threadId,
+                        commandType: command.type,
+                        acceptedAt: DateTime.makeUnsafe(1_797_870_000_000 + seq * 1_000),
+                        resultSequence: seq,
+                        status: "accepted",
+                        error: null,
+                      });
+                      dispatched.push(command);
+                      if (recordMessageInProjection) {
+                        messagesByThread.get(command.threadId)?.push({
+                          id: command.messageId,
+                          threadId: command.threadId,
+                          role: "user",
+                          createdBy: "agent",
+                          text: command.text,
+                        } as unknown as OrchestrationV2ConversationMessage);
+                      }
+                      return { sequence: seq, storedEvents: [] };
+                    }),
+                  streamDomainEvents: Stream.empty,
+                } as unknown as Orchestrator.OrchestratorV2Shape;
+              }),
+            ).pipe(Layer.provide(receiptLayer));
+
+            return HermesKanbanService.layer.pipe(
+              Layer.provide(
+                Layer.mergeAll(
+                  orchestratorLayer,
+                  Layer.mock(ProjectionStore.ProjectionStoreV2)({
+                    findThread: (tid) => Effect.sync(() => threads.get(tid) ?? null),
+                    getThreadRecords: (tid) =>
+                      Effect.gen(function* () {
+                        const found = threads.get(tid);
+                        if (!found) {
+                          return yield* new ProjectionStore.ProjectionStoreThreadNotFoundError({
+                            threadId: tid,
+                          });
+                        }
+                        return {
+                          thread: found,
+                          messages: messagesByThread.get(tid) ?? [],
+                          turnItems: itemsByThread.get(tid) ?? [],
+                          runs: runsByThread.get(tid) ?? [],
+                          runtimeRequests: [] as ReadonlyArray<OrchestrationV2RuntimeRequest>,
+                        } as never;
+                      }),
+                  }),
+                  ServerSettings.layerTest({
+                    providerInstances: {
+                      [ProviderInstanceId.make("hermes")]: {
+                        driver: ProviderDriverKind.make("hermes"),
+                        enabled: true,
+                        environment: [
+                          { name: "HERMES_HOME", value: env.kanbanHome, sensitive: false },
+                        ],
+                      },
+                    },
+                  }),
+                  ServerConfig.layerTest(env.root, stateDir),
+                ),
+              ),
+              Layer.provide(NodeServices.layer),
+            );
+          };
+
+          let threadPersistRestartCard = "";
+          const threadPersistRestart = ThreadId.make("t-r3-persist-restart");
+          yield* Effect.gen(function* () {
+            const service = yield* HermesKanbanService.HermesKanbanService;
+
+            // #2a: Real SQLite rejected receipt -> PreviouslyRejected -> immediate rotation to :r1 & delivery
+            const tRejectRotate = ThreadId.make("t-r3-reject-rotate");
+            registerThread(tRejectRotate);
+            const cardRejectRotate = yield* seedAskCard(
+              service,
+              tRejectRotate,
+              "msg-r3-rr",
+              "implement real receipt store rotation when a previously rejected command replays",
+            );
+            const rrMsgId = `hermes-kanban:closeout:${tRejectRotate}:${cardRejectRotate}`;
+            scriptedQueueByMessageId.set(rrMsgId, ["reject_receipt_and_ambiguous"]);
+            const rrRun = {
+              id: RunId.make("run-r3-rr"),
+              threadId: tRejectRotate,
+              ordinal: 1,
+              userMessageId: MessageId.make("msg-r3-rr"),
+              status: "completed",
+            } as unknown as OrchestrationV2Run;
+            runsByThread.get(tRejectRotate)!.push(rrRun);
+            itemsByThread.get(tRejectRotate)!.push({
+              id: TurnItemId.make("ti-r3-rr"),
+              threadId: tRejectRotate,
+              runId: rrRun.id,
+              nodeId: NodeId.make("n-r3-rr"),
+              ordinal: 1,
+              status: "completed",
+              type: "file_change",
+              fileName: "src/rr.ts",
+            } as unknown as OrchestrationV2TurnItem);
+            const beforeRR = dispatched.length;
+            yield* service.handleEvent({
+              type: "run.updated",
+              threadId: tRejectRotate,
+              payload: rrRun,
+            } as unknown as OrchestrationV2DomainEvent);
+            expect(dispatched.length).toBe(beforeRR);
+            // Single sweep must hit the real SQLite rejected receipt, rotate to :r1, and deliver!
+            yield* service.syncReviews;
+            expect(dispatched.length).toBe(beforeRR + 1);
+            expect(dispatched.at(-1)!.commandId).toBe(`${rrMsgId}:r1`);
+            expect(dispatched.at(-1)!.messageId).toBe(rrMsgId);
+
+            // #2b: Real SQLite accepted receipt + ambiguous transport failure -> idempotent replay with ZERO duplicate
+            const tAcceptIdemp = ThreadId.make("t-r3-accept-idemp");
+            registerThread(tAcceptIdemp);
+            const cardAcceptIdemp = yield* seedAskCard(
+              service,
+              tAcceptIdemp,
+              "msg-r3-ai",
+              "fix stable command id handling for ambiguous dispatch so accepted receipt deduplicates",
+            );
+            const aiMsgId = `hermes-kanban:closeout:${tAcceptIdemp}:${cardAcceptIdemp}`;
+            scriptedQueueByMessageId.set(aiMsgId, ["accept_receipt_and_ambiguous"]);
+            const aiRun = {
+              id: RunId.make("run-r3-ai"),
+              threadId: tAcceptIdemp,
+              ordinal: 1,
+              userMessageId: MessageId.make("msg-r3-ai"),
+              status: "completed",
+            } as unknown as OrchestrationV2Run;
+            runsByThread.get(tAcceptIdemp)!.push(aiRun);
+            itemsByThread.get(tAcceptIdemp)!.push({
+              id: TurnItemId.make("ti-r3-ai"),
+              threadId: tAcceptIdemp,
+              runId: aiRun.id,
+              nodeId: NodeId.make("n-r3-ai"),
+              ordinal: 1,
+              status: "completed",
+              type: "file_change",
+              fileName: "src/ai.ts",
+            } as unknown as OrchestrationV2TurnItem);
+            const beforeAI = dispatched.length;
+            yield* service.handleEvent({
+              type: "run.updated",
+              threadId: tAcceptIdemp,
+              payload: aiRun,
+            } as unknown as OrchestrationV2DomainEvent);
+            // Server already accepted once (before ambiguous transport error)
+            expect(dispatched.length).toBe(beforeAI + 1);
+            // Replay in syncReviews must hit the real SQLite accepted receipt and NOT dispatch a second time
+            yield* service.syncReviews;
+            expect(dispatched.length).toBe(beforeAI + 1);
+            const aiCmds = dispatchAttempts
+              .filter((a) => a.messageId === aiMsgId)
+              .map((a) => a.commandId);
+            expect(aiCmds).toEqual([aiMsgId, aiMsgId]);
+
+            // #2c: Repeated confirmed rejections hit MAX_PENDING_BOUNCE_ATTEMPTS (5), drop, and unblock next queued bounce
+            const tBounded = ThreadId.make("t-r3-bounded");
+            registerThread(tBounded);
+            const cardBounded1 = yield* seedAskCard(
+              service,
+              tBounded,
+              "msg-r3-b1",
+              "fix the first failing closeout bounce that will exceed retry cap",
+            );
+            const b1MsgId = `hermes-kanban:closeout:${tBounded}:${cardBounded1}`;
+            alwaysConfirmedRejectForMessageId.add(b1MsgId);
+            const b1Run = {
+              id: RunId.make("run-r3-b1"),
+              threadId: tBounded,
+              ordinal: 1,
+              userMessageId: MessageId.make("msg-r3-b1"),
+              status: "completed",
+            } as unknown as OrchestrationV2Run;
+            runsByThread.get(tBounded)!.push(b1Run);
+            itemsByThread.get(tBounded)!.push({
+              id: TurnItemId.make("ti-r3-b1"),
+              threadId: tBounded,
+              runId: b1Run.id,
+              nodeId: NodeId.make("n-r3-b1"),
+              ordinal: 1,
+              status: "completed",
+              type: "file_change",
+              fileName: "src/b1.ts",
+            } as unknown as OrchestrationV2TurnItem);
+            yield* service.handleEvent({
+              type: "run.updated",
+              threadId: tBounded,
+              payload: b1Run,
+            } as unknown as OrchestrationV2DomainEvent);
+
+            // Now also queue a shallow bounce behind it on the same thread
+            const b2Ask = {
+              id: MessageId.make("msg-r3-b2"),
+              threadId: tBounded,
+              role: "user",
+              createdBy: "user",
+              creationSource: "web",
+              text: "fix the second module whose shallow bounce sits behind wedged closeout",
+              attachments: [],
+              streaming: false,
+            } as unknown as OrchestrationV2ConversationMessage;
+            messagesByThread.get(tBounded)!.push(b2Ask);
+            const b2MsgId = `hermes-kanban:shallow-bounce:${tBounded}:run-r3-b2`;
+            scriptedQueueByMessageId.set(b2MsgId, ["ambiguous_no_receipt"]);
+            const b2Run = {
+              id: RunId.make("run-r3-b2"),
+              threadId: tBounded,
+              ordinal: 2,
+              userMessageId: b2Ask.id,
+              status: "completed",
+            } as unknown as OrchestrationV2Run;
+            runsByThread.get(tBounded)!.push(b2Run);
+            itemsByThread.get(tBounded)!.push({
+              id: TurnItemId.make("ti-r3-b2"),
+              threadId: tBounded,
+              runId: b2Run.id,
+              nodeId: NodeId.make("n-r3-b2"),
+              ordinal: 1,
+              status: "completed",
+              type: "assistant_message",
+              text: "Here is my plan. Would you like me to proceed with implementing this?",
+            } as unknown as OrchestrationV2TurnItem);
+            yield* service.handleEvent({
+              type: "run.updated",
+              threadId: tBounded,
+              payload: b2Run,
+            } as unknown as OrchestrationV2DomainEvent);
+
+            const beforeBoundedSweeps = dispatched.length;
+            for (let i = 0; i < 6; i += 1) {
+              yield* service.syncReviews;
+            }
+            // Wedged b1 dropped at cap (5 attempts) and b2 delivered cleanly!
+            expect(dispatched.length).toBe(beforeBoundedSweeps + 1);
+            expect(dispatched.at(-1)!.messageId).toBe(b2MsgId);
+            alwaysConfirmedRejectForMessageId.delete(b1MsgId);
+
+            // #4a: Authoritative round identity >120s apart (both via review_requested submission ID AND matching run_id)
+            const tSubOver120 = ThreadId.make("t-r3-sub-over120");
+            registerThread(tSubOver120);
+            const cardSubOver120 = yield* seedAskCard(
+              service,
+              tSubOver120,
+              "msg-r3-s120",
+              "fix deduplication of receipt and native rejection >120s apart via submission id",
+            );
+            const dbS120 = new NodeSqlite.DatabaseSync(env.dbPath);
+            dbS120
+              .prepare(
+                "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'review_requested', ?, 1797870000)",
+              )
+              .run(cardSubOver120, JSON.stringify({ submitter: "t3", reviewer: "matt" }));
+            dbS120.close();
+            NodeFS.writeFileSync(
+              NodePath.join(reviewsDir, `${cardSubOver120}.json`),
+              JSON.stringify({
+                card: cardSubOver120,
+                board: "default",
+                verdict: "fail",
+                reviewer: "matt",
+                owner: "t3",
+                at: 1797870005,
+                body_sha: "sha-sub-120",
+                problems: ["submission id match over 120s"],
+              }),
+            );
+            const beforeSub120 = dispatched.length;
+            yield* service.syncReviews;
+            expect(dispatched.length).toBe(beforeSub120 + 1);
+            // 255 seconds later (>120s), native event arrives for the exact same review_requested submission!
+            const dbS120Late = new NodeSqlite.DatabaseSync(env.dbPath);
+            dbS120Late
+              .prepare(
+                "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'changes_requested', ?, 1797870260)",
+              )
+              .run(
+                cardSubOver120,
+                JSON.stringify({
+                  reason: "submission id match over 120s",
+                  implementer: "t3",
+                  reviewer: "matt",
+                  status: "ready",
+                }),
+              );
+            dbS120Late.close();
+            yield* service.syncReviews;
+            expect(dispatched.length).toBe(beforeSub120 + 1);
+
+            // #4a-ii: Matching run_id >120s apart even with NO review_requested event
+            const tRunOver120 = ThreadId.make("t-r3-run-over120");
+            registerThread(tRunOver120);
+            const cardRunOver120 = yield* seedAskCard(
+              service,
+              tRunOver120,
+              "msg-r3-r120",
+              "fix deduplication of receipt and native rejection >120s apart via matching run id",
+            );
+            NodeFS.writeFileSync(
+              NodePath.join(reviewsDir, `${cardRunOver120}.json`),
+              JSON.stringify({
+                card: cardRunOver120,
+                board: "default",
+                verdict: "fail",
+                reviewer: "matt",
+                owner: "t3",
+                run_id: "rev-run-999",
+                at: 1797871000,
+                body_sha: "sha-run-120",
+                problems: ["run id match over 120s"],
+              }),
+            );
+            const beforeRun120 = dispatched.length;
+            yield* service.syncReviews;
+            expect(dispatched.length).toBe(beforeRun120 + 1);
+            const dbR120Late = new NodeSqlite.DatabaseSync(env.dbPath);
+            dbR120Late
+              .prepare(
+                "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'changes_requested', ?, 1797871300)",
+              )
+              .run(
+                cardRunOver120,
+                JSON.stringify({
+                  reason: "run id match over 120s",
+                  implementer: "t3",
+                  reviewer: "matt",
+                  run_id: "rev-run-999",
+                  status: "ready",
+                }),
+              );
+            dbR120Late.close();
+            yield* service.syncReviews;
+            expect(dispatched.length).toBe(beforeRun120 + 1);
+
+            // #4b: Distinct FAIL receipts at IDENTICAL second with different run_id/problems get distinct IDs & BOTH bounce
+            const tSameSec = ThreadId.make("t-r3-same-sec");
+            registerThread(tSameSec);
+            const cardSameSec = yield* seedAskCard(
+              service,
+              tSameSec,
+              "msg-r3-ss",
+              "fix delivery of two distinct fail receipts recorded within the exact same second",
+            );
+            NodeFS.writeFileSync(
+              NodePath.join(reviewsDir, `${cardSameSec}.json`),
+              JSON.stringify({
+                card: cardSameSec,
+                board: "default",
+                verdict: "fail",
+                reviewer: "matt",
+                owner: "t3",
+                run_id: "rev-same-sec-1",
+                at: 1797870900,
+                body_sha: "sha-ss-1",
+                problems: ["first problem at exact second"],
+              }),
+            );
+            const beforeSameSec = dispatched.length;
+            yield* service.syncReviews;
+            expect(dispatched.length).toBe(beforeSameSec + 1);
+            const firstSameSecCmdId = dispatched.at(-1)!.commandId;
+
+            NodeFS.writeFileSync(
+              NodePath.join(reviewsDir, `${cardSameSec}.json`),
+              JSON.stringify({
+                card: cardSameSec,
+                board: "default",
+                verdict: "fail",
+                reviewer: "matt",
+                owner: "t3",
+                run_id: "rev-same-sec-2",
+                at: 1797870900,
+                body_sha: "sha-ss-2",
+                problems: ["second distinct problem at identical second"],
+              }),
+            );
+            yield* service.syncReviews;
+            expect(dispatched.length).toBe(beforeSameSec + 2);
+            const secondSameSecCmdId = dispatched.at(-1)!.commandId;
+            expect(secondSameSecCmdId).not.toBe(firstSameSecCmdId);
+
+            // #4c: Cross-sweep ambiguous native event dispatch followed by late receipt preserves stable commandId (ZERO dup)
+            const tAmbigCross = ThreadId.make("t-r3-ambig-cross");
+            registerThread(tAmbigCross);
+            const cardAmbigCross = yield* seedAskCard(
+              service,
+              tAmbigCross,
+              "msg-r3-ac",
+              "fix double delivery when event dispatch is ambiguous and matching receipt arrives next sweep",
+            );
+            const dbAc = new NodeSqlite.DatabaseSync(env.dbPath);
+            dbAc
+              .prepare(
+                "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'review_requested', ?, 1797872000)",
+              )
+              .run(cardAmbigCross, JSON.stringify({ submitter: "t3", reviewer: "matt" }));
+            const evRes = dbAc
+              .prepare(
+                "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'changes_requested', ?, 1797872010)",
+              )
+              .run(
+                cardAmbigCross,
+                JSON.stringify({
+                  reason: "ambiguous event first then receipt",
+                  implementer: "t3",
+                  reviewer: "matt",
+                  status: "ready",
+                }),
+              );
+            dbAc.close();
+            const acEventMsgId = `hermes-kanban:review-fail:${cardAmbigCross}:e-${String(evRes.lastInsertRowid)}`;
+            scriptedQueueByMessageId.set(acEventMsgId, ["accept_receipt_and_ambiguous"]);
+            const beforeAc = dispatched.length;
+            yield* service.syncReviews;
+            // Accepted once on server despite ambiguous transport failure
+            expect(dispatched.length).toBe(beforeAc + 1);
+
+            // Before next sweep, matching receipt also lands on disk
+            NodeFS.writeFileSync(
+              NodePath.join(reviewsDir, `${cardAmbigCross}.json`),
+              JSON.stringify({
+                card: cardAmbigCross,
+                board: "default",
+                verdict: "fail",
+                reviewer: "matt",
+                owner: "t3",
+                at: 1797872008,
+                body_sha: "sha-ac-1",
+                problems: ["ambiguous event first then receipt"],
+              }),
+            );
+            yield* service.syncReviews;
+            // Must replay in-flight e-<id> commandId, hit accepted receipt, acknowledge BOTH, and NOT double-send!
+            expect(dispatched.length).toBe(beforeAc + 1);
+
+            // #7: Pending retry revalidation (shallow: archived/reassigned/disabled; closeout: disabled/verified/rolled_back)
+            // #7a: Shallow bounce dropped when card becomes done
+            const tShallowDone = ThreadId.make("t-r3-shallow-done");
+            registerThread(tShallowDone);
+            const cardShallowDone = yield* seedAskCard(
+              service,
+              tShallowDone,
+              "msg-r3-sd",
+              "fix pending shallow retry when card is already done and verify",
+            );
+            const sdMsgId = `hermes-kanban:shallow-bounce:${tShallowDone}:run-r3-sd`;
+            scriptedQueueByMessageId.set(sdMsgId, ["ambiguous_no_receipt"]);
+            const sdRun = {
+              id: RunId.make("run-r3-sd"),
+              threadId: tShallowDone,
+              ordinal: 1,
+              userMessageId: MessageId.make("msg-r3-sd"),
+              status: "completed",
+            } as unknown as OrchestrationV2Run;
+            runsByThread.get(tShallowDone)!.push(sdRun);
+            itemsByThread.get(tShallowDone)!.push({
+              id: TurnItemId.make("ti-r3-sd"),
+              threadId: tShallowDone,
+              runId: sdRun.id,
+              nodeId: NodeId.make("n-r3-sd"),
+              ordinal: 1,
+              status: "completed",
+              type: "assistant_message",
+              text: "Here is my plan. Would you like me to proceed with implementing this?",
+            } as unknown as OrchestrationV2TurnItem);
+            yield* service.handleEvent({
+              type: "run.updated",
+              threadId: tShallowDone,
+              payload: sdRun,
+            } as unknown as OrchestrationV2DomainEvent);
+            const dbSd = new NodeSqlite.DatabaseSync(env.dbPath);
+            dbSd.prepare("UPDATE tasks SET status = 'done' WHERE id = ?").run(cardShallowDone);
+            dbSd.close();
+            const beforeSd = dispatched.length;
+            yield* service.syncReviews;
+            expect(dispatched.length).toBe(beforeSd);
+
+            // #7b: Shallow bounce dropped when T3_HERMES_KANBAN_SHALLOW_BOUNCE=off
+            const tShallowOff = ThreadId.make("t-r3-shallow-off");
+            registerThread(tShallowOff);
+            yield* seedAskCard(
+              service,
+              tShallowOff,
+              "msg-r3-so",
+              "fix pending shallow retry when feature flag is turned off and verify",
+            );
+            const soMsgId = `hermes-kanban:shallow-bounce:${tShallowOff}:run-r3-so`;
+            scriptedQueueByMessageId.set(soMsgId, ["ambiguous_no_receipt"]);
+            const soRun = {
+              id: RunId.make("run-r3-so"),
+              threadId: tShallowOff,
+              ordinal: 1,
+              userMessageId: MessageId.make("msg-r3-so"),
+              status: "completed",
+            } as unknown as OrchestrationV2Run;
+            runsByThread.get(tShallowOff)!.push(soRun);
+            itemsByThread.get(tShallowOff)!.push({
+              id: TurnItemId.make("ti-r3-so"),
+              threadId: tShallowOff,
+              runId: soRun.id,
+              nodeId: NodeId.make("n-r3-so"),
+              ordinal: 1,
+              status: "completed",
+              type: "assistant_message",
+              text: "Here is my plan. Would you like me to proceed with implementing this?",
+            } as unknown as OrchestrationV2TurnItem);
+            yield* service.handleEvent({
+              type: "run.updated",
+              threadId: tShallowOff,
+              payload: soRun,
+            } as unknown as OrchestrationV2DomainEvent);
+            const restoreShallowFlag = setKanbanBounceFlags({ shallow: "off" });
+            const beforeSo = dispatched.length;
+            yield* service.syncReviews;
+            expect(dispatched.length).toBe(beforeSo);
+            restoreShallowFlag();
+
+            // #7c: Closeout bounce dropped when T3_HERMES_KANBAN_CLOSEOUT_BOUNCE=off, when verified, or when originRun rolled_back
+            const tCloseoutChecks = ThreadId.make("t-r3-closeout-reval");
+            registerThread(tCloseoutChecks);
+            const cardCoReval = yield* seedAskCard(
+              service,
+              tCloseoutChecks,
+              "msg-r3-cr",
+              "fix pending closeout retry drop when origin run is rolled back",
+            );
+            const crMsgId = `hermes-kanban:closeout:${tCloseoutChecks}:${cardCoReval}`;
+            scriptedQueueByMessageId.set(crMsgId, ["ambiguous_no_receipt"]);
+            const crRun = {
+              id: RunId.make("run-r3-cr"),
+              threadId: tCloseoutChecks,
+              ordinal: 1,
+              userMessageId: MessageId.make("msg-r3-cr"),
+              status: "completed",
+            } as unknown as OrchestrationV2Run;
+            runsByThread.get(tCloseoutChecks)!.push(crRun);
+            itemsByThread.get(tCloseoutChecks)!.push({
+              id: TurnItemId.make("ti-r3-cr"),
+              threadId: tCloseoutChecks,
+              runId: crRun.id,
+              nodeId: NodeId.make("n-r3-cr"),
+              ordinal: 1,
+              status: "completed",
+              type: "file_change",
+              fileName: "src/cr.ts",
+            } as unknown as OrchestrationV2TurnItem);
+            yield* service.handleEvent({
+              type: "run.updated",
+              threadId: tCloseoutChecks,
+              payload: crRun,
+            } as unknown as OrchestrationV2DomainEvent);
+            runsByThread.set(tCloseoutChecks, [
+              { ...crRun, status: "rolled_back" } as OrchestrationV2Run,
+            ]);
+            const beforeCr = dispatched.length;
+            yield* service.syncReviews;
+            expect(dispatched.length).toBe(beforeCr);
+
+            // #7d: Closeout bounce dropped when T3_HERMES_KANBAN_CLOSEOUT_BOUNCE=off
+            const tCoOff = ThreadId.make("t-r3-closeout-off");
+            registerThread(tCoOff);
+            const cardCoOff = yield* seedAskCard(
+              service,
+              tCoOff,
+              "msg-r3-co",
+              "fix pending closeout retry drop when closeout bounce flag is turned off",
+            );
+            const coMsgId = `hermes-kanban:closeout:${tCoOff}:${cardCoOff}`;
+            scriptedQueueByMessageId.set(coMsgId, ["ambiguous_no_receipt"]);
+            const coRun = {
+              id: RunId.make("run-r3-co"),
+              threadId: tCoOff,
+              ordinal: 1,
+              userMessageId: MessageId.make("msg-r3-co"),
+              status: "completed",
+            } as unknown as OrchestrationV2Run;
+            runsByThread.get(tCoOff)!.push(coRun);
+            itemsByThread.get(tCoOff)!.push({
+              id: TurnItemId.make("ti-r3-co"),
+              threadId: tCoOff,
+              runId: coRun.id,
+              nodeId: NodeId.make("n-r3-co"),
+              ordinal: 1,
+              status: "completed",
+              type: "file_change",
+              fileName: "src/co.ts",
+            } as unknown as OrchestrationV2TurnItem);
+            yield* service.handleEvent({
+              type: "run.updated",
+              threadId: tCoOff,
+              payload: coRun,
+            } as unknown as OrchestrationV2DomainEvent);
+            const restoreCloseoutFlag = setKanbanBounceFlags({ closeout: "off" });
+            const beforeCoOff = dispatched.length;
+            yield* service.syncReviews;
+            expect(dispatched.length).toBe(beforeCoOff);
+            restoreCloseoutFlag();
+
+            // #3 Setup (before simulated restart): queue failed closeout AND persist reviewSubmissionByKey,
+            // then ingest BOTH a duplicate ask AND a brand-new follow-up ask on the same thread!
+            registerThread(threadPersistRestart);
+            threadPersistRestartCard = yield* seedAskCard(
+              service,
+              threadPersistRestart,
+              "msg-r3-pr-1",
+              "fix and preserve pending closeout and review submission boundaries across follow-ups and restart",
+            );
+            // Record a review_requested + receipt FAIL so reviewSubmissionByKey is persisted on this thread
+            const dbPr = new NodeSqlite.DatabaseSync(env.dbPath);
+            dbPr
+              .prepare(
+                "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'review_requested', ?, 1797873000)",
+              )
+              .run(threadPersistRestartCard, JSON.stringify({ submitter: "t3", reviewer: "matt" }));
+            dbPr.close();
+            NodeFS.writeFileSync(
+              NodePath.join(reviewsDir, `${threadPersistRestartCard}.json`),
+              JSON.stringify({
+                card: threadPersistRestartCard,
+                board: "default",
+                verdict: "fail",
+                reviewer: "matt",
+                owner: "t3",
+                at: 1797873005,
+                body_sha: "sha-pr-1",
+                problems: ["initial failure before follow-up and restart"],
+              }),
+            );
+            yield* service.syncReviews;
+
+            // Now fail a closeout dispatch so pendingBounces is persisted on this thread
+            const prCloseoutMsgId = `hermes-kanban:closeout:${threadPersistRestart}:${threadPersistRestartCard}`;
+            scriptedQueueByMessageId.set(prCloseoutMsgId, ["ambiguous_no_receipt"]);
+            const prRun = {
+              id: RunId.make("run-r3-pr"),
+              threadId: threadPersistRestart,
+              ordinal: 1,
+              userMessageId: MessageId.make("msg-r3-pr-1"),
+              status: "completed",
+            } as unknown as OrchestrationV2Run;
+            runsByThread.get(threadPersistRestart)!.push(prRun);
+            itemsByThread.get(threadPersistRestart)!.push({
+              id: TurnItemId.make("ti-r3-pr"),
+              threadId: threadPersistRestart,
+              runId: prRun.id,
+              nodeId: NodeId.make("n-r3-pr"),
+              ordinal: 1,
+              status: "completed",
+              type: "file_change",
+              fileName: "src/pr.ts",
+            } as unknown as OrchestrationV2TurnItem);
+            yield* service.handleEvent({
+              type: "run.updated",
+              threadId: threadPersistRestart,
+              payload: prRun,
+            } as unknown as OrchestrationV2DomainEvent);
+
+            // Hit BOTH record-reconstruction paths BEFORE any retry sweep:
+            // (a) duplicate ask on the same thread
+            const dupAskMsg = {
+              id: MessageId.make("msg-r3-pr-dup"),
+              threadId: threadPersistRestart,
+              role: "user",
+              createdBy: "user",
+              creationSource: "web",
+              text: "fix and preserve pending closeout and review submission boundaries across follow-ups and restart",
+              attachments: [],
+              streaming: false,
+            } as unknown as OrchestrationV2ConversationMessage;
+            messagesByThread.get(threadPersistRestart)!.push(dupAskMsg);
+            yield* service.handleEvent({
+              type: "message.updated",
+              threadId: threadPersistRestart,
+              payload: dupAskMsg,
+            } as unknown as OrchestrationV2DomainEvent);
+
+            // (b) brand-new follow-up ask creating a second card on the same thread
+            const followUpAskMsg = {
+              id: MessageId.make("msg-r3-pr-follow"),
+              threadId: threadPersistRestart,
+              role: "user",
+              createdBy: "user",
+              creationSource: "web",
+              text: "also ship a completely separate follow-up metric dashboard with live export and verify it",
+              attachments: [],
+              streaming: false,
+            } as unknown as OrchestrationV2ConversationMessage;
+            messagesByThread.get(threadPersistRestart)!.push(followUpAskMsg);
+            yield* service.handleEvent({
+              type: "message.updated",
+              threadId: threadPersistRestart,
+              payload: followUpAskMsg,
+            } as unknown as OrchestrationV2DomainEvent);
+          }).pipe(Effect.provide(buildRuntimeLayer()));
+
+          yield* Effect.gen(function* () {
+            const restartedService = yield* HermesKanbanService.HermesKanbanService;
+            // Insert a late-arriving native changes_requested event (>120s after the Phase-1 receipt,
+            // same review_requested submission) to prove reviewSubmissionByKey survived follow-up + restart!
+            const dbPrLate = new NodeSqlite.DatabaseSync(env.dbPath);
+            dbPrLate
+              .prepare(
+                "INSERT INTO task_events (task_id, kind, payload, created_at) VALUES (?, 'changes_requested', ?, 1797873260)",
+              )
+              .run(
+                threadPersistRestartCard,
+                JSON.stringify({
+                  reason: "initial failure before follow-up and restart",
+                  implementer: "t3",
+                  reviewer: "matt",
+                  status: "ready",
+                }),
+              );
+            dbPrLate.close();
+
+            const beforeRestartSweep = dispatched.length;
+            yield* restartedService.syncReviews;
+            // Preserved pending closeout MUST deliver after restart!
+            expect(dispatched.length).toBe(beforeRestartSweep + 1);
+            expect(dispatched.at(-1)!.messageId).toBe(
+              `hermes-kanban:closeout:${threadPersistRestart}:${threadPersistRestartCard}`,
+            );
+
+            // Second sweep MUST NOT bounce the late-arriving counterpart because reviewSubmissionByKey survived!
+            yield* restartedService.syncReviews;
+            expect(dispatched.length).toBe(beforeRestartSweep + 1);
+          }).pipe(Effect.provide(buildRuntimeLayer()));
+        } finally {
+          restoreBounceFlags();
           restoreEnv();
           NodeFS.rmSync(env.root, { recursive: true, force: true });
         }

@@ -14,6 +14,10 @@ function harness(
     outboundPackets?: () => Promise<number | undefined>;
     request?: (path: string, body?: unknown) => Promise<unknown> | undefined;
     captureReleased?: () => void;
+    acquireStopTimeoutMs?: number;
+    peerFactory?: (defaultPeer: VoicePeer) => Promise<VoicePeer>;
+    muteThrows?: boolean;
+    changedThrows?: () => boolean;
   } = {},
 ) {
   const calls: Call[] = [];
@@ -26,7 +30,9 @@ function harness(
   const peer: VoicePeer = {
     offer: async () => "v=0 offer",
     answer: async () => {},
-    mute: () => {},
+    mute: () => {
+      if (overrides.muteThrows) throw new Error("native mute failed");
+    },
     send: (event) => void sent.push(event as Record<string, unknown>),
     close: () => {
       closed = true;
@@ -57,10 +63,16 @@ function harness(
       emit = event;
       ready = onReady;
       lost = onLost;
-      return peer;
+      return overrides.peerFactory ? overrides.peerFactory(peer) : peer;
     },
-    changed: (state) => void states.push(state),
+    changed: (state) => {
+      states.push(state);
+      if (overrides.changedThrows?.()) throw new Error("subscriber failed");
+    },
     ...(overrides.captureReleased ? { captureReleased: overrides.captureReleased } : {}),
+    ...(overrides.acquireStopTimeoutMs !== undefined
+      ? { acquireStopTimeoutMs: overrides.acquireStopTimeoutMs }
+      : {}),
   };
   const voice = new ContinuousVoice(io);
   const say = (event: object) => emit(JSON.stringify(event));
@@ -315,5 +327,83 @@ describe("ContinuousVoice", () => {
     releaseCancel();
     await flush();
     expect(h.calls.some((call) => call.path === "/v1/sessions/s1/end")).toBe(true);
+  });
+
+  it("bounds stop() during an unresolved peer acquisition, unblocks start(), and disposes the late peer once", async () => {
+    let resolveLatePeer!: (p: VoicePeer) => void;
+    let firstAcquire = true;
+    const lateMute = vi.fn();
+    const lateClose = vi.fn();
+    const latePeer: VoicePeer = {
+      offer: async () => "v=0 offer",
+      answer: async () => {},
+      mute: lateMute,
+      send: () => {},
+      close: lateClose,
+    };
+    const captureReleased = vi.fn();
+    const h = harness({
+      acquireStopTimeoutMs: 50,
+      captureReleased,
+      peerFactory: (defaultPeer) => {
+        if (firstAcquire) {
+          firstAcquire = false;
+          return new Promise<VoicePeer>((resolve) => {
+            resolveLatePeer = resolve;
+          });
+        }
+        return Promise.resolve(defaultPeer);
+      },
+    });
+
+    const startP = h.voice.start();
+    await flush();
+
+    let stopDone = false;
+    const stopP = h.voice.stop(undefined, { waitForRemote: false }).then(() => {
+      stopDone = true;
+    });
+    await vi.advanceTimersByTimeAsync(60);
+    await stopP;
+    await startP;
+
+    expect(stopDone).toBe(true);
+    expect(captureReleased).toHaveBeenCalledTimes(1);
+    expect(h.voice.state.phase).toBe("idle");
+
+    // Late peer resolution after stop() must still be muted & closed cleanly (exactly once).
+    resolveLatePeer(latePeer);
+    await flush();
+    expect(lateMute).toHaveBeenCalledTimes(1);
+    expect(lateMute).toHaveBeenCalledWith(true);
+    expect(lateClose).toHaveBeenCalledTimes(1);
+
+    // Subsequent call starts cleanly without being blocked by the earlier hung acquisition.
+    await h.voice.start();
+    h.ready();
+    expect(h.voice.state.phase).toBe("listening");
+    await h.voice.stop();
+  });
+
+  it("completes peer close and capture release even when native mute() and subscriber throw", async () => {
+    const captureReleased = vi.fn();
+    let throwOnChanged = false;
+    const h = harness({
+      captureReleased,
+      muteThrows: true,
+      changedThrows: () => throwOnChanged,
+    });
+
+    await h.voice.start();
+    h.ready();
+
+    // Runtime mute() must not throw when native mute fails.
+    expect(() => h.voice.mute(true)).not.toThrow();
+
+    // Teardown must still close the peer and notify captureReleased even if mute and changed throw.
+    throwOnChanged = true;
+    await expect(h.voice.stop(undefined, { waitForRemote: false })).resolves.toBeUndefined();
+    expect(h.isClosed()).toBe(true);
+    expect(captureReleased).toHaveBeenCalledTimes(1);
   });
 });

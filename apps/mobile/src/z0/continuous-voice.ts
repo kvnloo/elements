@@ -46,6 +46,8 @@ export interface VoiceIO {
   cursor?: { read(): Promise<number | null>; write(value: number): Promise<void> };
   /** Local tracks and any in-flight acquisition are closed; another capture may start. */
   captureReleased?(): void;
+  /** Max ms `stop()` waits for an in-flight peer acquisition before releasing redial; late peers are still closed. */
+  acquireStopTimeoutMs?: number;
   /** Newest user/agent text for the caption, partial while it streams. */
   caption?(role: "user" | "assistant", text: string, final: boolean): void;
 }
@@ -63,6 +65,7 @@ export const REALTIME_VOICE_MODEL = Object.freeze({
 
 const LANE_ID = /^[A-Za-z0-9][\w.:-]{0,63}$/;
 const NO_TRANSCRIPT_NOTE = "Speech heard but no transcript - voice setup issue";
+const DEFAULT_ACQUIRE_STOP_TIMEOUT_MS = 250;
 
 export function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -102,6 +105,8 @@ export class ContinuousVoice {
   private generation = 0;
   private peer?: VoicePeer;
   private acquiring?: Promise<VoicePeer>;
+  private cancelConnect?: () => void;
+  private readonly disposedPeers = new WeakSet<VoicePeer>();
   private sid?: string;
   private timer?: ReturnType<typeof setInterval>;
   private timeout?: ReturnType<typeof setTimeout>;
@@ -139,6 +144,21 @@ export class ContinuousVoice {
     this.io.changed(this.state);
   }
 
+  private closePeerSafely(peer: VoicePeer | undefined): void {
+    if (!peer || this.disposedPeers.has(peer)) return;
+    this.disposedPeers.add(peer);
+    try {
+      peer.mute(true);
+    } catch {
+      /* Native mute failures must never skip closing the peer. */
+    }
+    try {
+      peer.close();
+    } catch {
+      /* Best-effort peer close during teardown. */
+    }
+  }
+
   private line(role: "user" | "assistant", text: string): VoiceState["lines"] {
     return [...this.state.lines, { role, text }].slice(-8);
   }
@@ -167,6 +187,7 @@ export class ContinuousVoice {
     const deadline = new Promise<void>((resolve) => {
       finishDeadline = resolve;
     });
+    this.cancelConnect = finishDeadline;
     this.timeout = setTimeout(() => {
       if (this.live(generation) && this.state.phase === "connecting") {
         void this.stop("Voice connection timed out. Microphone stopped.");
@@ -249,7 +270,11 @@ export class ContinuousVoice {
               },
             });
             if (!this.live(generation)) return; // A closed/backpressured channel can synchronously signal loss.
-            this.peer?.mute(this.state.muted);
+            try {
+              this.peer?.mute(this.state.muted);
+            } catch {
+              /* Best-effort initial mute sync; teardown and toggle remain guarded. */
+            }
             clearTimeout(this.timeout);
             this.update({ phase: "listening" });
             this.drain();
@@ -263,7 +288,7 @@ export class ContinuousVoice {
         const peer = await acquiring;
         if (this.acquiring === acquiring) this.acquiring = undefined;
         if (!this.live(generation)) {
-          peer.close();
+          this.closePeerSafely(peer);
           return;
         }
         this.peer = peer;
@@ -287,7 +312,11 @@ export class ContinuousVoice {
         }
       }
     })();
-    await Promise.race([connecting, deadline]);
+    try {
+      await Promise.race([connecting, deadline]);
+    } finally {
+      if (this.cancelConnect === finishDeadline) this.cancelConnect = undefined;
+    }
   }
 
   private send(event: object): void {
@@ -551,7 +580,11 @@ export class ContinuousVoice {
   }
 
   mute(muted: boolean): void {
-    this.peer?.mute(muted || this.state.phase === "connecting");
+    try {
+      this.peer?.mute(muted || this.state.phase === "connecting");
+    } catch {
+      /* Ignore native mute failures so local call state stays consistent. */
+    }
     this.user = false;
     if (muted) this.clearTranscriptWatchdog();
     if (this.state.phase !== "connecting") this.send({ type: "input_audio_buffer.clear" });
@@ -712,10 +745,13 @@ export class ContinuousVoice {
     this.quickUntil = 0;
     this.asked.clear();
     this.speakingLane = undefined;
-    this.peer?.mute(true);
-    this.peer?.close();
+    const cancelConnect = this.cancelConnect;
+    this.cancelConnect = undefined;
+    cancelConnect?.();
+    const peer = this.peer;
     this.peer = undefined;
     const acquiring = this.acquiring;
+    this.acquiring = undefined;
     const sid = this.sid;
     this.sid = undefined;
     this.response = this.creating = this.user = this.playing = this.continuation = false;
@@ -723,16 +759,37 @@ export class ContinuousVoice {
     this.inbox = [];
     this.seen.clear();
     this.userPartial = this.assistantPartial = "";
-    this.update({ phase: note ? "error" : "idle", muted: false, note });
-    if (acquiring) {
-      try {
-        (await acquiring).close();
-      } catch {
-        /* No acquired media. */
-      }
-      if (this.acquiring === acquiring) this.acquiring = undefined;
+    this.closePeerSafely(peer);
+    try {
+      this.update({ phase: note ? "error" : "idle", muted: false, note });
+    } catch {
+      /* Subscriber failures must never abort local teardown or capture release. */
     }
-    this.io.captureReleased?.();
+    if (acquiring) {
+      const disposed = acquiring.then(
+        (latePeer) => {
+          this.closePeerSafely(latePeer);
+        },
+        () => undefined,
+      );
+      const waitMs = Math.max(0, this.io.acquireStopTimeoutMs ?? DEFAULT_ACQUIRE_STOP_TIMEOUT_MS);
+      let acquireTimer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          disposed,
+          new Promise<void>((resolve) => {
+            acquireTimer = setTimeout(resolve, waitMs);
+          }),
+        ]);
+      } finally {
+        clearTimeout(acquireTimer);
+      }
+    }
+    try {
+      this.io.captureReleased?.();
+    } catch {
+      /* Best-effort capture-release notification. */
+    }
     if (sid) {
       const finishRemote = async (): Promise<void> => {
         if (options.cancelWork !== false) {

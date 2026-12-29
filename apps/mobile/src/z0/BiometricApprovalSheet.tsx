@@ -7,6 +7,7 @@ import { AppText as Text } from "../components/ui/AppText";
 import { Button } from "../components/ui/Button";
 import { expoBiometricDevice } from "./biometric-device";
 import {
+  isApprovalSubmissionUncertainError,
   createBiometricGate,
   parseApprovalEnrollLink,
   type ApprovalRequest,
@@ -126,12 +127,14 @@ function BiometricApprovalSheet({
 }) {
   const [phase, setPhase] = useState<"idle" | "authenticating" | "submitting">("idle");
   const [settled, setSettled] = useState(false);
+  const [uncertain, setUncertain] = useState(() => approvals.isSubmissionUncertain(request.id));
   const [note, setNote] = useState<string | null>(null);
   const [left, setLeft] = useState(() => secondsLeft(request));
   const mountedRef = useRef(true);
   const dismissedRef = useRef(false);
   const phaseRef = useRef<"idle" | "authenticating" | "submitting">("idle");
   const settledRef = useRef(false);
+  const uncertainRef = useRef(approvals.isSubmissionUncertain(request.id));
   const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tracks mount lifetime for async settlement timers.
   useEffect(() => {
@@ -157,7 +160,13 @@ function BiometricApprovalSheet({
     return () => clearInterval(timer);
   }, [onDone, request]);
   const approve = async () => {
-    if (phaseRef.current !== "idle" || settledRef.current || dismissedRef.current) return;
+    if (
+      phaseRef.current !== "idle" ||
+      settledRef.current ||
+      dismissedRef.current ||
+      uncertainRef.current
+    )
+      return;
     phaseRef.current = "authenticating";
     setPhase("authenticating");
     const resultNote = await approvals
@@ -187,7 +196,18 @@ function BiometricApprovalSheet({
               ? "Expired"
               : "Denied";
         },
-        (error: unknown) => (error instanceof Error ? error.message : "Approval failed"),
+        (error: unknown) => {
+          if (
+            isApprovalSubmissionUncertainError(error) ||
+            approvals.isSubmissionUncertain(request.id)
+          ) {
+            uncertainRef.current = true;
+            if (mountedRef.current && !dismissedRef.current) {
+              setUncertain(true);
+            }
+          }
+          return error instanceof Error ? error.message : "Approval failed";
+        },
       );
     phaseRef.current = "idle";
     if (!mountedRef.current || dismissedRef.current) return;
@@ -195,13 +215,18 @@ function BiometricApprovalSheet({
     setPhase("idle");
   };
   // Before submission, Deny cancels any in-flight biometric prompt and notifies the broker.
-  // Once submitted or settled, offer local dismissal only so Deny never races an active approval.
-  const dismissOnly = phase === "submitting" || settled;
+  // Once submitted, settled, or uncertain after a lost broker response, offer local dismissal only.
+  const dismissOnly = phase === "submitting" || settled || uncertain;
   const denyOrDismiss = () => {
     if (dismissedRef.current) return;
     dismissedRef.current = true;
     clearTimeout(dismissTimerRef.current);
-    if (phaseRef.current !== "submitting" && !settledRef.current) {
+    if (
+      phaseRef.current !== "submitting" &&
+      !settledRef.current &&
+      !uncertainRef.current &&
+      !approvals.isSubmissionUncertain(request.id)
+    ) {
       void approvals.deny(request, "dismissed").catch(() => undefined);
     }
     onDone(request.id, request.expires_at);
@@ -232,7 +257,7 @@ function BiometricApprovalSheet({
               label="Approve with fingerprint"
               tone="primary"
               loading={phase !== "idle"}
-              disabled={left <= 0 || phase !== "idle" || settled}
+              disabled={left <= 0 || phase !== "idle" || settled || uncertain}
               onPress={() => void approve()}
             />
             <Button

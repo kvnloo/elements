@@ -151,4 +151,34 @@ describe("createVoicePeer cross-platform", () => {
     expect(mockStream.release).toHaveBeenCalledTimes(1);
     expect(mockPeer.close).toHaveBeenCalledTimes(1);
   });
+
+  it("still stops tracks, closes channel/peer, and releases stream when track.enabled setter throws", async () => {
+    let throwOnEnabled = false;
+    const throwingTrack = {
+      stop: vi.fn(),
+      get enabled() {
+        return true;
+      },
+      set enabled(_v: boolean) {
+        if (throwOnEnabled) throw new Error("native track.enabled failed");
+      },
+    };
+    const throwingStream = {
+      getAudioTracks: () => [throwingTrack],
+      getTracks: () => [throwingTrack],
+      release: vi.fn(),
+    };
+    platformState.OS = "ios";
+    requestAudioPermMock.mockResolvedValueOnce({ granted: true });
+    getUserMediaMock.mockResolvedValueOnce(throwingStream as never);
+
+    const peer = await createVoicePeer(vi.fn(), vi.fn(), vi.fn());
+    throwOnEnabled = true;
+    expect(() => peer.mute(true)).not.toThrow();
+    expect(() => peer.close()).not.toThrow();
+    expect(throwingTrack.stop).toHaveBeenCalledTimes(1);
+    expect(mockChannel.close).toHaveBeenCalledTimes(1);
+    expect(mockPeer.close).toHaveBeenCalledTimes(1);
+    expect(throwingStream.release).toHaveBeenCalledTimes(1);
+  });
 });

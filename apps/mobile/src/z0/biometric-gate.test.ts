@@ -3,6 +3,7 @@ import { sha256 } from "@noble/hashes/sha256";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  isApprovalSubmissionUncertainError,
   BIOMETRIC_STRONG,
   createBiometricGate,
   parseApprovalEnrollLink,
@@ -345,5 +346,112 @@ describe("biometric gate", () => {
     const decideCalls = b.calls.filter((c) => c.path.endsWith("/decide"));
     expect(decideCalls).toHaveLength(1);
     expect(decideCalls[0]?.body).toEqual({ decision: "deny", reason: "biometric_cancelled" });
+  });
+
+  it("has zero microtask cancellation gap when deny fires in the exact turn vault.get resolves", async () => {
+    const base = device();
+    let resolveVault!: (value: string | null) => void;
+    let enteredVault!: () => void;
+    const vaultEntered = new Promise<void>((resolve) => {
+      enteredVault = resolve;
+    });
+    const racedDev: BiometricDevice = {
+      capability: base.dev.capability,
+      vault: {
+        ...base.dev.vault,
+        get: async (key, gate) => {
+          const val = await base.dev.vault.get(key, gate);
+          if (!gate) return val;
+          enteredVault();
+          return new Promise<string | null>((resolve) => {
+            resolveVault = () => resolve(val);
+          });
+        },
+      },
+    };
+    const b = broker();
+    const gate = createBiometricGate(racedDev, b.fetcher, now);
+    await gate.enroll(enrollLink);
+
+    const approveP = gate.approve(approval);
+    await vaultEntered;
+
+    // Schedule vault resolution, then immediately fire deny() in the same turn (no await between).
+    // Previously `await finishIfCancelled()` yielded a microtask after checking cancelled, letting
+    // both approve and deny submit to /decide.
+    resolveVault(null);
+    const denyP = gate.deny(approval, "dismissed");
+
+    const [approveRes, denyRes] = await Promise.all([approveP, denyP]);
+    const decideCalls = b.calls.filter((c) => c.path.endsWith("/decide"));
+    expect(decideCalls).toHaveLength(1);
+    if (decideCalls[0]?.body?.decision === "deny") {
+      expect(approveRes).toEqual({ status: "denied", reason: "dismissed" });
+      expect(denyRes).toEqual({ status: "denied", reason: "dismissed" });
+    } else {
+      expect(approveRes).toEqual({ status: "approved" });
+      expect(denyRes).toEqual({ status: "approved" });
+    }
+  });
+
+  it("keeps ambiguous approve failures dismissal-only until reconciled by pending(), unlike definite 4xx rejections", async () => {
+    const base = device();
+    const b = broker();
+    let decideMode: "network_error" | "http_500" | "http_400" | "normal" = "network_error";
+    let pendingList: ApprovalRequest[] = [approval];
+    const flakyFetch: typeof fetch = async (input, init) => {
+      const url = typeof input === "string" ? input : input.toString();
+      if (url.endsWith("/decide")) {
+        if (decideMode === "network_error") throw new TypeError("network connection lost");
+        if (decideMode === "http_500")
+          return Response.json({ error: "upstream_timeout" }, { status: 500 });
+        if (decideMode === "http_400")
+          return Response.json({ error: "bad_signature" }, { status: 400 });
+      }
+      if (url.endsWith("/v1/approvals/pending")) {
+        return Response.json({ approvals: pendingList });
+      }
+      return b.fetcher(url, init);
+    };
+
+    const gate = createBiometricGate(base.dev, flakyFetch, now);
+    await gate.enroll(enrollLink);
+
+    // 1. Network failure marks submission uncertain and blocks both approve() and deny().
+    expect(
+      isApprovalSubmissionUncertainError(await gate.approve(approval).catch((e: unknown) => e)),
+    ).toBe(true);
+    expect(gate.isSubmissionUncertain(approval.id)).toBe(true);
+    const decideCountBefore = b.calls.filter((c) => c.path.endsWith("/decide")).length;
+    expect(
+      isApprovalSubmissionUncertainError(
+        await gate.deny(approval, "dismissed").catch((e: unknown) => e),
+      ),
+    ).toBe(true);
+    expect(
+      isApprovalSubmissionUncertainError(await gate.approve(approval).catch((e: unknown) => e)),
+    ).toBe(true);
+    expect(b.calls.filter((c) => c.path.endsWith("/decide")).length).toBe(decideCountBefore);
+
+    // Pending still returning the request keeps it uncertain; once absent it reconciles and clears.
+    await gate.pending();
+    expect(gate.isSubmissionUncertain(approval.id)).toBe(true);
+    pendingList = [];
+    await gate.pending();
+    expect(gate.isSubmissionUncertain(approval.id)).toBe(false);
+
+    // 2. HTTP 500 also marks submission uncertain.
+    decideMode = "http_500";
+    expect(
+      isApprovalSubmissionUncertainError(await gate.approve(approval).catch((e: unknown) => e)),
+    ).toBe(true);
+    expect(gate.isSubmissionUncertain(approval.id)).toBe(true);
+    await gate.pending();
+    expect(gate.isSubmissionUncertain(approval.id)).toBe(false);
+
+    // 3. Definite HTTP 400 rejection does NOT mark submission uncertain.
+    decideMode = "http_400";
+    await expect(gate.approve(approval)).rejects.toThrow("bad_signature");
+    expect(gate.isSubmissionUncertain(approval.id)).toBe(false);
   });
 });

@@ -45,7 +45,11 @@ export async function createVoicePeer(
   const stream = await mediaDevices
     .getUserMedia({ audio: true, video: false })
     .catch((error: unknown) => {
-      peer.close();
+      try {
+        peer.close();
+      } catch {
+        /* Best-effort peer teardown when media acquisition fails. */
+      }
       throw error;
     });
   let channel: ReturnType<typeof peer.createDataChannel> | undefined;
@@ -53,8 +57,18 @@ export async function createVoicePeer(
     if (closed) return;
     closed = true;
     clearDisconnect();
-    for (const track of stream.getTracks()) {
-      track.enabled = false;
+    let tracks: ReturnType<typeof stream.getTracks> = [];
+    try {
+      tracks = stream.getTracks();
+    } catch {
+      /* Best-effort track enumeration during teardown. */
+    }
+    for (const track of tracks) {
+      try {
+        track.enabled = false;
+      } catch {
+        /* Best-effort track mute during teardown. */
+      }
       try {
         track.stop();
       } catch {
@@ -147,7 +161,19 @@ export async function createVoicePeer(
       return outboundAudioPackets(await peer.getStats());
     },
     mute(value) {
-      for (const track of stream.getAudioTracks()) track.enabled = !value && !closed;
+      let tracks: ReturnType<typeof stream.getAudioTracks> = [];
+      try {
+        tracks = stream.getAudioTracks();
+      } catch {
+        return;
+      }
+      for (const track of tracks) {
+        try {
+          track.enabled = !value && !closed;
+        } catch {
+          /* Ignore native track mute failures. */
+        }
+      }
     },
     send(value) {
       if (closed) return;
