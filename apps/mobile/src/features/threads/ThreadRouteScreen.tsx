@@ -161,6 +161,7 @@ import {
   type ThreadUnavailableReason,
 } from "./thread-route-hydration";
 import { ThreadHeader } from "./ThreadHeader";
+import { extractCallContext } from "../../z0/call-context";
 import { resumeThread } from "@t3tools/client-runtime/state/resume-thread";
 import {
   useAndroidWorkspaceBack,
@@ -714,22 +715,41 @@ function ThreadRouteHeader(
     readonly statusAccent: boolean;
     readonly environmentLabel: string | null;
     readonly originLabel: string | null;
+    readonly callThread?: ComponentProps<typeof ThreadHeader>["thread"];
+    readonly callMessages?: ReadonlyArray<{ readonly role: string; readonly text: string }>;
   },
 ) {
   const m = useMessages();
   const projects = useProjects();
   const projectGroupingSettings = useMobileProjectGroupingSettings();
-  const { project, statusLabel, statusAccent, environmentLabel, originLabel, ...headerProps } =
-    props;
+  const {
+    project,
+    statusLabel,
+    statusAccent,
+    environmentLabel,
+    originLabel,
+    callThread,
+    callMessages,
+    ...headerProps
+  } = props;
   const projectTitle = project
     ? (scratchProjectDefaultLabel(project, m) ??
       resolveProjectDisplayTitle(project, projects, projectGroupingSettings))
     : null;
   const subtitle =
     statusLabel ?? [projectTitle, environmentLabel, originLabel].filter(Boolean).join(" · ");
+  const callContext = extractCallContext({
+    thread: callThread ?? headerProps.thread,
+    projectTitle,
+    cwd: headerProps.cwd,
+    branch: (callThread ?? headerProps.thread)?.branch,
+    messages: callMessages,
+    draft: headerProps.draft,
+  });
   return (
     <ThreadHeader
       {...headerProps}
+      callContext={callContext}
       subtitle={subtitle}
       subtitleAccent={statusLabel !== null && statusAccent}
     />
@@ -1669,6 +1689,8 @@ function ThreadRouteContent(
           props.inspectorPresentation ? null : (
             <ThreadRouteHeader
               {...(selectedThreadListed ? { thread: selectedThread } : {})}
+              callThread={selectedThread}
+              callMessages={selectedThreadDetail?.messages}
               title={selectedThread.title}
               project={selectedThreadProject}
               statusLabel={threadStatusLabel}

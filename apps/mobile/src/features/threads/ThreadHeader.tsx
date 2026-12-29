@@ -40,6 +40,8 @@ import {
   useThreadGitMenuDefinition,
   type ThreadGitControlsProps,
 } from "./ThreadGitControls";
+import type { Z0CallThreadContext } from "../../z0/call-context";
+import { useZ0CallAction } from "../../z0/useZ0CallAction";
 
 export function ThreadHeader(props: {
   readonly thread?: EnvironmentThreadShell;
@@ -54,6 +56,7 @@ export function ThreadHeader(props: {
   readonly cwd: string | null;
   readonly inspectorMode: ThreadInspectorMode | null;
   readonly onOpenFilesInspector: () => void;
+  readonly callContext?: Z0CallThreadContext;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -127,7 +130,9 @@ export function ThreadHeader(props: {
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const openInEditor = useAtomCommand(shellEnvironment.openInEditor, { reportFailure: false });
   const filesVisible = props.inspectorMode === "files" && panes.auxiliaryPaneVisible;
+  const callAction = useZ0CallAction(props.callContext);
   const actions: AppBarAction[] = [];
+  if (callAction) actions.push(callAction);
   if (props.hasThreadCwd) {
     actions.push({
       accessibilityLabel: filesVisible ? gt`Close files` : gt`Open files`,

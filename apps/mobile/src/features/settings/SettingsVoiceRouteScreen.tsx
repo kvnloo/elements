@@ -1,4 +1,5 @@
 import { ReadAloudSection } from "./ReadAloudSection";
+import { Z0LiveVoiceSettingsSection } from "../../z0/Z0LiveVoiceSettingsSection";
 import { type M, msg, useGT, useMessages, type Msg } from "gt-react-native";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
@@ -288,6 +289,7 @@ export function SettingsVoiceRouteScreen() {
         contentContainerClassName="gap-3 px-5 pt-4"
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 18) + 18 }}
       >
+        <Z0LiveVoiceSettingsSection />
         <SettingsSection>
           <SettingsSwitchRow
             label={gt`Enable dictation`}

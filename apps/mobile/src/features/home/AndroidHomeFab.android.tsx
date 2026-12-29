@@ -31,6 +31,13 @@ import {
   useAppearancePreferences,
   useAndroidFloatingTabs,
 } from "../settings/appearance/AppearancePreferencesProvider";
+import { useThreadUndoNotice } from "./thread-undo-notice";
+import { Z0LIVE_ENABLED } from "../../z0/flag";
+import {
+  HOME_VOICE_BUTTON_GAP,
+  HOME_VOICE_BUTTON_SIZE,
+  Z0HomeVoiceButton,
+} from "../../z0/Z0HomeVoiceButton";
 
 export function AndroidHomeFabLayout(props: ComponentProps<typeof SharedAndroidHomeFabLayout>) {
   const floatingTabsEnabled = useAndroidFloatingTabs();
@@ -50,6 +57,7 @@ export function AndroidHomeFabLayout(props: ComponentProps<typeof SharedAndroidH
     : fabSize;
   const workspace = useWorkspaceTabControls();
   const keyboardVisible = useSoftKeyboardShowing();
+  const undoNotice = useThreadUndoNotice();
   const scrollState = useRef({ anchor: 0, expanded: true });
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
@@ -90,8 +98,10 @@ export function AndroidHomeFabLayout(props: ComponentProps<typeof SharedAndroidH
     active && (floatingTabsEnabled || fabActive) && workspace
       ? { ...workspace, bottomClearance }
       : workspace;
+  const voiceFabStack = Z0LIVE_ENABLED ? HOME_VOICE_BUTTON_GAP + HOME_VOICE_BUTTON_SIZE : 0;
   // Floating navigation already reports its row, FAB included, through bottomClearance.
-  const fabTop = fabActive && !floatingTabsEnabled ? fabPosition.bottom + size : undefined;
+  const fabTop =
+    fabActive && !floatingTabsEnabled ? fabPosition.bottom + size + voiceFabStack : undefined;
   const contentInsets =
     active && props.reserveSafeAreaBottom
       ? floatingTabsEnabled
@@ -115,18 +125,49 @@ export function AndroidHomeFabLayout(props: ComponentProps<typeof SharedAndroidH
         </FabScrollContext>
       </WorkspaceTabsContext>
       {showFab ? (
-        <ScrollComposeButton
-          key={`${appearance.baseFontSize}:${fontScale}:${floatingWidth}`}
-          size={size}
-          expanded={floatingTabsEnabled ? false : expanded}
-          onPress={props.onStartNewTask}
-          className="absolute"
-          style={
-            floatingTabsEnabled
-              ? floatingTabsComposePosition(insets.bottom, size, props.paneWidth)
-              : fabPosition
-          }
-        />
+        <>
+          {Z0LIVE_ENABLED && !(floatingTabsEnabled && undoNotice !== null) ? (
+            <Z0HomeVoiceButton
+              style={
+                floatingTabsEnabled
+                  ? props.paneWidth === undefined
+                    ? {
+                        right:
+                          FLOATING_TABS.edge +
+                          Math.max(0, Math.round((size - HOME_VOICE_BUTTON_SIZE) / 2)),
+                        bottom: insets.bottom + FLOATING_TABS.bottom + size + HOME_VOICE_BUTTON_GAP,
+                      }
+                    : {
+                        left: Math.max(
+                          0,
+                          Math.max(56, size, props.paneWidth - FLOATING_TABS.edge) -
+                            size +
+                            Math.max(0, Math.round((size - HOME_VOICE_BUTTON_SIZE) / 2)),
+                        ),
+                        bottom: insets.bottom + FLOATING_TABS.bottom + size + HOME_VOICE_BUTTON_GAP,
+                      }
+                  : {
+                      right:
+                        fabPosition.right +
+                        Math.max(0, Math.round((size - HOME_VOICE_BUTTON_SIZE) / 2)),
+                      bottom: fabPosition.bottom + size + HOME_VOICE_BUTTON_GAP,
+                    }
+              }
+            />
+          ) : null}
+          <ScrollComposeButton
+            key={`${appearance.baseFontSize}:${fontScale}:${floatingWidth}`}
+            size={size}
+            expanded={floatingTabsEnabled ? false : expanded}
+            onPress={props.onStartNewTask}
+            className="absolute"
+            style={
+              floatingTabsEnabled
+                ? floatingTabsComposePosition(insets.bottom, size, props.paneWidth)
+                : fabPosition
+            }
+          />
+        </>
       ) : null}
     </View>
   );
