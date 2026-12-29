@@ -2357,6 +2357,7 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
   }
   const primaryAction = swipeButton(buttons.primary ?? buttons.secondary);
   const secondaryAction = buttons.primary === null ? null : swipeButton(buttons.secondary);
+  const rightSwipeAction = swipeActions.primary === "settle" ? defaultAction : null;
   const canUseMenu =
     canOperateThread || (triageOnly && TRIAGE_MENU_ACTION_IDS.has(swipeActions.primary));
 
@@ -2912,8 +2913,9 @@ export const ThreadListRow = memo(function ThreadListRow(props: {
             props.onSwipeableWillOpen(methods);
           }}
           primaryAction={primaryAction}
+          rightSwipeAction={rightSwipeAction}
           secondaryAction={secondaryAction}
-          resetKey={`${thread.environmentId}:${thread.id}:${variant}:${snoozedRow}:${thread.settledAt}:${thread.unsettledAt}:${thread.snoozedUntil}:${thread.pinnedAt}:${buttons.primary}:${buttons.secondary}`}
+          resetKey={`${thread.environmentId}:${thread.id}:${variant}:${snoozedRow}:${thread.settledAt}:${thread.unsettledAt}:${thread.snoozedUntil}:${thread.pinnedAt}:${swipeActions.primary}:${buttons.primary}:${buttons.secondary}`}
           simultaneousWith={props.simultaneousSwipeGesture}
           threadTitle={thread.title}
         >
