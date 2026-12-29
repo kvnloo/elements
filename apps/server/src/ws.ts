@@ -282,6 +282,10 @@ import { invalidateSettingsSecrets } from "./sourceControl/sourceControlHostSecr
 import * as DatabaseStorage from "./persistence/DatabaseStorage.ts";
 import * as StorageCleanup from "./storageCleanup.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
+import * as HermesCronService from "./hermes/HermesCronService.ts";
+import * as HermesSkillsService from "./hermes/HermesSkillsService.ts";
+import * as HermesMemoryService from "./hermes/HermesMemoryService.ts";
+import * as HermesRunService from "./hermes/HermesRunService.ts";
 import { makePrepareTerminalLaunch } from "./workspace/restoreMissingWorktree.ts";
 import { terminalOutputStream, withOutputWindow } from "./terminal/OutputProtocol.ts";
 import { withSocketHeartbeat } from "./socketHeartbeat.ts";
@@ -1351,6 +1355,23 @@ const TERMINAL_WS_RPC_TAGS = [
 ] as const;
 export const TerminalWsRpcGroup = pickServerWsRpcGroup(TERMINAL_WS_RPC_TAGS);
 
+const HERMES_WS_RPC_TAGS = [
+  WS_METHODS.hermesSkillsList,
+  WS_METHODS.hermesSkillsGet,
+  WS_METHODS.hermesMemoryRead,
+  WS_METHODS.hermesMemoryMutate,
+  WS_METHODS.hermesCronGetRunOutput,
+  WS_METHODS.hermesCronList,
+  WS_METHODS.hermesCronSetEnabled,
+  WS_METHODS.hermesCronSetMuted,
+  WS_METHODS.hermesRunSourcesList,
+  WS_METHODS.hermesRunSourceSet,
+  WS_METHODS.subscribeHermesSkills,
+  WS_METHODS.subscribeHermesMemory,
+  WS_METHODS.subscribeHermesCron,
+] as const;
+export const HermesWsRpcGroup = pickServerWsRpcGroup(HERMES_WS_RPC_TAGS);
+
 const EXTRACTED_WS_RPC_TAGS = new Set<string>([
   ...SERVER_CONFIG_WS_RPC_TAGS,
   ...SERVER_LIFECYCLE_TELEMETRY_WS_RPC_TAGS,
@@ -1359,6 +1380,7 @@ const EXTRACTED_WS_RPC_TAGS = new Set<string>([
   ...ORCHESTRATION_DISPATCH_WS_RPC_TAGS,
   ...VCS_STATUS_AND_WORKSPACE_WS_RPC_TAGS,
   ...TERMINAL_WS_RPC_TAGS,
+  ...HERMES_WS_RPC_TAGS,
 ]);
 type ExtractedWsRpcTag =
   | (typeof SERVER_CONFIG_WS_RPC_TAGS)[number]
@@ -1367,7 +1389,8 @@ type ExtractedWsRpcTag =
   | (typeof ORCHESTRATION_READ_WS_RPC_TAGS)[number]
   | (typeof ORCHESTRATION_DISPATCH_WS_RPC_TAGS)[number]
   | (typeof VCS_STATUS_AND_WORKSPACE_WS_RPC_TAGS)[number]
-  | (typeof TERMINAL_WS_RPC_TAGS)[number];
+  | (typeof TERMINAL_WS_RPC_TAGS)[number]
+  | (typeof HERMES_WS_RPC_TAGS)[number];
 type RemainingWsRpc = Exclude<ServerWsRpc, { readonly _tag: ExtractedWsRpcTag }>;
 
 // RpcGroup.toLayer derives each handler's requirements by scanning every RPC in
@@ -3435,6 +3458,30 @@ export const layerTerminalWsRpc = TerminalWsRpcGroup.toLayer(
   }),
 );
 
+export const layerHermesWsRpc = HermesWsRpcGroup.toLayer(
+  Effect.gen(function* () {
+    const hermesCron = yield* HermesCronService.HermesCronService;
+    const hermesSkills = yield* HermesSkillsService.HermesSkillsService;
+    const hermesMemory = yield* HermesMemoryService.HermesMemoryService;
+    const hermesRuns = yield* HermesRunService.HermesRunService;
+    return HermesWsRpcGroup.of({
+      [WS_METHODS.hermesSkillsList]: (input) => hermesSkills.list(input),
+      [WS_METHODS.hermesSkillsGet]: (input) => hermesSkills.get(input),
+      [WS_METHODS.hermesMemoryRead]: () => hermesMemory.read,
+      [WS_METHODS.hermesMemoryMutate]: (input) => hermesMemory.mutate(input),
+      [WS_METHODS.hermesCronGetRunOutput]: (input) => hermesCron.getRunOutput(input),
+      [WS_METHODS.hermesCronList]: (input) => hermesCron.list(input),
+      [WS_METHODS.hermesCronSetEnabled]: (input) => hermesCron.setEnabled(input),
+      [WS_METHODS.hermesCronSetMuted]: (input) => hermesCron.setMuted(input),
+      [WS_METHODS.hermesRunSourcesList]: (_input) => hermesRuns.listSources,
+      [WS_METHODS.hermesRunSourceSet]: (input) => hermesRuns.setSource(input),
+      [WS_METHODS.subscribeHermesSkills]: (_input) => Stream.unwrap(hermesSkills.subscribe),
+      [WS_METHODS.subscribeHermesMemory]: () => Stream.unwrap(hermesMemory.subscribe),
+      [WS_METHODS.subscribeHermesCron]: (_input) => Stream.unwrap(hermesCron.subscribe),
+    });
+  }),
+);
+
 const layerWsRpc = (
   currentSession: EnvironmentAuth.AuthenticatedSession,
   clientAnalyticsProps: Readonly<Record<string, unknown>>,
@@ -3459,6 +3506,7 @@ const layerWsRpc = (
     }),
     layerVcsStatusAndWorkspaceWsRpc,
     layerTerminalWsRpc,
+    layerHermesWsRpc,
     Layer.effectContext(
       Effect.gen(function* () {
         const currentSessionId = currentSession.sessionId;

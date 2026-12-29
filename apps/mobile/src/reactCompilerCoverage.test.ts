@@ -22,6 +22,8 @@ const KNOWN_BAILOUTS: Record<string, string> = {
   "src/features/voice-input/useVoiceInputController.ts": "ref read during render",
   "src/native/T3ComposerEditor.ios.tsx": "ref read during render",
   "src/native/T3ComposerEditor.native.tsx": "ref read during render",
+  "src/state/hermesCron.ts": "try without catch",
+  "src/state/hermesMemory.ts": "try/finally",
 };
 
 const sourceFiles = NodeFS.readdirSync(NodePath.join(mobileRoot, "src"), { recursive: true })

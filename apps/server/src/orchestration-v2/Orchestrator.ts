@@ -15,6 +15,7 @@ import {
   TurnItemId,
   TrimmedNonEmptyString,
 } from "@t3tools/contracts/baseSchemas";
+import { isHermesRunSourceBusy } from "@t3tools/contracts/hermesRuns";
 import {
   type ChatAttachment,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
@@ -960,6 +961,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "thread.runtime-mode.set":
     case "thread.interaction-mode.set":
     case "thread.model-selection.set":
+    case "thread.hermes-run.set":
     case "provider-session.detach":
     case "message.dispatch":
     case "notification.delivery.accept":
@@ -5894,6 +5896,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           | "thread.runtime-mode.set"
           | "thread.interaction-mode.set"
           | "thread.model-selection.set"
+          | "thread.hermes-run.set"
           | "provider.switch";
       }
     >,
@@ -7218,6 +7221,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           return { ...thread, runtimeMode: command.runtimeMode, updatedAt: now };
         case "thread.interaction-mode.set":
           return { ...thread, interactionMode: command.interactionMode, updatedAt: now };
+        case "thread.hermes-run.set":
+          // Fork: a mirrored run's transcript is run-less history, which V2
+          // treats as imported: the first reply hands it to the new session.
+          return {
+            ...thread,
+            hermesRun: command.hermesRun,
+            historyOrigin: thread.historyOrigin ?? "v1_import",
+            updatedAt: now,
+          };
         case "thread.model-selection.set":
         case "provider.switch":
           return {
@@ -7304,6 +7316,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         case "thread.workspace.move":
         case "thread.metadata.update":
         case "thread.title.regeneration.complete":
+        case "thread.hermes-run.set":
           return "thread.metadata-updated" as const;
         case "thread.pull-request.link":
         case "thread.pull-request.unlink":
@@ -20282,6 +20295,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "thread.runtime-mode.set":
       case "thread.interaction-mode.set":
       case "thread.model-selection.set":
+      case "thread.hermes-run.set":
       case "provider.switch":
         yield* dispatchThreadMutation(command, events, effects);
         break;
@@ -20348,6 +20362,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "message.dispatch": {
         const thread = yield* refuseNativeSubagentMessage(command);
         yield* refuseMovedThread(command, thread.handoff);
+        // A Hermes source's runs share state (a branch, a job's files), so a
+        // reply to any of its mirrored threads waits for its live runs (fork).
+        if (
+          thread.hermesRun != null &&
+          isHermesRunSourceBusy(
+            thread.hermesRun,
+            yield* projectionStore.getLiveHermesRunThreads().pipe(mapDispatchError(command)),
+          )
+        ) {
+          return yield* new OrchestratorDispatchError({
+            commandId: command.commandId,
+            commandType: command.type,
+            cause: `Hermes is still running ${thread.hermesRun.sourceLabel}. Reply once it finishes.`,
+          });
+        }
         const guestSend =
           command.guestMessageId === undefined
             ? undefined

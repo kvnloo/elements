@@ -1,6 +1,7 @@
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { uuidv4 } from "../../lib/uuid";
+import { useHermesProviderPresent } from "../hermes/hermesEnvironments";
 import { useNavigation } from "@react-navigation/native";
 import {
   filterSearchableThreads,
@@ -111,6 +112,7 @@ const ACTION_ICONS: Record<string, AppSymbolName> = {
   environments: "desktopcomputer",
   usage: "chart.bar.xaxis",
   wrapped: "star",
+  hermes: "gearshape",
   archive: "archivebox",
   files: "doc.text",
   agents: "person.2",
@@ -324,6 +326,8 @@ export function CommandPalette(props: {
   const canShareWithGuest = useCanShareWithGuest(activeThreadRef?.environmentId ?? null);
   const canMoveThreads = useCanMoveThreads(activeThreadRef?.environmentId ?? null);
   const canMoveWorkspace = useCanMoveThreadWorkspace(activeThreadRef?.environmentId ?? null);
+  // Fork: the Hermes panel needs an environment with the `hermes` driver enabled (off by default).
+  const hermesAvailable = useHermesProviderPresent();
   const contentMatchByKey = useMemo(
     () =>
       new Map(
@@ -435,6 +439,15 @@ export function CommandPalette(props: {
           gt`Boring sidebar (group by project)`,
         ],
         run: () => void savePreferences({ boringSidebarEnabled: !boringSidebarEnabled }),
+      });
+    }
+    if (hermesAvailable) {
+      actions.push({
+        key: "hermes",
+        kind: "action",
+        title: gt`Hermes`,
+        searchTerms: ["tasks", "cron", "memory", "skills"],
+        run: () => openSettings(navigation, "SettingsHermes"),
       });
     }
     if (canTriage) {
@@ -609,6 +622,7 @@ export function CommandPalette(props: {
     canShareWithGuest,
     canMoveThreads,
     canMoveWorkspace,
+    hermesAvailable,
     navigation,
     projects,
     sidebarOrderedProjects,

@@ -313,7 +313,11 @@
     "./composer-editor/inline-context-references": "./src/composerEditor/inlineContextReferences.ts",
     "./composer-editor/selection": "./src/composerEditor/selection.ts",
     "./composer-editor/attachment-insertion": "./src/composerEditor/attachmentInsertion.ts",
-    "./composer-editor/markdown-math": "./src/composerEditor/markdownMath.ts"
+    "./composer-editor/markdown-math": "./src/composerEditor/markdownMath.ts",
+    "./state/hermes-cron": "./src/state/hermesCron.ts",
+    "./state/hermes-skills": "./src/state/hermesSkills.ts",
+    "./state/hermes-cron-seen": "./src/state/hermesCronSeen.ts",
+    "./state/hermes-memory": "./src/state/hermesMemory.ts"
   },
   "dependencies": {
     "@pierre/diffs": "catalog:",

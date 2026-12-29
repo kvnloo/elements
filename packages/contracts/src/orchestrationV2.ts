@@ -91,6 +91,7 @@ import {
   RuntimeMode,
 } from "./providerPolicy.ts";
 import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.ts";
+import { ThreadHermesRun } from "./hermesRuns.ts";
 import { OrchestrationProjectShell } from "./orchestrationProject.ts";
 import { PROJECT_TRACKED_FOLDERS_MAX, ProjectIconOverride } from "./project.ts";
 import {
@@ -697,6 +698,8 @@ export const OrchestrationV2AppThread = Schema.Struct({
       }),
     ),
   ),
+  /** Set on threads mirrored from a Hermes background run (fork); absent elsewhere. */
+  hermesRun: Schema.optional(Schema.NullOr(ThreadHermesRun)),
   lastTitleRegeneration: Schema.optional(Schema.NullOr(OrchestrationV2LastTitleRegeneration)),
   /** Set by a rename or a naming launch until a generated title replaces it; absent reads false. */
   titleRenamed: Schema.optional(Schema.Boolean),
@@ -2961,6 +2964,8 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   /** The result a quiet latest run leaves unread. Absent from older servers. */
   lastResultAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   lastVisitedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
+  /** Set on threads mirrored from a Hermes background run (fork); absent elsewhere. */
+  hermesRun: Schema.optional(Schema.NullOr(ThreadHermesRun)),
   opens: Schema.optional(LenientThreadOpens),
   titleRegeneration: Schema.optional(
     Schema.NullOr(
@@ -3066,6 +3071,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   opens: OrchestrationV2ThreadShell.fields.opens,
   titleRegeneration: OrchestrationV2ThreadShell.fields.titleRegeneration,
   lastTitleRegeneration: OrchestrationV2ThreadShell.fields.lastTitleRegeneration,
+  hermesRun: Schema.optionalKey(OrchestrationV2ThreadShell.fields.hermesRun),
   deletedAt: Schema.optionalKey(OrchestrationV2ThreadShell.fields.deletedAt),
 } satisfies Record<Exclude<keyof typeof OrchestrationV2ThreadShell.fields, "id">, unknown>);
 export type OrchestrationV2ThreadShellPatch = typeof OrchestrationV2ThreadShellPatch.Type;
@@ -4407,6 +4413,16 @@ const OrchestrationV2InternalCommand = Schema.Union([
         sections: Schema.optional(Schema.Array(PullRequestWakeSection)),
       }),
     ),
+  }),
+  /**
+   * Records the Hermes background run a thread mirrors (fork). Dispatched by
+   * HermesRunService only; emitted as `thread.metadata-updated`.
+   */
+  Schema.Struct({
+    type: Schema.Literal("thread.hermes-run.set"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    hermesRun: ThreadHermesRun,
   }),
   /**
    * Lifts the fence from a thread that was moved here over a link below full access. Internal:
