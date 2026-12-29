@@ -11,6 +11,7 @@ import { FxDriver, type FxDriverEnv } from "@t3tools/provider-fx/server";
 import { OpenCodeDriver, type OpenCodeDriverEnv } from "@t3tools/provider-opencode/server/driver";
 import { MuseDriver, type MuseDriverEnv } from "@t3tools/provider-muse/server/driver";
 import { PiDriver, type PiDriverEnv } from "@t3tools/provider-pi/server/driver";
+import { HermesDriver, type HermesDriverEnv } from "./Drivers/HermesDriver.ts";
 import type {
   AnyProviderDriver,
   ProviderUsageReaderEnv,
@@ -25,6 +26,7 @@ export type BuiltInDriversEnv =
   | CopilotDriverEnv
   | CursorDriverEnv
   | FxDriverEnv
+  | HermesDriverEnv
   | KiroDriverEnv
   | OpenCodeDriverEnv
   | PiDriverEnv
@@ -34,6 +36,7 @@ export const BUILT_IN_DRIVERS: ReadonlyArray<AnyProviderDriver<BuiltInDriversEnv
   CodexDriver,
   ClaudeDriver,
   CursorDriver,
+  HermesDriver,
   FxDriver,
   OpenCodeDriver,
   CopilotDriver,
@@ -48,6 +51,7 @@ export type BuiltInUsageReadersEnv =
   | ProviderUsageReaderEnv<typeof ClaudeDriver>
   | ProviderUsageReaderEnv<typeof CodexDriver>
   | ProviderUsageReaderEnv<typeof OpenCodeDriver>
+  | ProviderUsageReaderEnv<typeof HermesDriver>
   | ProviderUsageReaderEnv<typeof AntigravityDriver>
   | ProviderUsageReaderEnv<typeof CursorDriver>
   | ProviderUsageReaderEnv<typeof PiDriver>
@@ -63,6 +67,7 @@ export const BUILT_IN_USAGE_DRIVERS: ReadonlyArray<
   PiDriver,
   CopilotDriver,
   OpenCodeDriver,
+  HermesDriver,
   MuseDriver,
   AntigravityDriver,
   CursorDriver,

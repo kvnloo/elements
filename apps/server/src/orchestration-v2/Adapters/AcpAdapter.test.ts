@@ -4349,7 +4349,7 @@ describe("AcpAdapter", () => {
           flavor: antigravity
             ? {
                 approvalPresentation: antigravityApprovalPresentation,
-                normalizeToolCall: normalizeAntigravityToolCall,
+                normalizeToolCall: (toolCall) => normalizeAntigravityToolCall(toolCall),
               }
             : {},
           runtime: {
@@ -5766,6 +5766,109 @@ describe("AcpAdapter", () => {
           terminalId: terminal.terminalId,
         })).output,
         `${threadId}|Bearer paths-token`,
+      );
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("carries a subagent's role and usage across updates that omit them", () =>
+    Effect.gen(function* () {
+      const acp = yield* openAcpHarness({
+        instanceId: ProviderInstanceId.make("acp-subagent-usage"),
+        threadId: ThreadId.make("acp-subagent-usage-parent"),
+        flavor: {
+          // Only the launch names the role and only the end reports usage, as
+          // Hermes does; a flavor that reports neither leaves both absent.
+          extractSubagentUpdate: (toolCall) => {
+            const reports = toolCall.toolCallId === "spawn-reported";
+            const done = toolCall.status === "completed";
+            return {
+              nativeTaskId: toolCall.toolCallId,
+              prompt: "Review the parser",
+              title: "Review the parser",
+              model: null,
+              status: done ? "completed" : "running",
+              childSessionId: null,
+              result: done ? "Reviewed." : null,
+              ...(reports && toolCall.status === "pending" ? { role: "reviewer" } : {}),
+              ...(reports && done ? { usage: { totalTokens: 1_200, durationMs: 1_500 } } : {}),
+            };
+          },
+        },
+        runtime: {
+          onPrompt: (_prompt, _opts, ctrl) =>
+            Effect.gen(function* () {
+              for (const toolCallId of ["spawn-reported", "spawn-silent"]) {
+                const updates = [
+                  { sessionUpdate: "tool_call", toolCallId, title: "spawn", status: "pending" },
+                  { sessionUpdate: "tool_call_update", toolCallId, status: "in_progress" },
+                  { sessionUpdate: "tool_call_update", toolCallId, status: "completed" },
+                ] satisfies Array<EffectAcpSchema.SessionUpdate>;
+                for (const update of updates) yield* ctrl.emitSessionUpdate(update);
+              }
+              return END_TURN;
+            }),
+        },
+      });
+      yield* acp.thread.turn("spawn");
+      const tasks = acp.eventsOf("subagent.updated").map((event) => event.subagent);
+      const reported = tasks.filter((task) => task.nativeTaskRef?.nativeId === "spawn-reported");
+      assert.deepEqual(
+        reported.map(({ status, role, usage }) => [status, role, usage]),
+        [
+          ["running", "reviewer", undefined],
+          ["running", "reviewer", undefined],
+          ["completed", "reviewer", { totalTokens: 1_200, durationMs: 1_500 }],
+        ],
+      );
+      const silent = tasks.filter((task) => task.nativeTaskRef?.nativeId === "spawn-silent");
+      assert.isNotEmpty(silent);
+      for (const task of silent) {
+        assert.notProperty(task, "role");
+        assert.notProperty(task, "usage");
+      }
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("ends a buffered continuation after a quiet window when the flavor never defers", () =>
+    Effect.gen(function* () {
+      const agentTurnText = "AGENT_TURN_RUN_WITHOUT_A_PROMPT";
+      const acp = yield* openAcpHarness({
+        threadId: ThreadId.make("thread-acp-continuation-without-deferred-finalize"),
+        continuation: true,
+        flavor: {
+          enablePostSettleContinuation: true,
+        },
+      });
+      const t1 = yield* acp.thread.turn("hi");
+      assert.equal(t1.terminal.status, "completed");
+
+      yield* acp.controller().emitSessionUpdate({
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: agentTurnText },
+      });
+      assert.lengthOf(acp.offers, 1);
+
+      const t2 = yield* acp.thread.startTurn("Background task completed.", acp.continuation);
+      // Frames that keep arriving join the open continuation; ending early would offer another wake.
+      for (const text of [" still", " streaming"]) {
+        yield* TestClock.adjust("2 seconds");
+        yield* acp.controller().emitSessionUpdate({
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text },
+        });
+        assert.lengthOf(acp.offers, 1);
+      }
+      // No prompt answers a drained continuation, so only the quiet window can end it.
+      yield* TestClock.adjust("3 seconds");
+      const terminal = yield* t2.awaitTerminal();
+      assert.equal(terminal.status, "completed");
+      assert.isTrue(
+        acp
+          .eventsOf("message.updated")
+          .some(
+            (event) =>
+              event.message.role === "assistant" && event.message.text.includes(agentTurnText),
+          ),
       );
     }).pipe(Effect.provide(layerTest)),
   );

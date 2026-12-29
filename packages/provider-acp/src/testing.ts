@@ -1,5 +1,6 @@
 import type { ProviderReplayEntry } from "@t3tools/contracts/orchestrationV2";
 import type { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import type { ServerProviderSlashCommand } from "@t3tools/contracts/server";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -18,7 +19,11 @@ import type {
   AcpSessionRuntimeEvent,
   AcpSessionRuntimeStartResult,
 } from "./server/AcpSessionRuntime.ts";
-import { parseSessionModeState, type AcpSessionModeState } from "./server/runtimeModel.ts";
+import {
+  parseAcpAvailableCommands,
+  parseSessionModeState,
+  type AcpSessionModeState,
+} from "./server/runtimeModel.ts";
 
 export interface RecordedAcpConfigWrite {
   readonly configId: string;
@@ -237,6 +242,10 @@ export const makeFakeAcpRuntime = Effect.fn("AcpTesting.makeFakeAcpRuntime")(fun
   );
 
   const prompts: Array<Omit<EffectAcpSchema.PromptRequest, "sessionId">> = [];
+  const slashCommandsRef = yield* Ref.make<ReadonlyArray<ServerProviderSlashCommand> | undefined>(
+    undefined,
+  );
+  const slashCommandsDeferred = yield* Deferred.make<ReadonlyArray<ServerProviderSlashCommand>>();
   const configWrites: Array<RecordedAcpConfigWrite> = [];
   const modeWrites: Array<string> = [];
   const modelWrites: Array<string> = [];
@@ -374,6 +383,9 @@ export const makeFakeAcpRuntime = Effect.fn("AcpTesting.makeFakeAcpRuntime")(fun
           yield* SubscriptionRef.set(configOptionsRef, nextConfig);
         }
       } else if (update.sessionUpdate === "available_commands_update") {
+        const commands = parseAcpAvailableCommands(update.availableCommands);
+        yield* Ref.set(slashCommandsRef, commands);
+        yield* Deferred.succeed(slashCommandsDeferred, commands);
         yield* Queue.offer(eventsQueue, {
           _tag: "AvailableCommandsUpdated",
           availableCommands: update.availableCommands,
@@ -520,6 +532,8 @@ export const makeFakeAcpRuntime = Effect.fn("AcpTesting.makeFakeAcpRuntime")(fun
     ),
     getModeState: Ref.get(modeStateRef),
     getConfigOptions: SubscriptionRef.get(configOptionsRef),
+    getSlashCommands: Ref.get(slashCommandsRef),
+    awaitSlashCommands: Deferred.await(slashCommandsDeferred),
     configOptionChanges: SubscriptionRef.changes(configOptionsRef),
     newSession: (activation) =>
       trackActivatedSession(

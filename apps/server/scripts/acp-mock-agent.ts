@@ -12,18 +12,48 @@ import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 
 import * as EffectAcpAgent from "effect-acp/agent";
 import * as AcpError from "effect-acp/errors";
-import type * as AcpSchema from "effect-acp/schema";
+import * as AcpSchema from "effect-acp/schema";
 import type * as AcpCompat from "effect-acp/compat";
 
 const requestLogPath = process.env.T3_ACP_REQUEST_LOG_PATH;
 const listedAdditionalDirectory = process.env.T3_ACP_LIST_ADDITIONAL_DIRECTORY;
 const antigravityProfile = process.env.T3_ACP_ANTIGRAVITY === "1";
+/** Stock or patched Hermes delegate_task wire fixtures; no model or Hermes install needed. */
+const decodeHermesFixture = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
+const decodeTestUpdates = Schema.decodeUnknownEffect(
+  Schema.Struct({ updates: Schema.Array(AcpSchema.SessionNotification) }),
+);
+let pendingHermesDelegation: string | undefined;
+const hermesDelegation = process.env.T3_ACP_HERMES_DELEGATION;
+const hermesDelegationDelayMs = Math.max(
+  0,
+  Number(process.env.T3_ACP_HERMES_DELEGATION_DELAY_MS) || 0,
+);
+const hermesDelegationExitOnCancel = process.env.T3_ACP_HERMES_DELEGATION_EXIT_ON_CANCEL === "1";
+const hermesDelegationHang = process.env.T3_ACP_HERMES_DELEGATION_HANG === "1";
+const hermesDelegationHangAfterDispatch =
+  process.env.T3_ACP_HERMES_DELEGATION_HANG_AFTER_DISPATCH === "1";
 const antigravityThoughtLevel = process.env.T3_ACP_ANTIGRAVITY_THOUGHT_LEVEL === "1";
 const antigravityDefaultWithoutThoughtLevel =
   process.env.T3_ACP_ANTIGRAVITY_DEFAULT_WITHOUT_THOUGHT_LEVEL === "1";
 const antigravityResumeThoughtLevel = process.env.T3_ACP_RESUME_THOUGHT_LEVEL;
+
+/** `T3_ACP_EMIT_USAGE_UPDATE=used/size` sends an ACP `usage_update` per prompt. */
+const usageUpdate = process.env.T3_ACP_EMIT_USAGE_UPDATE;
+/**
+ * `T3_ACP_EMIT_PROMPT_USAGE=input/output/total[/cachedRead/thought]` attaches
+ * end-of-turn totals to the idle `state_update` that ends the prompt.
+ */
+const promptUsage = process.env.T3_ACP_EMIT_PROMPT_USAGE;
+/** Streams this text as an `agent_thought_chunk` before the assistant reply. */
+const thoughtText = process.env.T3_ACP_EMIT_THOUGHT_TEXT;
+/** Emits a Hermes-shaped compaction `session_info_update` before finishing the prompt. */
+const emitCompactionInfo = process.env.T3_ACP_EMIT_COMPACTION_INFO === "1";
+
 const emitForeignSessionUpdates = process.env.T3_ACP_EMIT_FOREIGN_SESSION_UPDATES === "1";
 const completeFirstPromptOnCancel = process.env.T3_ACP_COMPLETE_FIRST_PROMPT_ON_CANCEL === "1";
+const completeFirstPromptOnSecond = process.env.T3_ACP_COMPLETE_FIRST_PROMPT_ON_SECOND === "1";
+const redirectOverlappingPrompts = process.env.T3_ACP_REDIRECT_OVERLAPPING_PROMPTS === "1";
 const floodStderr = process.env.T3_ACP_FLOOD_STDERR === "1";
 const hangPromptForever = process.env.T3_ACP_HANG_PROMPT_FOREVER === "1";
 const agentVersion = process.env.T3_ACP_AGENT_VERSION ?? "0.0.0";
@@ -58,6 +88,8 @@ let currentModelId = antigravityProfile ? "gemini-test-low" : "default";
 let currentAntigravityThoughtLevel = "high";
 let authenticated = !requiresAuthentication;
 let promptCount = 0;
+let redirectableTurnActive = false;
+const cancelledSessions = new Set<string>();
 const sessionsLoading = new Set<string>();
 let configuredProvider: AcpSchema.ProviderCurrentConfig | null = null;
 
@@ -144,12 +176,15 @@ function configOptions(): ReadonlyArray<AcpSchema.SessionConfigOption> {
       category: "model",
       type: "select" as const,
       currentValue: currentModelId,
-      options: [
-        { value: "default", name: "Auto" },
-        { value: "composer-2", name: "Composer 2" },
-        { value: "composer-2[fast=true]", name: "Composer 2 Fast" },
-        { value: "gpt-5.3-codex[reasoning=medium,fast=false]", name: "Codex 5.3" },
-      ],
+      // `T3_ACP_MODEL_IDS` overrides the v2 model picker too.
+      options: process.env.T3_ACP_MODEL_IDS?.trim()
+        ? acpModels.map((model) => ({ value: model.modelId, name: model.name }))
+        : [
+            { value: "default", name: "Auto" },
+            { value: "composer-2", name: "Composer 2" },
+            { value: "composer-2[fast=true]", name: "Composer 2 Fast" },
+            { value: "gpt-5.3-codex[reasoning=medium,fast=false]", name: "Codex 5.3" },
+          ],
     },
   ];
 }
@@ -210,16 +245,36 @@ const grokAcpModels: ReadonlyArray<AcpCompat.ModelInfo> = [
   { modelId: "grok-mock-alt", name: "Grok Mock Alt" },
 ];
 
+/** `T3_ACP_MODEL_IDS=id:Name,id:Name` overrides the advertised model picker. */
+function parseModelOverrides(raw: string | undefined): ReadonlyArray<AcpCompat.ModelInfo> {
+  const entries = (raw ?? "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0)
+    .map((entry) => {
+      const [modelId, name] = entry.split(":");
+      return { modelId: modelId ?? entry, name: name ?? modelId ?? entry };
+    });
+  if (entries.length === 0) return grokAcpModels;
+  // `T3_ACP_HERMES_FAST_MODELS=id,id` marks rows the way Hermes's fast-mode patch does.
+  const fastModels = new Set((process.env.T3_ACP_HERMES_FAST_MODELS ?? "").split(","));
+  return entries.map((model) =>
+    fastModels.has(model.modelId) ? { ...model, _meta: { hermes: { fastMode: true } } } : model,
+  );
+}
+
+const acpModels = parseModelOverrides(process.env.T3_ACP_MODEL_IDS);
+
 function modelState(): AcpCompat.SessionModelState {
   if (antigravityProfile) {
     return { currentModelId, availableModels: antigravityModels };
   }
-  const modelId = grokAcpModels.some((model) => model.modelId === currentModelId)
+  const modelId = acpModels.some((model) => model.modelId === currentModelId)
     ? currentModelId
-    : "grok-4.6";
+    : (acpModels[0]?.modelId ?? "grok-4.6");
   return {
     currentModelId: modelId,
-    availableModels: grokAcpModels,
+    availableModels: acpModels,
   };
 }
 
@@ -231,6 +286,8 @@ const program = Effect.gen(function* () {
   const agent = yield* EffectAcpAgent.AcpAgent;
   const nativeCancelRequested = yield* Deferred.make<void>();
   const nativeCancelRelease = yield* Deferred.make<void>();
+  const firstPromptRelease = yield* Deferred.make<void>();
+  const steerRelease = yield* Deferred.make<void>();
   const publishAntigravityCommands = (targetSessionId: string) =>
     agent.client.sessionUpdate({
       sessionId: targetSessionId,
@@ -544,6 +601,10 @@ const program = Effect.gen(function* () {
   yield* agent.handleCancel(({ sessionId }) =>
     Effect.gen(function* () {
       const cancelledSessionId = String(sessionId ?? "mock-session-1");
+      cancelledSessions.add(cancelledSessionId);
+      if (hermesDelegationExitOnCancel) {
+        return yield* Effect.sync(() => process.exit(19));
+      }
       if (completeFirstPromptOnCancel) {
         yield* Deferred.succeed(nativeCancelRequested, undefined);
         yield* agent.client.sessionUpdate({
@@ -569,6 +630,202 @@ const program = Effect.gen(function* () {
         });
       }
       promptCount += 1;
+
+      if (hermesDelegation === "stock" || hermesDelegation === "progress") {
+        const fixture = decodeHermesFixture(
+          NodeFS.readFileSync(
+            new URL("../src/provider/acp/fixtures/hermes-delegation.json", import.meta.url),
+            "utf8",
+          ),
+        ) as {
+          cases: Array<{
+            name: string;
+            args: unknown;
+            result: unknown;
+            start: Record<string, unknown>;
+            complete: Record<string, unknown>;
+          }>;
+        };
+        const scenario = fixture.cases.find(
+          (item) => item.name === (process.env.T3_ACP_HERMES_DELEGATION_CASE ?? "batch"),
+        )!;
+        const toolCallId = `hermes-delegate-${promptCount}`;
+        // Raw writes keep the fixture's Hermes (ACP v1) wire shape, including `tool_call`.
+        const send = (update: Record<string, unknown>) =>
+          Effect.sync(() =>
+            writeJsonRpcNotification("session/update", { sessionId: requestedSessionId, update }),
+          );
+        // The next prompt delivers the old background result while a new turn is active.
+        if (pendingHermesDelegation && hermesDelegation === "progress") {
+          yield* send({
+            sessionUpdate: "tool_call_update",
+            toolCallId: pendingHermesDelegation,
+            status: "in_progress",
+            rawOutput: {
+              hermesDelegation: {
+                event: "subagent.complete",
+                task_index: 0,
+                status: "completed",
+                summary: "Background review completed.",
+                duration_seconds: 3,
+              },
+            },
+          });
+          pendingHermesDelegation = undefined;
+        }
+        yield* send({
+          ...scenario.start,
+          toolCallId,
+          ...(hermesDelegation === "progress" ? { rawInput: scenario.args } : {}),
+        });
+        if (hermesDelegationDelayMs > 0) yield* Effect.sleep(hermesDelegationDelayMs);
+        if (hermesDelegation === "progress") {
+          const args = scenario.args as {
+            goal?: string;
+            model?: string;
+            tasks?: Array<{ goal: string; model?: string }>;
+          };
+          const tasks = args.tasks ?? [{ goal: args.goal ?? "Delegated task", model: args.model }];
+          for (let index = 0; index < tasks.length; index += 1) {
+            yield* send({
+              sessionUpdate: "tool_call_update",
+              toolCallId,
+              status: "in_progress",
+              rawOutput: {
+                hermesDelegation: {
+                  event: "subagent.start",
+                  task_index: index,
+                  goal: tasks[index]?.goal,
+                  model: tasks[index]?.model,
+                },
+              },
+            });
+          }
+          for (const text of [
+            "Inspecting the delegation boundary.",
+            "Routing inspected; checking parallel child isolation.",
+          ]) {
+            yield* send({
+              sessionUpdate: "tool_call_update",
+              toolCallId,
+              status: "in_progress",
+              rawOutput: { hermesDelegation: { event: "subagent.text", task_index: 0, text } },
+            });
+            if (hermesDelegationDelayMs > 0) yield* Effect.sleep(hermesDelegationDelayMs);
+          }
+        }
+        if (hermesDelegationHang) return yield* Effect.never;
+        yield* send({
+          ...scenario.complete,
+          toolCallId,
+          ...(hermesDelegation === "progress" ? { rawOutput: scenario.result } : {}),
+        });
+        if (scenario.name === "dispatched") {
+          pendingHermesDelegation = toolCallId;
+          if (promptCount === 1 && hermesDelegationHangAfterDispatch) {
+            return yield* Effect.never;
+          }
+        }
+        yield* send({
+          sessionUpdate: "agent_message_chunk",
+          content: {
+            type: "text",
+            text:
+              scenario.name === "dispatched"
+                ? "Delegated background work; the next prompt delivers its result."
+                : scenario.name === "batch"
+                  ? "Delegation finished. Routing was inspected; the test child reported a process failure."
+                  : scenario.name === "failure"
+                    ? "Delegation unavailable."
+                    : "Parser reviewed.",
+          },
+        });
+        return yield* finishPrompt(requestedSessionId, "end_turn");
+      }
+
+      if (completeFirstPromptOnSecond && promptCount === 1) {
+        yield* agent.client.sessionUpdate({
+          sessionId: requestedSessionId,
+          update: {
+            sessionUpdate: "tool_call_update",
+            toolCallId: "await-live-steer",
+            title: "Waiting for steering message",
+            kind: "execute",
+            status: "in_progress",
+          },
+        });
+        yield* Deferred.await(firstPromptRelease);
+        yield* agent.client.sessionUpdate({
+          sessionId: requestedSessionId,
+          update: {
+            sessionUpdate: "tool_call_update",
+            toolCallId: "await-live-steer",
+            status: "completed",
+          },
+        });
+        return yield* finishPrompt(requestedSessionId, "end_turn");
+      }
+      // The first turn ends before the agent handles the overlapping prompt, which
+      // then streams its own answer once the client calls `_test/release-steer`.
+      if (completeFirstPromptOnSecond && promptCount === 2) {
+        yield* Deferred.succeed(firstPromptRelease, undefined);
+        yield* Deferred.await(steerRelease);
+        yield* agent.client.sessionUpdate({
+          sessionId: requestedSessionId,
+          update: {
+            sessionUpdate: "agent_message_chunk",
+            content: { type: "text", text: "Answered the steer." },
+          },
+        });
+        return yield* finishPrompt(requestedSessionId, "end_turn");
+      }
+
+      // Mirrors Hermes ACP: a prompt overlapping a running turn returns at once.
+      // Text-only prompts redirect the turn; anything else is queued as text.
+      if (redirectOverlappingPrompts) {
+        const sendText = (text: string) =>
+          agent.client.sessionUpdate({
+            sessionId: requestedSessionId,
+            update: { sessionUpdate: "agent_message_chunk", content: { type: "text", text } },
+          });
+        if (redirectableTurnActive) {
+          const textOnly = request.prompt.every((block) => block.type === "text");
+          yield* sendText(
+            textOnly
+              ? "Redirected the active turn with your correction."
+              : "Queued for the next turn. (1 queued)",
+          );
+          return yield* finishPrompt(requestedSessionId, "end_turn");
+        }
+        if (promptCount > 1) {
+          yield* sendText("Handled follow-up.");
+          return yield* finishPrompt(requestedSessionId, "end_turn");
+        }
+        redirectableTurnActive = true;
+        yield* sendText("Working on the original task.");
+        // The approval holds the turn open until the client answers it.
+        yield* agent.client.requestPermission({
+          sessionId: requestedSessionId,
+          title: "`sleep 60`",
+          subject: {
+            type: "tool_call",
+            toolCall: {
+              toolCallId: "redirectable-tool",
+              title: "`sleep 60`",
+              kind: "execute",
+              status: "pending",
+              rawInput: { command: "sleep 60" },
+            },
+          },
+          options: [
+            { optionId: "allow-once", name: "Allow once", kind: "allow_once" },
+            { optionId: "reject-once", name: "Reject", kind: "reject_once" },
+          ],
+        });
+        yield* sendText("Finished the redirected task.");
+        redirectableTurnActive = false;
+        return yield* finishPrompt(requestedSessionId, "end_turn");
+      }
 
       if (completeFirstPromptOnCancel && promptCount === 1) {
         yield* send({
@@ -660,22 +917,93 @@ const program = Effect.gen(function* () {
         },
       });
 
+      if (thoughtText) {
+        yield* send({
+          sessionUpdate: "agent_thought_chunk",
+          content: { type: "text", text: thoughtText },
+        });
+      }
+
       yield* send({
         sessionUpdate: "agent_message_chunk",
         messageId: "mock-agent-message",
         content: { type: "text", text: promptResponseText ?? "hello from mock" },
       });
 
+      if (emitCompactionInfo) {
+        yield* agent.client.sessionUpdate({
+          sessionId: requestedSessionId,
+          update: {
+            sessionUpdate: "session_info_update",
+            title: "Compacted thread",
+            _meta: {
+              hermes: {
+                sessionProvenance: { compressionDepth: 1, reason: "compression" },
+              },
+            },
+          },
+        });
+      }
+
+      if (usageUpdate) {
+        const [used, size] = usageUpdate.split("/").map((part) => Number(part));
+        yield* agent.client.sessionUpdate({
+          sessionId: requestedSessionId,
+          update: { sessionUpdate: "usage_update", used: used ?? 0, size: size ?? 0 },
+        });
+      }
+
+      if (promptUsage) {
+        const [input, output, total, cachedRead, thought] = promptUsage
+          .split("/")
+          .map((part) => Number(part));
+        // ACP v2 reports end-of-turn totals on the idle state update.
+        yield* agent.client.sessionUpdate({
+          sessionId: requestedSessionId,
+          update: {
+            sessionUpdate: "state_update",
+            state: "idle",
+            stopReason: "end_turn",
+            usage: {
+              inputTokens: input ?? 0,
+              outputTokens: output ?? 0,
+              totalTokens: total ?? 0,
+              ...(cachedRead !== undefined && Number.isFinite(cachedRead)
+                ? { cachedReadTokens: cachedRead }
+                : {}),
+              ...(thought !== undefined && Number.isFinite(thought)
+                ? { thoughtTokens: thought }
+                : {}),
+            },
+          },
+        });
+        return {};
+      }
+
       return yield* finishPrompt(requestedSessionId, "end_turn");
     }),
   );
 
-  yield* agent.handleUnknownExtRequest((method) => {
+  yield* agent.handleUnknownExtRequest((method, params) => {
+    if (method === "_test/session-updates") {
+      return decodeTestUpdates(params).pipe(
+        Effect.orDie,
+        Effect.flatMap(({ updates }) =>
+          Effect.forEach(updates, (update) => agent.client.sessionUpdate(update), {
+            discard: true,
+          }),
+        ),
+        Effect.as({}),
+      );
+    }
     if (method === "_test/environment") {
       return Effect.succeed({
         inherited: process.env.T3_ACP_RUNTIME_AMBIENT === "sentinel",
         explicit: process.env.T3_ACP_RUNTIME_EXPLICIT === "kept",
       });
+    }
+    if (method === "_test/release-steer") {
+      return Deferred.succeed(steerRelease, undefined).pipe(Effect.as({}));
     }
     if (method === "_test/finish-cancel") {
       return Deferred.succeed(nativeCancelRelease, undefined).pipe(Effect.as({}));
@@ -706,6 +1034,14 @@ const program = Effect.gen(function* () {
                     }
                   : option,
               ),
+            },
+          });
+          yield* agent.client.sessionUpdate({
+            sessionId: metadataSessionId,
+            update: {
+              sessionUpdate: "usage_update",
+              used: metadataSessionId === sessionId ? 48_120 : 100,
+              size: 200_000,
             },
           });
           yield* agent.client.sessionUpdate({

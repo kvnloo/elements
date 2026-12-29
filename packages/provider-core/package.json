@@ -40,6 +40,7 @@
     "./server/randomUuid": "./src/server/randomUuid.ts",
     "./server/runtimeInstructions": "./src/server/runtimeInstructions.ts",
     "./server/selectionTransition": "./src/server/selectionTransition.ts",
+    "./server/slashCommands": "./src/server/slashCommands.ts",
     "./server/snapshot": "./src/server/snapshot.ts",
     "./server/snapshotProbe": "./src/server/snapshotProbe.ts",
     "./server/snapshotSettings": "./src/server/snapshotSettings.ts",

@@ -11,6 +11,11 @@ type UsageProviderPresentation = {
 };
 
 export const PROVIDER_PRESENTATION = {
+  hermes: {
+    label: PROVIDER_DISPLAY_NAMES[ProviderDriverKind.make("hermes")] ?? "hermes",
+    color: "#38bdf8",
+    driverKind: ProviderDriverKind.make("hermes"),
+  },
   codex: {
     label: "Codex",
     color: "var(--contrast-foreground)",

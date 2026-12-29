@@ -4,12 +4,14 @@ import * as NodeOS from "node:os";
 import * as NodeURL from "node:url";
 import * as NodeFS from "node:fs";
 
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
 import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
@@ -51,6 +53,7 @@ describe("AcpSessionRuntime", () => {
         const setupReplied = yield* Deferred.make<void>();
         const allowStartup = yield* Deferred.make<void>();
         const events: Array<AcpSessionRuntime.AcpSessionRuntimeEvent> = [];
+        const sessionUpdates: Array<EffectAcpSchema.SessionNotification> = [];
         const runtime = yield* AcpSessionRuntime.make({
           ...mockRuntimeOptions,
           ...(setupMethod === "session/resume"
@@ -80,6 +83,11 @@ describe("AcpSessionRuntime", () => {
           }),
           Effect.forkChild,
         );
+        yield* runtime.handleSessionUpdate((notification) =>
+          Effect.sync(() => {
+            sessionUpdates.push(notification);
+          }),
+        );
         const startup = yield* runtime.start().pipe(Effect.forkChild);
         yield* Deferred.await(setupReplied);
         yield* runtime.request("_test/startup-metadata", {});
@@ -101,6 +109,11 @@ describe("AcpSessionRuntime", () => {
         expect(
           (yield* runtime.getConfigOptions).find((option) => option.category === "model"),
         ).toMatchObject({ currentValue: "gpt-5.4" });
+        expect(
+          sessionUpdates.find(
+            (n) => n.sessionId === "mock-session-1" && n.update.sessionUpdate === "usage_update",
+          )?.update,
+        ).toMatchObject({ sessionUpdate: "usage_update", used: 48_120, size: 200_000 });
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
@@ -515,6 +528,44 @@ describe("AcpSessionRuntime", () => {
       );
     },
   );
+
+  it.effect("opens the session a runtime launched ahead of it was bound to", () => {
+    const launchRequests: Array<AcpSessionRuntime.AcpSessionRequestLogEvent> = [];
+    const sessionRequests: Array<AcpSessionRuntime.AcpSessionRequestLogEvent> = [];
+    return Effect.gen(function* () {
+      const runtime = yield* AcpSessionRuntime.make({
+        ...mockRuntimeOptions,
+        requestLogger: (event) => Effect.sync(() => launchRequests.push(event)),
+      });
+      const sessionCwd = NodeOS.tmpdir();
+      const mcpServers = [
+        {
+          name: "t3-code",
+          command: "/usr/bin/node",
+          args: [],
+          env: [{ name: "T3_ACP_MCP_AUTHORIZATION", value: "Bearer thread-token" }],
+        },
+      ];
+      yield* runtime.bind!({
+        cwd: sessionCwd,
+        mcpServers,
+        clientInfo: { name: "t3-test", version: "0.0.0" },
+        requestLogger: (event) => Effect.sync(() => sessionRequests.push(event)),
+      });
+      yield* runtime.start();
+
+      expect(launchRequests).toEqual([]);
+      expect(
+        sessionRequests.find(
+          (event) => event.method === "session/new" && event.status === "started",
+        )?.payload,
+      ).toMatchObject({ cwd: sessionCwd, mcpServers });
+      const rebound = yield* Effect.exit(
+        runtime.bind!({ cwd: process.cwd(), clientInfo: mockRuntimeOptions.clientInfo }),
+      );
+      expect(Exit.isFailure(rebound)).toBe(true);
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)));
+  });
 
   it.effect("supports v2 session deletion and secret-safe provider management", () => {
     const requestEvents: Array<AcpSessionRuntime.AcpSessionRequestLogEvent> = [];
